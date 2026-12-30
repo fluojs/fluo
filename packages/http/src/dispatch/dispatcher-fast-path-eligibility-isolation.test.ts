@@ -1,18 +1,7 @@
 import { Container } from '@fluojs/di';
 import { expect, it } from 'vitest';
-import {
-  Controller,
-  createDispatcher,
-  createHandlerMapping,
-  Get,
-  getDispatcherFastPathStats,
-} from '../index.js';
-import type {
-  CallHandler,
-  FrameworkRequest,
-  FrameworkResponse,
-  InterceptorContext,
-} from '../types.js';
+import { Controller, createDispatcher, createHandlerMapping, Get, getDispatcherFastPathStats } from '../index.js';
+import type { CallHandler, FrameworkRequest, FrameworkResponse, InterceptorContext } from '../types.js';
 
 type FastPathResponse = FrameworkResponse & {
   body?: unknown;

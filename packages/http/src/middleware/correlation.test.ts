@@ -3,9 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { FrameworkRequest, FrameworkResponse } from '../types.js';
 import { createCorrelationMiddleware } from './correlation.js';
 
-function createRequest(
-  headers: FrameworkRequest['headers'] = {},
-): FrameworkRequest {
+function createRequest(headers: FrameworkRequest['headers'] = {}): FrameworkRequest {
   return {
     body: undefined,
     cookies: {},

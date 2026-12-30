@@ -171,7 +171,10 @@ describe('IsEnum', () => {
     const validator = new DefaultValidator();
 
     // When
-    const validation = validator.validate(Object.assign(new PrototypeCollisionDto(), { value: '__proto__' }), PrototypeCollisionDto);
+    const validation = validator.validate(
+      Object.assign(new PrototypeCollisionDto(), { value: '__proto__' }),
+      PrototypeCollisionDto,
+    );
 
     // Then
     await expect(validation).rejects.toMatchObject({

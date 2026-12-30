@@ -60,37 +60,40 @@ describe('createRateLimitMiddleware', () => {
     vi.useRealTimers();
   });
 
-  it.each([undefined, 60_000, 60_001])('enforces one allowance for a concurrent burst at window offset %s', async (offset) => {
-    const middleware = createRateLimitMiddleware({ limit: 1, windowMs: 60_000 });
-    if (offset !== undefined) {
-      await middleware.handle(createContext(), async () => {});
-      vi.advanceTimersByTime(offset);
-    }
-    const contexts = Array.from({ length: 20 }, (_, index) => {
-      const context = createContext();
-      context.requestContext.requestId = `request-${index}`;
-      return context;
-    });
-    const next = vi.fn(async () => {});
-
-    await Promise.all(contexts.map((context) => middleware.handle(context, next)));
-
-    expect(next).toHaveBeenCalledTimes(1);
-    expect(contexts.filter((context) => context.response.statusCode === 429)).toHaveLength(19);
-    for (const context of contexts.filter((context) => context.response.statusCode === 429)) {
-      expect(context.response.headers['Retry-After']).toBe('60');
-      expect(context.response.send).toHaveBeenCalledWith({
-        error: {
-          code: 'TOO_MANY_REQUESTS',
-          details: undefined,
-          message: 'Too Many Requests',
-          meta: { retryAfter: 60 },
-          requestId: context.requestContext.requestId,
-          status: 429,
-        },
+  it.each([undefined, 60_000, 60_001])(
+    'enforces one allowance for a concurrent burst at window offset %s',
+    async (offset) => {
+      const middleware = createRateLimitMiddleware({ limit: 1, windowMs: 60_000 });
+      if (offset !== undefined) {
+        await middleware.handle(createContext(), async () => {});
+        vi.advanceTimersByTime(offset);
+      }
+      const contexts = Array.from({ length: 20 }, (_, index) => {
+        const context = createContext();
+        context.requestContext.requestId = `request-${index}`;
+        return context;
       });
-    }
-  });
+      const next = vi.fn(async () => {});
+
+      await Promise.all(contexts.map((context) => middleware.handle(context, next)));
+
+      expect(next).toHaveBeenCalledTimes(1);
+      expect(contexts.filter((context) => context.response.statusCode === 429)).toHaveLength(19);
+      for (const context of contexts.filter((context) => context.response.statusCode === 429)) {
+        expect(context.response.headers['Retry-After']).toBe('60');
+        expect(context.response.send).toHaveBeenCalledWith({
+          error: {
+            code: 'TOO_MANY_REQUESTS',
+            details: undefined,
+            message: 'Too Many Requests',
+            meta: { retryAfter: 60 },
+            requestId: context.requestContext.requestId,
+            status: 429,
+          },
+        });
+      }
+    },
+  );
 
   it('returns 429 with Retry-After after the limit is exceeded', async () => {
     const middleware = createRateLimitMiddleware({ limit: 2, windowMs: 1_000 });
@@ -147,7 +150,8 @@ describe('createRateLimitMiddleware', () => {
 
   it('accepts a custom keyResolver', async () => {
     const middleware = createRateLimitMiddleware({
-      keyResolver: (ctx) => String((ctx.request as unknown as { headers: Record<string, string> }).headers['x-api-key'] ?? 'anon'),
+      keyResolver: (ctx) =>
+        String((ctx.request as unknown as { headers: Record<string, string> }).headers['x-api-key'] ?? 'anon'),
       limit: 1,
       windowMs: 1_000,
     });
@@ -389,39 +393,50 @@ describe('createRateLimitMiddleware', () => {
     expect(await store.increment('127.0.0.1')).toBe(2);
   });
 
-  it.each([false, true])('uses custom atomic consumption with async=%s and no legacy reads or writes', async (asyncStore) => {
-    const memory = createMemoryRateLimitStore();
-    const consume = vi.fn((key: string, options: { now: number; windowMs: number }) => {
-      const entry = memory.consume?.(key, options);
-      if (!entry) {
-        throw new Error('Missing memory consumption capability');
-      }
-      return asyncStore ? Promise.resolve(entry) : entry;
-    });
-    const store: RateLimitStore = {
-      ...memory,
-      consume,
-      get: vi.fn(() => { throw new Error('Unexpected get'); }),
-      set: vi.fn(() => { throw new Error('Unexpected set'); }),
-      increment: vi.fn(() => { throw new Error('Unexpected increment'); }),
-    };
-    const middleware = createRateLimitMiddleware({ limit: 1, windowMs: 60_000, store });
-    const next = vi.fn(async () => {});
-    const contexts = Array.from({ length: 20 }, () => createContext());
+  it.each([false, true])(
+    'uses custom atomic consumption with async=%s and no legacy reads or writes',
+    async (asyncStore) => {
+      const memory = createMemoryRateLimitStore();
+      const consume = vi.fn((key: string, options: { now: number; windowMs: number }) => {
+        const entry = memory.consume?.(key, options);
+        if (!entry) {
+          throw new Error('Missing memory consumption capability');
+        }
+        return asyncStore ? Promise.resolve(entry) : entry;
+      });
+      const store: RateLimitStore = {
+        ...memory,
+        consume,
+        get: vi.fn(() => {
+          throw new Error('Unexpected get');
+        }),
+        set: vi.fn(() => {
+          throw new Error('Unexpected set');
+        }),
+        increment: vi.fn(() => {
+          throw new Error('Unexpected increment');
+        }),
+      };
+      const middleware = createRateLimitMiddleware({ limit: 1, windowMs: 60_000, store });
+      const next = vi.fn(async () => {});
+      const contexts = Array.from({ length: 20 }, () => createContext());
 
-    await Promise.all(contexts.map((context) => middleware.handle(context, next)));
+      await Promise.all(contexts.map((context) => middleware.handle(context, next)));
 
-    expect(next).toHaveBeenCalledTimes(1);
-    expect(consume).toHaveBeenCalledTimes(20);
-    expect(consume).toHaveBeenCalledWith('127.0.0.1', { now: Date.now(), windowMs: 60_000 });
-    expect(contexts.filter((context) => context.response.statusCode === 429)).toHaveLength(19);
-  });
+      expect(next).toHaveBeenCalledTimes(1);
+      expect(consume).toHaveBeenCalledTimes(20);
+      expect(consume).toHaveBeenCalledWith('127.0.0.1', { now: Date.now(), windowMs: 60_000 });
+      expect(contexts.filter((context) => context.response.statusCode === 429)).toHaveLength(19);
+    },
+  );
 
   it('propagates atomic store failures without turning them into 429 responses', async () => {
     const failure = new Error('Store unavailable');
     const store: RateLimitStore = {
       ...createMemoryRateLimitStore(),
-      consume: async () => { throw failure; },
+      consume: async () => {
+        throw failure;
+      },
     };
     const middleware = createRateLimitMiddleware({ limit: 1, windowMs: 1_000, store });
     const context = createContext();
@@ -439,17 +454,20 @@ describe('createRateLimitMiddleware', () => {
     const now = Date.now();
     const first = await store.consume?.('client', { now, windowMs: 1_000 });
 
-    const burst = await Promise.all(Array.from({ length: 20 }, () =>
-      store.consume?.('client', { now: now + 500, windowMs: 1_000 })));
+    const burst = await Promise.all(
+      Array.from({ length: 20 }, () => store.consume?.('client', { now: now + 500, windowMs: 1_000 })),
+    );
 
     expect(first).toEqual({ count: 1, resetAt: now + 1_000 });
     expect(burst.map((entry) => entry?.count)).toEqual(Array.from({ length: 20 }, (_, index) => index + 2));
     expect(burst.every((entry) => entry?.resetAt === now + 1_000)).toBe(true);
     expect(await store.consume?.('other', { now: now + 500, windowMs: 1_000 })).toEqual({
-      count: 1, resetAt: now + 1_500,
+      count: 1,
+      resetAt: now + 1_500,
     });
     expect(await store.consume?.('client', { now: now + 1_000, windowMs: 1_000 })).toEqual({
-      count: 1, resetAt: now + 2_000,
+      count: 1,
+      resetAt: now + 2_000,
     });
     await store.evict(now + 2_000);
     expect(await store.get('client')).toBeUndefined();
@@ -537,7 +555,12 @@ describe('rate-limit memory store key capacity', () => {
   });
 
   it('keeps active counters instead of evicting them for new keys', async () => {
-    const middleware = createRateLimitMiddleware({ keyResolver: clientKeyResolver, limit: 2, maxKeys: 2, windowMs: 60_000 });
+    const middleware = createRateLimitMiddleware({
+      keyResolver: clientKeyResolver,
+      limit: 2,
+      maxKeys: 2,
+      windowMs: 60_000,
+    });
     const next = vi.fn(async () => {});
 
     await middleware.handle(clientContext('a'), next);
@@ -556,7 +579,12 @@ describe('rate-limit memory store key capacity', () => {
   });
 
   it('admits new keys after expired entries free capacity and reports the earliest live deadline', async () => {
-    const middleware = createRateLimitMiddleware({ keyResolver: clientKeyResolver, limit: 1, maxKeys: 2, windowMs: 60_000 });
+    const middleware = createRateLimitMiddleware({
+      keyResolver: clientKeyResolver,
+      limit: 1,
+      maxKeys: 2,
+      windowMs: 60_000,
+    });
     const next = vi.fn(async () => {});
 
     await middleware.handle(clientContext('a'), next);
@@ -580,7 +608,12 @@ describe('rate-limit memory store key capacity', () => {
   });
 
   it('admits exactly maxKeys distinct keys from one concurrent burst', async () => {
-    const middleware = createRateLimitMiddleware({ keyResolver: clientKeyResolver, limit: 1, maxKeys: 3, windowMs: 1_000 });
+    const middleware = createRateLimitMiddleware({
+      keyResolver: clientKeyResolver,
+      limit: 1,
+      maxKeys: 3,
+      windowMs: 1_000,
+    });
     const next = vi.fn(async () => {});
     const contexts = Array.from({ length: 20 }, (_, index) => clientContext(`burst-${index}`));
 
@@ -598,7 +631,8 @@ describe('rate-limit memory store key capacity', () => {
     store.consume?.('b', { now: now + 200, windowMs: 1_000 });
 
     expect(store.consume?.('c', { now: now + 500, windowMs: 1_000 })).toEqual({
-      count: Number.POSITIVE_INFINITY, resetAt: now + 1_000,
+      count: Number.POSITIVE_INFINITY,
+      resetAt: now + 1_000,
     });
     expect(store.get('c')).toBeUndefined();
     expect(store.consume?.('a', { now: now + 500, windowMs: 1_000 })).toEqual({ count: 2, resetAt: now + 1_000 });
@@ -642,12 +676,14 @@ describe('rate-limit memory store key capacity', () => {
   );
 
   it('rejects maxKeys combined with a custom store instead of ignoring it', () => {
-    expect(() => createRateLimitMiddleware({
-      limit: 1,
-      maxKeys: 10,
-      store: createMemoryRateLimitStore(),
-      windowMs: 1_000,
-    })).toThrow(TypeError);
+    expect(() =>
+      createRateLimitMiddleware({
+        limit: 1,
+        maxKeys: 10,
+        store: createMemoryRateLimitStore(),
+        windowMs: 1_000,
+      }),
+    ).toThrow(TypeError);
   });
 
   it('fails closed when a legacy wrapper sets a new key at capacity', async () => {

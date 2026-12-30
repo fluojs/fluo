@@ -4,9 +4,7 @@ import { describe, expect, it } from 'vitest';
 import type { FrameworkRequest, FrameworkResponse, RequestContext } from '../types.js';
 import { Controller, createDispatcher, createHandlerMapping, Get } from '../index.js';
 
-function createRequest(
-  headers: FrameworkRequest['headers'],
-): FrameworkRequest {
+function createRequest(headers: FrameworkRequest['headers']): FrameworkRequest {
   return {
     body: undefined,
     cookies: {},

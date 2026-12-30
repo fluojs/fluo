@@ -54,10 +54,12 @@ describe('duplicate HTTP-copy request state', () => {
     request.path = '/stale';
 
     // Then
-    expect(copyB.consumeFrameworkRequestNativeRouteHandoff({
-      ...request,
-      path: '/',
-    })).toEqual(handoff);
+    expect(
+      copyB.consumeFrameworkRequestNativeRouteHandoff({
+        ...request,
+        path: '/',
+      }),
+    ).toEqual(handoff);
     expect(copyB.consumeFrameworkRequestNativeRouteHandoff(request)).toBeUndefined();
   });
 

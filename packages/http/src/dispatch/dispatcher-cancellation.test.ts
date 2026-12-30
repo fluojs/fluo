@@ -2,13 +2,7 @@ import { Container } from '@fluojs/di';
 import { describe, expect, it, vi } from 'vitest';
 
 import type { FrameworkRequest, FrameworkResponse, Middleware } from '../index.js';
-import {
-  Controller,
-  createDispatcher,
-  createHandlerMapping,
-  Get,
-  getDispatcherFastPathStats,
-} from '../index.js';
+import { Controller, createDispatcher, createHandlerMapping, Get, getDispatcherFastPathStats } from '../index.js';
 
 function createRequest(path: string): FrameworkRequest {
   return {

@@ -65,10 +65,7 @@ describe('compiled route identity', () => {
     const secondHandler = compileHandler(createEquivalentController(), true);
 
     // When
-    const identities = [
-      getCompiledRouteIdentity(firstHandler),
-      getCompiledRouteIdentity(secondHandler),
-    ];
+    const identities = [getCompiledRouteIdentity(firstHandler), getCompiledRouteIdentity(secondHandler)];
 
     // Then
     expect(identities[0]).toBe(identities[1]);

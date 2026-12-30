@@ -19,10 +19,7 @@ import {
 } from './index.js';
 import * as portable from './index.portable.js';
 
-function context(
-  body: unknown,
-  overrides: Partial<FrameworkRequest> = {},
-): ArgumentResolverContext {
+function context(body: unknown, overrides: Partial<FrameworkRequest> = {}): ArgumentResolverContext {
   return {
     handler: {
       controllerToken: class ControllerToken {},
@@ -96,38 +93,33 @@ describe('independent HTTP input policies', () => {
 
     const binder = new DefaultBinder();
     for (const dto of [Strict, StrictAgain]) {
-      await expect(binder.bind(dto, context({ post_title: 'Draft', extra: true })))
-        .rejects.toMatchObject({
-          status: 400,
-          details: [expect.objectContaining({ code: 'UNKNOWN_FIELD', field: 'extra' })],
-        });
+      await expect(binder.bind(dto, context({ post_title: 'Draft', extra: true }))).rejects.toMatchObject({
+        status: 400,
+        details: [expect.objectContaining({ code: 'UNKNOWN_FIELD', field: 'extra' })],
+      });
     }
-    await expect(binder.bind(Projected, context({ post_title: 'Draft', extra: true })))
-      .resolves.toEqual({ title: 'Draft' });
+    await expect(binder.bind(Projected, context({ post_title: 'Draft', extra: true }))).resolves.toEqual({
+      title: 'Draft',
+    });
   });
 
-  it.each([[], ['bad'], 'text', 42, false])(
-    'requires an explicit non-object-to-empty policy for %j',
-    async (body) => {
-      class Strict {
-        @FromBody()
-        @Optional()
-        title = 'default';
-      }
-      @InputPolicy({ nonObjects: 'empty' })
-      class Empty extends Strict {}
+  it.each([[], ['bad'], 'text', 42, false])('requires an explicit non-object-to-empty policy for %j', async (body) => {
+    class Strict {
+      @FromBody()
+      @Optional()
+      title = 'default';
+    }
+    @InputPolicy({ nonObjects: 'empty' })
+    class Empty extends Strict {}
 
-      await expect(new DefaultBinder().bind(Strict, context(body)))
-        .rejects.toMatchObject({
-          status: 400,
-          details: [expect.objectContaining({ code: 'INVALID_BODY' })],
-        });
-      const incoming = context(body);
-      await expect(new DefaultBinder().bind(Empty, incoming))
-        .resolves.toEqual({ title: 'default' });
-      expect(incoming.requestContext.request.body).toBe(body);
-    },
-  );
+    await expect(new DefaultBinder().bind(Strict, context(body))).rejects.toMatchObject({
+      status: 400,
+      details: [expect.objectContaining({ code: 'INVALID_BODY' })],
+    });
+    const incoming = context(body);
+    await expect(new DefaultBinder().bind(Empty, incoming)).resolves.toEqual({ title: 'default' });
+    expect(incoming.requestContext.request.body).toBe(body);
+  });
 
   it('preserves null/absent-body handling and required binding semantics', async () => {
     class OptionalInput {
@@ -141,52 +133,45 @@ describe('independent HTTP input policies', () => {
       title = 'initializer-is-not-a-binding-default';
     }
     for (const body of [undefined, null]) {
-      await expect(new DefaultBinder().bind(OptionalInput, context(body)))
-        .resolves.toEqual({ title: 'default' });
+      await expect(new DefaultBinder().bind(OptionalInput, context(body))).resolves.toEqual({ title: 'default' });
     }
     for (const body of [undefined, null, []]) {
-      await expect(new DefaultBinder().bind(Required, context(body)))
-        .rejects.toMatchObject({
-          details: [expect.objectContaining({ code: 'MISSING_FIELD', field: 'title' })],
-        });
+      await expect(new DefaultBinder().bind(Required, context(body))).rejects.toMatchObject({
+        details: [expect.objectContaining({ code: 'MISSING_FIELD', field: 'title' })],
+      });
     }
   });
 
-  it.each(['__proto__', 'constructor', 'prototype'])(
-    'never strips or empties dangerous own key %s',
-    async (key) => {
-      @InputPolicy({ unknownFields: 'strip', nonObjects: 'empty' })
-      class Projected {
-        @FromBody()
-        @Optional()
-        title = '';
-      }
-      const SchemaInput = createSchemaDto(echo, {
-        fields: { title: { source: 'body' } },
-        policy: { unknownFields: 'strip', nonObjects: 'empty' },
-      });
-      const array: unknown[] = [];
-      Object.defineProperty(array, key, { enumerable: true, value: 'blocked' });
-      expect(Object.hasOwn(array, key)).toBe(true);
-      expect(Object.getOwnPropertyDescriptor(array, key)).toMatchObject({
-        enumerable: true,
-        value: 'blocked',
-      });
+  it.each(['__proto__', 'constructor', 'prototype'])('never strips or empties dangerous own key %s', async (key) => {
+    @InputPolicy({ unknownFields: 'strip', nonObjects: 'empty' })
+    class Projected {
+      @FromBody()
+      @Optional()
+      title = '';
+    }
+    const SchemaInput = createSchemaDto(echo, {
+      fields: { title: { source: 'body' } },
+      policy: { unknownFields: 'strip', nonObjects: 'empty' },
+    });
+    const array: unknown[] = [];
+    Object.defineProperty(array, key, { enumerable: true, value: 'blocked' });
+    expect(Object.hasOwn(array, key)).toBe(true);
+    expect(Object.getOwnPropertyDescriptor(array, key)).toMatchObject({
+      enumerable: true,
+      value: 'blocked',
+    });
 
-      for (const body of [{ title: 'Draft', [key]: 'blocked' }, array]) {
-        await expect(new DefaultBinder().bind(Projected, context(body)))
-          .rejects.toMatchObject({
-            status: 400,
-            details: [expect.objectContaining({ code: 'DANGEROUS_KEY', field: key })],
-          });
-        await expect(new StandardSchemaBinder().bind(SchemaInput, context(body)))
-          .rejects.toMatchObject({
-            status: 400,
-            details: [expect.objectContaining({ code: 'DANGEROUS_KEY', field: key })],
-          });
-      }
-    },
-  );
+    for (const body of [{ title: 'Draft', [key]: 'blocked' }, array]) {
+      await expect(new DefaultBinder().bind(Projected, context(body))).rejects.toMatchObject({
+        status: 400,
+        details: [expect.objectContaining({ code: 'DANGEROUS_KEY', field: key })],
+      });
+      await expect(new StandardSchemaBinder().bind(SchemaInput, context(body))).rejects.toMatchObject({
+        status: 400,
+        details: [expect.objectContaining({ code: 'DANGEROUS_KEY', field: key })],
+      });
+    }
+  });
 
   it('composes route decorators in either order without changing DTO identity or sibling policies', async () => {
     @InputPolicy({ unknownFields: 'strip' })
@@ -240,10 +225,8 @@ describe('independent HTTP input policies', () => {
   });
 
   it('rejects invalid JavaScript policy values during declaration', () => {
-    expect(() => Reflect.apply(InputPolicy, undefined, [{ unknownFields: 'allow' }]))
-      .toThrow(TypeError);
-    expect(() => Reflect.apply(InputPolicy, undefined, [{ nonObjects: 'ignore' }]))
-      .toThrow(TypeError);
+    expect(() => Reflect.apply(InputPolicy, undefined, [{ unknownFields: 'allow' }])).toThrow(TypeError);
+    expect(() => Reflect.apply(InputPolicy, undefined, [{ nonObjects: 'ignore' }])).toThrow(TypeError);
   });
 });
 
@@ -260,11 +243,13 @@ describe('Standard Schema binding', () => {
       if (repeatedQuery === 'reject') {
         await expect(bound).rejects.toMatchObject({
           status: 400,
-          details: [expect.objectContaining({
-            code: 'REPEATED_QUERY',
-            field: 'tags',
-            source: 'query',
-          })],
+          details: [
+            expect.objectContaining({
+              code: 'REPEATED_QUERY',
+              field: 'tags',
+              source: 'query',
+            }),
+          ],
         });
       } else {
         await expect(bound).resolves.toEqual({
@@ -282,8 +267,9 @@ describe('Standard Schema binding', () => {
     });
     const binder = new StandardSchemaBinder();
     await expect(binder.bind(Input, context(undefined))).resolves.toEqual({});
-    await expect(binder.bind(Input, context(undefined, { query: { tag: 'a', extra: 'ignored' } })))
-      .resolves.toEqual({ tags: 'a' });
+    await expect(binder.bind(Input, context(undefined, { query: { tag: 'a', extra: 'ignored' } }))).resolves.toEqual({
+      tags: 'a',
+    });
     const incoming = context(undefined, { query: { tag: ['a', 'b'] } });
     const output = await binder.bind(Input, incoming);
     expect(output).toEqual({ tags: ['a', 'b'] });
@@ -322,23 +308,23 @@ describe('Standard Schema binding', () => {
     policy.unknownFields = 'reject';
     policy.nonObjects = 'reject';
     const binder = new StandardSchemaBinder();
-    await expect(binder.bind(Input, context(
-      { post_title: '  Draft  ', extra: true },
-      { params: { postId: '7' } },
-    ))).resolves.toEqual({ title: 'Draft', id: 7 });
-    await expect(binder.bind(Input, context([], { params: { postId: '8' } })))
-      .resolves.toEqual({ title: 'Untitled', id: 8 });
+    await expect(
+      binder.bind(Input, context({ post_title: '  Draft  ', extra: true }, { params: { postId: '7' } })),
+    ).resolves.toEqual({ title: 'Draft', id: 7 });
+    await expect(binder.bind(Input, context([], { params: { postId: '8' } }))).resolves.toEqual({
+      title: 'Untitled',
+      id: 8,
+    });
     expect(() => new Input()).toThrow(InvariantError);
   });
 
   it('retains strict body defaults for schema tokens', async () => {
     const Input = createSchemaDto(echo, { fields: { title: { source: 'body' } } });
     const binder = new StandardSchemaBinder();
-    await expect(binder.bind(Input, context({ title: 'Draft', extra: true })))
-      .rejects.toMatchObject({
-        status: 400,
-        details: [expect.objectContaining({ code: 'UNKNOWN_FIELD', field: 'extra' })],
-      });
+    await expect(binder.bind(Input, context({ title: 'Draft', extra: true }))).rejects.toMatchObject({
+      status: 400,
+      details: [expect.objectContaining({ code: 'UNKNOWN_FIELD', field: 'extra' })],
+    });
     await expect(binder.bind(Input, context([]))).rejects.toMatchObject({
       status: 400,
       details: [expect.objectContaining({ code: 'INVALID_BODY' })],
@@ -356,34 +342,42 @@ describe('Standard Schema binding', () => {
       },
     };
     const Input = createSchemaDto(failure, { fields: {} });
-    await expect(new StandardSchemaBinder().bind(Input, context(undefined)))
-      .rejects.toMatchObject({
-        status: 400,
-        details: [expect.objectContaining({ code: 'INVALID_FIELD', field: 'posts[0].title' })],
-      });
+    await expect(new StandardSchemaBinder().bind(Input, context(undefined))).rejects.toMatchObject({
+      status: 400,
+      details: [expect.objectContaining({ code: 'INVALID_FIELD', field: 'posts[0].title' })],
+    });
 
     const error = new Error('schema implementation failed');
-    const Throwing = createSchemaDto({
-      '~standard': {
-        version: 1,
-        vendor: 'fluo-test',
-        validate() { throw error; },
+    const Throwing = createSchemaDto(
+      {
+        '~standard': {
+          version: 1,
+          vendor: 'fluo-test',
+          validate() {
+            throw error;
+          },
+        },
       },
-    }, { fields: {} });
-    await expect(new StandardSchemaBinder().bind(Throwing, context(undefined)))
-      .rejects.toBe(error);
+      { fields: {} },
+    );
+    await expect(new StandardSchemaBinder().bind(Throwing, context(undefined))).rejects.toBe(error);
   });
 
   it('treats an empty Standard Schema issues array as HTTP 400, not success or a server error', async () => {
-    const Input = createSchemaDto({
-      '~standard': {
-        version: 1,
-        vendor: 'fluo-test',
-        validate: () => ({ issues: [] }),
+    const Input = createSchemaDto(
+      {
+        '~standard': {
+          version: 1,
+          vendor: 'fluo-test',
+          validate: () => ({ issues: [] }),
+        },
       },
-    }, { fields: {} });
-    await expect(new StandardSchemaBinder().bind(Input, context(undefined)))
-      .rejects.toMatchObject({ status: 400, details: [] });
+      { fields: {} },
+    );
+    await expect(new StandardSchemaBinder().bind(Input, context(undefined))).rejects.toMatchObject({
+      status: 400,
+      details: [],
+    });
   });
 
   it('delegates ordinary DTOs to the supplied Binder with the original context', async () => {
@@ -404,12 +398,16 @@ describe('Standard Schema binding', () => {
   it.each(['__proto__', 'constructor', 'prototype'])(
     'rejects dangerous mapping key %s before handling requests',
     (key) => {
-      expect(() => createSchemaDto(echo, {
-        fields: { [key]: { source: 'body', key: 'safe' } },
-      })).toThrow(TypeError);
-      expect(() => createSchemaDto(echo, {
-        fields: { safe: { source: 'body', key } },
-      })).toThrow(TypeError);
+      expect(() =>
+        createSchemaDto(echo, {
+          fields: { [key]: { source: 'body', key: 'safe' } },
+        }),
+      ).toThrow(TypeError);
+      expect(() =>
+        createSchemaDto(echo, {
+          fields: { safe: { source: 'body', key } },
+        }),
+      ).toThrow(TypeError);
     },
   );
 });

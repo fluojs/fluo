@@ -6,8 +6,16 @@ it('does not transfer an authoritative probe to a request with an independent si
   // Given
   const probe = () => false;
   const request: FrameworkRequest = {
-    body: undefined, cookies: {}, headers: {}, method: 'GET', params: {},
-    path: '/', query: {}, raw: {}, url: '/', isAborted: probe,
+    body: undefined,
+    cookies: {},
+    headers: {},
+    method: 'GET',
+    params: {},
+    path: '/',
+    query: {},
+    raw: {},
+    url: '/',
+    isAborted: probe,
   };
   registerAuthoritativeAbortProbe(request, probe);
   const copiedRequest = { ...request, signal: AbortSignal.abort() };
@@ -19,8 +27,16 @@ it('does not materialize a lazy signal covered by an authoritative abort probe',
   // Given
   const probe = vi.fn(() => false);
   const request: FrameworkRequest = {
-    body: undefined, cookies: {}, headers: {}, method: 'GET', params: {},
-    path: '/', query: {}, raw: {}, url: '/', isAborted: probe,
+    body: undefined,
+    cookies: {},
+    headers: {},
+    method: 'GET',
+    params: {},
+    path: '/',
+    query: {},
+    raw: {},
+    url: '/',
+    isAborted: probe,
   };
   Object.defineProperty(request, 'signal', {
     get() {

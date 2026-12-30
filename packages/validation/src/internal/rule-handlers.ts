@@ -131,12 +131,14 @@ const ruleHandlers: { [K in RuleKind]: RuleHandler<K> } = {
   minDate: {
     defaultCode: 'MIN_DATE',
     describe: (field, rule) => `${field} must be on or after ${rule.value.toISOString()}.`,
-    validate: (rule, value) => value instanceof Date && !Number.isNaN(value.getTime()) && value.getTime() >= rule.value.getTime(),
+    validate: (rule, value) =>
+      value instanceof Date && !Number.isNaN(value.getTime()) && value.getTime() >= rule.value.getTime(),
   },
   maxDate: {
     defaultCode: 'MAX_DATE',
     describe: (field, rule) => `${field} must be on or before ${rule.value.toISOString()}.`,
-    validate: (rule, value) => value instanceof Date && !Number.isNaN(value.getTime()) && value.getTime() <= rule.value.getTime(),
+    validate: (rule, value) =>
+      value instanceof Date && !Number.isNaN(value.getTime()) && value.getTime() <= rule.value.getTime(),
   },
   contains: {
     defaultCode: 'CONTAINS',
@@ -151,7 +153,8 @@ const ruleHandlers: { [K in RuleKind]: RuleHandler<K> } = {
   length: {
     defaultCode: 'LENGTH',
     describe: (field) => `${field} must have a valid length.`,
-    validate: (rule, value) => typeof value === 'string' && value.length >= rule.min && (rule.max === undefined || value.length <= rule.max),
+    validate: (rule, value) =>
+      typeof value === 'string' && value.length >= rule.min && (rule.max === undefined || value.length <= rule.max),
   },
   minLength: {
     defaultCode: 'MIN_LENGTH',
@@ -176,12 +179,14 @@ const ruleHandlers: { [K in RuleKind]: RuleHandler<K> } = {
   arrayContains: {
     defaultCode: 'ARRAY_CONTAINS',
     describe: (field) => `${field} must contain the required values.`,
-    validate: (rule, value) => Array.isArray(value) && rule.values.every((expected: unknown) => value.includes(expected)),
+    validate: (rule, value) =>
+      Array.isArray(value) && rule.values.every((expected: unknown) => value.includes(expected)),
   },
   arrayNotContains: {
     defaultCode: 'ARRAY_NOT_CONTAINS',
     describe: (field) => `${field} contains forbidden values.`,
-    validate: (rule, value) => Array.isArray(value) && rule.values.every((expected: unknown) => !value.includes(expected)),
+    validate: (rule, value) =>
+      Array.isArray(value) && rule.values.every((expected: unknown) => !value.includes(expected)),
   },
   arrayNotEmpty: {
     defaultCode: 'ARRAY_NOT_EMPTY',

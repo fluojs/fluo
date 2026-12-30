@@ -35,11 +35,18 @@ const dtoMetadataCache = new WeakMap<Constructor, CachedDtoMetadata>();
 
 function getDtoBindingMap(target: Constructor): Map<MetadataPropertyKey, DtoFieldBindingMetadata> {
   return new Map(
-    getDtoBindingSchema(target).map((entry: { propertyKey: MetadataPropertyKey; metadata: DtoFieldBindingMetadata }) => [entry.propertyKey, entry.metadata]),
+    getDtoBindingSchema(target).map(
+      (entry: { propertyKey: MetadataPropertyKey; metadata: DtoFieldBindingMetadata }) => [
+        entry.propertyKey,
+        entry.metadata,
+      ],
+    ),
   );
 }
 
-function collectNestedDtoTransforms(dtoValidationSchema: DtoValidationSchema): CachedDtoMetadata['nestedDtoTransforms'] {
+function collectNestedDtoTransforms(
+  dtoValidationSchema: DtoValidationSchema,
+): CachedDtoMetadata['nestedDtoTransforms'] {
   const nestedEntries: CachedDtoMetadata['nestedDtoTransforms'][number][] = [];
 
   for (const entry of dtoValidationSchema) {

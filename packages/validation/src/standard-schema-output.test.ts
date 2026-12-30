@@ -38,10 +38,9 @@ describe('explicit Standard Schema output parsing', () => {
   });
 
   it('returns schema issues, including nested paths, as DtoValidationError', async () => {
-    await expect(parseStandardSchema(
-      z.object({ posts: z.array(z.object({ title: z.string() })) }),
-      { posts: [{ title: 1 }] },
-    )).rejects.toMatchObject({
+    await expect(
+      parseStandardSchema(z.object({ posts: z.array(z.object({ title: z.string() })) }), { posts: [{ title: 1 }] }),
+    ).rejects.toMatchObject({
       name: 'DtoValidationError',
       issues: [expect.objectContaining({ field: 'posts[0].title' })],
     });
@@ -74,8 +73,7 @@ describe('explicit Standard Schema output parsing', () => {
       const schema = {
         '~standard': { version: 1, vendor: 'fluo-test', validate: () => result },
       };
-      await expect(Reflect.apply(parseStandardSchema, undefined, [schema, {}]))
-        .rejects.toBeInstanceOf(TypeError);
+      await expect(Reflect.apply(parseStandardSchema, undefined, [schema, {}])).rejects.toBeInstanceOf(TypeError);
     },
   );
 
@@ -85,8 +83,19 @@ describe('explicit Standard Schema output parsing', () => {
     };
     await expect(parseStandardSchema(schema, {})).resolves.toBeUndefined();
     const error = new Error('schema failure');
-    await expect(parseStandardSchema({
-      '~standard': { version: 1, vendor: 'fluo-test', validate() { throw error; } },
-    }, {})).rejects.toBe(error);
+    await expect(
+      parseStandardSchema(
+        {
+          '~standard': {
+            version: 1,
+            vendor: 'fluo-test',
+            validate() {
+              throw error;
+            },
+          },
+        },
+        {},
+      ),
+    ).rejects.toBe(error);
   });
 });

@@ -29,7 +29,9 @@ const standardSerializationFieldMetadataKey = Symbol.for('fluo.standard.serializ
 
 function getStandardMetadataBag(metadata: unknown): StandardMetadataBag {
   if (metadata === null || metadata === undefined) {
-    throw new Error('Decorator metadata is not available. Ensure your environment supports TC39 decorator metadata (Stage 3).');
+    throw new Error(
+      'Decorator metadata is not available. Ensure your environment supports TC39 decorator metadata (Stage 3).',
+    );
   }
 
   return metadata as StandardMetadataBag;
@@ -37,7 +39,9 @@ function getStandardMetadataBag(metadata: unknown): StandardMetadataBag {
 
 function getFieldMetadataMap(metadata: unknown): Map<MetadataPropertyKey, SerializationFieldMetadata> {
   const bag = getStandardMetadataBag(metadata);
-  const current = bag[standardSerializationFieldMetadataKey] as Map<MetadataPropertyKey, SerializationFieldMetadata> | undefined;
+  const current = bag[standardSerializationFieldMetadataKey] as
+    | Map<MetadataPropertyKey, SerializationFieldMetadata>
+    | undefined;
 
   if (current && Object.hasOwn(bag, standardSerializationFieldMetadataKey)) {
     return current;
@@ -132,7 +136,9 @@ export function getClassSerializationOptions(constructor: Function): ClassSerial
  * @param constructor The constructor.
  * @returns The get field serialization metadata result.
  */
-export function getFieldSerializationMetadata(constructor: Function): Map<MetadataPropertyKey, SerializationFieldMetadata> {
+export function getFieldSerializationMetadata(
+  constructor: Function,
+): Map<MetadataPropertyKey, SerializationFieldMetadata> {
   const merged = new Map<MetadataPropertyKey, SerializationFieldMetadata>();
 
   for (const bag of getConstructorMetadataBags(constructor)) {

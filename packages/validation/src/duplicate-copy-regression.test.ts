@@ -17,9 +17,10 @@ describe('DTO validation duplicate-copy contract', () => {
   it.each([null, 123, false, {}, []].map((field) => ({ field })))(
     'isDtoValidationError rejects a non-string field $field with a valid source',
     ({ field }) => {
-      const error = Reflect.construct(DtoValidationError, ['Invalid input.', [
-        { code: 'INVALID_NAME', message: 'Name is invalid.', field, source: 'body' },
-      ]]);
+      const error = Reflect.construct(DtoValidationError, [
+        'Invalid input.',
+        [{ code: 'INVALID_NAME', message: 'Name is invalid.', field, source: 'body' }],
+      ]);
 
       expect(isDtoValidationError(error)).toBe(false);
     },
@@ -28,9 +29,10 @@ describe('DTO validation duplicate-copy contract', () => {
   it.each(['invalid-source', '', null, 123, false, {}, []].map((source) => ({ source })))(
     'isDtoValidationError rejects an unsupported source $source with a valid field',
     ({ source }) => {
-      const error = Reflect.construct(DtoValidationError, ['Invalid input.', [
-        { code: 'INVALID_NAME', message: 'Name is invalid.', field: 'name', source },
-      ]]);
+      const error = Reflect.construct(DtoValidationError, [
+        'Invalid input.',
+        [{ code: 'INVALID_NAME', message: 'Name is invalid.', field: 'name', source }],
+      ]);
 
       expect(isDtoValidationError(error)).toBe(false);
     },
@@ -57,21 +59,31 @@ describe('DTO validation duplicate-copy contract', () => {
     expect(error.issues[0]).toBe(issue);
   });
 
-  it.each([
-    undefined, null, {}, 'issues',
-    [null], [123], ['issue'], [[]],
-    [{}], [{ code: 'INVALID_NAME' }], [{ message: 'Name is invalid.' }],
-    [{ code: 123, message: 'Name is invalid.' }],
-    [{ code: 'INVALID_NAME', message: 123 }],
+  it.each(
     [
-      { code: 'VALID', message: 'Valid.' },
-      { code: 'INVALID', message: 'Invalid.', field: null },
-    ],
-    [
-      { code: 'VALID', message: 'Valid.' },
-      { code: 'INVALID', message: 'Invalid.', source: null },
-    ],
-  ].map((issues) => ({ issues })))('isDtoValidationError rejects malformed issues $issues', ({ issues }) => {
+      undefined,
+      null,
+      {},
+      'issues',
+      [null],
+      [123],
+      ['issue'],
+      [[]],
+      [{}],
+      [{ code: 'INVALID_NAME' }],
+      [{ message: 'Name is invalid.' }],
+      [{ code: 123, message: 'Name is invalid.' }],
+      [{ code: 'INVALID_NAME', message: 123 }],
+      [
+        { code: 'VALID', message: 'Valid.' },
+        { code: 'INVALID', message: 'Invalid.', field: null },
+      ],
+      [
+        { code: 'VALID', message: 'Valid.' },
+        { code: 'INVALID', message: 'Invalid.', source: null },
+      ],
+    ].map((issues) => ({ issues })),
+  )('isDtoValidationError rejects malformed issues $issues', ({ issues }) => {
     const error = Reflect.construct(DtoValidationError, ['Invalid input.', issues]);
 
     expect(isDtoValidationError(error)).toBe(false);

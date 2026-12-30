@@ -12,22 +12,8 @@ import {
 } from '@fluojs/validation';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import {
-  Convert,
-  FromBody,
-  FromCookie,
-  FromFiles,
-  FromHeader,
-  FromPath,
-  FromQuery,
-  Optional,
-} from '../decorators.js';
-import type {
-  ArgumentResolverContext,
-  FrameworkRequest,
-  FrameworkRequestFile,
-  FrameworkResponse,
-} from '../types.js';
+import { Convert, FromBody, FromCookie, FromFiles, FromHeader, FromPath, FromQuery, Optional } from '../decorators.js';
+import type { ArgumentResolverContext, FrameworkRequest, FrameworkRequestFile, FrameworkResponse } from '../types.js';
 import { DefaultBinder } from './binding.js';
 import { getCompiledDtoBindingPlan } from './dto-binding-plan.js';
 import { HttpDtoValidationAdapter } from './dto-validation-adapter.js';
@@ -217,18 +203,29 @@ describe('DefaultBinder', () => {
               expect(bound).toBeInstanceOf(RequiredInput);
               expect(bound).toEqual({ value: 'own' });
               if (mode === 'global' || mode === 'both') {
-                expect(globalConvert).toHaveBeenLastCalledWith('own', expect.objectContaining({
-                  key, propertyKey: 'value', source,
-                }));
+                expect(globalConvert).toHaveBeenLastCalledWith(
+                  'own',
+                  expect.objectContaining({
+                    key,
+                    propertyKey: 'value',
+                    source,
+                  }),
+                );
               }
               if (mode === 'field' || mode === 'both') {
-                expect(fieldConvert).toHaveBeenLastCalledWith('own', expect.objectContaining({
-                  key, propertyKey: 'value', source,
-                }));
+                expect(fieldConvert).toHaveBeenLastCalledWith(
+                  'own',
+                  expect.objectContaining({
+                    key,
+                    propertyKey: 'value',
+                    source,
+                  }),
+                );
               }
               if (mode === 'both') {
-                expect(globalConvert.mock.invocationCallOrder.at(-1))
-                  .toBeLessThan(fieldConvert.mock.invocationCallOrder.at(-1) as number);
+                expect(globalConvert.mock.invocationCallOrder.at(-1)).toBeLessThan(
+                  fieldConvert.mock.invocationCallOrder.at(-1) as number,
+                );
               }
             }
             expect(context.requestContext.request).toBe(request);
@@ -258,7 +255,7 @@ describe('DefaultBinder', () => {
           const array = ['first', 'second'];
           const context = createContext(createRequest({ [requestKey]: { alias: array } }));
 
-          const bound = await binder.bind(RequiredInput, context) as InstanceType<typeof RequiredInput>;
+          const bound = (await binder.bind(RequiredInput, context)) as InstanceType<typeof RequiredInput>;
 
           expect(bound.value).toBe(array);
         });
@@ -499,9 +496,7 @@ describe('DefaultBinder', () => {
 
     const binder = new DefaultBinder();
 
-    await expect(
-      binder.bind(RequiredUploadRequest, createContext(createRequest())),
-    ).rejects.toMatchObject({
+    await expect(binder.bind(RequiredUploadRequest, createContext(createRequest()))).rejects.toMatchObject({
       details: [
         {
           code: 'MISSING_FIELD',
@@ -512,10 +507,7 @@ describe('DefaultBinder', () => {
       status: 400,
     });
 
-    const absent = (await binder.bind(
-      OptionalUploadRequest,
-      createContext(createRequest()),
-    )) as OptionalUploadRequest;
+    const absent = (await binder.bind(OptionalUploadRequest, createContext(createRequest()))) as OptionalUploadRequest;
     const unmatched = (await binder.bind(
       OptionalUploadRequest,
       createContext(
@@ -705,10 +697,14 @@ describe('DefaultBinder', () => {
     // When
     const binding = binder.bind(
       SearchUsersRequest,
-      createContext(createRequest({ query: { id: '42' } }), async <T>(token: Token<T>) => {
-        expect(token).toBe(RegisteredConverter);
-        throw providerFailure;
-      }, (token) => token === RegisteredConverter),
+      createContext(
+        createRequest({ query: { id: '42' } }),
+        async <T>(token: Token<T>) => {
+          expect(token).toBe(RegisteredConverter);
+          throw providerFailure;
+        },
+        (token) => token === RegisteredConverter,
+      ),
     );
 
     // Then
@@ -740,13 +736,10 @@ describe('DefaultBinder', () => {
       id = '';
     }
 
-    const context = createContext(
-      createRequest({ query: { id: '42' } }),
-      async <T>(token: Token<T>) => {
-        expect(token).toBe(FacadeConverter);
-        return resolvedConverter as T;
-      },
-    );
+    const context = createContext(createRequest({ query: { id: '42' } }), async <T>(token: Token<T>) => {
+      expect(token).toBe(FacadeConverter);
+      return resolvedConverter as T;
+    });
     const resolve = context.requestContext.container.resolve.bind(context.requestContext.container);
     const container: RequestScopeContainer = {
       async dispose() {
@@ -909,11 +902,9 @@ describe('HttpDtoValidationAdapter', () => {
     const validator = new HttpDtoValidationAdapter();
 
     // When
-    const result = validator.materialize(
-      { extra: true, name: 'Ada' },
-      CreateUserRequest,
-      { undeclaredProperties: 'reject' },
-    );
+    const result = validator.materialize({ extra: true, name: 'Ada' }, CreateUserRequest, {
+      undeclaredProperties: 'reject',
+    });
 
     // Then
     await expect(result).rejects.toMatchObject({

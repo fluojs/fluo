@@ -161,12 +161,7 @@ describe('serialize', () => {
     }
 
     expect(
-      serialize(
-        new UserView(
-          new ProfileView('alpha', 'hidden-1'),
-          [new ProfileView('beta', 'hidden-2')],
-        ),
-      ),
+      serialize(new UserView(new ProfileView('alpha', 'hidden-1'), [new ProfileView('beta', 'hidden-2')])),
     ).toEqual({
       profile: { nickname: 'alpha' },
       profiles: [{ nickname: 'beta' }],

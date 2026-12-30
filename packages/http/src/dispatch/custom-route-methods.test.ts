@@ -2,15 +2,7 @@ import { Container } from '@fluojs/di';
 import { IsString, MinLength } from '@fluojs/validation';
 import { describe, expect, it } from 'vitest';
 
-import {
-  Controller,
-  createDispatcher,
-  createHandlerMapping,
-  FromBody,
-  Query,
-  RequestDto,
-  Route,
-} from '../index.js';
+import { Controller, createDispatcher, createHandlerMapping, FromBody, Query, RequestDto, Route } from '../index.js';
 import type { FrameworkRequest, FrameworkResponse } from '../types.js';
 
 function createResponse(): FrameworkResponse & { body?: unknown } {
@@ -128,12 +120,14 @@ describe('custom HTTP route method dispatch', () => {
     expect(response.body).toEqual({
       error: {
         code: 'BAD_REQUEST',
-        details: [{
-          code: 'VALUE_REQUIRED',
-          field: 'value',
-          message: 'value is required',
-          source: 'body',
-        }],
+        details: [
+          {
+            code: 'VALUE_REQUIRED',
+            field: 'value',
+            message: 'value is required',
+            source: 'body',
+          },
+        ],
         message: 'Validation failed.',
         meta: undefined,
         requestId: `request-${method.toLowerCase()}`,

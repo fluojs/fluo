@@ -24,9 +24,7 @@ describe('DTO materialization cycle guards', () => {
     payload.child = payload;
 
     // When / Then
-    await expect(
-      new DefaultValidator().materialize(payload, NodeDto),
-    ).rejects.toMatchObject({
+    await expect(new DefaultValidator().materialize(payload, NodeDto)).rejects.toMatchObject({
       issues: [{ code: 'INVALID_NESTED', field: 'child', message: 'child contains invalid nested data.' }],
     });
     expect(constructorRuns).toBe(1);
@@ -54,9 +52,7 @@ describe('DTO materialization cycle guards', () => {
     payload.child = payload;
 
     // When / Then
-    await expect(
-      new DefaultValidator().materialize(payload, RootDto),
-    ).rejects.toMatchObject({
+    await expect(new DefaultValidator().materialize(payload, RootDto)).rejects.toMatchObject({
       issues: [{ code: 'INVALID_NESTED', field: 'child', message: 'child contains invalid nested data.' }],
     });
     expect(childConstructorRuns).toBe(0);
@@ -91,14 +87,14 @@ describe('DTO materialization cycle guards', () => {
     parent.child = { name: 'child', parent };
 
     // When / Then
-    await expect(
-      new DefaultValidator().materialize(parent, ParentDto),
-    ).rejects.toMatchObject({
-      issues: [{
-        code: 'INVALID_NESTED',
-        field: 'child.parent',
-        message: 'child.parent contains invalid nested data.',
-      }],
+    await expect(new DefaultValidator().materialize(parent, ParentDto)).rejects.toMatchObject({
+      issues: [
+        {
+          code: 'INVALID_NESTED',
+          field: 'child.parent',
+          message: 'child.parent contains invalid nested data.',
+        },
+      ],
     });
     expect(alternateParentConstructorRuns).toBe(0);
   });
@@ -139,14 +135,14 @@ describe('DTO materialization cycle guards', () => {
     parent.child = child;
 
     // When / Then
-    await expect(
-      new DefaultValidator().materialize(parent, ParentDto),
-    ).rejects.toMatchObject({
-      issues: [{
-        code: 'INVALID_NESTED',
-        field: 'child.parent',
-        message: 'child.parent contains invalid nested data.',
-      }],
+    await expect(new DefaultValidator().materialize(parent, ParentDto)).rejects.toMatchObject({
+      issues: [
+        {
+          code: 'INVALID_NESTED',
+          field: 'child.parent',
+          message: 'child.parent contains invalid nested data.',
+        },
+      ],
     });
     expect(parentConstructorRuns).toBe(1);
     expect(childConstructorRuns).toBe(1);
@@ -171,14 +167,14 @@ describe('DTO materialization cycle guards', () => {
     parent.children.push(child);
 
     // When / Then
-    await expect(
-      new DefaultValidator().materialize(parent, ParentDto),
-    ).rejects.toMatchObject({
-      issues: [{
-        code: 'INVALID_NESTED',
-        field: 'children[0].parent',
-        message: 'children[0].parent contains invalid nested data.',
-      }],
+    await expect(new DefaultValidator().materialize(parent, ParentDto)).rejects.toMatchObject({
+      issues: [
+        {
+          code: 'INVALID_NESTED',
+          field: 'children[0].parent',
+          message: 'children[0].parent contains invalid nested data.',
+        },
+      ],
     });
   });
 

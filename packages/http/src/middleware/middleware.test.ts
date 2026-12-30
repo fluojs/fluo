@@ -2,7 +2,13 @@ import { describe, expect, it } from 'vitest';
 import { Container } from '@fluojs/di';
 
 import type { FrameworkResponse, Middleware, MiddlewareContext, MiddlewareLike, Next } from '../types.js';
-import { forRoutes, isMiddlewareRouteConfig, matchRoutePattern, normalizeRoutePattern, runMiddlewareChain } from './middleware.js';
+import {
+  forRoutes,
+  isMiddlewareRouteConfig,
+  matchRoutePattern,
+  normalizeRoutePattern,
+  runMiddlewareChain,
+} from './middleware.js';
 
 function createResponse(): FrameworkResponse {
   return {
@@ -60,7 +66,9 @@ describe('matchRoutePattern', () => {
 
 describe('isMiddlewareRouteConfig', () => {
   it('returns true for a MiddlewareRouteConfig object', () => {
-    class SomeMW { async handle() {} }
+    class SomeMW {
+      async handle() {}
+    }
     const config: MiddlewareLike = { middleware: SomeMW, routes: ['/users'] };
     expect(isMiddlewareRouteConfig(config)).toBe(true);
   });
@@ -76,13 +84,17 @@ describe('isMiddlewareRouteConfig', () => {
   });
 
   it('returns false for a constructor/class token', () => {
-    class SomeMW { async handle() {} }
+    class SomeMW {
+      async handle() {}
+    }
     const token: MiddlewareLike = SomeMW as any;
     expect(isMiddlewareRouteConfig(token)).toBe(false);
   });
 
   it('returns true for empty routes array', () => {
-    class SomeMW { async handle() {} }
+    class SomeMW {
+      async handle() {}
+    }
     const config: MiddlewareLike = { middleware: SomeMW, routes: [] };
     expect(isMiddlewareRouteConfig(config)).toBe(true);
   });
@@ -115,30 +127,33 @@ describe('forRoutes', () => {
 });
 
 describe('matchRoute behavior via runMiddlewareChain', () => {
-  it.each(['/', '/users', '/users/42', '//users///42/'])('runs root wildcard middleware before terminal for %s', async (path) => {
-    const events: string[] = [];
+  it.each(['/', '/users', '/users/42', '//users///42/'])(
+    'runs root wildcard middleware before terminal for %s',
+    async (path) => {
+      const events: string[] = [];
 
-    class AuthMiddleware implements Middleware {
-      async handle(_context: MiddlewareContext, next: Next) {
-        events.push('auth');
-        await next();
-        events.push('auth:after');
+      class AuthMiddleware implements Middleware {
+        async handle(_context: MiddlewareContext, next: Next) {
+          events.push('auth');
+          await next();
+          events.push('auth:after');
+        }
       }
-    }
 
-    const container = new Container().register(AuthMiddleware);
-    const context = {
-      request: { path },
-      requestContext: { container },
-      response: createResponse(),
-    } as unknown as MiddlewareContext;
+      const container = new Container().register(AuthMiddleware);
+      const context = {
+        request: { path },
+        requestContext: { container },
+        response: createResponse(),
+      } as unknown as MiddlewareContext;
 
-    await runMiddlewareChain([forRoutes(AuthMiddleware, '/*')], context, async () => {
-      events.push('terminal');
-    });
+      await runMiddlewareChain([forRoutes(AuthMiddleware, '/*')], context, async () => {
+        events.push('terminal');
+      });
 
-    expect(events).toEqual(['auth', 'terminal', 'auth:after']);
-  });
+      expect(events).toEqual(['auth', 'terminal', 'auth:after']);
+    },
+  );
 
   it('normalizes trailing slashes for exact matching', async () => {
     const events: string[] = [];

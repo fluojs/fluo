@@ -2,15 +2,8 @@ import { Scope as ScopeDecorator } from '@fluojs/core';
 import { Container } from '@fluojs/di';
 import { describe, expect, it, vi } from 'vitest';
 
-import type {
-  FrameworkResponse,
-  HttpErrorRepresentationContext,
-} from '../index.js';
-import {
-  createRequest,
-  createResponse,
-  createTestDispatcher,
-} from './error-representation.test-fixture.js';
+import type { FrameworkResponse, HttpErrorRepresentationContext } from '../index.js';
+import { createRequest, createResponse, createTestDispatcher } from './error-representation.test-fixture.js';
 
 class CountingContainer extends Container {
   requestScopeDisposeCount = 0;
@@ -30,11 +23,14 @@ describe('HTTP error representation lifecycle', () => {
   it('falls back once to the original canonical JSON outcome when the HTML provider fails', async () => {
     const representationFailure = new Error('representation failed');
     const logger = { error: vi.fn() };
-    const { dispatcher } = createTestDispatcher({
-      render() {
-        throw representationFailure;
+    const { dispatcher } = createTestDispatcher(
+      {
+        render() {
+          throw representationFailure;
+        },
       },
-    }, { logger });
+      { logger },
+    );
     const response = createResponse();
 
     await dispatcher.dispatch(createRequest('/missing', 'text/html'), response);
@@ -52,11 +48,14 @@ describe('HTTP error representation lifecycle', () => {
   it('propagates response writer failures without retrying through canonical JSON fallback', async () => {
     const writerFailure = new Error('response writer failed');
     const logger = { error: vi.fn() };
-    const { dispatcher } = createTestDispatcher({
-      render() {
-        return '<main>not written</main>';
+    const { dispatcher } = createTestDispatcher(
+      {
+        render() {
+          return '<main>not written</main>';
+        },
       },
-    }, { logger });
+      { logger },
+    );
     const response = createResponse();
     response.send = vi.fn(() => {
       throw writerFailure;

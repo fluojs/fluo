@@ -53,23 +53,28 @@ describe('createCorsMiddleware', () => {
         `varies ${method} CORS responses by Origin for ${policy} policies with origin %s`,
         async (requestOrigin) => {
           const callbackInputs: Array<string | undefined> = [];
-          const allowOrigin: CorsOptions['allowOrigin'] = policy === 'array'
-            ? ['https://app.example.com']
-            : (origin) => {
-              callbackInputs.push(origin);
-              return policy === 'wildcard function'
-                ? '*'
-                : origin === 'https://app.example.com' ? origin : undefined;
-            };
+          const allowOrigin: CorsOptions['allowOrigin'] =
+            policy === 'array'
+              ? ['https://app.example.com']
+              : (origin) => {
+                  callbackInputs.push(origin);
+                  return policy === 'wildcard function'
+                    ? '*'
+                    : origin === 'https://app.example.com'
+                      ? origin
+                      : undefined;
+                };
           const middleware = createCorsMiddleware({ allowOrigin });
           const response = createResponse();
           let reachedNext = false;
 
           await middleware.handle(
             {
-              request: createRequest(method, requestOrigin, method === 'OPTIONS'
-                ? { 'access-control-request-method': 'GET' }
-                : {}),
+              request: createRequest(
+                method,
+                requestOrigin,
+                method === 'OPTIONS' ? { 'access-control-request-method': 'GET' } : {},
+              ),
               requestContext: {} as never,
               response,
             },
@@ -78,9 +83,12 @@ describe('createCorsMiddleware', () => {
             },
           );
 
-          const expectedOrigin = policy === 'wildcard function'
-            ? '*'
-            : requestOrigin === 'https://app.example.com' ? requestOrigin : undefined;
+          const expectedOrigin =
+            policy === 'wildcard function'
+              ? '*'
+              : requestOrigin === 'https://app.example.com'
+                ? requestOrigin
+                : undefined;
           expect(response.headers['Access-Control-Allow-Origin']).toBe(expectedOrigin);
           expect(response.headers.Vary).toBe('Origin');
           expect(callbackInputs).toEqual(policy === 'array' ? [] : [requestOrigin]);
@@ -100,9 +108,11 @@ describe('createCorsMiddleware', () => {
 
         await middleware.handle(
           {
-            request: createRequest(method, 'https://app.example.com', method === 'OPTIONS'
-              ? { 'access-control-request-method': 'GET' }
-              : {}),
+            request: createRequest(
+              method,
+              'https://app.example.com',
+              method === 'OPTIONS' ? { 'access-control-request-method': 'GET' } : {},
+            ),
             requestContext: {} as never,
             response,
           },
@@ -197,9 +207,7 @@ describe('createCorsMiddleware', () => {
   });
 
   it('throws at config time when allowCredentials is true and allowOrigin is omitted (defaults to "*")', () => {
-    expect(() => createCorsMiddleware({ allowCredentials: true })).toThrow(
-      'allowCredentials cannot be true',
-    );
+    expect(() => createCorsMiddleware({ allowCredentials: true })).toThrow('allowCredentials cannot be true');
   });
 
   it('throws at request time when allowCredentials is true and allowOrigin function returns "*"', async () => {

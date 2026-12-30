@@ -17,7 +17,9 @@ it('projects an actual DTO rejection without changing canonical JSON', async () 
   class Save {
     @Post('/')
     @RequestDto(Input)
-    save() { return {}; }
+    save() {
+      return {};
+    }
   }
   const project = () => ({ fieldErrors: { name: ['Name must have three characters.'] }, formErrors: [] });
   const container = new Container();
@@ -31,14 +33,20 @@ it('projects an actual DTO rejection without changing canonical JSON', async () 
     },
   });
   try {
-    const request = { ...createRequest('/save', 'application/vnd.fluo.form+json;v=1', 'POST'), body: { display_name: 'x' } };
+    const request = {
+      ...createRequest('/save', 'application/vnd.fluo.form+json;v=1', 'POST'),
+      body: { display_name: 'x' },
+    };
     // When: an actual DTO rejection negotiates a bounded form projection.
     const enhanced = createResponse();
     await app.dispatch(request, enhanced);
     // Then: the HTTP error status remains, but no submitted value or arbitrary exception is shipped.
     expect(enhanced.statusCode).toBe(400);
     expect(enhanced.body).toEqual({
-      version: 1, outcome: 'validation', fieldErrors: { name: ['Name must have three characters.'] }, formErrors: [],
+      version: 1,
+      outcome: 'validation',
+      fieldErrors: { name: ['Name must have three characters.'] },
+      formErrors: [],
     });
     const json = createResponse();
     await app.dispatch({ ...request, headers: { accept: 'application/json' } }, json);
@@ -52,14 +60,28 @@ it('does not relabel a generic 400 as validated input rejection', async () => {
   const container = new Container();
   let projections = 0;
   const response = createResponse();
-  await writeErrorResponse(new BadRequestException('Generic error', {
-    details: [{ field: 'name', code: 'GENERIC_ERROR', message: 'Untrusted secret body' }],
-  }), {
-    container, metadata: {}, request: createRequest('/save', 'application/vnd.fluo.form+json;v=1', 'POST'), response,
-  }, { representation: { html: { render: () => '<main>Submission refused</main>' }, form: { project: () => {
-    projections++;
-    return { fieldErrors: { name: ['Should not project'] }, formErrors: [] };
-  } } } });
+  await writeErrorResponse(
+    new BadRequestException('Generic error', {
+      details: [{ field: 'name', code: 'GENERIC_ERROR', message: 'Untrusted secret body' }],
+    }),
+    {
+      container,
+      metadata: {},
+      request: createRequest('/save', 'application/vnd.fluo.form+json;v=1', 'POST'),
+      response,
+    },
+    {
+      representation: {
+        html: { render: () => '<main>Submission refused</main>' },
+        form: {
+          project: () => {
+            projections++;
+            return { fieldErrors: { name: ['Should not project'] }, formErrors: [] };
+          },
+        },
+      },
+    },
+  );
   expect(projections).toBe(0);
   expect(response.statusCode).toBe(400);
   expect(response.body).toMatchObject({ error: { code: 'BAD_REQUEST' } });
@@ -70,14 +92,24 @@ it('does not relabel a generic 400 as validated input rejection', async () => {
 it('negotiates an explicit safe domain form rejection through the HTTP error writer', async () => {
   const container = new Container();
   const response = createResponse();
-  await writeErrorResponse(HttpFormRejection.create({
-    fieldErrors: {}, formErrors: ['The product is already reserved.'],
-  }), {
-    container, metadata: {}, request: createRequest('/save', 'application/vnd.fluo.form+json;v=1', 'POST'), response,
-  });
+  await writeErrorResponse(
+    HttpFormRejection.create({
+      fieldErrors: {},
+      formErrors: ['The product is already reserved.'],
+    }),
+    {
+      container,
+      metadata: {},
+      request: createRequest('/save', 'application/vnd.fluo.form+json;v=1', 'POST'),
+      response,
+    },
+  );
   expect(response.statusCode).toBe(400);
   expect(response.body).toEqual({
-    version: 1, outcome: 'validation', fieldErrors: {}, formErrors: ['The product is already reserved.'],
+    version: 1,
+    outcome: 'validation',
+    fieldErrors: {},
+    formErrors: ['The product is already reserved.'],
   });
   expect(response.headers.Vary).toBe('Accept');
   await container.dispose();
@@ -87,8 +119,10 @@ it('bounds field projections and rejects unknown shapes without copying arbitrar
   expect(parseHttpFormErrors({ fieldErrors: { name: ['x'.repeat(257)] }, formErrors: [] })).toBeUndefined();
   expect(parseHttpFormErrors({ fieldErrors: { name: ['Safe'] }, formErrors: 'Not an array' })).toBeUndefined();
   expect(parseHttpFormErrors({ fieldErrors: { 'unsafe[secret]': ['Safe'] }, formErrors: [] })).toBeUndefined();
-  expect(parseHttpFormErrors({ fieldErrors: { name: ['Safe'] }, formErrors: [], password: 'secret' }))
-    .toEqual({ fieldErrors: { name: ['Safe'] }, formErrors: [] });
+  expect(parseHttpFormErrors({ fieldErrors: { name: ['Safe'] }, formErrors: [], password: 'secret' })).toEqual({
+    fieldErrors: { name: ['Safe'] },
+    formErrors: [],
+  });
 });
 
 it('does not start form projection after abort or rewrite a committed response', async () => {
@@ -99,8 +133,16 @@ it('does not start form projection after abort or rewrite a committed response',
   const committed = createResponse();
   committed.send('owned');
   const error = HttpFormRejection.create({ fieldErrors: {}, formErrors: ['Safe'] });
-  const context = { container, metadata: {}, request: createRequest('/save', 'application/vnd.fluo.form+json;v=1', 'POST') };
-  await writeErrorResponse(error, { ...context, request: { ...context.request, signal: controller.signal }, response: aborted });
+  const context = {
+    container,
+    metadata: {},
+    request: createRequest('/save', 'application/vnd.fluo.form+json;v=1', 'POST'),
+  };
+  await writeErrorResponse(error, {
+    ...context,
+    request: { ...context.request, signal: controller.signal },
+    response: aborted,
+  });
   await writeErrorResponse(error, { ...context, response: committed });
   expect(aborted.committed).toBe(false);
   expect(committed.body).toBe('owned');
@@ -110,21 +152,31 @@ it('does not start form projection after abort or rewrite a committed response',
 it.each(['throws', 'oversized'] as const)('retains canonical status when a safe form projection %s', async (mode) => {
   const container = new Container();
   const response = createResponse();
-  const error = new BadRequestException('Rejected DTO', { details: [{ field: 'name', code: 'INVALID', message: 'Safe rejection' }] });
-  const logger = { error: vi.fn() };
-  await writeErrorResponse(error, {
-    container, metadata: { [HTTP_FORM_VALIDATION]: error },
-    request: createRequest('/save', 'application/vnd.fluo.form+json;v=1', 'POST'), response,
-  }, {
-    logger,
-    representation: {
-      html: { render: () => '<main>Rejected input</main>' },
-      form: { project: () => {
-        if (mode === 'throws') throw new Error('Projection unavailable');
-        return { fieldErrors: { name: ['x'.repeat(257)] }, formErrors: [] };
-      } },
-    },
+  const error = new BadRequestException('Rejected DTO', {
+    details: [{ field: 'name', code: 'INVALID', message: 'Safe rejection' }],
   });
+  const logger = { error: vi.fn() };
+  await writeErrorResponse(
+    error,
+    {
+      container,
+      metadata: { [HTTP_FORM_VALIDATION]: error },
+      request: createRequest('/save', 'application/vnd.fluo.form+json;v=1', 'POST'),
+      response,
+    },
+    {
+      logger,
+      representation: {
+        html: { render: () => '<main>Rejected input</main>' },
+        form: {
+          project: () => {
+            if (mode === 'throws') throw new Error('Projection unavailable');
+            return { fieldErrors: { name: ['x'.repeat(257)] }, formErrors: [] };
+          },
+        },
+      },
+    },
+  );
   expect(response.statusCode).toBe(400);
   expect(response.headers['Content-Type']).toBe('application/json; charset=utf-8');
   expect(response.body).toMatchObject({ error: { status: 400, code: 'BAD_REQUEST' } });

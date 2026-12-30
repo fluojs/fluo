@@ -7,10 +7,24 @@ import type {
   ValidationDecoratorOptions,
 } from '@fluojs/core/request-pipeline';
 
-import { createArrayValidationDecorator, createFlagValidationDecorator, createValidationDecorator, createValidationOptionsWithConfigDecorator, createValidatorJsDecorator } from './internal/decorator-factories.js';
-import { appendStandardClassValidationRule, type ClassDecoratorFn, type FieldDecoratorFn } from './internal/decorator-metadata.js';
+import {
+  createArrayValidationDecorator,
+  createFlagValidationDecorator,
+  createValidationDecorator,
+  createValidationOptionsWithConfigDecorator,
+  createValidatorJsDecorator,
+} from './internal/decorator-factories.js';
+import {
+  appendStandardClassValidationRule,
+  type ClassDecoratorFn,
+  type FieldDecoratorFn,
+} from './internal/decorator-metadata.js';
 import { normalizeEnumValues } from './internal/enum-values.js';
-import { createClassValidatorFromStandardSchema, isStandardSchemaLike, type StandardSchemaV1Like } from './standard-schema.js';
+import {
+  createClassValidatorFromStandardSchema,
+  isStandardSchemaLike,
+  type StandardSchemaV1Like,
+} from './standard-schema.js';
 
 type ValidateClassInput = CustomClassValidator | StandardSchemaV1Like;
 
@@ -85,7 +99,11 @@ export const IsOptional = createFlagValidationDecorator((options) => ({ kind: 'o
  * @param options Optional validation behavior (`message`, `code`, `each`).
  * @returns A field decorator that registers an equality rule.
  */
-export const Equals = createValidationOptionsWithConfigDecorator<unknown>((value, options) => ({ kind: 'equals', value, ...options }));
+export const Equals = createValidationOptionsWithConfigDecorator<unknown>((value, options) => ({
+  kind: 'equals',
+  value,
+  ...options,
+}));
 /**
  * Validates that the decorated field does not strictly equal the forbidden value.
  *
@@ -93,7 +111,11 @@ export const Equals = createValidationOptionsWithConfigDecorator<unknown>((value
  * @param options Optional validation behavior (`message`, `code`, `each`).
  * @returns A field decorator that registers an inequality rule.
  */
-export const NotEquals = createValidationOptionsWithConfigDecorator<unknown>((value, options) => ({ kind: 'notEquals', value, ...options }));
+export const NotEquals = createValidationOptionsWithConfigDecorator<unknown>((value, options) => ({
+  kind: 'notEquals',
+  value,
+  ...options,
+}));
 /**
  * Validates that the decorated field is empty.
  *
@@ -123,7 +145,11 @@ export const IsIn = createArrayValidationDecorator<unknown>((values, options) =>
  * @param options Optional validation behavior (`message`, `code`, `each`).
  * @returns A field decorator that registers an exclusion rule.
  */
-export const IsNotIn = createArrayValidationDecorator<unknown>((values, options) => ({ kind: 'notIn', values, ...options }));
+export const IsNotIn = createArrayValidationDecorator<unknown>((values, options) => ({
+  kind: 'notIn',
+  values,
+  ...options,
+}));
 /**
  * Validates that the decorated field is a `Date` value.
  *
@@ -175,7 +201,10 @@ export const IsNegative = createFlagValidationDecorator((options) => ({ kind: 'n
  * @param options Optional validation behavior (`message`, `code`, `each`).
  * @returns A field decorator that registers an enum-membership rule.
  */
-export function IsEnum(values: Record<string, unknown> | readonly unknown[], options?: ValidationDecoratorOptions): FieldDecoratorFn {
+export function IsEnum(
+  values: Record<string, unknown> | readonly unknown[],
+  options?: ValidationDecoratorOptions,
+): FieldDecoratorFn {
   const normalized = normalizeEnumValues(values);
   return createValidationDecorator(() => ({ kind: 'enum', values: normalized, ...options }));
 }
@@ -187,7 +216,11 @@ export function IsEnum(values: Record<string, unknown> | readonly unknown[], opt
  * @param options Optional validation behavior (`message`, `code`, `each`).
  * @returns A field decorator that registers a divisibility rule.
  */
-export const IsDivisibleBy = createValidationOptionsWithConfigDecorator<number>((value, options) => ({ kind: 'divisibleBy', value, ...options }));
+export const IsDivisibleBy = createValidationOptionsWithConfigDecorator<number>((value, options) => ({
+  kind: 'divisibleBy',
+  value,
+  ...options,
+}));
 /**
  * Validates that the decorated field is greater than or equal to the minimum.
  *
@@ -195,7 +228,11 @@ export const IsDivisibleBy = createValidationOptionsWithConfigDecorator<number>(
  * @param options Optional validation behavior (`message`, `code`, `each`).
  * @returns A field decorator that registers a minimum-value rule.
  */
-export const Min = createValidationOptionsWithConfigDecorator<number>((value, options) => ({ kind: 'min', value, ...options }));
+export const Min = createValidationOptionsWithConfigDecorator<number>((value, options) => ({
+  kind: 'min',
+  value,
+  ...options,
+}));
 /**
  * Validates that the decorated field is less than or equal to the maximum.
  *
@@ -203,7 +240,11 @@ export const Min = createValidationOptionsWithConfigDecorator<number>((value, op
  * @param options Optional validation behavior (`message`, `code`, `each`).
  * @returns A field decorator that registers a maximum-value rule.
  */
-export const Max = createValidationOptionsWithConfigDecorator<number>((value, options) => ({ kind: 'max', value, ...options }));
+export const Max = createValidationOptionsWithConfigDecorator<number>((value, options) => ({
+  kind: 'max',
+  value,
+  ...options,
+}));
 /**
  * Validates that the decorated field is on or after the minimum date.
  *
@@ -211,7 +252,11 @@ export const Max = createValidationOptionsWithConfigDecorator<number>((value, op
  * @param options Optional validation behavior (`message`, `code`, `each`).
  * @returns A field decorator that registers a minimum-date rule.
  */
-export const MinDate = createValidationOptionsWithConfigDecorator<Date>((value, options) => ({ kind: 'minDate', value, ...options }));
+export const MinDate = createValidationOptionsWithConfigDecorator<Date>((value, options) => ({
+  kind: 'minDate',
+  value,
+  ...options,
+}));
 /**
  * Validates that the decorated field is on or before the maximum date.
  *
@@ -219,7 +264,11 @@ export const MinDate = createValidationOptionsWithConfigDecorator<Date>((value, 
  * @param options Optional validation behavior (`message`, `code`, `each`).
  * @returns A field decorator that registers a maximum-date rule.
  */
-export const MaxDate = createValidationOptionsWithConfigDecorator<Date>((value, options) => ({ kind: 'maxDate', value, ...options }));
+export const MaxDate = createValidationOptionsWithConfigDecorator<Date>((value, options) => ({
+  kind: 'maxDate',
+  value,
+  ...options,
+}));
 /**
  * Validates that the decorated field contains the required substring.
  *
@@ -227,7 +276,11 @@ export const MaxDate = createValidationOptionsWithConfigDecorator<Date>((value, 
  * @param options Optional validation behavior (`message`, `code`, `each`).
  * @returns A field decorator that registers a substring-presence rule.
  */
-export const Contains = createValidationOptionsWithConfigDecorator<string>((value, options) => ({ kind: 'contains', value, ...options }));
+export const Contains = createValidationOptionsWithConfigDecorator<string>((value, options) => ({
+  kind: 'contains',
+  value,
+  ...options,
+}));
 /**
  * Validates that the decorated field does not contain the forbidden substring.
  *
@@ -235,7 +288,11 @@ export const Contains = createValidationOptionsWithConfigDecorator<string>((valu
  * @param options Optional validation behavior (`message`, `code`, `each`).
  * @returns A field decorator that registers a substring-exclusion rule.
  */
-export const NotContains = createValidationOptionsWithConfigDecorator<string>((value, options) => ({ kind: 'notContains', value, ...options }));
+export const NotContains = createValidationOptionsWithConfigDecorator<string>((value, options) => ({
+  kind: 'notContains',
+  value,
+  ...options,
+}));
 
 /**
  * Validates string length using optional min/max boundaries.
@@ -257,7 +314,10 @@ export function Length(min: number, max?: number, options?: ValidationDecoratorO
  * @param options Optional validation behavior (`message`, `code`, `each`); collection traversal is automatic.
  * @returns A field decorator that registers recursive nested DTO validation.
  */
-export function ValidateNested(dto: Constructor | (() => Constructor), options?: ValidationDecoratorOptions): FieldDecoratorFn {
+export function ValidateNested(
+  dto: Constructor | (() => Constructor),
+  options?: ValidationDecoratorOptions,
+): FieldDecoratorFn {
   return createValidationDecorator(() => ({
     dto,
     kind: 'nested',
@@ -272,7 +332,11 @@ export function ValidateNested(dto: Constructor | (() => Constructor), options?:
  * @param options Optional validation behavior (`message`, `code`, `each`).
  * @returns A field decorator that registers a minimum-length rule.
  */
-export const MinLength = createValidationOptionsWithConfigDecorator<number>((value, options) => ({ kind: 'minLength', value, ...options }));
+export const MinLength = createValidationOptionsWithConfigDecorator<number>((value, options) => ({
+  kind: 'minLength',
+  value,
+  ...options,
+}));
 /**
  * Validates that the decorated field has at most the given length.
  *
@@ -280,7 +344,11 @@ export const MinLength = createValidationOptionsWithConfigDecorator<number>((val
  * @param options Optional validation behavior (`message`, `code`, `each`).
  * @returns A field decorator that registers a maximum-length rule.
  */
-export const MaxLength = createValidationOptionsWithConfigDecorator<number>((value, options) => ({ kind: 'maxLength', value, ...options }));
+export const MaxLength = createValidationOptionsWithConfigDecorator<number>((value, options) => ({
+  kind: 'maxLength',
+  value,
+  ...options,
+}));
 
 /**
  * Validates the field using a regular expression pattern.
@@ -298,20 +366,28 @@ export function Matches(
   const resolvedOptions = typeof modifiersOrOptions === 'object' ? modifiersOrOptions : options;
 
   if (pattern instanceof RegExp) {
-    return createValidationDecorator(() => ({
-      args: [pattern.source, pattern.flags],
-      kind: 'validatorjs',
-      validator: 'matches',
-      ...resolvedOptions,
-    } as DtoFieldValidationRule));
+    return createValidationDecorator(
+      () =>
+        ({
+          args: [pattern.source, pattern.flags],
+          kind: 'validatorjs',
+          validator: 'matches',
+          ...resolvedOptions,
+        }) as DtoFieldValidationRule,
+    );
   }
 
-  return createValidationDecorator(() => ({
-    args: [pattern, typeof modifiersOrOptions === 'string' ? modifiersOrOptions : undefined].filter((value) => value !== undefined),
-    kind: 'validatorjs',
-    validator: 'matches',
-    ...resolvedOptions,
-  } as DtoFieldValidationRule));
+  return createValidationDecorator(
+    () =>
+      ({
+        args: [pattern, typeof modifiersOrOptions === 'string' ? modifiersOrOptions : undefined].filter(
+          (value) => value !== undefined,
+        ),
+        kind: 'validatorjs',
+        validator: 'matches',
+        ...resolvedOptions,
+      }) as DtoFieldValidationRule,
+  );
 }
 
 /**
@@ -320,63 +396,72 @@ export function Matches(
  * @param options Optional validation behavior (`message`, `code`, `each`).
  * @returns A field decorator that registers an alphabetic string rule.
  */
-export const IsAlpha = (options?: ValidationDecoratorOptions) => createValidatorJsDecorator('alpha')(undefined, options);
+export const IsAlpha = (options?: ValidationDecoratorOptions) =>
+  createValidatorJsDecorator('alpha')(undefined, options);
 /**
  * Validates that the decorated field contains only alphanumeric characters.
  *
  * @param options Optional validation behavior (`message`, `code`, `each`).
  * @returns A field decorator that registers an alphanumeric string rule.
  */
-export const IsAlphanumeric = (options?: ValidationDecoratorOptions) => createValidatorJsDecorator('alphanumeric')(undefined, options);
+export const IsAlphanumeric = (options?: ValidationDecoratorOptions) =>
+  createValidatorJsDecorator('alphanumeric')(undefined, options);
 /**
  * Validates that the decorated field contains only ASCII characters.
  *
  * @param options Optional validation behavior (`message`, `code`, `each`).
  * @returns A field decorator that registers an ASCII string rule.
  */
-export const IsAscii = (options?: ValidationDecoratorOptions) => createValidatorJsDecorator('ascii')(undefined, options);
+export const IsAscii = (options?: ValidationDecoratorOptions) =>
+  createValidatorJsDecorator('ascii')(undefined, options);
 /**
  * Validates that the decorated field is a Base64 string.
  *
  * @param options Optional validation behavior (`message`, `code`, `each`).
  * @returns A field decorator that registers a Base64 string rule.
  */
-export const IsBase64 = (options?: ValidationDecoratorOptions) => createValidatorJsDecorator('base64')(undefined, options);
+export const IsBase64 = (options?: ValidationDecoratorOptions) =>
+  createValidatorJsDecorator('base64')(undefined, options);
 /**
  * Validates that the decorated field is a boolean-like string.
  *
  * @param options Optional validation behavior (`message`, `code`, `each`).
  * @returns A field decorator that registers a boolean-string rule.
  */
-export const IsBooleanString = (options?: ValidationDecoratorOptions) => createValidatorJsDecorator('booleanString')(undefined, options);
+export const IsBooleanString = (options?: ValidationDecoratorOptions) =>
+  createValidatorJsDecorator('booleanString')(undefined, options);
 /**
  * Validates that the decorated field is a data URI string.
  *
  * @param options Optional validation behavior (`message`, `code`, `each`).
  * @returns A field decorator that registers a data URI rule.
  */
-export const IsDataURI = (options?: ValidationDecoratorOptions) => createValidatorJsDecorator('dataURI')(undefined, options);
+export const IsDataURI = (options?: ValidationDecoratorOptions) =>
+  createValidatorJsDecorator('dataURI')(undefined, options);
 /**
  * Validates that the decorated field is a date string.
  *
  * @param options Optional validation behavior (`message`, `code`, `each`).
  * @returns A field decorator that registers a date-string rule.
  */
-export const IsDateString = (options?: ValidationDecoratorOptions) => createValidatorJsDecorator('dateString')(undefined, options);
+export const IsDateString = (options?: ValidationDecoratorOptions) =>
+  createValidatorJsDecorator('dateString')(undefined, options);
 /**
  * Validates that the decorated field is a decimal string.
  *
  * @param options Optional validation behavior (`message`, `code`, `each`).
  * @returns A field decorator that registers a decimal-string rule.
  */
-export const IsDecimal = (options?: ValidationDecoratorOptions) => createValidatorJsDecorator('decimal')(undefined, options);
+export const IsDecimal = (options?: ValidationDecoratorOptions) =>
+  createValidatorJsDecorator('decimal')(undefined, options);
 /**
  * Validates that the decorated field is an email address.
  *
  * @param options Optional validation behavior (`message`, `code`, `each`).
  * @returns A field decorator that registers an email-address rule.
  */
-export const IsEmail = (options?: ValidationDecoratorOptions) => createValidatorJsDecorator('email')(undefined, options);
+export const IsEmail = (options?: ValidationDecoratorOptions) =>
+  createValidatorJsDecorator('email')(undefined, options);
 /**
  * Validates that the decorated field is a fully qualified domain name.
  *
@@ -390,14 +475,16 @@ export const IsFQDN = (options?: ValidationDecoratorOptions) => createValidatorJ
  * @param options Optional validation behavior (`message`, `code`, `each`).
  * @returns A field decorator that registers a hex-color rule.
  */
-export const IsHexColor = (options?: ValidationDecoratorOptions) => createValidatorJsDecorator('hexColor')(undefined, options);
+export const IsHexColor = (options?: ValidationDecoratorOptions) =>
+  createValidatorJsDecorator('hexColor')(undefined, options);
 /**
  * Validates that the decorated field is a hexadecimal string.
  *
  * @param options Optional validation behavior (`message`, `code`, `each`).
  * @returns A field decorator that registers a hexadecimal string rule.
  */
-export const IsHexadecimal = (options?: ValidationDecoratorOptions) => createValidatorJsDecorator('hexadecimal')(undefined, options);
+export const IsHexadecimal = (options?: ValidationDecoratorOptions) =>
+  createValidatorJsDecorator('hexadecimal')(undefined, options);
 /**
  * Validates that the decorated field is a JSON string.
  *
@@ -418,42 +505,48 @@ export const IsJWT = (options?: ValidationDecoratorOptions) => createValidatorJs
  * @param options Optional validation behavior (`message`, `code`, `each`).
  * @returns A field decorator that registers a locale-string rule.
  */
-export const IsLocale = (options?: ValidationDecoratorOptions) => createValidatorJsDecorator('locale')(undefined, options);
+export const IsLocale = (options?: ValidationDecoratorOptions) =>
+  createValidatorJsDecorator('locale')(undefined, options);
 /**
  * Validates that the decorated field is lowercase.
  *
  * @param options Optional validation behavior (`message`, `code`, `each`).
  * @returns A field decorator that registers a lowercase-string rule.
  */
-export const IsLowercase = (options?: ValidationDecoratorOptions) => createValidatorJsDecorator('lowercase')(undefined, options);
+export const IsLowercase = (options?: ValidationDecoratorOptions) =>
+  createValidatorJsDecorator('lowercase')(undefined, options);
 /**
  * Validates that the decorated field is a magnet URI string.
  *
  * @param options Optional validation behavior (`message`, `code`, `each`).
  * @returns A field decorator that registers a magnet URI rule.
  */
-export const IsMagnetURI = (options?: ValidationDecoratorOptions) => createValidatorJsDecorator('magnetURI')(undefined, options);
+export const IsMagnetURI = (options?: ValidationDecoratorOptions) =>
+  createValidatorJsDecorator('magnetURI')(undefined, options);
 /**
  * Validates that the decorated field is a MIME type string.
  *
  * @param options Optional validation behavior (`message`, `code`, `each`).
  * @returns A field decorator that registers a MIME type rule.
  */
-export const IsMimeType = (options?: ValidationDecoratorOptions) => createValidatorJsDecorator('mimeType')(undefined, options);
+export const IsMimeType = (options?: ValidationDecoratorOptions) =>
+  createValidatorJsDecorator('mimeType')(undefined, options);
 /**
  * Validates that the decorated field is a MongoDB object ID string.
  *
  * @param options Optional validation behavior (`message`, `code`, `each`).
  * @returns A field decorator that registers a MongoDB object ID rule.
  */
-export const IsMongoId = (options?: ValidationDecoratorOptions) => createValidatorJsDecorator('mongoId')(undefined, options);
+export const IsMongoId = (options?: ValidationDecoratorOptions) =>
+  createValidatorJsDecorator('mongoId')(undefined, options);
 /**
  * Validates that the decorated field is a numeric string.
  *
  * @param options Optional validation behavior (`message`, `code`, `each`).
  * @returns A field decorator that registers a numeric-string rule.
  */
-export const IsNumberString = (options?: ValidationDecoratorOptions) => createValidatorJsDecorator('numberString')(undefined, options);
+export const IsNumberString = (options?: ValidationDecoratorOptions) =>
+  createValidatorJsDecorator('numberString')(undefined, options);
 /**
  * Validates that the decorated field is a network port string.
  *
@@ -467,49 +560,56 @@ export const IsPort = (options?: ValidationDecoratorOptions) => createValidatorJ
  * @param options Optional validation behavior (`message`, `code`, `each`).
  * @returns A field decorator that registers an RFC 3339 string rule.
  */
-export const IsRFC3339 = (options?: ValidationDecoratorOptions) => createValidatorJsDecorator('rfc3339')(undefined, options);
+export const IsRFC3339 = (options?: ValidationDecoratorOptions) =>
+  createValidatorJsDecorator('rfc3339')(undefined, options);
 /**
  * Validates that the decorated field is a semantic version string.
  *
  * @param options Optional validation behavior (`message`, `code`, `each`).
  * @returns A field decorator that registers a semantic-version rule.
  */
-export const IsSemVer = (options?: ValidationDecoratorOptions) => createValidatorJsDecorator('semVer')(undefined, options);
+export const IsSemVer = (options?: ValidationDecoratorOptions) =>
+  createValidatorJsDecorator('semVer')(undefined, options);
 /**
  * Validates that the decorated field is uppercase.
  *
  * @param options Optional validation behavior (`message`, `code`, `each`).
  * @returns A field decorator that registers an uppercase-string rule.
  */
-export const IsUppercase = (options?: ValidationDecoratorOptions) => createValidatorJsDecorator('uppercase')(undefined, options);
+export const IsUppercase = (options?: ValidationDecoratorOptions) =>
+  createValidatorJsDecorator('uppercase')(undefined, options);
 /**
  * Validates that the decorated field is an ISO 8601 date-time string.
  *
  * @param options Optional validation behavior (`message`, `code`, `each`).
  * @returns A field decorator that registers an ISO 8601 string rule.
  */
-export const IsISO8601 = (options?: ValidationDecoratorOptions) => createValidatorJsDecorator('iso8601')(undefined, options);
+export const IsISO8601 = (options?: ValidationDecoratorOptions) =>
+  createValidatorJsDecorator('iso8601')(undefined, options);
 /**
  * Validates that the decorated field is a latitude value.
  *
  * @param options Optional validation behavior (`message`, `code`, `each`).
  * @returns A field decorator that registers a latitude rule.
  */
-export const IsLatitude = (options?: ValidationDecoratorOptions) => createValidatorJsDecorator('latitude')(undefined, options);
+export const IsLatitude = (options?: ValidationDecoratorOptions) =>
+  createValidatorJsDecorator('latitude')(undefined, options);
 /**
  * Validates that the decorated field is a longitude value.
  *
  * @param options Optional validation behavior (`message`, `code`, `each`).
  * @returns A field decorator that registers a longitude rule.
  */
-export const IsLongitude = (options?: ValidationDecoratorOptions) => createValidatorJsDecorator('longitude')(undefined, options);
+export const IsLongitude = (options?: ValidationDecoratorOptions) =>
+  createValidatorJsDecorator('longitude')(undefined, options);
 /**
  * Validates that the decorated field is a latitude/longitude coordinate string.
  *
  * @param options Optional validation behavior (`message`, `code`, `each`).
  * @returns A field decorator that registers a latitude/longitude rule.
  */
-export const IsLatLong = (options?: ValidationDecoratorOptions) => createValidatorJsDecorator('latLong')(undefined, options);
+export const IsLatLong = (options?: ValidationDecoratorOptions) =>
+  createValidatorJsDecorator('latLong')(undefined, options);
 
 /**
  * Validates that a value is an IPv4 and/or IPv6 address.
@@ -554,7 +654,10 @@ export function IsISSN(options?: ValidationDecoratorOptions): FieldDecoratorFn {
  * @param options The options.
  * @returns The is mobile phone result.
  */
-export function IsMobilePhone(locale?: string | readonly string[], options?: ValidationDecoratorOptions): FieldDecoratorFn {
+export function IsMobilePhone(
+  locale?: string | readonly string[],
+  options?: ValidationDecoratorOptions,
+): FieldDecoratorFn {
   return createValidatorJsDecorator('mobilePhone')(locale ? [locale] : undefined, options);
 }
 
@@ -577,7 +680,10 @@ export function IsPostalCode(locale?: string, options?: ValidationDecoratorOptio
  * @returns The is rgb color result.
  */
 export function IsRgbColor(includePercentValues?: boolean, options?: ValidationDecoratorOptions): FieldDecoratorFn {
-  return createValidatorJsDecorator('rgbColor')(includePercentValues === undefined ? undefined : [includePercentValues], options);
+  return createValidatorJsDecorator('rgbColor')(
+    includePercentValues === undefined ? undefined : [includePercentValues],
+    options,
+  );
 }
 
 /**
@@ -618,7 +724,11 @@ export function IsCurrency(options?: ValidationDecoratorOptions): FieldDecorator
  * @param options Optional validation behavior (`message`, `code`, `each`).
  * @returns A field decorator that registers an array-contains rule.
  */
-export const ArrayContains = createArrayValidationDecorator<unknown>((values, options) => ({ kind: 'arrayContains', values, ...options }));
+export const ArrayContains = createArrayValidationDecorator<unknown>((values, options) => ({
+  kind: 'arrayContains',
+  values,
+  ...options,
+}));
 /**
  * Validates that the decorated array excludes all forbidden values.
  *
@@ -626,7 +736,11 @@ export const ArrayContains = createArrayValidationDecorator<unknown>((values, op
  * @param options Optional validation behavior (`message`, `code`, `each`).
  * @returns A field decorator that registers an array-exclusion rule.
  */
-export const ArrayNotContains = createArrayValidationDecorator<unknown>((values, options) => ({ kind: 'arrayNotContains', values, ...options }));
+export const ArrayNotContains = createArrayValidationDecorator<unknown>((values, options) => ({
+  kind: 'arrayNotContains',
+  values,
+  ...options,
+}));
 /**
  * Validates that the decorated array is not empty.
  *
@@ -641,7 +755,11 @@ export const ArrayNotEmpty = createFlagValidationDecorator((options) => ({ kind:
  * @param options Optional validation behavior (`message`, `code`, `each`).
  * @returns A field decorator that registers a minimum-array-size rule.
  */
-export const ArrayMinSize = createValidationOptionsWithConfigDecorator<number>((value, options) => ({ kind: 'arrayMinSize', value, ...options }));
+export const ArrayMinSize = createValidationOptionsWithConfigDecorator<number>((value, options) => ({
+  kind: 'arrayMinSize',
+  value,
+  ...options,
+}));
 /**
  * Validates that the decorated array has at most the given size.
  *
@@ -649,7 +767,11 @@ export const ArrayMinSize = createValidationOptionsWithConfigDecorator<number>((
  * @param options Optional validation behavior (`message`, `code`, `each`).
  * @returns A field decorator that registers a maximum-array-size rule.
  */
-export const ArrayMaxSize = createValidationOptionsWithConfigDecorator<number>((value, options) => ({ kind: 'arrayMaxSize', value, ...options }));
+export const ArrayMaxSize = createValidationOptionsWithConfigDecorator<number>((value, options) => ({
+  kind: 'arrayMaxSize',
+  value,
+  ...options,
+}));
 
 /**
  * Ensures all values in the array are unique, optionally by selector.

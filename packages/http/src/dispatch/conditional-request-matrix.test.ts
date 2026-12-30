@@ -12,10 +12,7 @@ import {
   type FrameworkResponse,
 } from '../index.js';
 
-function createRequest(
-  method: string,
-  headers: FrameworkRequest['headers'] = {},
-): FrameworkRequest {
+function createRequest(method: string, headers: FrameworkRequest['headers'] = {}): FrameworkRequest {
   return {
     body: undefined,
     cookies: {},
@@ -122,11 +119,14 @@ describe('conditional request comparison matrix', () => {
   it('continues after a successful If-Match when If-None-Match does not match', async () => {
     const response = createResponse();
 
-    await createValidatorsDispatcher().dispatch(createRequest('GET', {
-      'if-match': '"resource-v1"',
-      'if-none-match': '"another-resource"',
-      'if-unmodified-since': 'Sun, 06 Nov 1994 08:49:36 GMT',
-    }), response);
+    await createValidatorsDispatcher().dispatch(
+      createRequest('GET', {
+        'if-match': '"resource-v1"',
+        'if-none-match': '"another-resource"',
+        'if-unmodified-since': 'Sun, 06 Nov 1994 08:49:36 GMT',
+      }),
+      response,
+    );
 
     expect(response.statusCode).toBe(200);
   });

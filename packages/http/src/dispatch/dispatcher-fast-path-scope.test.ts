@@ -1,13 +1,7 @@
 import { Inject, Scope as ScopeDecorator } from '@fluojs/core';
 import { Container } from '@fluojs/di';
 import { expect, it } from 'vitest';
-import {
-  Controller,
-  createDispatcher,
-  createHandlerMapping,
-  Get,
-  getDispatcherFastPathStats,
-} from '../index.js';
+import { Controller, createDispatcher, createHandlerMapping, Get, getDispatcherFastPathStats } from '../index.js';
 import type { FrameworkRequest, FrameworkResponse } from '../types.js';
 
 type FastPathResponse = FrameworkResponse & {

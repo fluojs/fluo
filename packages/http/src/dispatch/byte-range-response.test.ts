@@ -22,10 +22,7 @@ type RecordedResponse = FrameworkResponse & {
   readonly sentBodies: unknown[];
 };
 
-function createRequest(
-  headers: FrameworkRequest['headers'] = {},
-  method = 'GET',
-): FrameworkRequest {
+function createRequest(headers: FrameworkRequest['headers'] = {}, method = 'GET'): FrameworkRequest {
   return {
     body: undefined,
     cookies: {},
@@ -80,15 +77,20 @@ describe('single byte range response', () => {
         if (source === 'buffer') {
           return bytes.buffer;
         }
-        return createByteRangeResponse(source === 'writer' ? bytes : () => {
-          factoryCalls += 1;
-          return new ReadableStream<Uint8Array>({
-            start(controller) {
-              controller.enqueue(bytes);
-              controller.close();
-            },
-          });
-        }, { size: 6 });
+        return createByteRangeResponse(
+          source === 'writer'
+            ? bytes
+            : () => {
+                factoryCalls += 1;
+                return new ReadableStream<Uint8Array>({
+                  start(controller) {
+                    controller.enqueue(bytes);
+                    controller.close();
+                  },
+                });
+              },
+          { size: 6 },
+        );
       };
 
       @Controller('/assets')
@@ -164,8 +166,7 @@ describe('single byte range response', () => {
 
         expect(response.statusCode).toBe(status);
         expect(response.headers['Content-Range']).toBeUndefined();
-        expect(source === 'stream' ? response.stream.chunks : response.sentBodies)
-          .toEqual([bytes]);
+        expect(source === 'stream' ? response.stream.chunks : response.sentBodies).toEqual([bytes]);
       }
     });
 
@@ -173,11 +174,14 @@ describe('single byte range response', () => {
       const { dispatcher } = createAssetDispatcher(undefined, 403);
       const response = createStreamingResponse();
 
-      await dispatcher.dispatch({
-        ...createRequest({ range }),
-        path: '/assets/handler',
-        url: '/assets/handler',
-      }, response);
+      await dispatcher.dispatch(
+        {
+          ...createRequest({ range }),
+          path: '/assets/handler',
+          url: '/assets/handler',
+        },
+        response,
+      );
 
       expect(response.statusCode).toBe(403);
       expect(response.headers['Content-Range']).toBeUndefined();
@@ -332,10 +336,13 @@ describe('single byte range response', () => {
     class AssetController {
       @Get('/logo')
       getLogo() {
-        return createByteRangeResponse(() => {
-          factoryCalls += 1;
-          return new ReadableStream<Uint8Array>();
-        }, { size: 6 });
+        return createByteRangeResponse(
+          () => {
+            factoryCalls += 1;
+            return new ReadableStream<Uint8Array>();
+          },
+          { size: 6 },
+        );
       }
     }
 
@@ -357,7 +364,8 @@ describe('single byte range response', () => {
     async (capability) => {
       const cancellationFailure = new Error('reader cancellation failed');
       const cleanupOrder: string[] = [];
-      const releaseLock = vi.spyOn(ReadableStreamDefaultReader.prototype, 'releaseLock')
+      const releaseLock = vi
+        .spyOn(ReadableStreamDefaultReader.prototype, 'releaseLock')
         .mockImplementation(function releaseLock() {
           cleanupOrder.push('release');
         });
@@ -366,14 +374,18 @@ describe('single byte range response', () => {
       class AssetController {
         @Get('/logo')
         getLogo() {
-          return createByteRangeResponse(() => new ReadableStream<Uint8Array>({
-            cancel() {
-              cleanupOrder.push('cancel');
-              return Promise.reject(cancellationFailure).finally(() => {
-                cleanupOrder.push('cancel-settled');
-              });
-            },
-          }), { size: 6 });
+          return createByteRangeResponse(
+            () =>
+              new ReadableStream<Uint8Array>({
+                cancel() {
+                  cleanupOrder.push('cancel');
+                  return Promise.reject(cancellationFailure).finally(() => {
+                    cleanupOrder.push('cancel-settled');
+                  });
+                },
+              }),
+            { size: 6 },
+          );
         }
       }
 
@@ -429,10 +441,13 @@ describe('single byte range response', () => {
     });
     const response = createResponse();
 
-    await dispatcher.dispatch(createRequest({
-      'if-range': '"logo-v2"',
-      range: 'bytes=2-4',
-    }), response);
+    await dispatcher.dispatch(
+      createRequest({
+        'if-range': '"logo-v2"',
+        range: 'bytes=2-4',
+      }),
+      response,
+    );
 
     expect(response.statusCode).toBe(200);
     expect(response.headers.ETag).toBe('"logo-v1"');
@@ -481,136 +496,155 @@ describe('single byte range response', () => {
 
     expect(response.statusCode).toBe(expectedStatus);
     expect(response.sentBodies).toEqual([
-      expectedStatus === 206
-        ? Uint8Array.from([2, 3, 4])
-        : Uint8Array.from([0, 1, 2, 3, 4, 5]),
+      expectedStatus === 206 ? Uint8Array.from([2, 3, 4]) : Uint8Array.from([0, 1, 2, 3, 4, 5]),
     ]);
   });
 
-  describe.each(['bytes', 'buffer', 'writer', 'stream'] as const)('%s representation with an If-Range date', (source) => {
-    const bytes = Uint8Array.from([0, 1, 2, 3, 4, 5]);
+  describe.each(['bytes', 'buffer', 'writer', 'stream'] as const)(
+    '%s representation with an If-Range date',
+    (source) => {
+      const bytes = Uint8Array.from([0, 1, 2, 3, 4, 5]);
 
-    function createDatedDispatcher() {
-      let factoryCalls = 0;
-      const value = () => {
-        if (source === 'bytes') {
-          return bytes;
+      function createDatedDispatcher() {
+        let factoryCalls = 0;
+        const value = () => {
+          if (source === 'bytes') {
+            return bytes;
+          }
+          if (source === 'buffer') {
+            return bytes.slice().buffer;
+          }
+          return createByteRangeResponse(
+            source === 'writer'
+              ? bytes
+              : () => {
+                  factoryCalls += 1;
+                  return new ReadableStream<Uint8Array>({
+                    start(controller) {
+                      controller.enqueue(bytes);
+                      controller.close();
+                    },
+                  });
+                },
+            { size: 6 },
+          );
+        };
+
+        @Controller('/assets')
+        class AssetController {
+          @Get('/logo')
+          getLogo() {
+            return value();
+          }
+
+          @Head('/logo')
+          headLogo() {
+            return value();
+          }
         }
-        if (source === 'buffer') {
-          return bytes.slice().buffer;
-        }
-        return createByteRangeResponse(source === 'writer' ? bytes : () => {
-          factoryCalls += 1;
-          return new ReadableStream<Uint8Array>({
-            start(controller) {
-              controller.enqueue(bytes);
-              controller.close();
+
+        return {
+          dispatcher: createDispatcher({
+            conditionalRequest: {
+              resolve() {
+                return {
+                  exists: true,
+                  validators: {
+                    etag: { opaqueValue: 'logo-v1', strength: 'strong' },
+                    lastModified: new Date('2026-01-02T00:00:00.750Z'),
+                  },
+                };
+              },
             },
-          });
-        }, { size: 6 });
-      };
-
-      @Controller('/assets')
-      class AssetController {
-        @Get('/logo')
-        getLogo() {
-          return value();
-        }
-
-        @Head('/logo')
-        headLogo() {
-          return value();
-        }
+            handlerMapping: createHandlerMapping([{ controllerToken: AssetController }]),
+            rootContainer: new Container().register(AssetController),
+          }),
+          factoryCalls: () => factoryCalls,
+        };
       }
 
-      return {
-        dispatcher: createDispatcher({
-          conditionalRequest: {
-            resolve() {
-              return {
-                exists: true,
-                validators: {
-                  etag: { opaqueValue: 'logo-v1', strength: 'strong' },
-                  lastModified: new Date('2026-01-02T00:00:00.750Z'),
-                },
-              };
+      function writtenBytes(response: ReturnType<typeof createStreamingResponse>): number[] {
+        const chunks =
+          source === 'stream' ? response.stream.chunks : (response.sentBodies as (ArrayBuffer | Uint8Array)[]);
+        return chunks.flatMap((chunk) => Array.from(new Uint8Array(chunk)));
+      }
+
+      it.each([
+        ['Sat, 03 Jan 2026 00:00:00 GMT'],
+        ['Fri, 02 Jan 2026 00:00:01 GMT'],
+        ['Thu, 01 Jan 2026 00:00:00 GMT'],
+      ])('GET with non-matching If-Range %s returns the complete representation', async (ifRange) => {
+        const { dispatcher } = createDatedDispatcher();
+        const response = createStreamingResponse();
+
+        await dispatcher.dispatch(createRequest({ 'if-range': ifRange, range: 'bytes=2-4' }), response);
+
+        expect(response.statusCode).toBe(200);
+        expect(response.headers['Content-Range']).toBeUndefined();
+        expect(response.headers['Last-Modified']).toBe('Fri, 02 Jan 2026 00:00:00 GMT');
+        expect(writtenBytes(response)).toEqual([0, 1, 2, 3, 4, 5]);
+      });
+
+      it('GET with an If-Range date equal at second precision returns the partial range', async () => {
+        const { dispatcher } = createDatedDispatcher();
+        const response = createStreamingResponse();
+
+        await dispatcher.dispatch(
+          createRequest({
+            'if-range': 'Fri, 02 Jan 2026 00:00:00 GMT',
+            range: 'bytes=2-4',
+          }),
+          response,
+        );
+
+        expect(response.statusCode).toBe(206);
+        expect(response.headers['Content-Range']).toBe('bytes 2-4/6');
+        expect(response.headers['Content-Length']).toBe('3');
+        expect(writtenBytes(response)).toEqual([2, 3, 4]);
+      });
+
+      it('HEAD with a newer If-Range date keeps full metadata without opening a stream', async () => {
+        const { dispatcher, factoryCalls } = createDatedDispatcher();
+        const response = createStreamingResponse();
+
+        await dispatcher.dispatch(
+          createRequest(
+            {
+              'if-range': 'Sat, 03 Jan 2026 00:00:00 GMT',
+              range: 'bytes=2-4',
             },
-          },
-          handlerMapping: createHandlerMapping([{ controllerToken: AssetController }]),
-          rootContainer: new Container().register(AssetController),
-        }),
-        factoryCalls: () => factoryCalls,
-      };
-    }
+            'HEAD',
+          ),
+          response,
+        );
 
-    function writtenBytes(response: ReturnType<typeof createStreamingResponse>): number[] {
-      const chunks = source === 'stream' ? response.stream.chunks : response.sentBodies as (ArrayBuffer | Uint8Array)[];
-      return chunks.flatMap((chunk) => Array.from(new Uint8Array(chunk)));
-    }
+        expect(response.statusCode).toBe(200);
+        expect(response.headers['Content-Length']).toBe('6');
+        expect(response.headers['Content-Range']).toBeUndefined();
+        expect(response.sentBodies).toEqual([undefined]);
+        expect(response.stream.chunks).toEqual([]);
+        expect(factoryCalls()).toBe(0);
+      });
 
-    it.each([
-      ['Sat, 03 Jan 2026 00:00:00 GMT'],
-      ['Fri, 02 Jan 2026 00:00:01 GMT'],
-      ['Thu, 01 Jan 2026 00:00:00 GMT'],
-    ])('GET with non-matching If-Range %s returns the complete representation', async (ifRange) => {
-      const { dispatcher } = createDatedDispatcher();
-      const response = createStreamingResponse();
+      it('GET with a passing newer If-Unmodified-Since still rejects a newer If-Range date', async () => {
+        const { dispatcher } = createDatedDispatcher();
+        const response = createStreamingResponse();
 
-      await dispatcher.dispatch(createRequest({ 'if-range': ifRange, range: 'bytes=2-4' }), response);
+        await dispatcher.dispatch(
+          createRequest({
+            'if-range': 'Sat, 03 Jan 2026 00:00:00 GMT',
+            'if-unmodified-since': 'Sat, 03 Jan 2026 00:00:00 GMT',
+            range: 'bytes=2-4',
+          }),
+          response,
+        );
 
-      expect(response.statusCode).toBe(200);
-      expect(response.headers['Content-Range']).toBeUndefined();
-      expect(response.headers['Last-Modified']).toBe('Fri, 02 Jan 2026 00:00:00 GMT');
-      expect(writtenBytes(response)).toEqual([0, 1, 2, 3, 4, 5]);
-    });
-
-    it('GET with an If-Range date equal at second precision returns the partial range', async () => {
-      const { dispatcher } = createDatedDispatcher();
-      const response = createStreamingResponse();
-
-      await dispatcher.dispatch(createRequest({
-        'if-range': 'Fri, 02 Jan 2026 00:00:00 GMT',
-        range: 'bytes=2-4',
-      }), response);
-
-      expect(response.statusCode).toBe(206);
-      expect(response.headers['Content-Range']).toBe('bytes 2-4/6');
-      expect(response.headers['Content-Length']).toBe('3');
-      expect(writtenBytes(response)).toEqual([2, 3, 4]);
-    });
-
-    it('HEAD with a newer If-Range date keeps full metadata without opening a stream', async () => {
-      const { dispatcher, factoryCalls } = createDatedDispatcher();
-      const response = createStreamingResponse();
-
-      await dispatcher.dispatch(createRequest({
-        'if-range': 'Sat, 03 Jan 2026 00:00:00 GMT',
-        range: 'bytes=2-4',
-      }, 'HEAD'), response);
-
-      expect(response.statusCode).toBe(200);
-      expect(response.headers['Content-Length']).toBe('6');
-      expect(response.headers['Content-Range']).toBeUndefined();
-      expect(response.sentBodies).toEqual([undefined]);
-      expect(response.stream.chunks).toEqual([]);
-      expect(factoryCalls()).toBe(0);
-    });
-
-    it('GET with a passing newer If-Unmodified-Since still rejects a newer If-Range date', async () => {
-      const { dispatcher } = createDatedDispatcher();
-      const response = createStreamingResponse();
-
-      await dispatcher.dispatch(createRequest({
-        'if-range': 'Sat, 03 Jan 2026 00:00:00 GMT',
-        'if-unmodified-since': 'Sat, 03 Jan 2026 00:00:00 GMT',
-        range: 'bytes=2-4',
-      }), response);
-
-      expect(response.statusCode).toBe(200);
-      expect(response.headers['Content-Range']).toBeUndefined();
-      expect(writtenBytes(response)).toEqual([0, 1, 2, 3, 4, 5]);
-    });
-  });
+        expect(response.statusCode).toBe(200);
+        expect(response.headers['Content-Range']).toBeUndefined();
+        expect(writtenBytes(response)).toEqual([0, 1, 2, 3, 4, 5]);
+      });
+    },
+  );
 
   it.each([
     ['Fri, 02 Jan 2026 00:00:00 GMT', 206, [2, 3, 4]],
@@ -635,21 +669,24 @@ describe('single byte range response', () => {
         },
       },
       contentNegotiation: {
-        formatters: [{
-          format(value) {
-            return JSON.stringify(value);
+        formatters: [
+          {
+            format(value) {
+              return JSON.stringify(value);
+            },
+            mediaType: 'application/json',
           },
-          mediaType: 'application/json',
-        }, {
-          format(value) {
-            if (!(value instanceof Uint8Array)) {
-              throw new Error('Expected the passthrough formatter to receive a Uint8Array.');
-            }
+          {
+            format(value) {
+              if (!(value instanceof Uint8Array)) {
+                throw new Error('Expected the passthrough formatter to receive a Uint8Array.');
+              }
 
-            return value;
+              return value;
+            },
+            mediaType: 'application/octet-stream',
           },
-          mediaType: 'application/octet-stream',
-        }],
+        ],
       },
       handlerMapping: createHandlerMapping([{ controllerToken: AssetController }]),
       rootContainer: new Container().register(AssetController),
@@ -689,10 +726,13 @@ describe('single byte range response', () => {
     });
     const response = createResponse();
 
-    await dispatcher.dispatch(createRequest({
-      'if-none-match': '"logo-v1"',
-      range: 'bytes=2-4',
-    }), response);
+    await dispatcher.dispatch(
+      createRequest({
+        'if-none-match': '"logo-v1"',
+        range: 'bytes=2-4',
+      }),
+      response,
+    );
 
     expect(response.statusCode).toBe(304);
     expect(response.headers['Content-Range']).toBeUndefined();
@@ -727,21 +767,30 @@ describe('single byte range response', () => {
     const postResponse = createResponse();
     const purgeResponse = createResponse();
 
-    await dispatcher.dispatch({
-      ...createRequest(rangeHeaders, 'POST'),
-      path: '/assets/plain',
-      url: '/assets/plain',
-    }, plainResponse);
-    await dispatcher.dispatch({
-      ...createRequest(rangeHeaders, 'POST'),
-      path: '/assets/stream',
-      url: '/assets/stream',
-    }, postResponse);
-    await dispatcher.dispatch({
-      ...createRequest(rangeHeaders, 'PURGE'),
-      path: '/assets/stream',
-      url: '/assets/stream',
-    }, purgeResponse);
+    await dispatcher.dispatch(
+      {
+        ...createRequest(rangeHeaders, 'POST'),
+        path: '/assets/plain',
+        url: '/assets/plain',
+      },
+      plainResponse,
+    );
+    await dispatcher.dispatch(
+      {
+        ...createRequest(rangeHeaders, 'POST'),
+        path: '/assets/stream',
+        url: '/assets/stream',
+      },
+      postResponse,
+    );
+    await dispatcher.dispatch(
+      {
+        ...createRequest(rangeHeaders, 'PURGE'),
+        path: '/assets/stream',
+        url: '/assets/stream',
+      },
+      purgeResponse,
+    );
 
     expect(plainResponse.statusCode).toBe(201);
     expect(plainResponse.headers['Content-Range']).toBeUndefined();
@@ -757,14 +806,20 @@ describe('single byte range response', () => {
   });
 
   it.each([
-    ['a throwing stream factory', () => {
-      throw new Error('stream factory failed');
-    }],
-    ['an invalid stream factory result', () => {
-      const stream = new ReadableStream<Uint8Array>();
-      Object.defineProperty(stream, 'getReader', { value: undefined });
-      return stream;
-    }],
+    [
+      'a throwing stream factory',
+      () => {
+        throw new Error('stream factory failed');
+      },
+    ],
+    [
+      'an invalid stream factory result',
+      () => {
+        const stream = new ReadableStream<Uint8Array>();
+        Object.defineProperty(stream, 'getReader', { value: undefined });
+        return stream;
+      },
+    ],
   ])('writes a clean 500 before range framing for %s', async (_label, source) => {
     @Controller('/assets')
     class AssetController {
@@ -852,16 +907,16 @@ describe('single byte range response', () => {
 
     await dispatcher.dispatch(createRequest({ range: 'bytes=2-4' }), getResponse);
     const pullsAfterGet = streamPulls;
-    await dispatcher.dispatch({
-      ...createRequest({ range: 'bytes=2-4' }),
-      method: 'HEAD',
-    }, headResponse);
+    await dispatcher.dispatch(
+      {
+        ...createRequest({ range: 'bytes=2-4' }),
+        method: 'HEAD',
+      },
+      headResponse,
+    );
 
     expect(getResponse.statusCode).toBe(206);
-    expect(getResponse.stream.chunks).toEqual([
-      Uint8Array.from([2]),
-      Uint8Array.from([3, 4]),
-    ]);
+    expect(getResponse.stream.chunks).toEqual([Uint8Array.from([2]), Uint8Array.from([3, 4])]);
     expect(headResponse.statusCode).toBe(200);
     expect(headResponse.headers['Content-Length']).toBe('6');
     expect(headResponse.headers['Content-Range']).toBeUndefined();
@@ -886,12 +941,14 @@ describe('single byte range response', () => {
 
     const dispatcher = createDispatcher({
       contentNegotiation: {
-        formatters: [{
-          format(body) {
-            return JSON.stringify(body);
+        formatters: [
+          {
+            format(body) {
+              return JSON.stringify(body);
+            },
+            mediaType: 'application/json',
           },
-          mediaType: 'application/json',
-        }],
+        ],
       },
       handlerMapping: createHandlerMapping([{ controllerToken: AssetController }]),
       rootContainer: new Container().register(AssetController),
@@ -922,21 +979,24 @@ describe('single byte range response', () => {
 
     const dispatcher = createDispatcher({
       contentNegotiation: {
-        formatters: [{
-          format(body) {
-            return JSON.stringify(body);
+        formatters: [
+          {
+            format(body) {
+              return JSON.stringify(body);
+            },
+            mediaType: 'application/json',
           },
-          mediaType: 'application/json',
-        }, {
-          format(body) {
-            if (!(body instanceof Uint8Array)) {
-              throw new Error('Expected the passthrough formatter to receive a Uint8Array.');
-            }
+          {
+            format(body) {
+              if (!(body instanceof Uint8Array)) {
+                throw new Error('Expected the passthrough formatter to receive a Uint8Array.');
+              }
 
-            return body;
+              return body;
+            },
+            mediaType: 'application/octet-stream',
           },
-          mediaType: 'application/octet-stream',
-        }],
+        ],
       },
       handlerMapping: createHandlerMapping([{ controllerToken: AssetController }]),
       rootContainer: new Container().register(AssetController),
@@ -957,11 +1017,15 @@ describe('single byte range response', () => {
     class AssetController {
       @Get('/logo')
       getLogo() {
-        return createByteRangeResponse(() => new ReadableStream<Uint8Array>({
-          start(controller) {
-            controller.enqueue(Uint8Array.from([0, 1, 2]));
-          },
-        }), { size: 6 });
+        return createByteRangeResponse(
+          () =>
+            new ReadableStream<Uint8Array>({
+              start(controller) {
+                controller.enqueue(Uint8Array.from([0, 1, 2]));
+              },
+            }),
+          { size: 6 },
+        );
       }
     }
 
@@ -997,16 +1061,20 @@ describe('single byte range response', () => {
       class AssetController {
         @Get('/logo')
         getLogo() {
-          return createByteRangeResponse(() => new ReadableStream<Uint8Array>({
-            cancel() {
-              cancelCalls += 1;
-              cancellationStarted.resolve();
-              return new Promise<void>(() => {});
-            },
-            start(controller) {
-              controller.enqueue(Uint8Array.from([0, 1, 2]));
-            },
-          }), { size: 6 });
+          return createByteRangeResponse(
+            () =>
+              new ReadableStream<Uint8Array>({
+                cancel() {
+                  cancelCalls += 1;
+                  cancellationStarted.resolve();
+                  return new Promise<void>(() => {});
+                },
+                start(controller) {
+                  controller.enqueue(Uint8Array.from([0, 1, 2]));
+                },
+              }),
+            { size: 6 },
+          );
         }
       }
 
@@ -1016,10 +1084,13 @@ describe('single byte range response', () => {
       });
       const response = createStreamingResponse();
       const drain = createBlockedDrain(response);
-      const dispatch = dispatcher.dispatch({
-        ...createRequest({ range: 'bytes=0-5' }),
-        signal: abortController.signal,
-      }, response);
+      const dispatch = dispatcher.dispatch(
+        {
+          ...createRequest({ range: 'bytes=0-5' }),
+          signal: abortController.signal,
+        },
+        response,
+      );
 
       await drain.started.promise;
 
@@ -1047,15 +1118,19 @@ describe('single byte range response', () => {
     class AssetController {
       @Get('/logo')
       getLogo() {
-        return createByteRangeResponse(() => new ReadableStream<Uint8Array>({
-          cancel() {
-            cancellationStarted.resolve();
-            return Promise.reject(cancellationFailure);
-          },
-          start(controller) {
-            controller.enqueue(Uint8Array.from([0, 1, 2]));
-          },
-        }), { size: 6 });
+        return createByteRangeResponse(
+          () =>
+            new ReadableStream<Uint8Array>({
+              cancel() {
+                cancellationStarted.resolve();
+                return Promise.reject(cancellationFailure);
+              },
+              start(controller) {
+                controller.enqueue(Uint8Array.from([0, 1, 2]));
+              },
+            }),
+          { size: 6 },
+        );
       }
     }
 
@@ -1065,10 +1140,13 @@ describe('single byte range response', () => {
     });
     const response = createStreamingResponse();
     const drain = createBlockedDrain(response);
-    const dispatch = dispatcher.dispatch({
-      ...createRequest({ range: 'bytes=0-5' }),
-      signal: abortController.signal,
-    }, response);
+    const dispatch = dispatcher.dispatch(
+      {
+        ...createRequest({ range: 'bytes=0-5' }),
+        signal: abortController.signal,
+      },
+      response,
+    );
 
     await drain.started.promise;
     abortController.abort();
@@ -1086,14 +1164,18 @@ describe('single byte range response', () => {
     class AssetController {
       @Get('/logo')
       getLogo() {
-        return createByteRangeResponse(() => new ReadableStream<Uint8Array>({
-          cancel() {
-            cancelCalls += 1;
-          },
-          start(controller) {
-            controller.enqueue(Uint8Array.from([0, 1, 2]));
-          },
-        }), { size: 6 });
+        return createByteRangeResponse(
+          () =>
+            new ReadableStream<Uint8Array>({
+              cancel() {
+                cancelCalls += 1;
+              },
+              start(controller) {
+                controller.enqueue(Uint8Array.from([0, 1, 2]));
+              },
+            }),
+          { size: 6 },
+        );
       }
     }
 
@@ -1109,10 +1191,15 @@ describe('single byte range response', () => {
       return accepted;
     };
 
-    await expect(dispatcher.dispatch({
-      ...createRequest({ range: 'bytes=0-5' }),
-      isAborted: () => isAborted,
-    }, response)).resolves.toBeUndefined();
+    await expect(
+      dispatcher.dispatch(
+        {
+          ...createRequest({ range: 'bytes=0-5' }),
+          isAborted: () => isAborted,
+        },
+        response,
+      ),
+    ).resolves.toBeUndefined();
 
     expect(cancelCalls).toBe(1);
     expect(response.stream.chunks).toEqual([Uint8Array.from([0, 1, 2])]);
@@ -1127,14 +1214,18 @@ describe('single byte range response', () => {
     class AssetController {
       @Get('/logo')
       getLogo() {
-        return createByteRangeResponse(() => new ReadableStream<Uint8Array>({
-          cancel() {
-            cancelCalls += 1;
-          },
-          pull(controller) {
-            controller.enqueue(Uint8Array.from([0, 1, 2]));
-          },
-        }), { size: 6 });
+        return createByteRangeResponse(
+          () =>
+            new ReadableStream<Uint8Array>({
+              cancel() {
+                cancelCalls += 1;
+              },
+              pull(controller) {
+                controller.enqueue(Uint8Array.from([0, 1, 2]));
+              },
+            }),
+          { size: 6 },
+        );
       }
     }
 
@@ -1150,10 +1241,13 @@ describe('single byte range response', () => {
       return accepted;
     };
 
-    await dispatcher.dispatch({
-      ...createRequest({ range: 'bytes=0-5' }),
-      signal: abortController.signal,
-    }, response);
+    await dispatcher.dispatch(
+      {
+        ...createRequest({ range: 'bytes=0-5' }),
+        signal: abortController.signal,
+      },
+      response,
+    );
 
     expect(response.stream.chunks).toEqual([Uint8Array.from([0, 1, 2])]);
     expect(cancelCalls).toBe(1);
@@ -1167,15 +1261,19 @@ describe('single byte range response', () => {
     class AssetController {
       @Get('/logo')
       getLogo() {
-        return createByteRangeResponse(() => new ReadableStream<Uint8Array>({
-          cancel() {
-            cancelCalls += 1;
-            return new Promise<void>(() => {});
-          },
-          start(controller) {
-            controller.enqueue(Uint8Array.from([0, 1, 2]));
-          },
-        }), { size: 3 });
+        return createByteRangeResponse(
+          () =>
+            new ReadableStream<Uint8Array>({
+              cancel() {
+                cancelCalls += 1;
+                return new Promise<void>(() => {});
+              },
+              start(controller) {
+                controller.enqueue(Uint8Array.from([0, 1, 2]));
+              },
+            }),
+          { size: 3 },
+        );
       }
     }
 
@@ -1200,15 +1298,19 @@ describe('single byte range response', () => {
     class AssetController {
       @Get('/logo')
       getLogo() {
-        return createByteRangeResponse(() => new ReadableStream<Uint8Array>({
-          cancel() {
-            cancelCalls += 1;
-            return new Promise<void>(() => {});
-          },
-          start(controller) {
-            controller.enqueue(Uint8Array.of(1));
-          },
-        }), { size: 1 });
+        return createByteRangeResponse(
+          () =>
+            new ReadableStream<Uint8Array>({
+              cancel() {
+                cancelCalls += 1;
+                return new Promise<void>(() => {});
+              },
+              start(controller) {
+                controller.enqueue(Uint8Array.of(1));
+              },
+            }),
+          { size: 1 },
+        );
       }
     }
 

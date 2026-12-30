@@ -3,7 +3,10 @@ import type { MetadataPropertyKey } from '@fluojs/core';
 import { updateClassSerializationOptions, updateFieldSerializationMetadata } from '../metadata.js';
 
 type StandardClassDecoratorFn = (value: Function, context: ClassDecoratorContext) => void;
-type StandardFieldDecoratorFn = <This, Value>(value: undefined, context: ClassFieldDecoratorContext<This, Value>) => void;
+type StandardFieldDecoratorFn = <This, Value>(
+  value: undefined,
+  context: ClassFieldDecoratorContext<This, Value>,
+) => void;
 type ClassDecoratorLike = StandardClassDecoratorFn;
 type FieldDecoratorLike = StandardFieldDecoratorFn;
 type ClassOrFieldDecoratorLike = StandardClassDecoratorFn & StandardFieldDecoratorFn;

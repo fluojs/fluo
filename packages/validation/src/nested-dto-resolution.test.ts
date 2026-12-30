@@ -99,22 +99,35 @@ describe.each(classHeaders)('nested DTO resolution with %s', (_label, header) =>
       expect(parent.children[0]).toBe(entry);
     });
 
-    it.each(['validate', 'materialize'] as const)('%s: invalid nested fields -> identical issues and binding sources', async (method) => {
-      const { ParentDto, validator } = createFixture();
-      const child = { name: 'x' };
-      const entry = { name: '' };
-      const input = { child, children: [{ name: 'valid' }, entry] };
-      const expected = new DtoValidationError('Validation failed.', [
-        { code: 'MIN_LENGTH', field: 'child.name', message: 'child name must have length at least 2', source: 'body' },
-        { code: 'MIN_LENGTH', field: 'children[1].name', message: 'child name must have length at least 2', source: 'body' },
-      ]);
+    it.each(['validate', 'materialize'] as const)(
+      '%s: invalid nested fields -> identical issues and binding sources',
+      async (method) => {
+        const { ParentDto, validator } = createFixture();
+        const child = { name: 'x' };
+        const entry = { name: '' };
+        const input = { child, children: [{ name: 'valid' }, entry] };
+        const expected = new DtoValidationError('Validation failed.', [
+          {
+            code: 'MIN_LENGTH',
+            field: 'child.name',
+            message: 'child name must have length at least 2',
+            source: 'body',
+          },
+          {
+            code: 'MIN_LENGTH',
+            field: 'children[1].name',
+            message: 'child name must have length at least 2',
+            source: 'body',
+          },
+        ]);
 
-      const result = validator[method](input, ParentDto);
+        const result = validator[method](input, ParentDto);
 
-      await expect(result).rejects.toBeInstanceOf(DtoValidationError);
-      await expect(result).rejects.toMatchObject({ issues: expected.issues, message: expected.message });
-      expect(input.child).toBe(child);
-      expect(input.children[1]).toBe(entry);
-    });
+        await expect(result).rejects.toBeInstanceOf(DtoValidationError);
+        await expect(result).rejects.toMatchObject({ issues: expected.issues, message: expected.message });
+        expect(input.child).toBe(child);
+        expect(input.children[1]).toBe(entry);
+      },
+    );
   });
 });

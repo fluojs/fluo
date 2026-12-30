@@ -17,10 +17,7 @@ import {
   Post,
   Redirect,
 } from '../index.js';
-import {
-  registerFrameworkResponseValueFinalizer,
-  registerFrameworkResponseWriter,
-} from '../internal.js';
+import { registerFrameworkResponseValueFinalizer, registerFrameworkResponseWriter } from '../internal.js';
 
 type CustomResponseWriterContext = {
   readonly applySuccessResponseMetadata: () => void;
@@ -72,7 +69,13 @@ function createRequest(
 
 describe('dispatch response policy', () => {
   const navigationMediaType = 'application/vnd.fluo.react-navigation+json;v=2';
-  const navigationBody = { version: 2, buildId: 'test-build', url: '/navigation-cache', params: {}, destination: { module: './page.ts', props: {} } };
+  const navigationBody = {
+    version: 2,
+    buildId: 'test-build',
+    url: '/navigation-cache',
+    params: {},
+    destination: { module: './page.ts', props: {} },
+  };
 
   async function dispatchNavigation(
     options: {
@@ -135,10 +138,14 @@ describe('dispatch response policy', () => {
       rootContainer: new Container().register(NavigationCacheController),
     });
     const response = createResponse();
-    const request = createRequest('/navigation-cache', {
-      accept: options.mediaType ?? navigationMediaType,
-      ...options.requestHeaders,
-    }, options.method);
+    const request = createRequest(
+      '/navigation-cache',
+      {
+        accept: options.mediaType ?? navigationMediaType,
+        ...options.requestHeaders,
+      },
+      options.method,
+    );
     if (options.abort) {
       request.signal = options.abort.signal;
     }
@@ -163,51 +170,55 @@ describe('dispatch response policy', () => {
     expect(response.body).toEqual(navigationBody);
   });
 
-  it.each([
-    navigationMediaType,
-    'application/vnd.fluo.form+json;v=1',
-  ])('keeps POST representation %s private despite an explicit public hint', async (mediaType) => {
-    // Given: an anonymous POST representation requests the same public hint as a GET page.
-    // When: its real HTTP handler returns a negotiated status-200 result.
-    const response = await dispatchNavigation({ method: 'POST', mediaType, prefetch: 'public' });
+  it.each([navigationMediaType, 'application/vnd.fluo.form+json;v=1'])(
+    'keeps POST representation %s private despite an explicit public hint',
+    async (mediaType) => {
+      // Given: an anonymous POST representation requests the same public hint as a GET page.
+      // When: its real HTTP handler returns a negotiated status-200 result.
+      const response = await dispatchNavigation({ method: 'POST', mediaType, prefetch: 'public' });
 
-    // Then: POST acknowledgement cannot grant speculative navigation reuse.
-    expect(response.statusCode).toBe(200);
-    expect(response.headers['Content-Type']).toBe(mediaType);
-    expect(response.body).toEqual(navigationBody);
-    expect(response.headers['X-Fluo-Navigation-Prefetch']).toBeUndefined();
-    expect(response.headers['Cache-Control']).toBe('private, no-store');
-    expect(response.headers.Vary).toBe('Accept');
-  });
+      // Then: POST acknowledgement cannot grant speculative navigation reuse.
+      expect(response.statusCode).toBe(200);
+      expect(response.headers['Content-Type']).toBe(mediaType);
+      expect(response.body).toEqual(navigationBody);
+      expect(response.headers['X-Fluo-Navigation-Prefetch']).toBeUndefined();
+      expect(response.headers['Cache-Control']).toBe('private, no-store');
+      expect(response.headers.Vary).toBe('Accept');
+    },
+  );
 
-  const deniedNavigationCases: ReadonlyArray<readonly [string, NonNullable<Parameters<typeof dispatchNavigation>[0]>]> = [
-    ['default page', {}],
-    ['Cookie', { prefetch: 'public', requestHeaders: { cOoKiE: 'session=abc' } }],
-    ['Authorization', { prefetch: 'public', requestHeaders: { AUTHORIZATION: 'Bearer abc' } }],
-    ['Set-Cookie', { prefetch: 'public', responseHeaders: { 'set-cookie': 'session=renewed' } }],
-    ['Vary Cookie', { prefetch: 'public', responseHeaders: { Vary: 'Accept, Cookie' } }],
-    ['Vary wildcard', { prefetch: 'public', responseHeaders: { Vary: '*' } }],
-    ['status 201', { prefetch: 'public', status: 201 }],
-    ['status 302', { prefetch: 'public', status: 302 }],
-    ['status 401', { prefetch: 'public', status: 401 }],
-    ['status 403', { prefetch: 'public', status: 403 }],
-    ['status 404', { prefetch: 'public', status: 404 }],
-  ];
+  const deniedNavigationCases: ReadonlyArray<readonly [string, NonNullable<Parameters<typeof dispatchNavigation>[0]>]> =
+    [
+      ['default page', {}],
+      ['Cookie', { prefetch: 'public', requestHeaders: { cOoKiE: 'session=abc' } }],
+      ['Authorization', { prefetch: 'public', requestHeaders: { AUTHORIZATION: 'Bearer abc' } }],
+      ['Set-Cookie', { prefetch: 'public', responseHeaders: { 'set-cookie': 'session=renewed' } }],
+      ['Vary Cookie', { prefetch: 'public', responseHeaders: { Vary: 'Accept, Cookie' } }],
+      ['Vary wildcard', { prefetch: 'public', responseHeaders: { Vary: '*' } }],
+      ['status 201', { prefetch: 'public', status: 201 }],
+      ['status 302', { prefetch: 'public', status: 302 }],
+      ['status 401', { prefetch: 'public', status: 401 }],
+      ['status 403', { prefetch: 'public', status: 403 }],
+      ['status 404', { prefetch: 'public', status: 404 }],
+    ];
 
-  it.each(deniedNavigationCases)('denies reuse for %s without changing the successful response', async (_reason, options) => {
-    // Given: one disqualifying request or final-response condition.
-    // When: HTTP finalizes the negotiated page.
-    const response = await dispatchNavigation(options);
+  it.each(deniedNavigationCases)(
+    'denies reuse for %s without changing the successful response',
+    async (_reason, options) => {
+      // Given: one disqualifying request or final-response condition.
+      // When: HTTP finalizes the negotiated page.
+      const response = await dispatchNavigation(options);
 
-    // Then: it keeps the ordinary private policy and never grants reusable JSON.
-    expect(response.headers['X-Fluo-Navigation-Prefetch']).toBeUndefined();
-    expect(response.headers['Cache-Control']).toBe('private, no-store');
-    expect(response.headers.Vary).toBe(options.responseHeaders?.Vary === '*'
-      ? '*'
-      : options.responseHeaders?.Vary ?? 'Accept');
-    expect(response.statusCode).toBe(options.status ?? 200);
-    expect(response.body).toEqual(navigationBody);
-  });
+      // Then: it keeps the ordinary private policy and never grants reusable JSON.
+      expect(response.headers['X-Fluo-Navigation-Prefetch']).toBeUndefined();
+      expect(response.headers['Cache-Control']).toBe('private, no-store');
+      expect(response.headers.Vary).toBe(
+        options.responseHeaders?.Vary === '*' ? '*' : (options.responseHeaders?.Vary ?? 'Accept'),
+      );
+      expect(response.statusCode).toBe(options.status ?? 200);
+      expect(response.body).toEqual(navigationBody);
+    },
+  );
 
   it.each(['public, max-age=3600', 'private, max-age=0', 'no-store'])(
     'retains existing Cache-Control %s while prohibiting denied reuse',
@@ -253,9 +264,9 @@ describe('dispatch response policy', () => {
     });
 
     // Then: the final wire headers cannot falsely authorize reuse.
-    expect(Object.entries(response.headers).some(
-      ([name]) => name.toLowerCase() === 'x-fluo-navigation-prefetch',
-    )).toBe(false);
+    expect(Object.entries(response.headers).some(([name]) => name.toLowerCase() === 'x-fluo-navigation-prefetch')).toBe(
+      false,
+    );
     expect(response.headers['Cache-Control']).toBe('private, no-store');
   });
 
@@ -373,14 +384,18 @@ describe('dispatch response policy', () => {
 
     const root = new Container().register(ResponseFinalizerController);
     const dispatcher = createDispatcher({
-      appMiddleware: [{
-        async handle(context: MiddlewareContext, next: Next) {
-          context.requestContext.metadata[Symbol.for('fluo.http.responseValueFinalizer')] = ({ value }: { value: unknown }) => (
-            value === pageValue ? htmlEntry : value
-          );
-          await next();
+      appMiddleware: [
+        {
+          async handle(context: MiddlewareContext, next: Next) {
+            context.requestContext.metadata[Symbol.for('fluo.http.responseValueFinalizer')] = ({
+              value,
+            }: {
+              value: unknown;
+            }) => (value === pageValue ? htmlEntry : value);
+            await next();
+          },
         },
-      }],
+      ],
       handlerMapping: createHandlerMapping([{ controllerToken: ResponseFinalizerController }]),
       rootContainer: root,
     });
@@ -418,19 +433,21 @@ describe('dispatch response policy', () => {
 
     const root = new Container().register(ComposedResponseFinalizerController);
     const dispatcher = createDispatcher({
-      appMiddleware: [{
-        async handle(context: MiddlewareContext, next: Next) {
-          registerFrameworkResponseValueFinalizer(context.requestContext, ({ value }) => {
-            finalizerValues.push(value);
-            return value === pageValue ? firstFinalizedValue : value;
-          });
-          registerFrameworkResponseValueFinalizer(context.requestContext, async ({ value }) => {
-            finalizerValues.push(value);
-            return value === firstFinalizedValue ? htmlEntry : value;
-          });
-          await next();
+      appMiddleware: [
+        {
+          async handle(context: MiddlewareContext, next: Next) {
+            registerFrameworkResponseValueFinalizer(context.requestContext, ({ value }) => {
+              finalizerValues.push(value);
+              return value === pageValue ? firstFinalizedValue : value;
+            });
+            registerFrameworkResponseValueFinalizer(context.requestContext, async ({ value }) => {
+              finalizerValues.push(value);
+              return value === firstFinalizedValue ? htmlEntry : value;
+            });
+            await next();
+          },
         },
-      }],
+      ],
       handlerMapping: createHandlerMapping([{ controllerToken: ComposedResponseFinalizerController }]),
       rootContainer: root,
     });
@@ -455,14 +472,16 @@ describe('dispatch response policy', () => {
 
     const root = new Container().register(RejectedResponseFinalizerController);
     const dispatcher = createDispatcher({
-      appMiddleware: [{
-        async handle(context: MiddlewareContext, next: Next) {
-          registerFrameworkResponseValueFinalizer(context.requestContext, async () => {
-            throw new Error('finalizer rejected');
-          });
-          await next();
+      appMiddleware: [
+        {
+          async handle(context: MiddlewareContext, next: Next) {
+            registerFrameworkResponseValueFinalizer(context.requestContext, async () => {
+              throw new Error('finalizer rejected');
+            });
+            await next();
+          },
         },
-      }],
+      ],
       handlerMapping: createHandlerMapping([{ controllerToken: RejectedResponseFinalizerController }]),
       rootContainer: root,
     });
@@ -513,37 +532,44 @@ describe('dispatch response policy', () => {
     }
 
     const dispatcher = createDispatcher({
-      appMiddleware: [{
-        async handle(context: MiddlewareContext, next: Next) {
-          registerFrameworkResponseValueFinalizer(context.requestContext, async () => {
-            enterFinalizer();
-            await finalizerReleased;
-            return scenario.finalizedValue();
-          });
-          await next();
+      appMiddleware: [
+        {
+          async handle(context: MiddlewareContext, next: Next) {
+            registerFrameworkResponseValueFinalizer(context.requestContext, async () => {
+              enterFinalizer();
+              await finalizerReleased;
+              return scenario.finalizedValue();
+            });
+            await next();
+          },
         },
-      }],
+      ],
       ...(scenario.conditional
         ? {
-          conditionalRequest: {
-            resolve() {
-              return { exists: true, validators: { etag: { opaqueValue: 'finalized-v1', strength: 'strong' as const } } };
+            conditionalRequest: {
+              resolve() {
+                return {
+                  exists: true,
+                  validators: { etag: { opaqueValue: 'finalized-v1', strength: 'strong' as const } },
+                };
+              },
             },
-          },
-        }
+          }
         : {}),
       ...(scenario.withFormatter
         ? {
-          contentNegotiation: {
-            formatters: [{
-              format(body: unknown) {
-                formatCalls.push(body);
-                return JSON.stringify(body);
-              },
-              mediaType: 'application/json',
-            }],
-          },
-        }
+            contentNegotiation: {
+              formatters: [
+                {
+                  format(body: unknown) {
+                    formatCalls.push(body);
+                    return JSON.stringify(body);
+                  },
+                  mediaType: 'application/json',
+                },
+              ],
+            },
+          }
         : {}),
       handlerMapping: createHandlerMapping([{ controllerToken: InterruptedFinalizerController }]),
       rootContainer: new Container().register(InterruptedFinalizerController),
@@ -605,70 +631,96 @@ describe('dispatch response policy', () => {
   const interruptedFinalizerScenarios: ReadonlyArray<readonly [string, InterruptedFinalizerScenario]> = [
     ['simple JSON fast path', { finalizedValue: () => ({ kind: 'finalized' }) }],
     ['text body', { finalizedValue: () => 'finalized text' }],
-    ['negotiated formatter', {
-      finalizedValue: () => ({ kind: 'finalized' }),
-      requestHeaders: { accept: 'application/json' },
-      withFormatter: true,
-    }],
+    [
+      'negotiated formatter',
+      {
+        finalizedValue: () => ({ kind: 'finalized' }),
+        requestHeaders: { accept: 'application/json' },
+        withFormatter: true,
+      },
+    ],
     ['integration-owned response writer', { finalizedValue: createFinalizedWriterValue }],
-    ['byte range', {
-      finalizedValue: () => new Uint8Array([1, 2, 3, 4]),
-      requestHeaders: { range: 'bytes=0-1' },
-    }],
-    ['If-Range byte range', {
-      conditional: true,
-      finalizedValue: () => new Uint8Array([1, 2, 3, 4]),
-      requestHeaders: { 'if-range': '"finalized-v1"', range: 'bytes=0-1' },
-    }],
+    [
+      'byte range',
+      {
+        finalizedValue: () => new Uint8Array([1, 2, 3, 4]),
+        requestHeaders: { range: 'bytes=0-1' },
+      },
+    ],
+    [
+      'If-Range byte range',
+      {
+        conditional: true,
+        finalizedValue: () => new Uint8Array([1, 2, 3, 4]),
+        requestHeaders: { 'if-range': '"finalized-v1"', range: 'bytes=0-1' },
+      },
+    ],
     ['HEAD', { finalizedValue: () => ({ kind: 'finalized' }), method: 'HEAD' }],
-    ['conditional GET 304', {
-      conditional: true,
-      finalizedValue: () => ({ kind: 'finalized' }),
-      requestHeaders: { 'if-none-match': '"finalized-v1"' },
-    }],
-    ['conditional HEAD 304', {
-      conditional: true,
-      finalizedValue: () => ({ kind: 'finalized' }),
-      method: 'HEAD',
-      requestHeaders: { 'if-none-match': '"finalized-v1"' },
-    }],
+    [
+      'conditional GET 304',
+      {
+        conditional: true,
+        finalizedValue: () => ({ kind: 'finalized' }),
+        requestHeaders: { 'if-none-match': '"finalized-v1"' },
+      },
+    ],
+    [
+      'conditional HEAD 304',
+      {
+        conditional: true,
+        finalizedValue: () => ({ kind: 'finalized' }),
+        method: 'HEAD',
+        requestHeaders: { 'if-none-match': '"finalized-v1"' },
+      },
+    ],
   ];
 
-  it.each(interruptedFinalizerScenarios)('writes the %s response once when the finalizer settles uninterrupted', async (_name, scenario) => {
-    // Given: a pending finalizer that settles without abort or a competing commit.
-    // When: the ordinary success path resumes.
-    const { response, writes } = await dispatchWithInterruptedFinalizer(scenario, 'none');
+  it.each(interruptedFinalizerScenarios)(
+    'writes the %s response once when the finalizer settles uninterrupted',
+    async (_name, scenario) => {
+      // Given: a pending finalizer that settles without abort or a competing commit.
+      // When: the ordinary success path resumes.
+      const { response, writes } = await dispatchWithInterruptedFinalizer(scenario, 'none');
 
-    // Then: exactly one final write commits the response.
-    expect(writes).toHaveLength(1);
-    expect(response.committed).toBe(true);
-  });
+      // Then: exactly one final write commits the response.
+      expect(writes).toHaveLength(1);
+      expect(response.committed).toBe(true);
+    },
+  );
 
-  it.each(interruptedFinalizerScenarios.flatMap(([name, scenario]) => [
-    [name, 'signal-abort', scenario] as const,
-    [name, 'probe-abort', scenario] as const,
-  ]))('suppresses the %s response when the request aborts (%s) while the finalizer is pending', async (_name, interruption, scenario) => {
-    // Given: a pending finalizer and a request cancelled before it settles.
-    // When: the finalizer resolves its value.
-    const { formatCalls, response, writes } = await dispatchWithInterruptedFinalizer(scenario, interruption);
+  it.each(
+    interruptedFinalizerScenarios.flatMap(([name, scenario]) => [
+      [name, 'signal-abort', scenario] as const,
+      [name, 'probe-abort', scenario] as const,
+    ]),
+  )(
+    'suppresses the %s response when the request aborts (%s) while the finalizer is pending',
+    async (_name, interruption, scenario) => {
+      // Given: a pending finalizer and a request cancelled before it settles.
+      // When: the finalizer resolves its value.
+      const { formatCalls, response, writes } = await dispatchWithInterruptedFinalizer(scenario, interruption);
 
-    // Then: no writer, formatter, or send runs after the abort.
-    expect(writes).toEqual([]);
-    expect(formatCalls).toEqual([]);
-    expect(response.committed).toBe(false);
-    expect(response.body).toBeUndefined();
-  });
+      // Then: no writer, formatter, or send runs after the abort.
+      expect(writes).toEqual([]);
+      expect(formatCalls).toEqual([]);
+      expect(response.committed).toBe(false);
+      expect(response.body).toBeUndefined();
+    },
+  );
 
-  it.each(interruptedFinalizerScenarios)('does not write the %s response twice when another path commits during the finalizer', async (_name, scenario) => {
-    // Given: a pending finalizer while another path commits the response.
-    // When: the finalizer resolves its value.
-    const { formatCalls, response, writes } = await dispatchWithInterruptedFinalizer(scenario, 'external-commit');
+  it.each(interruptedFinalizerScenarios)(
+    'does not write the %s response twice when another path commits during the finalizer',
+    async (_name, scenario) => {
+      // Given: a pending finalizer while another path commits the response.
+      // When: the finalizer resolves its value.
+      const { formatCalls, response, writes } = await dispatchWithInterruptedFinalizer(scenario, 'external-commit');
 
-    // Then: the earlier commit is the only write.
-    expect(writes).toEqual(['committed elsewhere']);
-    expect(formatCalls).toEqual([]);
-    expect(response.body).toBe('committed elsewhere');
-  });
+      // Then: the earlier commit is the only write.
+      expect(writes).toEqual(['committed elsewhere']);
+      expect(formatCalls).toEqual([]);
+      expect(response.body).toBe('committed elsewhere');
+    },
+  );
 
   it('retains resolved validators when a custom response writer commits the response', async () => {
     const htmlEntry = { html: '<main>Validator writer</main>' };
@@ -752,10 +804,7 @@ describe('dispatch response policy', () => {
     expect(response.headers['Last-Modified']).toBe('Thu, 01 Jan 2026 00:00:00 GMT');
   });
 
-  it.each([
-    ['GET'],
-    ['HEAD'],
-  ])('retains route cache metadata on negotiated matching %s validators', async (method) => {
+  it.each([['GET'], ['HEAD']])('retains route cache metadata on negotiated matching %s validators', async (method) => {
     let handlerCalls = 0;
 
     @Controller('/conditional-route-headers')
@@ -793,12 +842,14 @@ describe('dispatch response policy', () => {
         },
       },
       contentNegotiation: {
-        formatters: [{
-          format(body) {
-            return JSON.stringify(body);
+        formatters: [
+          {
+            format(body) {
+              return JSON.stringify(body);
+            },
+            mediaType: 'application/json',
           },
-          mediaType: 'application/json',
-        }],
+        ],
       },
       handlerMapping: createHandlerMapping([{ controllerToken: ConditionalRouteHeadersController }]),
       rootContainer: new Container().register(ConditionalRouteHeadersController),
@@ -807,11 +858,14 @@ describe('dispatch response policy', () => {
 
     // Given: negotiated route metadata and a matching current representation validator.
     // When: a GET or HEAD request carries If-None-Match for that representation.
-    await dispatcher.dispatch(createRequest(
-      '/conditional-route-headers',
-      { accept: 'application/json', 'if-none-match': '"route-cache-v1"' },
-      method,
-    ), response);
+    await dispatcher.dispatch(
+      createRequest(
+        '/conditional-route-headers',
+        { accept: 'application/json', 'if-none-match': '"route-cache-v1"' },
+        method,
+      ),
+      response,
+    );
 
     // Then: the bodyless 304 preserves static cache metadata and canonicalizes Vary.
     expect(response.statusCode).toBe(304);
@@ -822,135 +876,143 @@ describe('dispatch response policy', () => {
     expect(handlerCalls).toBe(0);
   });
 
-  it.each([
-    ['GET'],
-    ['HEAD'],
-  ])('keeps %s redirects unconditional when a matching condition cannot negotiate a formatter', async (method) => {
-    let handlerCalls = 0;
+  it.each([['GET'], ['HEAD']])(
+    'keeps %s redirects unconditional when a matching condition cannot negotiate a formatter',
+    async (method) => {
+      let handlerCalls = 0;
 
-    @Controller('/conditional-redirect-bypass')
-    class ConditionalRedirectBypassController {
-      @Get('/')
-      @Redirect('/destination', 302)
-      getValue() {
-        handlerCalls += 1;
-        return { redirected: true };
+      @Controller('/conditional-redirect-bypass')
+      class ConditionalRedirectBypassController {
+        @Get('/')
+        @Redirect('/destination', 302)
+        getValue() {
+          handlerCalls += 1;
+          return { redirected: true };
+        }
+
+        @Head('/')
+        @Redirect('/destination', 302)
+        headValue() {
+          handlerCalls += 1;
+          return { redirected: true };
+        }
       }
 
-      @Head('/')
-      @Redirect('/destination', 302)
-      headValue() {
-        handlerCalls += 1;
-        return { redirected: true };
-      }
-    }
-
-    const dispatcher = createDispatcher({
-      conditionalRequest: {
-        resolve() {
-          return {
-            exists: true,
-            validators: {
-              etag: { opaqueValue: 'redirect-v1', strength: 'strong' },
-            },
-          };
-        },
-      },
-      contentNegotiation: {
-        formatters: [{
-          format(body) {
-            return JSON.stringify(body);
+      const dispatcher = createDispatcher({
+        conditionalRequest: {
+          resolve() {
+            return {
+              exists: true,
+              validators: {
+                etag: { opaqueValue: 'redirect-v1', strength: 'strong' },
+              },
+            };
           },
-          mediaType: 'application/json',
-        }],
-      },
-      handlerMapping: createHandlerMapping([{ controllerToken: ConditionalRedirectBypassController }]),
-      rootContainer: new Container().register(ConditionalRedirectBypassController),
-    });
-    const response = createResponse();
-
-    await dispatcher.dispatch(createRequest(
-      '/conditional-redirect-bypass',
-      { accept: 'text/plain', 'if-none-match': '"redirect-v1"' },
-      method,
-    ), response);
-
-    expect(response.statusCode).toBe(302);
-    expect(response.headers.Location).toBe('/destination');
-    expect(response.headers.ETag).toBe('"redirect-v1"');
-    expect(response.headers.Vary).toBeUndefined();
-    expect(handlerCalls).toBe(1);
-  });
-
-  it.each([
-    ['GET'],
-    ['HEAD'],
-  ])('keeps %s custom writers unconditional when a matching condition cannot negotiate a formatter', async (method) => {
-    const htmlEntry = { html: '<main>Conditional writer</main>' };
-    let handlerCalls = 0;
-
-    registerFrameworkResponseWriter(htmlEntry, (context) => {
-      context.applySuccessResponseMetadata();
-      context.response.setHeader('Content-Type', 'text/html; charset=utf-8');
-      return context.response.send(htmlEntry.html);
-    });
-
-    @Controller('/conditional-writer-bypass')
-    class ConditionalWriterBypassController {
-      @Get('/')
-      getValue() {
-        handlerCalls += 1;
-        return htmlEntry;
-      }
-
-      @Head('/')
-      headValue() {
-        handlerCalls += 1;
-        return htmlEntry;
-      }
-    }
-
-    const dispatcher = createDispatcher({
-      appMiddleware: [{
-        async handle(context: MiddlewareContext, next: Next) {
-          registerFrameworkResponseValueFinalizer(context.requestContext, ({ value }) => value);
-          await next();
         },
-      }],
-      conditionalRequest: {
-        resolve() {
-          return {
-            exists: true,
-            validators: {
-              etag: { opaqueValue: 'writer-v1', strength: 'strong' },
+        contentNegotiation: {
+          formatters: [
+            {
+              format(body) {
+                return JSON.stringify(body);
+              },
+              mediaType: 'application/json',
             },
-          };
+          ],
         },
-      },
-      contentNegotiation: {
-        formatters: [{
-          format(body) {
-            return JSON.stringify(body);
+        handlerMapping: createHandlerMapping([{ controllerToken: ConditionalRedirectBypassController }]),
+        rootContainer: new Container().register(ConditionalRedirectBypassController),
+      });
+      const response = createResponse();
+
+      await dispatcher.dispatch(
+        createRequest(
+          '/conditional-redirect-bypass',
+          { accept: 'text/plain', 'if-none-match': '"redirect-v1"' },
+          method,
+        ),
+        response,
+      );
+
+      expect(response.statusCode).toBe(302);
+      expect(response.headers.Location).toBe('/destination');
+      expect(response.headers.ETag).toBe('"redirect-v1"');
+      expect(response.headers.Vary).toBeUndefined();
+      expect(handlerCalls).toBe(1);
+    },
+  );
+
+  it.each([['GET'], ['HEAD']])(
+    'keeps %s custom writers unconditional when a matching condition cannot negotiate a formatter',
+    async (method) => {
+      const htmlEntry = { html: '<main>Conditional writer</main>' };
+      let handlerCalls = 0;
+
+      registerFrameworkResponseWriter(htmlEntry, (context) => {
+        context.applySuccessResponseMetadata();
+        context.response.setHeader('Content-Type', 'text/html; charset=utf-8');
+        return context.response.send(htmlEntry.html);
+      });
+
+      @Controller('/conditional-writer-bypass')
+      class ConditionalWriterBypassController {
+        @Get('/')
+        getValue() {
+          handlerCalls += 1;
+          return htmlEntry;
+        }
+
+        @Head('/')
+        headValue() {
+          handlerCalls += 1;
+          return htmlEntry;
+        }
+      }
+
+      const dispatcher = createDispatcher({
+        appMiddleware: [
+          {
+            async handle(context: MiddlewareContext, next: Next) {
+              registerFrameworkResponseValueFinalizer(context.requestContext, ({ value }) => value);
+              await next();
+            },
           },
-          mediaType: 'application/json',
-        }],
-      },
-      handlerMapping: createHandlerMapping([{ controllerToken: ConditionalWriterBypassController }]),
-      rootContainer: new Container().register(ConditionalWriterBypassController),
-    });
-    const response = createResponse();
+        ],
+        conditionalRequest: {
+          resolve() {
+            return {
+              exists: true,
+              validators: {
+                etag: { opaqueValue: 'writer-v1', strength: 'strong' },
+              },
+            };
+          },
+        },
+        contentNegotiation: {
+          formatters: [
+            {
+              format(body) {
+                return JSON.stringify(body);
+              },
+              mediaType: 'application/json',
+            },
+          ],
+        },
+        handlerMapping: createHandlerMapping([{ controllerToken: ConditionalWriterBypassController }]),
+        rootContainer: new Container().register(ConditionalWriterBypassController),
+      });
+      const response = createResponse();
 
-    await dispatcher.dispatch(createRequest(
-      '/conditional-writer-bypass',
-      { accept: 'text/plain', 'if-none-match': '"writer-v1"' },
-      method,
-    ), response);
+      await dispatcher.dispatch(
+        createRequest('/conditional-writer-bypass', { accept: 'text/plain', 'if-none-match': '"writer-v1"' }, method),
+        response,
+      );
 
-    expect(response.statusCode).toBe(200);
-    expect(response.headers['Content-Type']).toBe('text/html; charset=utf-8');
-    expect(response.headers.ETag).toBe('"writer-v1"');
-    expect(response.headers.Vary).toBeUndefined();
-    expect(response.body).toBe('<main>Conditional writer</main>');
-    expect(handlerCalls).toBe(1);
-  });
+      expect(response.statusCode).toBe(200);
+      expect(response.headers['Content-Type']).toBe('text/html; charset=utf-8');
+      expect(response.headers.ETag).toBe('"writer-v1"');
+      expect(response.headers.Vary).toBeUndefined();
+      expect(response.body).toBe('<main>Conditional writer</main>');
+      expect(handlerCalls).toBe(1);
+    },
+  );
 });

@@ -36,8 +36,9 @@ const dangerousKeys = new Set(['__proto__', 'constructor', 'prototype']);
  * @returns Whether the property is own, enumerable, and not prototype-sensitive.
  */
 export function isSafeOwnEnumerableProperty(source: object, key: PropertyKey): boolean {
-  return !(typeof key === 'string' && dangerousKeys.has(key))
-    && Object.prototype.propertyIsEnumerable.call(source, key);
+  return (
+    !(typeof key === 'string' && dangerousKeys.has(key)) && Object.prototype.propertyIsEnumerable.call(source, key)
+  );
 }
 
 /**
