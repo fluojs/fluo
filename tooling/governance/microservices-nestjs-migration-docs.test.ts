@@ -110,10 +110,10 @@ describe('NestJS microservices migration documentation', () => {
       expectedError: 'RedisPubSubMicroserviceTransport.send()',
       mutate: (source: string) =>
         source.replace(
-          "    throw new Error('RedisPubSubMicroserviceTransport does not support request/reply send(). Use emit() or a transport with durable request/reply semantics.');",
+          /^    throw new Error\(\s*('RedisPubSubMicroserviceTransport does not support request\/reply send\(\)[^'\r\n]*')\s*,?\s*\);/m,
           [
             '    const rejectLater = function (): never {',
-            "      throw new Error('RedisPubSubMicroserviceTransport does not support request/reply send(). Use emit() or a transport with durable request/reply semantics.');",
+            '      throw new Error($1);',
             '    };',
             '    return undefined;',
           ].join('\n'),
@@ -198,8 +198,11 @@ describe('NestJS microservices migration documentation', () => {
     },
   ])('rejects uncalled nested executable-scope decoy for $expectedError', ({ expectedError, mutate, path }) => {
     // Given
+    const source = read(path);
+    const mutated = mutate(source);
+    expect(mutated, `Expected to mutate ${path} for ${expectedError}`).not.toBe(source);
     const readWithNestedDecoy = (relativePath: string): string =>
-      relativePath === path ? mutate(read(relativePath)) : read(relativePath);
+      relativePath === path ? mutated : read(relativePath);
 
     // When
     const runGovernanceGuard = () => enforceMicroservicesRuntimeEvidence(readWithNestedDecoy);
