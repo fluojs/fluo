@@ -40,7 +40,11 @@ export default defineConfig({
       apply: 'serve',
       enforce: 'post',
       transform(_code, id) {
-        if (this.environment?.name === 'client' && /\.(?:tsx?|jsx?|css)(?:\?|$)/u.test(id) && id.startsWith(normalizePath(resolve('src')) + '/')) {
+        if (
+          this.environment?.name === 'client' &&
+          /\.(?:tsx?|jsx?|css)(?:\?|$)/u.test(id) &&
+          id.startsWith(normalizePath(resolve('src')) + '/')
+        ) {
           const file = id.split('?')[0];
           if (file && process.send) {
             process.send({ type: 'fluo:react-vite-hmr-file', file });

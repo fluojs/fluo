@@ -122,6 +122,8 @@ describe('React SSR + Vite scaffold', () => {
     expect(Object.keys(snapshot).sort()).toEqual([
       '.env',
       '.gitignore',
+      '.oxfmtrc.json',
+      '.oxlintrc.json',
       'README.md',
       'babel.config.cjs',
       'package.json',
@@ -203,7 +205,11 @@ describe('React SSR + Vite scaffold', () => {
       "reactPageRoutes['GET /search SearchPageRouter show'].link({ q: 'catalog' })",
     );
     expect(snapshot['src/react-app.tsx']).toContain(
-      "reactPageRoutes['GET /products/:sku ProductPageRouter show'].push(router, { sku: 'sku-126' }, { preview: 'true' })",
+      `reactPageRoutes['GET /products/:sku ProductPageRouter show'].push(
+              router,
+              { sku: 'sku-126' },
+              { preview: 'true' },
+            )`,
     );
     expect(snapshot['src/app.test.ts']).toContain("import { Test } from '@fluojs/testing';");
     expect(snapshot['src/app.test.ts']?.match(/Test\.createApp\(\{ rootModule: AppModule \}\)/g)).toHaveLength(6);
@@ -268,7 +274,7 @@ describe('React SSR + Vite scaffold', () => {
 
     // Then
     const playwrightConfig = readFileSync(join(targetDirectory, 'playwright.config.ts'), 'utf8');
-    expect(playwrightConfig).toContain(JSON.stringify(runCommand('dev')));
-    expect(playwrightConfig).toContain(JSON.stringify(runCommand('start')));
+    expect(playwrightConfig).toContain(`'${runCommand('dev')}'`);
+    expect(playwrightConfig).toContain(`'${runCommand('start')}'`);
   });
 });

@@ -12,6 +12,10 @@ Generated Node.js `dev`, `build`, and `start` package scripts delegate to `fluo 
 
 Generated starters set their `@fluojs/cli` `devDependency` from the generator CLI package version that created the project, so lifecycle scripts such as `pnpm dev`, `pnpm build`, and `pnpm start` keep using the same CLI behavior that scaffolded the starter instead of a stale hard-coded range.
 
+All starter recipes using the `standard` tooling preset, including `react-vite-ssr`, pin Oxlint `1.100.0` and Oxfmt `0.45.0` as project-local dev dependencies. After installing dependencies, run `pnpm lint` and `pnpm format:check` to check a new project without rewriting it. `pnpm lint:fix` and `pnpm format` apply fixes. With npm, Yarn, or Bun, use the corresponding package manager's `run` command. The scripts use the binaries installed in the project and do not require a global install.
+
+Pass `--no-lint` to omit `oxlint`, `.oxlintrc.json`, `lint`, and `lint:fix`, or `--no-format` to omit `oxfmt`, `.oxfmtrc.json`, `format`, and `format:check`. Either flag works independently; combine them to omit both sets. `--no-install` controls installation only and still writes the selected configuration and scripts. Both tools exclude the React starter's `src/generated/react-pages.ts`, whose bytes are owned by `typegen`. Existing projects are not rewritten.
+
 In published mode, every other internal `@fluojs/*` dependency and dev dependency uses
 `^<package version>` from that package's release manifest. The CLI build generates
 this metadata after Changesets versioning and ships it in `dist`, so an unpacked
@@ -225,6 +229,6 @@ fluo new my-service --shape microservice --transport tcp --dry-run
 fluo new my-mixed-app --shape mixed --dry-run
 ```
 
-Plan preview mode resolves the same named starter, project name, shape, runtime, platform, transport, tooling preset, package manager, install choice, and git choice as a real scaffold. It prints both the selected starter and recipe plus their dependency sets, then exits without creating files, installing dependencies, or initializing a git repository.
+Plan preview mode resolves the same named starter, project name, shape, runtime, platform, transport, tooling preset, package manager, install choice, and git choice as a real scaffold. It prints the selected starter and recipe, their dependency sets, and the exact versions, configuration paths, and scripts selected for linting and formatting. It exits without creating files, installing dependencies, or initializing a git repository.
 
 For a docs-level table that separates the shipped starter matrix (standard Node.js Fastify/Express/raw Node.js HTTP, React SSR + Vite on Node.js + Fastify, Bun, Cloudflare Workers, TCP/Redis Streams/NATS/Kafka/RabbitMQ/MQTT/gRPC microservices, plus mixed) from the remaining broader adapter ecosystem, see the [fluo new support matrix](../../../../docs/reference/fluo-new-support-matrix.md). Package-level integrations such as `@fluojs/redis` remain part of the broader ecosystem, but they are not extra `fluo new --transport` starter flags.

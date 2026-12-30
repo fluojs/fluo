@@ -17,37 +17,46 @@ export async function startReactViteApp(vite?: ViteDevServer, upgradeServer?: Se
   if (vite && !upgradeServer) {
     throw new Error('The React dev app needs the Vite upgrade source.');
   }
-  const manifest = vite ? undefined : await loadReactViteManifest(new URL(
-    process.env.FLUO_REACT_MANIFEST_URL ?? '../client/.vite/manifest.json', import.meta.url,
-  ));
+  const manifest = vite
+    ? undefined
+    : await loadReactViteManifest(
+        new URL(process.env.FLUO_REACT_MANIFEST_URL ?? '../client/.vite/manifest.json', import.meta.url),
+      );
   const selectedRenderer = vite ? createReactDevelopmentPageRenderer() : createReactPageRenderer(manifest);
   // The real-listener barrier exists only in the explicit test server entry.
-  const formControl = process.env.FLUO_REACT_FORM_TEST_SERVER === '1'
-    ? new (await import('../tests/form-control')).FormControl() : undefined;
+  const formControl =
+    process.env.FLUO_REACT_FORM_TEST_SERVER === '1'
+      ? new (await import('../tests/form-control')).FormControl()
+      : undefined;
   const developmentRenderers = new WeakMap<ReactElement, ReactPageRenderer>();
   const AppModule = createAppModule({
     ...(formControl === undefined ? {} : { catalogControl: formControl.observe }),
     navigationBuildId: selectedRenderer.buildId,
     clientDirectory: new URL(
-      vite ? '../public/' : process.env.FLUO_REACT_CLIENT_URL ?? '../client/', import.meta.url,
+      vite ? '../public/' : (process.env.FLUO_REACT_CLIENT_URL ?? '../client/'),
+      import.meta.url,
     ),
-    loadPage: vite ? async (module, props) => {
-      const [destination, { createReactDevelopmentPageRenderer }] = await Promise.all([
-        vite.ssrLoadModule(`/src/${module.slice(2)}`),
-        vite.ssrLoadModule('/src/entry-server.tsx'),
-      ]);
-      const page = createElement(destination['default'], props);
-      developmentRenderers.set(page, createReactDevelopmentPageRenderer());
-      return page;
-    } : undefined,
-    renderPage: vite ? (page, context, policies, initialPage) => {
-      const render = developmentRenderers.get(page);
-      if (!render) {
-        throw new Error('The React development renderer was not loaded before the page.');
-      }
-      developmentRenderers.delete(page);
-      return render(page, context, policies, initialPage);
-    } : selectedRenderer,
+    loadPage: vite
+      ? async (module, props) => {
+          const [destination, { createReactDevelopmentPageRenderer }] = await Promise.all([
+            vite.ssrLoadModule(`/src/${module.slice(2)}`),
+            vite.ssrLoadModule('/src/entry-server.tsx'),
+          ]);
+          const page = createElement(destination['default'], props);
+          developmentRenderers.set(page, createReactDevelopmentPageRenderer());
+          return page;
+        }
+      : undefined,
+    renderPage: vite
+      ? (page, context, policies, initialPage) => {
+          const render = developmentRenderers.get(page);
+          if (!render) {
+            throw new Error('The React development renderer was not loaded before the page.');
+          }
+          developmentRenderers.delete(page);
+          return render(page, context, policies, initialPage);
+        }
+      : selectedRenderer,
   });
   const port = vite ? 0 : Number(process.env.PORT ?? '3000');
   const adapter = FastifyHttpApplicationAdapter.create({
@@ -55,17 +64,24 @@ export async function startReactViteApp(vite?: ViteDevServer, upgradeServer?: Se
     port,
     configureFastify: (server) => {
       formControl?.install(server);
-      server.addContentTypeParser('application/x-www-form-urlencoded', { parseAs: 'string' }, (_request, body, done) => {
-        const fields: Record<string, string | string[]> = Object.create(null);
-        for (const [name, value] of new URLSearchParams(String(body))) {
-          const prior = fields[name];
-          fields[name] = prior === undefined ? value : Array.isArray(prior) ? [...prior, value] : [prior, value];
-        }
-        done(null, fields);
-      });
+      server.addContentTypeParser(
+        'application/x-www-form-urlencoded',
+        { parseAs: 'string' },
+        (_request, body, done) => {
+          const fields: Record<string, string | string[]> = Object.create(null);
+          for (const [name, value] of new URLSearchParams(String(body))) {
+            const prior = fields[name];
+            fields[name] = prior === undefined ? value : Array.isArray(prior) ? [...prior, value] : [prior, value];
+          }
+          done(null, fields);
+        },
+      );
       if (!vite) return;
       server.addHook('onRequest', (request, reply, done) => {
-        if (request.raw.method !== 'GET' || !/^\/(?:src|node_modules|@id|@fs|@vite|@react-refresh)(?:\/|\?|$)/u.test(request.raw.url ?? '')) {
+        if (
+          request.raw.method !== 'GET' ||
+          !/^\/(?:src|node_modules|@id|@fs|@vite|@react-refresh)(?:\/|\?|$)/u.test(request.raw.url ?? '')
+        ) {
           done();
           return;
         }
@@ -80,7 +96,9 @@ export async function startReactViteApp(vite?: ViteDevServer, upgradeServer?: Se
   });
   const app = await FluoFactory.create(AppModule, {
     ...AppModule.applicationOptions,
-    securityHeaders: vite ? { contentSecurityPolicy: "default-src 'self'; style-src 'self' 'unsafe-inline'; worker-src 'self' blob:" } : undefined,
+    securityHeaders: vite
+      ? { contentSecurityPolicy: "default-src 'self'; style-src 'self' 'unsafe-inline'; worker-src 'self' blob:" }
+      : undefined,
     adapter,
   });
 

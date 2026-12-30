@@ -37,29 +37,43 @@ describe('React Vite SSR starter', () => {
       clientDirectory: new URL('../dist/client/', import.meta.url),
       navigationBuildId: createReactPageRenderer(VITE_MANIFEST).buildId,
       renderPage: createReactPageRenderer(VITE_MANIFEST),
-      catalogControl: (event) => { events.push(event); },
+      catalogControl: (event) => {
+        events.push(event);
+      },
     });
     const app = await Test.createApp({ rootModule: AppModule });
     await withCleanup(async (defer) => {
       defer(() => app.close());
       // When: a credentialed explicit JSON read and guarded negotiated POST reach HTTP.
-      const read = await app.request('GET', '/catalog/background/search').query('q', 'Blue')
-        .header('accept', 'application/json').send();
-      const saved = await app.request('POST', '/catalog/background/queue/blue', {
-        cookies: { editor: 'yes', csrf: 'catalog-demo-token' },
-      })
-        .header('host', 'localhost:3000').header('origin', 'http://localhost:3000')
+      const read = await app
+        .request('GET', '/catalog/background/search')
+        .query('q', 'Blue')
+        .header('accept', 'application/json')
+        .send();
+      const saved = await app
+        .request('POST', '/catalog/background/queue/blue', {
+          cookies: { editor: 'yes', csrf: 'catalog-demo-token' },
+        })
+        .header('host', 'localhost:3000')
+        .header('origin', 'http://localhost:3000')
         .header('Accept', 'application/vnd.fluo.form+json;v=1')
-        .body({ intent: 'add', csrf: 'catalog-demo-token' }).send();
-      const unauthorized = await app.request('POST', '/catalog/background/queue/green')
+        .body({ intent: 'add', csrf: 'catalog-demo-token' })
+        .send();
+      const unauthorized = await app
+        .request('POST', '/catalog/background/queue/green')
         .header('Accept', 'application/vnd.fluo.form+json;v=1')
-        .body({ intent: 'add', csrf: 'catalog-demo-token' }).send();
+        .body({ intent: 'add', csrf: 'catalog-demo-token' })
+        .send();
       // Then: safe results preserve HTTP ownership and every matching request scope cleans up.
       expect(read.status).toBe(200);
       expect(read.body).toEqual({ rows: [{ sku: 'blue', name: 'Blue song' }], query: 'Blue' });
       expect(saved.status).toBe(200);
-      expect(saved.body).toMatchObject({ version: 1, outcome: 'saved',
-        destination: '/catalog/background', data: { sku: 'blue', queued: true, revision: 1 } });
+      expect(saved.body).toMatchObject({
+        version: 1,
+        outcome: 'saved',
+        destination: '/catalog/background',
+        data: { sku: 'blue', queued: true, revision: 1 },
+      });
       expect(unauthorized.status).toBe(401);
       const dto = events.filter((event) => event.phase === 'dto');
       expect(dto.map((event) => event.dto)).toEqual([true, true]);
@@ -147,7 +161,8 @@ describe('React Vite SSR starter', () => {
       // When: direct GET and the protocol Accept resolve each handler through HTTP.
       const product = await app.request('GET', '/products/sku-42').query('preview', 'true').send();
       const search = await app.request('GET', '/search').query('q', 'catalog').send();
-      const approved = await app.request('GET', '/search')
+      const approved = await app
+        .request('GET', '/search')
         .query('q', 'catalog')
         .header('Accept', 'application/vnd.fluo.react-navigation+json;v=2')
         .send();
@@ -201,9 +216,7 @@ describe('React Vite SSR starter', () => {
 
 type Cleanup = () => unknown | Promise<unknown>;
 
-async function withCleanup<T>(
-  operation: (defer: (cleanup: Cleanup) => void) => T | Promise<T>,
-): Promise<T> {
+async function withCleanup<T>(operation: (defer: (cleanup: Cleanup) => void) => T | Promise<T>): Promise<T> {
   const cleanups: Cleanup[] = [];
   const failures: unknown[] = [];
   let outcome:
@@ -212,7 +225,12 @@ async function withCleanup<T>(
     | undefined;
 
   try {
-    outcome = { kind: 'success', value: await operation((cleanup) => { cleanups.push(cleanup); }) };
+    outcome = {
+      kind: 'success',
+      value: await operation((cleanup) => {
+        cleanups.push(cleanup);
+      }),
+    };
   } catch (error) {
     failures.push(error);
     outcome = { kind: 'failure', error };

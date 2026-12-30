@@ -8,8 +8,10 @@ import { createReactViteAssetManifest } from '@fluojs/react/vite';
 import { expect, type Page, test } from '@playwright/test';
 import vitePackage from 'vite/package.json' with { type: 'json' };
 
-test.skip(['dev', 'direct'].includes(process.env.FLUO_REACT_STARTER_SERVER_COMMAND ?? ''),
-  'The independent A/B deployment fixture needs a production server build.');
+test.skip(
+  ['dev', 'direct'].includes(process.env.FLUO_REACT_STARTER_SERVER_COMMAND ?? ''),
+  'The independent A/B deployment fixture needs a production server build.',
+);
 
 const project = resolve(import.meta.dirname, '..');
 const mediaType = 'application/vnd.fluo.react-navigation+json;v=2';
@@ -28,12 +30,15 @@ let b: { readonly url: string; readonly buildId: string; readonly asset: string 
 function launch(command: string, args: string[], options: SpawnOptions) {
   lifetime.signal.throwIfAborted();
   const child = spawn(command, args, options);
-  children.set(child, new Promise<void>((done) => {
-    child.once('close', () => {
-      children.delete(child);
-      done();
-    });
-  }));
+  children.set(
+    child,
+    new Promise<void>((done) => {
+      child.once('close', () => {
+        children.delete(child);
+        done();
+      });
+    }),
+  );
   return child;
 }
 
@@ -46,9 +51,12 @@ async function builtOutput(variant: 'A' | 'B', directory: string) {
   });
   const [exit, signal] = await once(build, 'close');
   if (exit !== 0) throw new Error(`Independent ${variant} build exited ${exit ?? signal}.`);
-  const source: unknown = JSON.parse(await readFile(join(output, '.vite/manifest.json'), {
-    encoding: 'utf8', signal: lifetime.signal,
-  }));
+  const source: unknown = JSON.parse(
+    await readFile(join(output, '.vite/manifest.json'), {
+      encoding: 'utf8',
+      signal: lifetime.signal,
+    }),
+  );
   const result = createReactViteAssetManifest({
     base: '/assets/',
     entries: { client: 'src/entry-client.tsx', server: 'src/entry-server.tsx' },
@@ -76,7 +84,9 @@ function server(output: string): Promise<string> {
     child.once('error', rejectUrl);
     let text = '';
     AbortSignal.timeout(15_000).addEventListener(
-      'abort', () => rejectUrl(new Error('Built server did not report readiness.')), { once: true },
+      'abort',
+      () => rejectUrl(new Error('Built server did not report readiness.')),
+      { once: true },
     );
     child.stdout?.on('data', (chunk: Buffer) => {
       process.stdout.write(chunk);
@@ -107,13 +117,23 @@ test.beforeAll(async () => {
   proxy = createServer(async (request, response) => {
     try {
       const path = request.url ?? '/';
-      const target = path === missingAsset ? b.url
-        : selected === 'A' || path === a.asset && missingAsset === undefined ? a.url : b.url;
+      const target =
+        path === missingAsset
+          ? b.url
+          : selected === 'A' || (path === a.asset && missingAsset === undefined)
+            ? a.url
+            : b.url;
       const upstream = await fetch(`${target}${path}`, {
         headers: { accept: request.headers.accept ?? '*/*' },
       });
-      response.writeHead(upstream.status, Object.fromEntries([...upstream.headers].filter(([key]) =>
-        key !== 'content-length' && key !== 'transfer-encoding' && key !== 'content-encoding')));
+      response.writeHead(
+        upstream.status,
+        Object.fromEntries(
+          [...upstream.headers].filter(
+            ([key]) => key !== 'content-length' && key !== 'transfer-encoding' && key !== 'content-encoding',
+          ),
+        ),
+      );
       response.end(Buffer.from(await upstream.arrayBuffer()));
     } catch (error) {
       response.writeHead(502);
@@ -132,18 +152,22 @@ test.afterAll(async () => {
   // Playwright can interrupt beforeAll without waiting for its continuations.
   lifetime.abort();
   const failures: unknown[] = [];
-  const record = (error: unknown) => { failures.push(error); };
+  const record = (error: unknown) => {
+    failures.push(error);
+  };
   const listener = proxy;
   proxy = undefined;
-  const proxyClosed = listener && new Promise<void>((done, reject) => {
-    // Close also cancels a pending bind, which has no listening handle yet.
-    const pending = !listener.listening;
-    listener.close((error) => {
-      if (error && !(pending && 'code' in error && error.code === 'ERR_SERVER_NOT_RUNNING')) reject(error);
-      else done();
-    });
-    listener.closeAllConnections();
-  }).catch(record);
+  const proxyClosed =
+    listener &&
+    new Promise<void>((done, reject) => {
+      // Close also cancels a pending bind, which has no listening handle yet.
+      const pending = !listener.listening;
+      listener.close((error) => {
+        if (error && !(pending && 'code' in error && error.code === 'ERR_SERVER_NOT_RUNNING')) reject(error);
+        else done();
+      });
+      listener.closeAllConnections();
+    }).catch(record);
   const closed = Promise.all(children.values());
   for (const child of children.keys()) child.on('error', record);
   for (const signal of ['SIGTERM', 'SIGKILL'] as const) {
@@ -160,9 +184,11 @@ test.afterAll(async () => {
   }
   await proxyClosed;
   if (children.size) {
-    record(new Error(`Deployment processes did not close: ${[...children.keys()].map(child => child.pid).join(', ')}`));
+    record(
+      new Error(`Deployment processes did not close: ${[...children.keys()].map((child) => child.pid).join(', ')}`),
+    );
   } else if (outputRoot !== undefined) {
-    await outputRoot.then(root => rm(root, { recursive: true, force: true })).catch(record);
+    await outputRoot.then((root) => rm(root, { recursive: true, force: true })).catch(record);
   }
   if (failures.length === 1) throw failures[0];
   if (failures.length) throw new AggregateError(failures, 'Deployment cleanup failed.');
@@ -190,8 +216,9 @@ test('keeps an A shell on B navigation and updates only after explicit document 
   expect(oldAsset.status()).toBe(200);
   expect(oldAsset.headers()['cache-control']).toContain('immutable');
   selected = 'B';
-  const navigation = page.waitForResponse((response) =>
-    new URL(response.url()).pathname === '/search' && response.request().headers().accept === mediaType);
+  const navigation = page.waitForResponse(
+    (response) => new URL(response.url()).pathname === '/search' && response.request().headers().accept === mediaType,
+  );
   await page.getByRole('navigation', { name: 'Page navigation' }).getByRole('link', { name: 'Search catalog' }).click();
   expect((await navigation).status()).toBe(200);
   await expect(page.getByRole('alert')).toContainText('incompatible-build');
@@ -208,8 +235,9 @@ test('reports a real missing mapped asset and preserves the last approved page',
   const id = await openActiveShell(page);
   missingAsset = a.asset;
   const asset = page.waitForResponse((response) => new URL(response.url()).pathname === a.asset);
-  const approval = page.waitForResponse((response) =>
-    new URL(response.url()).pathname === '/search' && response.request().headers().accept === mediaType);
+  const approval = page.waitForResponse(
+    (response) => new URL(response.url()).pathname === '/search' && response.request().headers().accept === mediaType,
+  );
   await page.getByRole('navigation', { name: 'Page navigation' }).getByRole('link', { name: 'Search catalog' }).click();
   expect((await approval).status()).toBe(200);
   const missing = await asset;

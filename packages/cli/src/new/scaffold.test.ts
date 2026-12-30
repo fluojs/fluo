@@ -911,7 +911,11 @@ describe('scaffoldBootstrapApp', () => {
     expect(packageJson.dependencies).not.toHaveProperty('@fluojs/platform-express');
     expect(mainFile).toContain('const app = await FluoFactory.create(AppModule, {');
     expect(mainFile).toContain(
-      "import { NodeHttpApplicationAdapter, createConsoleApplicationLogger, createNodeShutdownSignalRegistration } from '@fluojs/platform-nodejs';",
+      `import {
+  NodeHttpApplicationAdapter,
+  createConsoleApplicationLogger,
+  createNodeShutdownSignalRegistration,
+} from '@fluojs/platform-nodejs';`,
     );
     expect(mainFile).toContain('await app.listen();');
     expect(mainFile).toContain('logger: createConsoleApplicationLogger(),');

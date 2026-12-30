@@ -1,9 +1,7 @@
 type Cleanup = () => unknown | Promise<unknown>;
 
 // Repository-private test ownership; never intercepts Test factories or runner hooks.
-export async function withCleanup<T>(
-  operation: (defer: (cleanup: Cleanup) => void) => T | Promise<T>,
-): Promise<T> {
+export async function withCleanup<T>(operation: (defer: (cleanup: Cleanup) => void) => T | Promise<T>): Promise<T> {
   const cleanups: Cleanup[] = [];
   const failures: unknown[] = [];
   let outcome:
@@ -12,7 +10,12 @@ export async function withCleanup<T>(
     | undefined;
 
   try {
-    outcome = { kind: 'success', value: await operation((cleanup) => { cleanups.push(cleanup); }) };
+    outcome = {
+      kind: 'success',
+      value: await operation((cleanup) => {
+        cleanups.push(cleanup);
+      }),
+    };
   } catch (error) {
     failures.push(error);
     outcome = { kind: 'failure', error };

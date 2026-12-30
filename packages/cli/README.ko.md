@@ -41,6 +41,7 @@ Node HTTP와 mixed starter는 이제 `FluoFactory.create(AppModule, { adapter })
 계약을 유지합니다.
 
 ### 1. 새 프로젝트 생성
+
 몇 초 만에 완전한 스타터 애플리케이션을 스캐폴딩합니다.
 
 ```bash
@@ -67,6 +68,7 @@ Next steps:
 - Development dependency의 canonical option은 `--dev`이며, `-D`는 입력 shortcut입니다.
 - `--only`와 `--skip`에는 migration transform kind(`imports`, `injectable`, `scope`, `bootstrap`, `testing`, `tsconfig`)를 사용합니다. JSON `transforms`와 각 파일의 `appliedTransforms`도 같은 token을 사용합니다.
 - `--install`과 `--no-install`은 programmatic installation setting보다 우선합니다. `--package-manager`는 scaffold 또는 package-workflow tool을 선택하며 실행에 영향을 줄 수 없는 lifecycle 명령에서는 거부됩니다.
+- 모든 `fluo new` 스타터에는 프로젝트 로컬 Oxlint와 Oxfmt가 포함됩니다. `--no-lint`와 `--no-format`으로 각 도구와 설정, 스크립트를 독립적으로 제외할 수 있습니다. 의존성 설치 방식은 바뀌지 않습니다.
 
 Coordinated Node 24 릴리스를 준비한다면 패키지 업그레이드 전에 [소비자 마이그레이션 가이드](../../docs/getting-started/migrate-node24.ko.md)를 따르세요.
 

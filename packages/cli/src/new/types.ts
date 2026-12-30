@@ -37,6 +37,8 @@ export interface BootstrapOptions extends BootstrapSchema {
   force?: boolean;
   initializeGit?: boolean;
   installDependencies?: boolean;
+  lint?: boolean;
+  format?: boolean;
   packageManager: PackageManager;
   packageManagerVersion?: string;
   projectName: string;

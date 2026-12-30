@@ -133,9 +133,7 @@ export function createReactViteSsrScaffoldFiles(
       .replaceAll('<%= testCommand %>', commands.test)
       .replaceAll('<%= testBrowserCommand %>', commands.testBrowser)
       .replaceAll('<%= typecheckCommand %>', commands.typecheck)
-      .replaceAll('<%= typegenCommand %>', commands.typegen)
-      .replaceAll('<%= devCommandJson %>', JSON.stringify(commands.dev))
-      .replaceAll('<%= startCommandJson %>', JSON.stringify(commands.start)),
+      .replaceAll('<%= typegenCommand %>', commands.typegen),
     path: outputPath,
   }));
 }

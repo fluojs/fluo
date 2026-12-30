@@ -40,13 +40,15 @@ declare global {
 
 function productPage(activePage: ReactElement): ReactElement {
   const props: unknown = activePage.props;
-  const productName = typeof props === 'object' && props !== null
-    && 'productName' in props && typeof props.productName === 'string'
-    ? props.productName : null;
-  const sku = typeof props === 'object' && props !== null
-    && 'sku' in props && typeof props.sku === 'string'
-    ? props.sku : null;
-  return createElement('div', { key: activePage.key },
+  const productName =
+    typeof props === 'object' && props !== null && 'productName' in props && typeof props.productName === 'string'
+      ? props.productName
+      : null;
+  const sku =
+    typeof props === 'object' && props !== null && 'sku' in props && typeof props.sku === 'string' ? props.sku : null;
+  return createElement(
+    'div',
+    { key: activePage.key },
     productName !== null && sku !== null && (
       <section aria-label='Product data'>
         <p data-testid='product-name'>Current product: {productName}</p>
@@ -76,20 +78,29 @@ function LongLivedResource(): ReactElement {
     const session = new MessageChannel();
     let checks = 0;
     channel.current = session;
-    session.port2.onmessage = (event: MessageEvent<string>) => session.port2.postMessage(`${instance.id}:${++checks}:${event.data}`);
+    session.port2.onmessage = (event: MessageEvent<string>) =>
+      session.port2.postMessage(`${instance.id}:${++checks}:${event.data}`);
     session.port1.onmessage = (event: MessageEvent<string>) => setProbeAck(event.data);
     setResource(instance);
     const stats = window.__reactResourceStats ?? { mounts: 0, cleanups: 0 };
     stats.mounts++;
     window.__reactResourceStats = stats;
-    document.dispatchEvent(new CustomEvent('fluo-resource', { detail: { phase: 'mount', id: instance.id, ports: [session.port1, session.port2] } }));
+    document.dispatchEvent(
+      new CustomEvent('fluo-resource', {
+        detail: { phase: 'mount', id: instance.id, ports: [session.port1, session.port2] },
+      }),
+    );
     return () => {
       stats.cleanups++;
       window.__reactResource = undefined;
       channel.current = null;
       session.port1.close();
       session.port2.close();
-      document.dispatchEvent(new CustomEvent('fluo-resource', { detail: { phase: 'cleanup', id: instance.id, ports: [session.port1, session.port2] } }));
+      document.dispatchEvent(
+        new CustomEvent('fluo-resource', {
+          detail: { phase: 'cleanup', id: instance.id, ports: [session.port1, session.port2] },
+        }),
+      );
     };
   }, []);
   return (
@@ -98,7 +109,9 @@ function LongLivedResource(): ReactElement {
         Use shell resource
       </button>
       <span data-testid='resource-ack'>{ack}</span>
-      <button disabled={!resource} onClick={() => channel.current?.port1.postMessage('ack')} type='button'>Probe shell resource</button>
+      <button disabled={!resource} onClick={() => channel.current?.port1.postMessage('ack')} type='button'>
+        Probe shell resource
+      </button>
       <output aria-label='Resource acknowledgement'>{probeAck}</output>
     </div>
   );
@@ -107,26 +120,45 @@ function LongLivedResource(): ReactElement {
 function SharedNavigation(): ReactElement {
   const [count, setCount] = useState(0);
   const [hydrated, setHydrated] = useState(false);
-  useEffect(() => { setHydrated(true); }, []);
+  useEffect(() => {
+    setHydrated(true);
+  }, []);
   const router = useRouter();
   const route = useRouterState();
   const params = useParams();
   const navigation = useNavigation();
   return (
     <header>
-      <button disabled={!hydrated} onClick={() => setCount((value) => value + 1)} type='button'>Shell taps: {count}</button>
-      <p aria-label='Current route'>{route.url} ({JSON.stringify(params)})</p>
-      <SessionResources><LongLivedResource /></SessionResources>
-      <SessionResources><BackgroundSearch id='song-widget' /></SessionResources>
-      {(route.pathname.startsWith('/catalog/session') || route.pathname.startsWith('/catalog/background')) && <SessionControls />}
-      <p aria-label='Navigation status'>{navigation.status} ({navigation.type ?? 'none'})</p>
+      <button disabled={!hydrated} onClick={() => setCount((value) => value + 1)} type='button'>
+        Shell taps: {count}
+      </button>
+      <p aria-label='Current route'>
+        {route.url} ({JSON.stringify(params)})
+      </p>
+      <SessionResources>
+        <LongLivedResource />
+      </SessionResources>
+      <SessionResources>
+        <BackgroundSearch id='song-widget' />
+      </SessionResources>
+      {(route.pathname.startsWith('/catalog/session') || route.pathname.startsWith('/catalog/background')) && (
+        <SessionControls />
+      )}
+      <p aria-label='Navigation status'>
+        {navigation.status} ({navigation.type ?? 'none'})
+      </p>
       {navigation.failure && (
         <div role='alert'>
-          <p>Navigation failed: {navigation.failure.reason} ({navigation.failure.destination})</p>
-          <button onClick={() => router.retry()} type='button'>Retry navigation</button>
+          <p>
+            Navigation failed: {navigation.failure.reason} ({navigation.failure.destination})
+          </p>
+          <button onClick={() => router.retry()} type='button'>
+            Retry navigation
+          </button>
           <button onClick={() => router.openDocument()} type='button'>
             {navigation.failure.reason === 'incompatible-build'
-              ? 'Update application (open full document)' : 'Open full document'}
+              ? 'Update application (open full document)'
+              : 'Open full document'}
           </button>
         </div>
       )}
@@ -134,20 +166,63 @@ function SharedNavigation(): ReactElement {
         <Link href='/admin/qr'>Open admin QR</Link>
         <Link href='/admin/songs'>Open admin songs</Link>
         <Link href='/catalog/background'>Open jukebox</Link>
-        <Link {...reactPageRoutes['GET /products/:sku ProductPageRouter show'].link({ sku: 'sku-84' }, { preview: 'false' })}>Open sku-84</Link>
+        <Link
+          {...reactPageRoutes['GET /products/:sku ProductPageRouter show'].link(
+            { sku: 'sku-84' },
+            { preview: 'false' },
+          )}
+        >
+          Open sku-84
+        </Link>
         <Link {...reactPageRoutes['GET /search SearchPageRouter show'].link({ q: 'catalog' })}>Search catalog</Link>
-        <Link {...reactPageRoutes['GET /products/:sku ProductPageRouter show'].link({ sku: 'render-error' })}>Open throwing page</Link>
-        <Link {...reactPageRoutes['GET /search SearchPageRouter show'].link({ q: 'catalog' })} target='_blank'>Open search in new tab</Link>
+        <Link {...reactPageRoutes['GET /products/:sku ProductPageRouter show'].link({ sku: 'render-error' })}>
+          Open throwing page
+        </Link>
+        <Link {...reactPageRoutes['GET /search SearchPageRouter show'].link({ q: 'catalog' })} target='_blank'>
+          Open search in new tab
+        </Link>
         <Link href='/not-built'>Missing page</Link>
-        <button onClick={() => reactPageRoutes['GET /products/:sku ProductPageRouter show'].push(router, { sku: 'sku-126' }, { preview: 'true' })} type='button'>
+        <button
+          onClick={() =>
+            reactPageRoutes['GET /products/:sku ProductPageRouter show'].push(
+              router,
+              { sku: 'sku-126' },
+              { preview: 'true' },
+            )
+          }
+          type='button'
+        >
           Push sku-126
         </button>
-        <button onClick={() => reactPageRoutes['GET /products/:sku ProductPageRouter show'].replace(router, { sku: 'sku-126' }, { preview: 'true' })} type='button'>
+        <button
+          onClick={() =>
+            reactPageRoutes['GET /products/:sku ProductPageRouter show'].replace(
+              router,
+              { sku: 'sku-126' },
+              { preview: 'true' },
+            )
+          }
+          type='button'
+        >
           Replace with sku-126
         </button>
-        <button onClick={() => router.invalidate()} type='button'>Invalidate navigation</button>
-        <button onClick={() => { void router.refresh(); }} type='button'>Refresh current page</button>
-        <button onClick={() => { void router.sessionChanged({ epoch: 'starter:next-session', reason: 'login' }); }} type='button'>
+        <button onClick={() => router.invalidate()} type='button'>
+          Invalidate navigation
+        </button>
+        <button
+          onClick={() => {
+            void router.refresh();
+          }}
+          type='button'
+        >
+          Refresh current page
+        </button>
+        <button
+          onClick={() => {
+            void router.sessionChanged({ epoch: 'starter:next-session', reason: 'login' });
+          }}
+          type='button'
+        >
           Switch user and prefetch scope
         </button>
       </nav>
@@ -182,10 +257,15 @@ export function ReactAppDocument({
       navigationContracts={reactPageModules}
       navigationBuildId={navigationBuildId}
       prefetchScope={prefetchScope}
-      failurePolicy={(__FLUO_RELIABILITY_TEST__ ? controlledPolicy : (policy: ReactNavigationFailurePolicy) => policy)(({ reason }) =>
-        reason === 'network' || reason === 'server-error' || reason === 'import-failure'
-          || reason === 'incompatible-build'
-          ? 'preserve' : 'document')}
+      failurePolicy={(__FLUO_RELIABILITY_TEST__ ? controlledPolicy : (policy: ReactNavigationFailurePolicy) => policy)(
+        ({ reason }) =>
+          reason === 'network' ||
+          reason === 'server-error' ||
+          reason === 'import-failure' ||
+          reason === 'incompatible-build'
+            ? 'preserve'
+            : 'document',
+      )}
     >
       {(destination) => (
         <html data-build-id={navigationBuildId} lang='en'>
@@ -206,7 +286,9 @@ export function ReactAppDocument({
               />
             </main>
             {initialPage && (
-              <script id='fluo-initial-page' type='application/json'>{initialPage.json}</script>
+              <script id='fluo-initial-page' type='application/json'>
+                {initialPage.json}
+              </script>
             )}
           </body>
         </html>

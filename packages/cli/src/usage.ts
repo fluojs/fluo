@@ -78,6 +78,16 @@ const NEW_OPTION_HELP: CommandOptionHelpEntry[] = [
   },
   {
     aliases: [],
+    description: 'Omit Oxlint, its configuration, and its lint scripts from the starter.',
+    option: '--no-lint',
+  },
+  {
+    aliases: [],
+    description: 'Omit Oxfmt, its configuration, and its format scripts from the starter.',
+    option: '--no-format',
+  },
+  {
+    aliases: [],
     description: 'Initialize a git repository in the generated starter.',
     option: '--git',
   },
