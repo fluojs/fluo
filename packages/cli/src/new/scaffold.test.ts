@@ -24,6 +24,7 @@ import { generateResourceFiles } from '../generators/resource.js';
 import { generateServiceFiles } from '../generators/service.js';
 import { DEFAULT_BOOTSTRAP_SCHEMA } from './resolver.js';
 import { scaffoldBootstrapApp } from './scaffold.js';
+import { STARTER_PROFILE_REGISTRY } from './starter-profiles.js';
 
 const temporaryDirectories: string[] = [];
 const require = createRequire(import.meta.url);
@@ -306,6 +307,36 @@ function assertGeneratedBrokerStarterIsImportAndInspectSafe(projectDirectory: st
 }
 
 describe('scaffoldBootstrapApp', () => {
+  it.each(STARTER_PROFILE_REGISTRY)('generates local test commands for $id', async (profile) => {
+    const targetDirectory = mkdtempSync(join(tmpdir(), 'fluo-scaffold-test-scripts-'));
+    temporaryDirectories.push(targetDirectory);
+
+    await scaffoldBootstrapApp({
+      ...profile.schema,
+      packageManager: 'pnpm',
+      projectName: 'test-scripts',
+      skipInstall: true,
+      starter: profile.starter,
+      targetDirectory,
+    });
+
+    const manifest = JSON.parse(readFileSync(join(targetDirectory, 'package.json'), 'utf8')) as {
+      scripts: Record<string, string>;
+    };
+    expect(manifest.scripts.test).toBe('fluo test');
+    expect(manifest.scripts['test:watch']).toBe('fluo test --watch');
+    if (profile.emitter.type === 'http') {
+      expect(manifest.scripts['test:cov']).toBe('fluo test --coverage');
+      expect(manifest.scripts['test:e2e']).toBe('vitest run test/**/*.e2e.test.ts');
+    } else {
+      expect(manifest.scripts).not.toHaveProperty('test:cov');
+      expect(manifest.scripts).not.toHaveProperty('test:e2e');
+    }
+    if (profile.starter === 'react-vite-ssr') {
+      expect(manifest.scripts['test:browser']).toBe('playwright test --config playwright.config.ts');
+    }
+  });
+
   it.each([false, true])(
     'compiles and discovers generated HTTP and unit consumers (siblings: %s)',
     async (dependencies) => {
@@ -335,8 +366,15 @@ describe('scaffoldBootstrapApp', () => {
       const nodeModules = join(targetDirectory, 'node_modules');
       mkdirSync(nodeModules);
       for (const entry of readdirSync(join(workspace, 'node_modules'))) {
+        if (entry === '.bin') continue;
         symlinkSync(join(workspace, 'node_modules', entry), join(nodeModules, entry));
       }
+      const localBin = join(nodeModules, '.bin');
+      mkdirSync(localBin);
+      const cliBin = pathToFileURL(join(workspace, 'packages/cli/bin/fluo.mjs')).href;
+      writeFileSync(join(localBin, 'fluo'), `#!/usr/bin/env node\nimport(${JSON.stringify(cliBin)});\n`, {
+        mode: 0o755,
+      });
       mkdirSync(join(nodeModules, '@fluojs'));
       for (const [name, path] of Object.entries(LOCAL_PACKAGE_DIRECTORY_BY_NAME)) {
         symlinkSync(join(workspace, 'packages', path), join(nodeModules, name));
@@ -531,9 +569,9 @@ describe('scaffoldBootstrapApp', () => {
     expect(packageJson.scripts?.build).toBe('fluo build');
     expect(packageJson.scripts?.dev).toBe('fluo dev');
     expect(packageJson.scripts?.start).toBe('fluo start');
-    expect(packageJson.scripts?.['test:cov']).toBe('vitest run --coverage');
+    expect(packageJson.scripts?.['test:cov']).toBe('fluo test --coverage');
     expect(packageJson.scripts?.['test:e2e']).toBe('vitest run test/**/*.e2e.test.ts');
-    expect(packageJson.scripts?.['test:watch']).toBe('vitest');
+    expect(packageJson.scripts?.['test:watch']).toBe('fluo test --watch');
     expect(tsconfig).not.toContain('baseUrl');
     expect(tsconfigBuild).not.toContain('baseUrl');
     expect(appFile).toContain("import { HealthModule } from '@fluojs/runtime';");
@@ -1017,7 +1055,7 @@ describe('scaffoldBootstrapApp', () => {
     expect(packageJson.scripts?.build).toBe('fluo build');
     expect(packageJson.scripts?.dev).toBe('fluo dev');
     expect(packageJson.scripts?.start).toBe('fluo start');
-    expect(packageJson.scripts?.['test:watch']).toBe('vitest');
+    expect(packageJson.scripts?.['test:watch']).toBe('fluo test --watch');
     expect(readme).toContain('Shape: `microservice`');
     expect(readme).toContain('Transport: `tcp` is the generated runnable starter contract for this project');
     expect(envFile).toContain('MICROSERVICE_PORT=4000');

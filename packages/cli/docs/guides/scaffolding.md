@@ -232,3 +232,16 @@ fluo new my-mixed-app --shape mixed --dry-run
 Plan preview mode resolves the same named starter, project name, shape, runtime, platform, transport, tooling preset, package manager, install choice, and git choice as a real scaffold. It prints the selected starter and recipe, their dependency sets, and the exact versions, configuration paths, and scripts selected for linting and formatting. It exits without creating files, installing dependencies, or initializing a git repository.
 
 For a docs-level table that separates the shipped starter matrix (standard Node.js Fastify/Express/raw Node.js HTTP, React SSR + Vite on Node.js + Fastify, Bun, Cloudflare Workers, TCP/Redis Streams/NATS/Kafka/RabbitMQ/MQTT/gRPC microservices, plus mixed) from the remaining broader adapter ecosystem, see the [fluo new support matrix](../../../../docs/reference/fluo-new-support-matrix.md). Package-level integrations such as `@fluojs/redis` remain part of the broader ecosystem, but they are not extra `fluo new --transport` starter flags.
+
+## Starter testing scripts
+
+Install dev dependencies with the project's package manager and run tests from the project root. Every new starter generates `test` as `fluo test` and `test:watch` as `fluo test --watch`. Where present, `test:cov` runs `fluo test --coverage`. The dedicated `test:e2e` and React `test:browser` scripts still invoke Vitest and Playwright directly, respectively. Existing projects are not rewritten.
+
+```bash
+pnpm test
+pnpm exec fluo test src/greeting -t GreetingService
+pnpm exec fluo test --watch
+pnpm exec fluo test --coverage
+```
+
+`fluo test` runs the project-local Vitest in the current directory, using its existing config, metadata preload, and TypeScript decorator transform. It runs once unless Vitest is asked to watch, forwards arguments without a shell, and preserves Vitest's output and exit status. Ctrl+C or `SIGTERM` is forwarded to Vitest, and the CLI waits for it to exit. If the project has no installed Vitest, install its dev dependencies with the selected package manager. Fluo does not install Vitest, fall back to a global runner, or check for CLI updates. Vitest still owns its own optional dependency prompts.

@@ -112,7 +112,7 @@ describe('React SSR + Vite scaffold', () => {
             'fluo typegen src/app.ts --export AppModule --options applicationOptions --tsconfig tsconfig.json --output src/generated/react-pages.ts --check && vite build --config vite.client.config.ts && vite build --config vite.server.config.ts',
           dev: 'fluo dev',
           start: 'node dist/server/main.js',
-          test: 'vitest run',
+          test: 'fluo test',
           'test:browser': 'playwright test --config playwright.config.ts',
           typecheck:
             'fluo typegen src/app.ts --export AppModule --options applicationOptions --tsconfig tsconfig.json --output src/generated/react-pages.ts --check && tsc -p tsconfig.json --noEmit',

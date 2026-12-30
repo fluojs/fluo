@@ -191,9 +191,9 @@ function createProjectScripts(bootstrapPlan: ResolvedBootstrapPlan): Record<stri
           'fluo typegen src/app.ts --export AppModule --options applicationOptions --tsconfig tsconfig.json --output src/generated/react-pages.ts --check && vite build --config vite.client.config.ts && vite build --config vite.server.config.ts',
         dev: 'fluo dev',
         start: 'node dist/server/main.js',
-        test: 'vitest run',
+        test: 'fluo test',
         'test:browser': 'playwright test --config playwright.config.ts',
-        'test:watch': 'vitest',
+        'test:watch': 'fluo test --watch',
         typecheck:
           'fluo typegen src/app.ts --export AppModule --options applicationOptions --tsconfig tsconfig.json --output src/generated/react-pages.ts --check && tsc -p tsconfig.json --noEmit',
       };
@@ -202,10 +202,10 @@ function createProjectScripts(bootstrapPlan: ResolvedBootstrapPlan): Record<stri
         build: 'bun build ./src/main.ts --outdir ./dist --target bun',
         dev: 'fluo dev',
         start: 'bun dist/main.js',
-        test: 'vitest run',
-        'test:cov': 'vitest run --coverage',
+        test: 'fluo test',
+        'test:cov': 'fluo test --coverage',
         'test:e2e': 'vitest run test/**/*.e2e.test.ts',
-        'test:watch': 'vitest',
+        'test:watch': 'fluo test --watch',
         typecheck: 'tsc -p tsconfig.json --noEmit',
       };
     case 'application-cloudflare-workers-cloudflare-workers-http':
@@ -214,10 +214,10 @@ function createProjectScripts(bootstrapPlan: ResolvedBootstrapPlan): Record<stri
         deploy: 'wrangler deploy',
         dev: 'fluo dev',
         preview: 'wrangler dev --remote --show-interactive-dev-session=false',
-        test: 'vitest run',
-        'test:cov': 'vitest run --coverage',
+        test: 'fluo test',
+        'test:cov': 'fluo test --coverage',
         'test:e2e': 'vitest run test/**/*.e2e.test.ts',
-        'test:watch': 'vitest',
+        'test:watch': 'fluo test --watch',
         typecheck: 'tsc -p tsconfig.json --noEmit',
       };
     default:
@@ -225,14 +225,14 @@ function createProjectScripts(bootstrapPlan: ResolvedBootstrapPlan): Record<stri
         build: 'fluo build',
         dev: 'fluo dev',
         start: 'fluo start',
-        test: 'vitest run',
+        test: 'fluo test',
         ...(bootstrapPlan.profile.emitter.type === 'http'
           ? {
-              'test:cov': 'vitest run --coverage',
+              'test:cov': 'fluo test --coverage',
               'test:e2e': 'vitest run test/**/*.e2e.test.ts',
             }
           : {}),
-        'test:watch': 'vitest',
+        'test:watch': 'fluo test --watch',
         typecheck: 'tsc -p tsconfig.json --noEmit',
       };
   }

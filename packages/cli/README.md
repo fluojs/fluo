@@ -67,6 +67,7 @@ Next steps:
 - Use `--with-slice-test` for module and resource generator slice tests. The former `--with-test` flag is not accepted. Programmatic `GenerateOptions.withTest` was removed; migrate callers to `withSliceTest`.
 - Use migration transform kinds (`imports`, `injectable`, `scope`, `bootstrap`, `testing`, `tsconfig`) in `--only` and `--skip`; JSON `transforms` and each file's `appliedTransforms` use the same tokens.
 - `--install` and `--no-install` take precedence over programmatic installation settings. `--package-manager` selects scaffold or package-workflow tools and is rejected for lifecycle commands where it cannot affect execution.
+- Run `fluo test` from the project root to execute the installed Vitest suite once. Pass a file filter, `-t`, `--watch`, or `--coverage` to Vitest. `fluo help test` and `fluo test --help` work before installation; a test run never downloads Vitest, uses a global runner, or checks for CLI updates. See [starter testing scripts](./docs/guides/scaffolding.md#starter-testing-scripts).
 - All `fluo new` starters include project-local Oxlint and Oxfmt. Use `--no-lint` and `--no-format` independently to omit either tool, its configuration, and its scripts. This does not change how dependencies are installed.
 
 Preparing for the coordinated Node 24 release? Follow the [consumer migration guide](../../docs/getting-started/migrate-node24.md) before upgrading packages.

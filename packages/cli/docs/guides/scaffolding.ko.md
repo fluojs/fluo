@@ -228,3 +228,18 @@ fluo new my-mixed-app --shape mixed --dry-run
 plan preview 모드는 실제 scaffold와 같은 named starter, 프로젝트 이름, shape, runtime, platform, transport, tooling preset, package manager, install 선택, git 선택을 resolve합니다. 선택된 starter와 recipe, dependency 세트에 더해 lint와 format에 선택된 정확한 도구 버전, 설정 파일 경로, 스크립트를 출력합니다. 파일 생성, dependency 설치, git 저장소 초기화 없이 종료합니다.
 
 현재 제공되는 스타터 매트릭스(standard Node.js Fastify/Express/raw Node.js HTTP, Node.js + Fastify 기반 React SSR + Vite, Bun, Cloudflare Workers, TCP/Redis Streams/NATS/Kafka/RabbitMQ/MQTT/gRPC microservice, 그리고 mixed)와 남아 있는 더 넓은 어댑터 생태계를 문서 수준에서 구분한 표는 [fluo new 지원 매트릭스](../../../../docs/reference/fluo-new-support-matrix.ko.md)를 확인하세요. `@fluojs/redis` 같은 패키지 수준 통합은 더 넓은 생태계에 남아 있지만, 추가 `fluo new --transport` 스타터 플래그는 아닙니다.
+
+<a id="starter-testing-scripts"></a>
+
+## 스타터 테스트 스크립트
+
+프로젝트에서 선택한 패키지 매니저로 개발 의존성을 설치하고 프로젝트 루트에서 실행하세요. 새 스타터는 모두 `test`를 `fluo test`로, `test:watch`를 `fluo test --watch`로 생성합니다. `test:cov`가 있는 스타터에서는 `fluo test --coverage`를 실행합니다. 전용 `test:e2e`와 React의 `test:browser` 스크립트는 각각 Vitest와 Playwright를 계속 직접 실행합니다. 기존 프로젝트의 파일은 다시 작성하지 않습니다.
+
+```bash
+pnpm test
+pnpm exec fluo test src/greeting -t GreetingService
+pnpm exec fluo test --watch
+pnpm exec fluo test --coverage
+```
+
+`fluo test`는 현재 디렉터리에서 프로젝트 로컬 Vitest를 실행하며 기존 설정, metadata preload, TypeScript 데코레이터 변환을 사용합니다. watch를 요청하지 않으면 한 번 실행합니다. Shell을 거치지 않고 인자를 전달하며 Vitest 출력과 종료 상태를 유지합니다. Ctrl+C나 `SIGTERM`은 Vitest에 전달하고 CLI는 Vitest가 종료될 때까지 기다립니다. 프로젝트에 Vitest가 없다면 선택한 패키지 매니저로 개발 의존성을 설치하세요. Fluo는 Vitest를 설치하거나 전역 실행기로 대체하거나 CLI 업데이트를 확인하지 않습니다. 선택 의존성의 설치 여부를 묻는 동작은 Vitest가 계속 관리합니다.
