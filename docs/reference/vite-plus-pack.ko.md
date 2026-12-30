@@ -28,7 +28,7 @@ Babel 유지 후보는 바이트나 파일 배치까지 현행과 같지는 않�
 
 ## 재현
 
-[기여 환경 설정](../../CONTRIBUTING.ko.md#로컬-개발-환경)을 따라 위 소스 리비전에서 frozen install과 패키지 빌드 결과를 준비한다. Git에서 무시되는 scratch 경로에서 작업한다. 로컬 증거 묶음이 있으면 `bash .omo/issue-4802/run.sh`를 실행한다. 실행마다 `.omo/issue-4802` 아래에 새 `run-*` 디렉터리가 생긴다. `summary.jsonl`에 절대 경로가 포함된 정확한 명령, 종료 상태, 원본 출력, tarball, 소비자 lockfile이 연결된다. 실행 스크립트와 증거는 로컬용이며 저장소 입력이 아니다.
+[기여 환경 설정](../../CONTRIBUTING.ko.md#로컬-개발-환경-설정)을 따라 위 소스 리비전에서 frozen install과 패키지 빌드 결과를 준비한다. Git에서 무시되는 scratch 경로에서 작업한다. 로컬 증거 묶음이 있으면 `bash .omo/issue-4802/run.sh`를 실행한다. 실행마다 `.omo/issue-4802` 아래에 새 `run-*` 디렉터리가 생긴다. `summary.jsonl`에 절대 경로가 포함된 정확한 명령, 종료 상태, 원본 출력, tarball, 소비자 lockfile이 연결된다. 실행 스크립트와 증거는 로컬용이며 저장소 입력이 아니다.
 
 증거 묶음 없이 재현하는 절차:
 
