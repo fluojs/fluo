@@ -187,11 +187,10 @@ export class CookieManager {
 
     const updatedHeader = getHeaderCaseInsensitive(response.headers, 'Set-Cookie');
     const writtenValues = toHeaderValues(response.headers['Set-Cookie'] ?? updatedHeader?.value);
-    const appendedExistingValues = writtenValues.length > existingValues.length
-      && existingValues.every((value, index) => writtenValues[index] === value);
-    const cookies = appendedExistingValues
-      ? writtenValues
-      : [...existingValues, ...writtenValues];
+    const appendedExistingValues =
+      writtenValues.length > existingValues.length &&
+      existingValues.every((value, index) => writtenValues[index] === value);
+    const cookies = appendedExistingValues ? writtenValues : [...existingValues, ...writtenValues];
 
     if (updatedHeader?.key && updatedHeader.key !== 'Set-Cookie') {
       delete response.headers[updatedHeader.key];

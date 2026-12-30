@@ -65,10 +65,12 @@ describe('JwtModule', () => {
 
   it('disposes verifier-owned JWKS cache entries during module shutdown', async () => {
     const disposeSpy = vi.spyOn(DefaultJwtVerifier.prototype, 'dispose');
-    const app = await createJwtApplicationContext(JwtModule.forRoot({
-      algorithms: ['RS256'],
-      jwksUri: 'https://issuer.example.test/.well-known/jwks.json',
-    }));
+    const app = await createJwtApplicationContext(
+      JwtModule.forRoot({
+        algorithms: ['RS256'],
+        jwksUri: 'https://issuer.example.test/.well-known/jwks.json',
+      }),
+    );
 
     try {
       await app.close();
@@ -129,11 +131,13 @@ describe('JwtModule', () => {
     });
 
     const container = new Container().register(
-      ...moduleProviders(JwtModule.forRoot({
-        algorithms: ['HS256'],
-        issuer: 'jwt-compatible-copy-tests',
-        secret: 'compatible-copy-secret',
-      })),
+      ...moduleProviders(
+        JwtModule.forRoot({
+          algorithms: ['HS256'],
+          issuer: 'jwt-compatible-copy-tests',
+          secret: 'compatible-copy-secret',
+        }),
+      ),
     );
     const [service, signer, verifier, serviceCopy, signerCopy, verifierCopy] = await Promise.all([
       container.resolve(JwtService),
@@ -155,9 +159,13 @@ describe('JwtModule', () => {
 
   it('resolves query-isolated JWT service copies through the real module graph and preserves behavior', async () => {
     const signerCopyB = await import(`${new URL('./signing/signer.ts', import.meta.url).href}?module-copy=consumer`);
-    const verifierCopyB = await import(`${new URL('./signing/verifier.ts', import.meta.url).href}?module-copy=consumer`);
+    const verifierCopyB = await import(
+      `${new URL('./signing/verifier.ts', import.meta.url).href}?module-copy=consumer`
+    );
     const serviceCopyB = await import(`${new URL('./service.ts', import.meta.url).href}?module-copy=consumer`);
-    const refreshCopyB = await import(`${new URL('./refresh/refresh-token.ts', import.meta.url).href}?module-copy=consumer`);
+    const refreshCopyB = await import(
+      `${new URL('./refresh/refresh-token.ts', import.meta.url).href}?module-copy=consumer`
+    );
     const COPY_B_SERVICES = Symbol('copy-b-jwt-services');
 
     @Module({
@@ -292,12 +300,12 @@ describe('JwtModule', () => {
         const [settings] = deps;
 
         if (
-          typeof settings !== 'object'
-          || settings === null
-          || !("issuer" in settings)
-          || !("secret" in settings)
-          || typeof settings.issuer !== 'string'
-          || typeof settings.secret !== 'string'
+          typeof settings !== 'object' ||
+          settings === null ||
+          !('issuer' in settings) ||
+          !('secret' in settings) ||
+          typeof settings.issuer !== 'string' ||
+          typeof settings.secret !== 'string'
         ) {
           throw new Error('jwt settings token must resolve to issuer/secret strings.');
         }
@@ -343,13 +351,15 @@ describe('JwtModule', () => {
   });
 
   it('rejects async refresh token service resolution when async options omit refreshToken', async () => {
-    const app = await createJwtApplicationContext(JwtModule.forRootAsync({
-      useFactory: async () => ({
-        algorithms: ['HS256'],
-        issuer: 'jwt-module-tests',
-        secret: 'async-secret-without-refresh',
+    const app = await createJwtApplicationContext(
+      JwtModule.forRootAsync({
+        useFactory: async () => ({
+          algorithms: ['HS256'],
+          issuer: 'jwt-module-tests',
+          secret: 'async-secret-without-refresh',
+        }),
       }),
-    }));
+    );
 
     try {
       await expect(app.container.resolve(RefreshTokenService)).rejects.toThrow(
@@ -385,11 +395,13 @@ describe('JwtModule', () => {
   });
 
   it('rejects sync refresh token service resolution when sync options omit refreshToken', async () => {
-    const app = await createJwtApplicationContext(JwtModule.forRoot({
-      algorithms: ['HS256'],
-      issuer: 'jwt-module-tests',
-      secret: 'sync-secret-without-refresh',
-    }));
+    const app = await createJwtApplicationContext(
+      JwtModule.forRoot({
+        algorithms: ['HS256'],
+        issuer: 'jwt-module-tests',
+        secret: 'sync-secret-without-refresh',
+      }),
+    );
 
     try {
       await expect(app.container.resolve(RefreshTokenService)).rejects.toThrow(

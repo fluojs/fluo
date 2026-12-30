@@ -1,11 +1,7 @@
 import { Inject, InvariantError, type Token } from '@fluojs/core';
 import type { Provider } from '@fluojs/di';
 import type { GuardContext, RequestContext } from '@fluojs/http';
-import {
-  DefaultJwtVerifier,
-  isJwtError,
-  RefreshTokenService as JwtRefreshTokenService,
-} from '@fluojs/jwt';
+import { DefaultJwtVerifier, isJwtError, RefreshTokenService as JwtRefreshTokenService } from '@fluojs/jwt';
 import { defineModule, type ModuleType } from '@fluojs/runtime';
 
 import {
@@ -129,11 +125,12 @@ export class RefreshTokenStrategy implements AuthStrategy {
     try {
       return await this.refreshTokenService.rotateRefreshToken(currentToken);
     } catch (error: unknown) {
-      if (isPassportError(error) && (
-        error.code === 'AUTHENTICATION_REQUIRED'
-        || error.code === 'AUTHENTICATION_EXPIRED'
-        || error.code === 'AUTHENTICATION_FAILED'
-      )) {
+      if (
+        isPassportError(error) &&
+        (error.code === 'AUTHENTICATION_REQUIRED' ||
+          error.code === 'AUTHENTICATION_EXPIRED' ||
+          error.code === 'AUTHENTICATION_FAILED')
+      ) {
         throw error;
       }
       if (isJwtError(error) && error.code === 'JWT_EXPIRED') {
@@ -187,20 +184,18 @@ function isClassToken<T>(token: Token<T>): token is Extract<Token<T>, Provider> 
   return typeof token === 'function';
 }
 
-function createRefreshTokenAliasProviders(
-  service: Token<RefreshTokenServicePort> | undefined,
-): Provider[] {
+function createRefreshTokenAliasProviders(service: Token<RefreshTokenServicePort> | undefined): Provider[] {
   if (service === undefined || service === JwtRefreshTokenService) {
-    return [{
-      provide: REFRESH_TOKEN_SERVICE,
-      useExisting: JwtRefreshTokenService,
-    }];
+    return [
+      {
+        provide: REFRESH_TOKEN_SERVICE,
+        useExisting: JwtRefreshTokenService,
+      },
+    ];
   }
 
   return [
-    ...(
-      isClassToken(service) ? [service] : []
-    ),
+    ...(isClassToken(service) ? [service] : []),
     {
       provide: REFRESH_TOKEN_SERVICE,
       useExisting: service,
@@ -282,10 +277,7 @@ export class RefreshTokenModule {
     return defineModule(RefreshTokenRuntimeModule, {
       exports: [RefreshTokenStrategy, REFRESH_TOKEN_SERVICE],
       imports: options.imports ? [...options.imports] : undefined,
-      providers: [
-        RefreshTokenStrategy,
-        ...createRefreshTokenAliasProviders(service),
-      ],
+      providers: [RefreshTokenStrategy, ...createRefreshTokenAliasProviders(service)],
     });
   }
 }

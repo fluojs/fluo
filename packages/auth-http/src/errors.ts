@@ -1,1 +1,7 @@
-export { AuthenticationExpiredError, AuthenticationFailedError, AuthenticationRequiredError, AuthStrategyResolutionError, isPassportError } from '@fluojs/auth';
+export {
+  AuthenticationExpiredError,
+  AuthenticationFailedError,
+  AuthenticationRequiredError,
+  AuthStrategyResolutionError,
+  isPassportError,
+} from '@fluojs/auth';

@@ -14,7 +14,7 @@ function read(relativePath: string): string {
 }
 
 function withSource(relativePath: string, transform: (source: string) => string): (path: string) => string {
-  return (path) => path === relativePath ? transform(read(path)) : read(path);
+  return (path) => (path === relativePath ? transform(read(path)) : read(path));
 }
 
 function withJwtModule(transform: (source: string) => string): (relativePath: string) => string {
@@ -24,10 +24,9 @@ function withJwtModule(transform: (source: string) => string): (relativePath: st
 describe('JWT async registration source contract', () => {
   it('requires ConfigService to remain globally exported for async JWT factories', () => {
     // Given
-    const readWithoutConfigGlobal = withSource(configModulePath, (source) => source.replace(
-      'global: loadOptions.global ?? true,',
-      'global: false,',
-    ));
+    const readWithoutConfigGlobal = withSource(configModulePath, (source) =>
+      source.replace('global: loadOptions.global ?? true,', 'global: false,'),
+    );
 
     // When
     const runGovernanceGuard = () => enforceJwtAsyncRegistrationSourceContract(readWithoutConfigGlobal);
@@ -38,10 +37,9 @@ describe('JWT async registration source contract', () => {
 
   it('rejects an unread field accepted through the top-level intersection', () => {
     // Given
-    const readWithImports = withJwtModule((source) => source.replace(
-      '{ global?: boolean }',
-      '{ global?: boolean; imports?: Constructor[] }',
-    ));
+    const readWithImports = withJwtModule((source) =>
+      source.replace('{ global?: boolean }', '{ global?: boolean; imports?: Constructor[] }'),
+    );
 
     // When
     const runGovernanceGuard = () => enforceJwtAsyncRegistrationSourceContract(readWithImports);
@@ -53,27 +51,25 @@ describe('JWT async registration source contract', () => {
   it.each([
     [
       'rejects an inject narrowing in an intersection constituent',
-      (source: string) => source.replace(
-        '{ global?: boolean }',
-        '{ global?: boolean } & { inject?: never }',
-      ),
+      (source: string) => source.replace('{ global?: boolean }', '{ global?: boolean } & { inject?: never }'),
     ],
     [
       'rejects an inject narrowing inherited by the accepted options type',
-      (source: string) => source
-        .replace(
-          'export class JwtModule {',
-          [
-            'type JwtAsyncOptionsBase = AsyncModuleOptions<JwtVerifierOptions> & { global?: boolean };',
-            'interface JwtAsyncOptions extends JwtAsyncOptionsBase { inject?: never; }',
-            '',
+      (source: string) =>
+        source
+          .replace(
             'export class JwtModule {',
-          ].join('\n'),
-        )
-        .replace(
-          'options: AsyncModuleOptions<JwtVerifierOptions> & { global?: boolean }',
-          'options: JwtAsyncOptions & AsyncModuleOptions<JwtVerifierOptions>',
-        ),
+            [
+              'type JwtAsyncOptionsBase = AsyncModuleOptions<JwtVerifierOptions> & { global?: boolean };',
+              'interface JwtAsyncOptions extends JwtAsyncOptionsBase { inject?: never; }',
+              '',
+              'export class JwtModule {',
+            ].join('\n'),
+          )
+          .replace(
+            'options: AsyncModuleOptions<JwtVerifierOptions> & { global?: boolean }',
+            'options: JwtAsyncOptions & AsyncModuleOptions<JwtVerifierOptions>',
+          ),
     ],
   ])('%s', (_name, transform) => {
     // Given
@@ -88,20 +84,22 @@ describe('JWT async registration source contract', () => {
 
   it('rejects an unread field inherited by the accepted options type', () => {
     // Given
-    const readWithUseExisting = withJwtModule((source) => source
-      .replace(
-        'export class JwtModule {',
-        [
-          'type JwtAsyncOptionsBase = AsyncModuleOptions<JwtVerifierOptions> & { global?: boolean };',
-          'interface JwtAsyncOptions extends JwtAsyncOptionsBase { useExisting?: Token; }',
-          '',
+    const readWithUseExisting = withJwtModule((source) =>
+      source
+        .replace(
           'export class JwtModule {',
-        ].join('\n'),
-      )
-      .replace(
-        'options: AsyncModuleOptions<JwtVerifierOptions> & { global?: boolean }',
-        'options: JwtAsyncOptions & AsyncModuleOptions<JwtVerifierOptions>',
-      ));
+          [
+            'type JwtAsyncOptionsBase = AsyncModuleOptions<JwtVerifierOptions> & { global?: boolean };',
+            'interface JwtAsyncOptions extends JwtAsyncOptionsBase { useExisting?: Token; }',
+            '',
+            'export class JwtModule {',
+          ].join('\n'),
+        )
+        .replace(
+          'options: AsyncModuleOptions<JwtVerifierOptions> & { global?: boolean }',
+          'options: JwtAsyncOptions & AsyncModuleOptions<JwtVerifierOptions>',
+        ),
+    );
 
     // When
     const runGovernanceGuard = () => enforceJwtAsyncRegistrationSourceContract(readWithUseExisting);
@@ -112,10 +110,9 @@ describe('JWT async registration source contract', () => {
 
   it('requires global to remain an optional top-level boolean', () => {
     // Given
-    const readWithRequiredGlobal = withJwtModule((source) => source.replace(
-      '{ global?: boolean }',
-      '{ global: boolean }',
-    ));
+    const readWithRequiredGlobal = withJwtModule((source) =>
+      source.replace('{ global?: boolean }', '{ global: boolean }'),
+    );
 
     // When
     const runGovernanceGuard = () => enforceJwtAsyncRegistrationSourceContract(readWithRequiredGlobal);
@@ -126,10 +123,9 @@ describe('JWT async registration source contract', () => {
 
   it('rejects an extra provider field even when the module never reads a new option', () => {
     // Given
-    const readWithProviderImports = withJwtModule((source) => source.replace(
-      'inject: options.inject,',
-      'imports: options.inject,\n      inject: options.inject,',
-    ));
+    const readWithProviderImports = withJwtModule((source) =>
+      source.replace('inject: options.inject,', 'imports: options.inject,\n      inject: options.inject,'),
+    );
 
     // When
     const runGovernanceGuard = () => enforceJwtAsyncRegistrationSourceContract(readWithProviderImports);
@@ -140,9 +136,14 @@ describe('JWT async registration source contract', () => {
 
   it('requires global visibility to flow through the createModule global argument', () => {
     // Given
-    const readWithGlobalDecoy = withJwtModule((source) => source
-      .replace('return this.createModule({', 'void options.global;\n    return this.createModule({')
-      .replace("}, true, true, 'transient', true, options.global ?? false);", "}, true, true, 'transient', true, false);"));
+    const readWithGlobalDecoy = withJwtModule((source) =>
+      source
+        .replace('return this.createModule({', 'void options.global;\n    return this.createModule({')
+        .replace(
+          "}, true, true, 'transient', true, options.global ?? false);",
+          "}, true, true, 'transient', true, false);",
+        ),
+    );
 
     // When
     const runGovernanceGuard = () => enforceJwtAsyncRegistrationSourceContract(readWithGlobalDecoy);

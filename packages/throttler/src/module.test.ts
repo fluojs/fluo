@@ -1,6 +1,13 @@
 import { Inject, Module } from '@fluojs/core';
 import { getModuleMetadata, metadataSymbol } from '@fluojs/core/internal';
-import type { GuardContext, HandlerDescriptor, Middleware, MiddlewareContext, Next, RequestContext } from '@fluojs/http';
+import type {
+  GuardContext,
+  HandlerDescriptor,
+  Middleware,
+  MiddlewareContext,
+  Next,
+  RequestContext,
+} from '@fluojs/http';
 import { Controller, Get, UseGuards } from '@fluojs/http';
 import { FluoFactory, defineModule } from '@fluojs/runtime';
 import { Test } from '@fluojs/testing';
@@ -380,7 +387,10 @@ describe('@fluojs/throttler decorators', () => {
       get() {}
     }
 
-    const bag = (PublicController as unknown as Record<symbol, unknown>)[metadataSymbol] as Record<PropertyKey, unknown>;
+    const bag = (PublicController as unknown as Record<symbol, unknown>)[metadataSymbol] as Record<
+      PropertyKey,
+      unknown
+    >;
 
     expect(bag[Symbol.for('fluo.throttler.class-skip')]).toBe(true);
   });
@@ -1257,9 +1267,7 @@ describe('ThrottlerGuard — Redis store mock', () => {
     const guard = new ThrottlerGuard({ limit: 2, store, ttl: 60 });
     const ctx = createRequestContext();
 
-    await expect(
-      guard.canActivate(createGuardContext(TestController, 'action', ctx)),
-    ).rejects.toThrow(/store count/i);
+    await expect(guard.canActivate(createGuardContext(TestController, 'action', ctx))).rejects.toThrow(/store count/i);
   });
 
   it('uses public custom-store retryAfterMs when store time is more authoritative than app time', async () => {

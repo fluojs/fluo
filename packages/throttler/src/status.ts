@@ -1,4 +1,9 @@
-import type { PlatformDiagnosticIssue, PlatformHealthReport, PlatformReadinessReport, PlatformStatusSnapshot } from '@fluojs/diagnostics';
+import type {
+  PlatformDiagnosticIssue,
+  PlatformHealthReport,
+  PlatformReadinessReport,
+  PlatformStatusSnapshot,
+} from '@fluojs/diagnostics';
 
 /**
  * Snapshot shape produced by the throttler platform status helpers.
@@ -102,7 +107,9 @@ function createHealth(input: ThrottlerStatusAdapterInput): PlatformHealthReport 
  * @param input Store metadata and readiness hints collected during bootstrap.
  * @returns A throttler status snapshot suitable for platform diagnostics.
  */
-export function createThrottlerPlatformStatusSnapshot(input: ThrottlerStatusAdapterInput): ThrottlerPlatformStatusSnapshot {
+export function createThrottlerPlatformStatusSnapshot(
+  input: ThrottlerStatusAdapterInput,
+): ThrottlerPlatformStatusSnapshot {
   const storeOwnershipMode = resolveStoreOwnershipMode(input);
   const operationMode = resolveOperationMode(input);
   const backingReady = isBackingStoreReady(input);
@@ -157,9 +164,10 @@ export function createThrottlerPlatformDiagnosticIssues(input: ThrottlerStatusAd
       componentId,
       cause: input.backingStoreReason,
       dependsOn: input.dependencyId ? [input.dependencyId] : undefined,
-      fixHint: input.storeKind === 'redis'
-        ? 'Verify Redis connectivity or switch to local throttler store for non-critical environments.'
-        : 'Restore the throttler backing store or disable throttling for this environment.',
+      fixHint:
+        input.storeKind === 'redis'
+          ? 'Verify Redis connectivity or switch to local throttler store for non-critical environments.'
+          : 'Restore the throttler backing store or disable throttling for this environment.',
       message: critical
         ? 'Throttler is configured as critical, but its backing store is not ready.'
         : 'Throttler backing store is degraded; request traffic can continue in non-critical mode.',

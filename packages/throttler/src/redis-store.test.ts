@@ -59,7 +59,9 @@ describe('RedisThrottlerStore', () => {
       '60000',
     );
     expect(client.eval).toHaveBeenCalledWith(
-      expect.stringContaining("redis.call('SET', key, cjson.encode({ count = count, resetAt = resetAt }), 'PX', ttlMsLeft)"),
+      expect.stringContaining(
+        "redis.call('SET', key, cjson.encode({ count = count, resetAt = resetAt }), 'PX', ttlMsLeft)",
+      ),
       1,
       'throttle:auth:127.0.0.1',
       '60000',

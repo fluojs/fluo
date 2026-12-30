@@ -1,9 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import {
-  createPassportPlatformDiagnosticIssues,
-  createPassportPlatformStatusSnapshot,
-} from './status.js';
+import { createPassportPlatformDiagnosticIssues, createPassportPlatformStatusSnapshot } from './status.js';
 
 describe('createPassportPlatformStatusSnapshot', () => {
   it('reports ready status with explicit policy boundary when registry and presets are ready', () => {

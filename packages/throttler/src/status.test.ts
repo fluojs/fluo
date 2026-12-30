@@ -1,9 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import {
-  createThrottlerPlatformDiagnosticIssues,
-  createThrottlerPlatformStatusSnapshot,
-} from './status.js';
+import { createThrottlerPlatformDiagnosticIssues, createThrottlerPlatformStatusSnapshot } from './status.js';
 
 describe('createThrottlerPlatformStatusSnapshot', () => {
   it('reports distributed redis operation with external ownership when backing store is ready', () => {

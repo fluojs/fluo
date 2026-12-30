@@ -2,11 +2,7 @@ import { Inject } from '@fluojs/core';
 import type { GuardContext } from '@fluojs/http';
 import { DefaultJwtVerifier, isJwtError } from '@fluojs/jwt';
 
-import {
-  AuthenticationExpiredError,
-  AuthenticationFailedError,
-  AuthenticationRequiredError,
-} from '../errors.js';
+import { AuthenticationExpiredError, AuthenticationFailedError, AuthenticationRequiredError } from '../errors.js';
 import type { AuthOptionalResult, AuthStrategy, AuthStrategyResult } from '../types.js';
 
 const unauthenticatedCookieAuthResult: AuthOptionalResult = {

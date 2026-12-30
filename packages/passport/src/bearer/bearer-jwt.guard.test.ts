@@ -4,20 +4,11 @@ import { getModuleMetadata } from '@fluojs/core/internal';
 import { Controller, Get, createDispatcher, createHandlerMapping } from '@fluojs/http';
 import type { FrameworkRequest, FrameworkResponse, Principal } from '@fluojs/http';
 import { Container, type Provider } from '@fluojs/di';
-import {
-  DefaultJwtVerifier,
-  JwtConfigurationError,
-  JwtExpiredTokenError,
-  JwtInvalidTokenError,
-} from '@fluojs/jwt';
+import { DefaultJwtVerifier, JwtConfigurationError, JwtExpiredTokenError, JwtInvalidTokenError } from '@fluojs/jwt';
 
 import { RequireScopes, UseAuth } from '../decorators.js';
 import { PassportModule } from '../module.js';
-import {
-  BEARER_JWT_STRATEGY_NAME,
-  BearerJwtStrategy,
-  createBearerJwtStrategyRegistration,
-} from './bearer-jwt.js';
+import { BEARER_JWT_STRATEGY_NAME, BearerJwtStrategy, createBearerJwtStrategyRegistration } from './bearer-jwt.js';
 
 const VERIFIED_PRINCIPAL: Principal = {
   claims: { sub: 'user-1' },
@@ -101,10 +92,9 @@ function createGuardedDispatcher(verifier: DefaultJwtVerifier) {
     ProtectedController,
     BearerJwtStrategy,
     { provide: DefaultJwtVerifier, useValue: verifier },
-    ...createPassportModuleProviders(
-      { defaultStrategy: BEARER_JWT_STRATEGY_NAME },
-      [createBearerJwtStrategyRegistration()],
-    ),
+    ...createPassportModuleProviders({ defaultStrategy: BEARER_JWT_STRATEGY_NAME }, [
+      createBearerJwtStrategyRegistration(),
+    ]),
   );
 
   return createDispatcher({
@@ -225,10 +215,7 @@ describe('BearerJwtStrategy AuthGuard integration', () => {
     const dispatcher = createGuardedDispatcher(verifier);
     const response = createResponse();
 
-    await dispatcher.dispatch(
-      createRequest('/profile', { Authorization: ['', 'Bearer second-token'] }),
-      response,
-    );
+    await dispatcher.dispatch(createRequest('/profile', { Authorization: ['', 'Bearer second-token'] }), response);
 
     expect(response.statusCode).toBe(401);
     expect(response.headers['WWW-Authenticate']).toBe('Bearer');

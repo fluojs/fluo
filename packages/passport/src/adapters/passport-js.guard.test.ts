@@ -75,65 +75,65 @@ describe('Passport.js bridge guard terminal semantics', () => {
     { claims: null, label: 'null' },
     { claims: [], label: 'array' },
     { claims: 'scalar', label: 'scalar' },
-  ])('rejects custom mapper principals with $label claims through the canonical auth path', async ({
-    claims,
-    label,
-  }) => {
-    // Given
-    class PassportLikeInvalidClaimsStrategy {
-      success?: (user: unknown, info?: unknown) => void;
+  ])(
+    'rejects custom mapper principals with $label claims through the canonical auth path',
+    async ({ claims, label }) => {
+      // Given
+      class PassportLikeInvalidClaimsStrategy {
+        success?: (user: unknown, info?: unknown) => void;
 
-      authenticate() {
-        this.success?.({ id: 'google-user-1' });
+        authenticate() {
+          this.success?.({ id: 'google-user-1' });
+        }
       }
-    }
 
-    const mappedPrincipal = { claims: {}, subject: 'mapped-user' };
-    Object.defineProperty(mappedPrincipal, 'claims', { value: claims });
-    const bridge = createPassportJsStrategyBridge('google-invalid-claims', PassportLikeInvalidClaimsStrategy, {
-      mapPrincipal: () => mappedPrincipal,
-    });
+      const mappedPrincipal = { claims: {}, subject: 'mapped-user' };
+      Object.defineProperty(mappedPrincipal, 'claims', { value: claims });
+      const bridge = createPassportJsStrategyBridge('google-invalid-claims', PassportLikeInvalidClaimsStrategy, {
+        mapPrincipal: () => mappedPrincipal,
+      });
 
-    @Controller('/oauth')
-    class ProtectedController {
-      @Get('/profile')
-      @UseAuth('google-invalid-claims')
-      getProfile() {
-        return { ok: true };
+      @Controller('/oauth')
+      class ProtectedController {
+        @Get('/profile')
+        @UseAuth('google-invalid-claims')
+        getProfile() {
+          return { ok: true };
+        }
       }
-    }
 
-    const root = new Container().register(
-      ProtectedController,
-      PassportLikeInvalidClaimsStrategy,
-      ...bridge.providers,
-      ...createPassportModuleProviders({ defaultStrategy: 'google-invalid-claims' }, [bridge.strategy]),
-    );
-    const dispatcher = createDispatcher({
-      handlerMapping: createHandlerMapping([{ controllerToken: ProtectedController }]),
-      rootContainer: root,
-    });
-    const response = createResponse();
+      const root = new Container().register(
+        ProtectedController,
+        PassportLikeInvalidClaimsStrategy,
+        ...bridge.providers,
+        ...createPassportModuleProviders({ defaultStrategy: 'google-invalid-claims' }, [bridge.strategy]),
+      );
+      const dispatcher = createDispatcher({
+        handlerMapping: createHandlerMapping([{ controllerToken: ProtectedController }]),
+        rootContainer: root,
+      });
+      const response = createResponse();
 
-    // When
-    await dispatcher.dispatch(
-      createRequest('/oauth/profile', { 'x-request-id': `req-invalid-${label}-claims` }),
-      response,
-    );
+      // When
+      await dispatcher.dispatch(
+        createRequest('/oauth/profile', { 'x-request-id': `req-invalid-${label}-claims` }),
+        response,
+      );
 
-    // Then
-    expect(response.statusCode).toBe(401);
-    expect(response.body).toEqual({
-      error: {
-        code: 'UNAUTHORIZED',
-        details: undefined,
-        message: 'Authentication required.',
-        meta: undefined,
-        requestId: `req-invalid-${label}-claims`,
-        status: 401,
-      },
-    });
-  });
+      // Then
+      expect(response.statusCode).toBe(401);
+      expect(response.body).toEqual({
+        error: {
+          code: 'UNAUTHORIZED',
+          details: undefined,
+          message: 'Authentication required.',
+          meta: undefined,
+          requestId: `req-invalid-${label}-claims`,
+          status: 401,
+        },
+      });
+    },
+  );
 
   it('skips principal assignment, failing scopes, and the handler for a committed handled result', async () => {
     // Given

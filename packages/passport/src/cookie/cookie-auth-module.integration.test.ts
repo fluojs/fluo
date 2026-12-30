@@ -34,9 +34,7 @@ function createGuardContext(
   };
 }
 
-function createRequest(
-  overrides: Pick<RequestContext['request'], 'cookies' | 'headers'>,
-): RequestContext['request'] {
+function createRequest(overrides: Pick<RequestContext['request'], 'cookies' | 'headers'>): RequestContext['request'] {
   return {
     body: undefined,
     cookies: overrides.cookies,
@@ -126,11 +124,7 @@ describe('CookieAuthModule application wiring', () => {
 
     @Module({
       imports: [
-        CookieAuthModule.forRoot(
-          cookieConfig,
-          { defaultStrategy: 'cookie' },
-          [createBearerJwtStrategyRegistration()],
-        ),
+        CookieAuthModule.forRoot(cookieConfig, { defaultStrategy: 'cookie' }, [createBearerJwtStrategyRegistration()]),
         JwtModule.forRoot({
           algorithms: ['HS256'],
           global: true,

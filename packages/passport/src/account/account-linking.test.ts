@@ -165,8 +165,7 @@ describe('resolveAccountLinking', () => {
     );
 
     expect(result).toEqual({
-      reason:
-        'No account-linking policy was configured. The framework leaves identity linking to the application.',
+      reason: 'No account-linking policy was configured. The framework leaves identity linking to the application.',
       status: 'skipped',
     });
   });

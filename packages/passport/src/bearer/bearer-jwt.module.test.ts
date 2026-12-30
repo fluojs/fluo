@@ -7,11 +7,7 @@ import { FluoFactory } from '@fluojs/runtime';
 
 import { AuthenticationExpiredError } from '../errors.js';
 import { PassportModule } from '../module.js';
-import {
-  BEARER_JWT_STRATEGY_NAME,
-  BearerJwtStrategy,
-  createBearerJwtStrategyRegistration,
-} from './bearer-jwt.js';
+import { BEARER_JWT_STRATEGY_NAME, BearerJwtStrategy, createBearerJwtStrategyRegistration } from './bearer-jwt.js';
 
 function createGuardContext(authorization: string): GuardContext {
   return {
@@ -39,10 +35,7 @@ function createGuardContext(authorization: string): GuardContext {
       issuer: 'fluo-bearer-preset',
       secret: 'fluo-bearer-preset-secret',
     }),
-    PassportModule.forRoot(
-      { defaultStrategy: BEARER_JWT_STRATEGY_NAME },
-      [createBearerJwtStrategyRegistration()],
-    ),
+    PassportModule.forRoot({ defaultStrategy: BEARER_JWT_STRATEGY_NAME }, [createBearerJwtStrategyRegistration()]),
   ],
   providers: [BearerJwtStrategy],
 })

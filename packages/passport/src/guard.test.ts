@@ -131,7 +131,9 @@ describe('AuthGuard', () => {
     const root = new Container().register(
       ProtectedController,
       ToStringStrategy,
-      ...createPassportModuleProviders({ defaultStrategy: 'toString' }, [{ name: 'toString', token: ToStringStrategy }]),
+      ...createPassportModuleProviders({ defaultStrategy: 'toString' }, [
+        { name: 'toString', token: ToStringStrategy },
+      ]),
     );
     const dispatcher = createDispatcher({
       handlerMapping: createHandlerMapping([{ controllerToken: ProtectedController }]),
@@ -163,7 +165,9 @@ describe('AuthGuard', () => {
     const root = new Container().register(
       ProtectedController,
       MissingCredentialsStrategy,
-      ...createPassportModuleProviders({ defaultStrategy: 'mock' }, [{ name: 'mock', token: MissingCredentialsStrategy }]),
+      ...createPassportModuleProviders({ defaultStrategy: 'mock' }, [
+        { name: 'mock', token: MissingCredentialsStrategy },
+      ]),
     );
     const dispatcher = createDispatcher({
       handlerMapping: createHandlerMapping([{ controllerToken: ProtectedController }]),
@@ -288,7 +292,10 @@ describe('AuthGuard', () => {
     });
     const response = createResponse();
 
-    await dispatcher.dispatch(createRequest('/session/me', { 'x-request-id': 'req-auth-cookie-method-override' }), response);
+    await dispatcher.dispatch(
+      createRequest('/session/me', { 'x-request-id': 'req-auth-cookie-method-override' }),
+      response,
+    );
 
     expect(response.statusCode).toBe(401);
     expect(response.body).toEqual({
@@ -331,7 +338,10 @@ describe('AuthGuard', () => {
     });
     const response = createResponse();
 
-    await dispatcher.dispatch(createRequest('/session', { 'x-request-id': 'req-auth-cookie-optional-scoped' }), response);
+    await dispatcher.dispatch(
+      createRequest('/session', { 'x-request-id': 'req-auth-cookie-optional-scoped' }),
+      response,
+    );
 
     expect(response.statusCode).toBe(401);
     expect(response.body).toEqual({
@@ -810,7 +820,9 @@ describe('AuthGuard', () => {
     let sequence = 0;
     const actions: Array<() => void> = [];
     let notifyStarted: (() => void) | undefined;
-    const started = new Promise<void>((resolve) => { notifyStarted = resolve; });
+    const started = new Promise<void>((resolve) => {
+      notifyStarted = resolve;
+    });
 
     class PassportLikeConcurrentStrategy {
       success?: (user: unknown, info?: unknown) => void;
@@ -869,7 +881,9 @@ describe('AuthGuard', () => {
   it('does not leak mutable strategy template state across concurrent Passport.js requests', async () => {
     const actions: Array<() => void> = [];
     let notifyStarted: (() => void) | undefined;
-    const started = new Promise<void>((resolve) => { notifyStarted = resolve; });
+    const started = new Promise<void>((resolve) => {
+      notifyStarted = resolve;
+    });
     class PassportLikeMutableStateStrategy {
       success?: (user: unknown, info?: unknown) => void;
       readonly state = { subject: '' };
@@ -951,7 +965,9 @@ describe('AuthGuard', () => {
     const root = new Container().register(
       ProtectedController,
       BrokenHandledStrategy,
-      ...createPassportModuleProviders({ defaultStrategy: 'broken' }, [{ name: 'broken', token: BrokenHandledStrategy }]),
+      ...createPassportModuleProviders({ defaultStrategy: 'broken' }, [
+        { name: 'broken', token: BrokenHandledStrategy },
+      ]),
     );
     const dispatcher = createDispatcher({
       handlerMapping: createHandlerMapping([{ controllerToken: ProtectedController }]),
@@ -997,7 +1013,9 @@ describe('AuthGuard', () => {
     const root = new Container().register(
       ProtectedController,
       CommittedHandledStrategy,
-      ...createPassportModuleProviders({ defaultStrategy: 'handled' }, [{ name: 'handled', token: CommittedHandledStrategy }]),
+      ...createPassportModuleProviders({ defaultStrategy: 'handled' }, [
+        { name: 'handled', token: CommittedHandledStrategy },
+      ]),
     );
     const dispatcher = createDispatcher({
       handlerMapping: createHandlerMapping([{ controllerToken: ProtectedController }]),
@@ -1037,7 +1055,9 @@ describe('AuthGuard', () => {
     const root = new Container().register(
       ProtectedController,
       BrokenHandledStrategy,
-      ...createPassportModuleProviders({ defaultStrategy: 'broken' }, [{ name: 'broken', token: BrokenHandledStrategy }]),
+      ...createPassportModuleProviders({ defaultStrategy: 'broken' }, [
+        { name: 'broken', token: BrokenHandledStrategy },
+      ]),
     );
     const dispatcher = createDispatcher({
       handlerMapping: createHandlerMapping([{ controllerToken: ProtectedController }]),
@@ -1045,7 +1065,10 @@ describe('AuthGuard', () => {
     });
     const response = createResponse();
 
-    await dispatcher.dispatch(createRequest('/protected', { 'x-request-id': 'req-handled-principal-no-commit' }), response);
+    await dispatcher.dispatch(
+      createRequest('/protected', { 'x-request-id': 'req-handled-principal-no-commit' }),
+      response,
+    );
 
     expect(response.statusCode).toBe(401);
     expect(response.body).toEqual({
@@ -1310,7 +1333,9 @@ describe('AuthGuard', () => {
           verifyRefreshToken: async () => ({ claims: { sub: 'user-1' } }),
         },
       },
-      ...createPassportModuleProviders({ defaultStrategy: 'refresh-token' }, [{ name: 'refresh-token', token: RefreshTokenStrategy }]),
+      ...createPassportModuleProviders({ defaultStrategy: 'refresh-token' }, [
+        { name: 'refresh-token', token: RefreshTokenStrategy },
+      ]),
     );
     const guardContext = {
       handler: {
@@ -1372,10 +1397,9 @@ describe('AuthGuard', () => {
         useClass: AuthGuardConsumer,
         inject: [AuthGuardCopyB],
       },
-      ...createPassportModuleProviders(
-        { defaultStrategy: 'compatible' },
-        [{ name: 'compatible', token: CompatibleStrategy }],
-      ),
+      ...createPassportModuleProviders({ defaultStrategy: 'compatible' }, [
+        { name: 'compatible', token: CompatibleStrategy },
+      ]),
     );
     const owner = await root.resolve(AuthGuard);
     const consumer = await root.resolve(AuthGuardConsumer);
@@ -1417,12 +1441,7 @@ describe('AuthGuard', () => {
     }
 
     @Module({
-      imports: [
-        PassportModule.forRoot(
-          { defaultStrategy: 'copy' },
-          [{ name: 'copy', token: CopyStrategy }],
-        ),
-      ],
+      imports: [PassportModule.forRoot({ defaultStrategy: 'copy' }, [{ name: 'copy', token: CopyStrategy }])],
       providers: [
         CopyStrategy,
         {
@@ -1451,13 +1470,15 @@ describe('AuthGuard', () => {
       expect(injected).toBe(owner);
       expect(resolvedCopy).toBe(owner);
 
-      await expect(injected.canActivate({
-        handler: {
-          controllerToken: QueryIsolatedController,
-          methodName: 'profile',
-        },
-        requestContext,
-      } as unknown as GuardContext)).resolves.toBe(true);
+      await expect(
+        injected.canActivate({
+          handler: {
+            controllerToken: QueryIsolatedController,
+            methodName: 'profile',
+          },
+          requestContext,
+        } as unknown as GuardContext),
+      ).resolves.toBe(true);
       expect(requestContext.principal).toEqual({
         claims: { source: 'query-isolated-copy' },
         scopes: ['profile:read'],

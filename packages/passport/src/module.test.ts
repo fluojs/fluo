@@ -46,13 +46,10 @@ describe('PassportModule.forRoot', () => {
     }
 
     expect(() =>
-      PassportModule.forRoot(
-        { defaultStrategy: 'jwt' },
-        [
-          { name: 'jwt', token: FirstStrategy },
-          { name: 'jwt', token: SecondStrategy },
-        ],
-      ),
+      PassportModule.forRoot({ defaultStrategy: 'jwt' }, [
+        { name: 'jwt', token: FirstStrategy },
+        { name: 'jwt', token: SecondStrategy },
+      ]),
     ).toThrow(AuthStrategyResolutionError);
   });
 
@@ -63,18 +60,17 @@ describe('PassportModule.forRoot', () => {
       }
     }
 
-    const providers = getPassportProviders(
-      { defaultStrategy: 'toString' },
-      [{ name: 'toString', token: ToStringStrategy }],
-    );
+    const providers = getPassportProviders({ defaultStrategy: 'toString' }, [
+      { name: 'toString', token: ToStringStrategy },
+    ]);
 
     const strategyRegistryProvider = providers.find(
       (provider: unknown) =>
-        typeof provider === 'object'
-        && provider !== null
-        && 'provide' in provider
-        && typeof provider.provide === 'symbol'
-        && provider.provide === AUTH_STRATEGY_REGISTRY,
+        typeof provider === 'object' &&
+        provider !== null &&
+        'provide' in provider &&
+        typeof provider.provide === 'symbol' &&
+        provider.provide === AUTH_STRATEGY_REGISTRY,
     );
 
     if (!strategyRegistryProvider || !('useValue' in strategyRegistryProvider)) {
@@ -101,13 +97,10 @@ describe('PassportModule.forRoot', () => {
     }
 
     expect(() =>
-      PassportModule.forRoot(
-        { defaultStrategy: 'toString' },
-        [
-          { name: 'toString', token: FirstStrategy },
-          { name: 'toString', token: SecondStrategy },
-        ],
-      ),
+      PassportModule.forRoot({ defaultStrategy: 'toString' }, [
+        { name: 'toString', token: FirstStrategy },
+        { name: 'toString', token: SecondStrategy },
+      ]),
     ).toThrow(AuthStrategyResolutionError);
   });
 
@@ -118,10 +111,7 @@ describe('PassportModule.forRoot', () => {
       }
     }
 
-    const moduleDefinition = PassportModule.forRoot(
-      { defaultStrategy: 'jwt' },
-      [{ name: 'jwt', token: JwtStrategy }],
-    );
+    const moduleDefinition = PassportModule.forRoot({ defaultStrategy: 'jwt' }, [{ name: 'jwt', token: JwtStrategy }]);
 
     const metadata = getModuleMetadata(moduleDefinition);
 

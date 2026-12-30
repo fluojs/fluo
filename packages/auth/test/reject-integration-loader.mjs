@@ -1,10 +1,4 @@
-const forbidden = new Set([
-  '@fluojs/http',
-  '@fluojs/auth-http',
-  '@fluojs/jwt',
-  '@fluojs/passport',
-  '@fluojs/runtime',
-]);
+const forbidden = new Set(['@fluojs/http', '@fluojs/auth-http', '@fluojs/jwt', '@fluojs/passport', '@fluojs/runtime']);
 
 export function resolve(specifier, context, nextResolve) {
   if (forbidden.has(specifier) || [...forbidden].some((name) => specifier.startsWith(`${name}/`))) {

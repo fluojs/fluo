@@ -124,11 +124,8 @@ it('keeps CookieManager declarations available from the package root', () => {
   expect(exportedManager).toBe(CookieManager);
   expectTypeOf<PublicCookieManager>().toHaveProperty('setAccessTokenCookie');
   expectTypeOf<PublicCookieManager>().toHaveProperty('clearAllCookies');
-  expectTypeOf<PublicCookieManager['setRefreshTokenCookie']>()
-    .parameter(2)
-    .toEqualTypeOf<number | undefined>();
-  expectTypeOf<PublicCookieManagerConfig['cookieOptions']>()
-    .toEqualTypeOf<PublicSetCookieOptions | undefined>();
+  expectTypeOf<PublicCookieManager['setRefreshTokenCookie']>().parameter(2).toEqualTypeOf<number | undefined>();
+  expectTypeOf<PublicCookieManagerConfig['cookieOptions']>().toEqualTypeOf<PublicSetCookieOptions | undefined>();
   expect(manager).toBeInstanceOf(exportedManager);
   expect('createCookieAuthPreset' in passportPublicApi).toBe(false);
   expect('createCookieAuthStrategyRegistration' in passportPublicApi).toBe(false);

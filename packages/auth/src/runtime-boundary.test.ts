@@ -18,8 +18,11 @@ function sourceDependencies(directory: string): Set<string> {
     } else if (entry.name.endsWith('.ts') && !entry.name.endsWith('.test.ts')) {
       const source = ts.createSourceFile(path, readFileSync(path, 'utf8'), ts.ScriptTarget.Latest, true);
       for (const statement of source.statements) {
-        if ((ts.isImportDeclaration(statement) || ts.isExportDeclaration(statement))
-          && statement.moduleSpecifier && ts.isStringLiteral(statement.moduleSpecifier)) {
+        if (
+          (ts.isImportDeclaration(statement) || ts.isExportDeclaration(statement)) &&
+          statement.moduleSpecifier &&
+          ts.isStringLiteral(statement.moduleSpecifier)
+        ) {
           const specifier = statement.moduleSpecifier.text;
           if (specifier.startsWith('@fluojs/')) dependencies.add(specifier.split('/')[1]);
         }
@@ -45,10 +48,17 @@ function assertAcyclic(graph: Map<string, Set<string>>): void {
 describe('neutral auth boundary', () => {
   it('loads the built public root when concrete integrations are forbidden', () => {
     const loader = new URL('../test/reject-integration-loader.mjs', import.meta.url);
-    const result = spawnSync(process.execPath, [
-      '--loader', loader.href, '--input-type=module', '--eval',
-      "const auth = await import('@fluojs/auth'); if (typeof auth.resolveAccountLinking !== 'function') throw Error('missing public policy');",
-    ], { cwd: packageRoot, encoding: 'utf8' });
+    const result = spawnSync(
+      process.execPath,
+      [
+        '--loader',
+        loader.href,
+        '--input-type=module',
+        '--eval',
+        "const auth = await import('@fluojs/auth'); if (typeof auth.resolveAccountLinking !== 'function') throw Error('missing public policy');",
+      ],
+      { cwd: packageRoot, encoding: 'utf8' },
+    );
 
     expect(result.status, result.stderr).toBe(0);
   });
@@ -62,8 +72,8 @@ describe('neutral auth boundary', () => {
       sources.set(owner, sourceDependencies(join(packagesRoot, owner, 'src')));
     }
 
-    expect([...manifests.get('auth') ?? []]).toEqual(['core']);
-    expect([...sources.get('auth') ?? []]).toEqual(['core']);
+    expect([...(manifests.get('auth') ?? [])]).toEqual(['core']);
+    expect([...(sources.get('auth') ?? [])]).toEqual(['core']);
     assertAcyclic(manifests);
     assertAcyclic(sources);
   });

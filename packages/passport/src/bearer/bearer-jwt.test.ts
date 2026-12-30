@@ -1,22 +1,10 @@
 import type { GuardContext, Principal, RequestContext } from '@fluojs/http';
 import type { DefaultJwtVerifier } from '@fluojs/jwt';
-import {
-  JwtConfigurationError,
-  JwtExpiredTokenError,
-  JwtInvalidTokenError,
-} from '@fluojs/jwt';
+import { JwtConfigurationError, JwtExpiredTokenError, JwtInvalidTokenError } from '@fluojs/jwt';
 import { describe, expect, it, vi } from 'vitest';
 
-import {
-  AuthenticationExpiredError,
-  AuthenticationFailedError,
-  AuthenticationRequiredError,
-} from '../errors.js';
-import {
-  BEARER_JWT_STRATEGY_NAME,
-  BearerJwtStrategy,
-  createBearerJwtStrategyRegistration,
-} from './bearer-jwt.js';
+import { AuthenticationExpiredError, AuthenticationFailedError, AuthenticationRequiredError } from '../errors.js';
+import { BEARER_JWT_STRATEGY_NAME, BearerJwtStrategy, createBearerJwtStrategyRegistration } from './bearer-jwt.js';
 
 const VERIFIED_PRINCIPAL: Principal = {
   audience: 'fluo-auth-example-clients',
@@ -123,19 +111,16 @@ describe('BearerJwtStrategy credential extraction', () => {
     },
   );
 
-  it.each(INVALID_B64TOKENS)(
-    'rejects a non-RFC 6750 b64token before verification',
-    async (token) => {
-      const verifier = createMockVerifier();
-      const strategy = new BearerJwtStrategy(verifier);
+  it.each(INVALID_B64TOKENS)('rejects a non-RFC 6750 b64token before verification', async (token) => {
+    const verifier = createMockVerifier();
+    const strategy = new BearerJwtStrategy(verifier);
 
-      await expect(
-        strategy.authenticate(createGuardContext(`Bearer ${token}`)),
-      ).rejects.toThrow(AuthenticationFailedError);
+    await expect(strategy.authenticate(createGuardContext(`Bearer ${token}`))).rejects.toThrow(
+      AuthenticationFailedError,
+    );
 
-      expect(verifier.verifyAccessToken).not.toHaveBeenCalled();
-    },
-  );
+    expect(verifier.verifyAccessToken).not.toHaveBeenCalled();
+  });
 
   it('reads the first entry of an array-valued authorization header', async () => {
     const verifier = createMockVerifier();
@@ -151,29 +136,23 @@ describe('BearerJwtStrategy credential extraction', () => {
     const verifier = createMockVerifier();
     const strategy = new BearerJwtStrategy(verifier);
 
-    await expect(
-      strategy.authenticate(createGuardContext(['', 'Bearer valid-token'])),
-    ).rejects.toThrow(AuthenticationRequiredError);
+    await expect(strategy.authenticate(createGuardContext(['', 'Bearer valid-token']))).rejects.toThrow(
+      AuthenticationRequiredError,
+    );
     expect(verifier.verifyAccessToken).not.toHaveBeenCalled();
   });
 
   it('throws AuthenticationRequiredError when the authorization header is absent', async () => {
     const strategy = new BearerJwtStrategy(createMockVerifier());
 
-    await expect(strategy.authenticate(createGuardContext(undefined))).rejects.toThrow(
-      AuthenticationRequiredError,
-    );
+    await expect(strategy.authenticate(createGuardContext(undefined))).rejects.toThrow(AuthenticationRequiredError);
   });
 
   it('throws AuthenticationRequiredError when an empty authorization header entry resolves to no credentials', async () => {
     const strategy = new BearerJwtStrategy(createMockVerifier());
 
-    await expect(strategy.authenticate(createGuardContext(''))).rejects.toThrow(
-      AuthenticationRequiredError,
-    );
-    await expect(strategy.authenticate(createGuardContext([]))).rejects.toThrow(
-      AuthenticationRequiredError,
-    );
+    await expect(strategy.authenticate(createGuardContext(''))).rejects.toThrow(AuthenticationRequiredError);
+    await expect(strategy.authenticate(createGuardContext([]))).rejects.toThrow(AuthenticationRequiredError);
   });
 
   it('throws AuthenticationFailedError for a wrong authorization scheme', async () => {
@@ -187,12 +166,8 @@ describe('BearerJwtStrategy credential extraction', () => {
   it('throws AuthenticationFailedError for a malformed Bearer header without credentials', async () => {
     const strategy = new BearerJwtStrategy(createMockVerifier());
 
-    await expect(strategy.authenticate(createGuardContext('Bearer'))).rejects.toThrow(
-      AuthenticationFailedError,
-    );
-    await expect(strategy.authenticate(createGuardContext('Bearer   '))).rejects.toThrow(
-      AuthenticationFailedError,
-    );
+    await expect(strategy.authenticate(createGuardContext('Bearer'))).rejects.toThrow(AuthenticationFailedError);
+    await expect(strategy.authenticate(createGuardContext('Bearer   '))).rejects.toThrow(AuthenticationFailedError);
   });
 
   it('throws AuthenticationFailedError for a malformed Bearer header with extra segments', async () => {
@@ -219,15 +194,15 @@ describe('BearerJwtStrategy credential extraction', () => {
       const verifier = createMockVerifier();
       const strategy = new BearerJwtStrategy(verifier);
 
-      await expect(
-        strategy.authenticate(createGuardContext(`${controlCharacter}Bearer valid-token`)),
-      ).rejects.toThrow(AuthenticationFailedError);
-      await expect(
-        strategy.authenticate(createGuardContext(`Bearer${controlCharacter}valid-token`)),
-      ).rejects.toThrow(AuthenticationFailedError);
-      await expect(
-        strategy.authenticate(createGuardContext(`Bearer valid-token${controlCharacter}`)),
-      ).rejects.toThrow(AuthenticationFailedError);
+      await expect(strategy.authenticate(createGuardContext(`${controlCharacter}Bearer valid-token`))).rejects.toThrow(
+        AuthenticationFailedError,
+      );
+      await expect(strategy.authenticate(createGuardContext(`Bearer${controlCharacter}valid-token`))).rejects.toThrow(
+        AuthenticationFailedError,
+      );
+      await expect(strategy.authenticate(createGuardContext(`Bearer valid-token${controlCharacter}`))).rejects.toThrow(
+        AuthenticationFailedError,
+      );
 
       expect(verifier.verifyAccessToken).not.toHaveBeenCalled();
     },

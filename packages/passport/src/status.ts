@@ -55,7 +55,11 @@ function redactSensitiveDiagnosticReason(reason: string | undefined): string | u
     return undefined;
   }
 
-  if (/(accessToken|api[-_ ]?key|authorization|bearer|cookie|credential|password|passwd|refreshToken|secret|token\s*[:=])/i.test(reason)) {
+  if (
+    /(accessToken|api[-_ ]?key|authorization|bearer|cookie|credential|password|passwd|refreshToken|secret|token\s*[:=])/i.test(
+      reason,
+    )
+  ) {
     return 'Refresh token backing store is unavailable; sensitive diagnostic detail was redacted.';
   }
 
@@ -78,7 +82,9 @@ function collectReadinessReasons(input: PassportStatusAdapterInput): string[] {
   }
 
   if (!isRefreshTokenStoreReady(input)) {
-    reasons.push(redactSensitiveDiagnosticReason(input.refreshTokenStoreReason) ?? 'Refresh token backing store is unavailable.');
+    reasons.push(
+      redactSensitiveDiagnosticReason(input.refreshTokenStoreReason) ?? 'Refresh token backing store is unavailable.',
+    );
   }
 
   return reasons;
@@ -123,7 +129,9 @@ function createHealth(input: PassportStatusAdapterInput): PlatformHealthReport {
  * @param input Passport readiness inputs such as registered strategies, default strategy, and preset readiness flags.
  * @returns A platform snapshot containing passport health, readiness, ownership, and structured details.
  */
-export function createPassportPlatformStatusSnapshot(input: PassportStatusAdapterInput): PassportPlatformStatusSnapshot {
+export function createPassportPlatformStatusSnapshot(
+  input: PassportStatusAdapterInput,
+): PassportPlatformStatusSnapshot {
   const componentId = input.componentId ?? 'passport.default';
   const degraded = collectReadinessReasons(input).length > 0;
 
@@ -215,7 +223,8 @@ export function createPassportPlatformDiagnosticIssues(input: PassportStatusAdap
     issues.push({
       code: 'AUTH_PASSPORT_COOKIE_PRESET_NOT_READY',
       componentId,
-      fixHint: 'Ensure cookie auth preset providers are registered and cookie options are configured for this environment.',
+      fixHint:
+        'Ensure cookie auth preset providers are registered and cookie options are configured for this environment.',
       message: 'Cookie auth preset is enabled but cannot accept authentication traffic safely.',
       severity,
     });

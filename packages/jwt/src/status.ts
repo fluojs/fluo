@@ -1,4 +1,11 @@
-import type { PlatformCheckResult, PlatformDiagnosticIssue, PlatformHealthReport, PlatformReadinessReport, PlatformResourceOwnership, PlatformStatusSnapshot } from '@fluojs/diagnostics';
+import type {
+  PlatformCheckResult,
+  PlatformDiagnosticIssue,
+  PlatformHealthReport,
+  PlatformReadinessReport,
+  PlatformResourceOwnership,
+  PlatformStatusSnapshot,
+} from '@fluojs/diagnostics';
 
 /**
  * Describes the readiness state exposed by JWT.
@@ -107,11 +114,7 @@ export function createJwtPlatformStatusSnapshot(input: JwtStatusAdapterInput): J
           'session lifecycle policy',
           'consent and account linking orchestration',
         ],
-        frameworkOwned: [
-          'jwt sign/verify primitives',
-          'claim normalization',
-          'refresh token primitive lifecycle',
-        ],
+        frameworkOwned: ['jwt sign/verify primitives', 'claim normalization', 'refresh token primitive lifecycle'],
       },
       refreshToken: {
         backingStore: {

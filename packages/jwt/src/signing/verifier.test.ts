@@ -7,11 +7,7 @@ import type { JwtVerifierOptions } from '../types.js';
 import { DefaultJwtVerifier } from './verifier.js';
 
 function encodeBase64Url(value: string): string {
-  return Buffer.from(value, 'utf8')
-    .toString('base64')
-    .replace(/=/g, '')
-    .replace(/\+/g, '-')
-    .replace(/\//g, '_');
+  return Buffer.from(value, 'utf8').toString('base64').replace(/=/g, '').replace(/\+/g, '-').replace(/\//g, '_');
 }
 
 function signToken(
@@ -100,11 +96,10 @@ describe('DefaultJwtVerifier', () => {
       algorithms: ['HS256'],
       secret: 'secret',
     });
-    const token = signToken(
-      { exp: Math.floor(Date.now() / 1000) + 60, sub: 'prototype-alg' },
-      'secret',
-      { alg: 'toString', typ: 'JWT' },
-    );
+    const token = signToken({ exp: Math.floor(Date.now() / 1000) + 60, sub: 'prototype-alg' }, 'secret', {
+      alg: 'toString',
+      typ: 'JWT',
+    });
 
     await expect(verifier.verifyAccessToken(token)).rejects.toThrow(JwtInvalidTokenError);
     await expect(verifier.verifyAccessToken(token)).rejects.toThrow('JWT algorithm is not allowed.');
@@ -439,11 +434,11 @@ describe('DefaultJwtVerifier', () => {
   });
 
   it('rejects token with unknown kid when keys are configured', async () => {
-    const token = signToken(
-      { exp: Math.floor(Date.now() / 1000) + 60, sub: 'unknown-kid' },
-      'secret',
-      { alg: 'HS256', kid: 'unknown-key', typ: 'JWT' },
-    );
+    const token = signToken({ exp: Math.floor(Date.now() / 1000) + 60, sub: 'unknown-kid' }, 'secret', {
+      alg: 'HS256',
+      kid: 'unknown-key',
+      typ: 'JWT',
+    });
     const verifier = new DefaultJwtVerifier({
       algorithms: ['HS256'],
       keys: [{ kid: 'known-key', secret: 'secret' }],
@@ -663,16 +658,18 @@ describe('DefaultJwtVerifier', () => {
   it('verifies signature before payload parsing on malformed payload tokens', async () => {
     const headerSegment = encodeBase64Url(JSON.stringify({ alg: 'HS256', typ: 'JWT' }));
     const payloadSegment = encodeBase64Url('not-json-payload');
-    const signatureSegment = createHmac('sha256', 'secret').update(`${headerSegment}.${payloadSegment}`).digest('base64url');
+    const signatureSegment = createHmac('sha256', 'secret')
+      .update(`${headerSegment}.${payloadSegment}`)
+      .digest('base64url');
     const provider = vi.fn(async () => 'secret');
     const verifier = new DefaultJwtVerifier({
       algorithms: ['HS256'],
       secretOrKeyProvider: provider,
     });
 
-    await expect(verifier.verifyAccessToken(`${headerSegment}.${payloadSegment}.${signatureSegment}`)).rejects.toBeInstanceOf(
-      JwtInvalidTokenError,
-    );
+    await expect(
+      verifier.verifyAccessToken(`${headerSegment}.${payloadSegment}.${signatureSegment}`),
+    ).rejects.toBeInstanceOf(JwtInvalidTokenError);
     expect(provider).toHaveBeenCalledTimes(1);
   });
 

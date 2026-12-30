@@ -136,9 +136,7 @@ function defaultPrincipalMapper(input: PassportJsPrincipalMapperInput): Principa
 
   const issuer = typeof claims.iss === 'string' ? claims.iss : undefined;
   const audience =
-    typeof claims.aud === 'string' || Array.isArray(claims.aud)
-      ? (claims.aud as string | string[])
-      : undefined;
+    typeof claims.aud === 'string' || Array.isArray(claims.aud) ? (claims.aud as string | string[]) : undefined;
 
   return {
     audience,
@@ -184,10 +182,10 @@ function cloneStrategyStateValue(value: unknown): unknown {
 
 function isPromiseLike(value: unknown): value is PromiseLike<unknown> {
   return (
-    typeof value === 'object'
-    && value !== null
-    && 'then' in value
-    && typeof (value as { then?: unknown }).then === 'function'
+    typeof value === 'object' &&
+    value !== null &&
+    'then' in value &&
+    typeof (value as { then?: unknown }).then === 'function'
   );
 }
 
@@ -274,7 +272,8 @@ export class PassportJsAuthStrategy implements AuthStrategy, OnApplicationShutdo
             },
           );
         }
-      } catch (error: unknown) { // no-excuse-ok: catch — convert synchronous strategy throws to promise rejection.
+      } catch (error: unknown) {
+        // no-excuse-ok: catch — convert synchronous strategy throws to promise rejection.
         clearActionTimeout();
         this.settle(strategy, () => reject(error));
       }
@@ -288,7 +287,9 @@ export class PassportJsAuthStrategy implements AuthStrategy, OnApplicationShutdo
     for (const strategy of this.requestState.keys()) {
       this.settle(strategy, (state) => {
         state.reject(
-          new AuthenticationRequiredError('Passport strategy authentication was cancelled during application shutdown.'),
+          new AuthenticationRequiredError(
+            'Passport strategy authentication was cancelled during application shutdown.',
+          ),
         );
       });
     }
@@ -335,7 +336,8 @@ export class PassportJsAuthStrategy implements AuthStrategy, OnApplicationShutdo
       this.settle(strategy, (state) => {
         try {
           state.resolve(state.mapPrincipal({ context: state.context, info, user }));
-        } catch (error: unknown) { // no-excuse-ok: catch — convert mapper throws to authentication promise rejection.
+        } catch (error: unknown) {
+          // no-excuse-ok: catch — convert mapper throws to authentication promise rejection.
           state.reject(error);
         }
       });

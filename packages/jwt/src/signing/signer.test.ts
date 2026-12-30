@@ -185,7 +185,10 @@ describe('DefaultJwtSigner', () => {
       });
       const token = await signer.signAccessToken({ sub: 'fractional-ttl-user' });
       const [, payloadSegment] = token.split('.');
-      const payload = JSON.parse(Buffer.from(payloadSegment, 'base64url').toString('utf8')) as { exp: number; iat: number };
+      const payload = JSON.parse(Buffer.from(payloadSegment, 'base64url').toString('utf8')) as {
+        exp: number;
+        iat: number;
+      };
 
       expect(payload.iat).toBe(now);
       expect(payload.exp).toBe(now + 0.5);
@@ -206,7 +209,10 @@ describe('DefaultJwtSigner', () => {
       });
       const token = await signer.signAccessToken({ sub: 'default-ttl-user' });
       const [, payloadSegment] = token.split('.');
-      const payload = JSON.parse(Buffer.from(payloadSegment, 'base64url').toString('utf8')) as { exp: number; iat: number };
+      const payload = JSON.parse(Buffer.from(payloadSegment, 'base64url').toString('utf8')) as {
+        exp: number;
+        iat: number;
+      };
 
       expect(payload.iat).toBe(now);
       expect(payload.exp).toBe(now + 3600);
@@ -399,9 +405,10 @@ describe('DefaultJwtSigner', () => {
     const headerSegment = encodeBase64Url(JSON.stringify({ alg: 'ES256', typ: 'JWT' }));
     const payloadSegment = encodeBase64Url(JSON.stringify({ exp: now + 60, iss: 'tests', sub: 'interop-es256' }));
     const signingInput = `${headerSegment}.${payloadSegment}`;
-    const signatureSegment = sign('sha256', Buffer.from(signingInput), { dsaEncoding: 'ieee-p1363', key: privateKey }).toString(
-      'base64url',
-    );
+    const signatureSegment = sign('sha256', Buffer.from(signingInput), {
+      dsaEncoding: 'ieee-p1363',
+      key: privateKey,
+    }).toString('base64url');
     const token = `${headerSegment}.${payloadSegment}.${signatureSegment}`;
 
     const verifier = new DefaultJwtVerifier({

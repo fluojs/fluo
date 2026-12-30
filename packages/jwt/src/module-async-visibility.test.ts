@@ -26,13 +26,15 @@ function defineSiblingConsumerGraph(jwtModule: Constructor) {
 describe('JwtModule.forRootAsync provider visibility', () => {
   it('makes JWT providers visible to a non-importing sibling when global is true', async () => {
     // Given
-    const graph = defineSiblingConsumerGraph(JwtModule.forRootAsync({
-      global: true,
-      useFactory: () => ({
-        algorithms: ['HS256'],
-        secret: 'global-visibility-secret',
+    const graph = defineSiblingConsumerGraph(
+      JwtModule.forRootAsync({
+        global: true,
+        useFactory: () => ({
+          algorithms: ['HS256'],
+          secret: 'global-visibility-secret',
+        }),
       }),
-    }));
+    );
 
     // When
     const app = await FluoFactory.create(graph.rootModule);
@@ -49,12 +51,14 @@ describe('JwtModule.forRootAsync provider visibility', () => {
 
   it('keeps JWT providers isolated from a non-importing sibling when global is omitted', async () => {
     // Given
-    const graph = defineSiblingConsumerGraph(JwtModule.forRootAsync({
-      useFactory: () => ({
-        algorithms: ['HS256'],
-        secret: 'omitted-global-secret',
+    const graph = defineSiblingConsumerGraph(
+      JwtModule.forRootAsync({
+        useFactory: () => ({
+          algorithms: ['HS256'],
+          secret: 'omitted-global-secret',
+        }),
       }),
-    }));
+    );
 
     // When
     const compileModuleGraph = FluoFactory.create(graph.rootModule);
@@ -65,13 +69,15 @@ describe('JwtModule.forRootAsync provider visibility', () => {
 
   it('keeps JWT providers isolated from a non-importing sibling when global is false', async () => {
     // Given
-    const graph = defineSiblingConsumerGraph(JwtModule.forRootAsync({
-      global: false,
-      useFactory: () => ({
-        algorithms: ['HS256'],
-        secret: 'local-visibility-secret',
+    const graph = defineSiblingConsumerGraph(
+      JwtModule.forRootAsync({
+        global: false,
+        useFactory: () => ({
+          algorithms: ['HS256'],
+          secret: 'local-visibility-secret',
+        }),
       }),
-    }));
+    );
 
     // When
     const compileModuleGraph = FluoFactory.create(graph.rootModule);
