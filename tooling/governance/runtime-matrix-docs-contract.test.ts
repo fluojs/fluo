@@ -31,7 +31,9 @@ describe('runtime matrix docs contract', () => {
   });
 
   it('keeps task and hub docs pointed at the canonical matrix', () => {
-    expect(read('docs/reference/package-chooser.md')).toContain('./package-surface.md#canonical-runtime-package-matrix');
+    expect(read('docs/reference/package-chooser.md')).toContain(
+      './package-surface.md#canonical-runtime-package-matrix',
+    );
     expectAll(read('docs/reference/package-chooser.md'), [
       '--shape microservice --transport nats --runtime node --platform none',
       '--shape microservice --transport kafka --runtime node --platform none',
@@ -93,9 +95,13 @@ describe('runtime matrix docs contract', () => {
     expect(read('docs/getting-started/bootstrap-paths.md')).toContain('../reference/fluo-new-support-matrix.md');
     expect(read('docs/getting-started/bootstrap-paths.ko.md')).toContain('../reference/fluo-new-support-matrix.ko.md');
     expect(read('docs/getting-started/migrate-from-nestjs.md')).toContain('../reference/fluo-new-support-matrix.md');
-    expect(read('docs/getting-started/migrate-from-nestjs.ko.md')).toContain('../reference/fluo-new-support-matrix.ko.md');
+    expect(read('docs/getting-started/migrate-from-nestjs.ko.md')).toContain(
+      '../reference/fluo-new-support-matrix.ko.md',
+    );
     expect(readRepositoryText('packages/cli/README.md')).toContain('../../docs/reference/fluo-new-support-matrix.md');
-    expect(readRepositoryText('packages/cli/README.ko.md')).toContain('../../docs/reference/fluo-new-support-matrix.ko.md');
+    expect(readRepositoryText('packages/cli/README.ko.md')).toContain(
+      '../../docs/reference/fluo-new-support-matrix.ko.md',
+    );
   });
 
   it('keeps toolchain docs delegating runtime matrix ownership', () => {

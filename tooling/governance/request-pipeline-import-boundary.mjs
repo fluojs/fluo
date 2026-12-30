@@ -71,7 +71,12 @@ function collectNamedImports(clause) {
     .split(',')
     .map((entry) => entry.trim())
     .filter(Boolean)
-    .map((entry) => entry.replace(/^type\s+/u, '').split(/\s+as\s+/u)[0].trim())
+    .map((entry) =>
+      entry
+        .replace(/^type\s+/u, '')
+        .split(/\s+as\s+/u)[0]
+        .trim(),
+    )
     .filter(Boolean);
 }
 
@@ -97,7 +102,9 @@ export function enforceRequestPipelineImportBoundary(readText = defaultReadText)
       `${relativePath} must import ${leakedSymbols.join(', ')} from ${coreRequestPipelineSpecifier} instead of ${coreInternalSpecifier}.`,
     );
 
-    const seamImports = collectImportedNames(source, coreRequestPipelineSpecifier).filter((name) => seamSymbols.has(name));
+    const seamImports = collectImportedNames(source, coreRequestPipelineSpecifier).filter((name) =>
+      seamSymbols.has(name),
+    );
 
     assert(
       seamImports.length > 0,

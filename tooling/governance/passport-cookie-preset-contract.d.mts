@@ -1,3 +1,1 @@
-export function enforcePassportCookiePresetContract(
-  readText?: (relativePath: string) => string,
-): void;
+export function enforcePassportCookiePresetContract(readText?: (relativePath: string) => string): void;

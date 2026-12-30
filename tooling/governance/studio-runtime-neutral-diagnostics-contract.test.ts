@@ -27,7 +27,8 @@ describe('Studio runtime-neutral diagnostics contract', () => {
     const studioExports = read('packages/studio/src/index.ts');
 
     // When
-    const checkResult = /export interface PlatformCheckResult\s*\{\s*name: string;\s*status: 'pass' \| 'fail' \| 'degraded';\s*message\?: string;\s*\}/;
+    const checkResult =
+      /export interface PlatformCheckResult\s*\{\s*name: string;\s*status: 'pass' \| 'fail' \| 'degraded';\s*message\?: string;\s*\}/;
     const readinessReport = interfaceBody(contracts, 'PlatformReadinessReport');
     const healthReport = interfaceBody(contracts, 'PlatformHealthReport');
 

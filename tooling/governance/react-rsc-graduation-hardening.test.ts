@@ -162,10 +162,7 @@ describe('React RSC graduation review hardening', () => {
 
     // When/Then: approval authority must pre-exist the graduation diff.
     expect(() =>
-      graduationPolicy.enforceReactRscGraduationGovernance(
-        [...completeChangedFiles, '.github/CODEOWNERS'],
-        readText,
-      ),
+      graduationPolicy.enforceReactRscGraduationGovernance([...completeChangedFiles, '.github/CODEOWNERS'], readText),
     ).toThrowError(/CODEOWNERS.*pre-existing authority/);
   });
 
@@ -188,10 +185,7 @@ describe('React RSC graduation review hardening', () => {
 
     // When/Then: aggregate Changesets intent must resolve to exactly minor.
     expect(() =>
-      graduationPolicy.enforceReactRscGraduationGovernance(
-        [...completeChangedFiles, majorChangesetPath],
-        readText,
-      ),
+      graduationPolicy.enforceReactRscGraduationGovernance([...completeChangedFiles, majorChangesetPath], readText),
     ).toThrowError(/aggregate.*@fluojs\/react.*exactly minor/);
   });
 

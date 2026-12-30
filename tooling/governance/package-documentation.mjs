@@ -35,9 +35,11 @@ export function readPackageDocumentation(path, readText) {
   const owners = new Set();
   for (const link of activeLinks(index)) {
     const target = link.split(/[?#]/u)[0];
-    if (!/^\.\/(?:[\w-]+\/)*[\w-]+(?:\.ko)?\.md$/u.test(target)
-      || target === `./${name}`
-      || target.endsWith('.ko.md') !== name.endsWith('.ko.md')) {
+    if (
+      !/^\.\/(?:[\w-]+\/)*[\w-]+(?:\.ko)?\.md$/u.test(target) ||
+      target === `./${name}` ||
+      target.endsWith('.ko.md') !== name.endsWith('.ko.md')
+    ) {
       continue;
     }
     owners.add(`${docs}${target.slice(2)}`);

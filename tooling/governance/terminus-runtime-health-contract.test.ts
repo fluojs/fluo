@@ -13,16 +13,11 @@ type TerminusContractGuard = {
 };
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
-const {
-  enforceTerminusRuntimeHealthContract,
-  enforceTerminusRuntimeHealthContractCompanions,
-} = (await import('./verify-platform-consistency-governance.mjs')) as unknown as TerminusContractGuard;
+const { enforceTerminusRuntimeHealthContract, enforceTerminusRuntimeHealthContractCompanions } =
+  (await import('./verify-platform-consistency-governance.mjs')) as unknown as TerminusContractGuard;
 const contractSentinel =
   'fluo-terminus-contract: registration=application-owned-TerminusModule.forRoot;health=aggregated-diagnostics;ready-admission=binary;ready-body=ready|starting|unavailable;default-liveness=absent;unhealthy-status=503;route-protection=path-scoped-external-boundary;indicator-readiness=opt-out;readiness-checks=additive';
-const contractOwners = [
-  'docs/contracts/health-and-readiness.md',
-  'docs/contracts/health-and-readiness.ko.md',
-] as const;
+const contractOwners = ['docs/contracts/health-and-readiness.md', 'docs/contracts/health-and-readiness.ko.md'] as const;
 const governedSurfaces = [
   'packages/terminus/README.md',
   'packages/terminus/README.ko.md',
@@ -55,12 +50,12 @@ describe('Terminus runtime health contract governance', () => {
     );
   });
 
-  it.each([
-    'docs/contracts/deployment.md',
-    'docs/contracts/deployment.ko.md',
-  ])('does not promote a changed deployment summary into an owner: %s', (path) => {
-    expect(() => enforceTerminusRuntimeHealthContractCompanions([path])).not.toThrow();
-  });
+  it.each(['docs/contracts/deployment.md', 'docs/contracts/deployment.ko.md'])(
+    'does not promote a changed deployment summary into an owner: %s',
+    (path) => {
+      expect(() => enforceTerminusRuntimeHealthContractCompanions([path])).not.toThrow();
+    },
+  );
 
   it('accepts Docs owner updates without meaningless source or guard companion churn', () => {
     expect(() => enforceTerminusRuntimeHealthContractCompanions(contractOwners)).not.toThrow();
@@ -118,12 +113,7 @@ describe('Terminus runtime health contract governance', () => {
         return content;
       }
 
-      return content
-        .replace(
-          "statusCode: reportWithPlatform.status === 'ok' ? 200 : 503",
-          'statusCode: 200',
-        )
-        .concat(`
+      return content.replace("statusCode: reportWithPlatform.status === 'ok' ? 200 : 503", 'statusCode: 200').concat(`
 // statusCode: reportWithPlatform.status === 'ok' ? 200 : 503
 function unusedHealthResponse(reportWithPlatform: { status: string }) {
   if (false) {
@@ -135,9 +125,7 @@ function unusedHealthResponse(reportWithPlatform: { status: string }) {
 `);
     };
 
-    expect(() => enforceTerminusRuntimeHealthContract(readText)).toThrow(
-      'unhealthy HTTP 503 behavior',
-    );
+    expect(() => enforceTerminusRuntimeHealthContract(readText)).toThrow('unhealthy HTTP 503 behavior');
   });
 
   it('accepts an equivalent unhealthy status conditional', () => {
@@ -146,9 +134,9 @@ function unusedHealthResponse(reportWithPlatform: { status: string }) {
 
       return relativePath === 'packages/terminus/src/module.ts'
         ? content.replace(
-          "statusCode: reportWithPlatform.status === 'ok' ? 200 : 503",
-          "statusCode: reportWithPlatform.status !== 'ok' ? 503 : 200",
-        )
+            "statusCode: reportWithPlatform.status === 'ok' ? 200 : 503",
+            "statusCode: reportWithPlatform.status !== 'ok' ? 503 : 200",
+          )
         : content;
     };
 
@@ -162,10 +150,7 @@ function unusedHealthResponse(reportWithPlatform: { status: string }) {
     'docs/getting-started/migrate-from-nestjs.ko.md',
   ])('ignores unrelated edits to shared document %s', (changedPath) => {
     expect(() =>
-      enforceTerminusRuntimeHealthContractCompanions(
-        [changedPath],
-        () => '+ unrelated shared-document change',
-      ),
+      enforceTerminusRuntimeHealthContractCompanions([changedPath], () => '+ unrelated shared-document change'),
     ).not.toThrow();
   });
 
@@ -174,9 +159,8 @@ function unusedHealthResponse(reportWithPlatform: { status: string }) {
       '`@fluojs/terminus` keeps `/health`, `/ready`, and TerminusModule behavior unchanged.';
 
     expect(() =>
-      enforceTerminusRuntimeHealthContractCompanions(
-        ['docs/CONTEXT.md'],
-        () => [
+      enforceTerminusRuntimeHealthContractCompanions(['docs/CONTEXT.md'], () =>
+        [
           `- runtime uses @fluojs/runtime/node ${'x'.repeat(300)} ${unchangedTerminusFragment}`,
           `+ runtime uses @fluojs/platform-nodejs ${'x'.repeat(300)} ${unchangedTerminusFragment}`,
         ].join('\n'),
@@ -191,9 +175,7 @@ function unusedHealthResponse(reportWithPlatform: { status: string }) {
       `+ Node.js \`>=24.0.0 <27\` @fluojs/metrics ${unchangedHealthContract} engines.node >=24.0.0 <27`,
     ].join('\n');
 
-    expect(() =>
-      enforceTerminusRuntimeHealthContractCompanions(['docs/CONTEXT.md'], () => patch),
-    ).not.toThrow();
+    expect(() => enforceTerminusRuntimeHealthContractCompanions(['docs/CONTEXT.md'], () => patch)).not.toThrow();
   });
 
   it('still requires companions when a Node policy update accompanies distant health drift', () => {
@@ -203,18 +185,17 @@ function unusedHealthResponse(reportWithPlatform: { status: string }) {
       `+ Node.js \`>=24.0.0 <27\` @fluojs/metrics ${unchangedPrefix} status=200 engines.node >=24.0.0 <27`,
     ].join('\n');
 
-    expect(() =>
-      enforceTerminusRuntimeHealthContractCompanions(['docs/CONTEXT.md'], () => patch),
-    ).toThrow('Terminus runtime health contract updates must include');
+    expect(() => enforceTerminusRuntimeHealthContractCompanions(['docs/CONTEXT.md'], () => patch)).toThrow(
+      'Terminus runtime health contract updates must include',
+    );
   });
 
   it('requires missing companions when a readiness assertion changes far beyond its marker', () => {
     const unchangedPrefix = `@fluojs/terminus ${'x'.repeat(300)}`;
 
     expect(() =>
-      enforceTerminusRuntimeHealthContractCompanions(
-        ['docs/CONTEXT.md'],
-        () => [
+      enforceTerminusRuntimeHealthContractCompanions(['docs/CONTEXT.md'], () =>
+        [
           `- ${unchangedPrefix} readiness admission is binary.`,
           `+ ${unchangedPrefix} readiness admission is optional.`,
         ].join('\n'),
@@ -234,33 +215,31 @@ function unusedHealthResponse(reportWithPlatform: { status: string }) {
   });
 
   it('requires companions when the authoritative Terminus runtime module changes', () => {
-    expect(() =>
-      enforceTerminusRuntimeHealthContractCompanions([
-        'packages/terminus/src/module.ts',
-      ]),
-    ).toThrow('Terminus runtime health contract updates must include');
+    expect(() => enforceTerminusRuntimeHealthContractCompanions(['packages/terminus/src/module.ts'])).toThrow(
+      'Terminus runtime health contract updates must include',
+    );
   });
 
   it('requires Docs rather than legacy consumers when a package summary changes', () => {
-    expect(() => enforceTerminusRuntimeHealthContractCompanions([
-      'packages/terminus/README.md',
-    ])).toThrow('Terminus runtime health contract updates must include');
-    expect(() => enforceTerminusRuntimeHealthContractCompanions([
-      'packages/terminus/README.md',
-      ...contractOwners,
-    ])).not.toThrow();
+    expect(() => enforceTerminusRuntimeHealthContractCompanions(['packages/terminus/README.md'])).toThrow(
+      'Terminus runtime health contract updates must include',
+    );
+    expect(() =>
+      enforceTerminusRuntimeHealthContractCompanions(['packages/terminus/README.md', ...contractOwners]),
+    ).not.toThrow();
   });
 
   it('requires actual runtime regression evidence when the Terminus module changes', () => {
-    expect(() => enforceTerminusRuntimeHealthContractCompanions([
-      'packages/terminus/src/module.ts',
-      ...contractOwners,
-    ])).toThrow('packages/terminus/src/module.test.ts');
-    expect(() => enforceTerminusRuntimeHealthContractCompanions([
-      'packages/terminus/src/module.ts',
-      'packages/terminus/src/module.test.ts',
-      ...contractOwners,
-    ])).not.toThrow();
+    expect(() =>
+      enforceTerminusRuntimeHealthContractCompanions(['packages/terminus/src/module.ts', ...contractOwners]),
+    ).toThrow('packages/terminus/src/module.test.ts');
+    expect(() =>
+      enforceTerminusRuntimeHealthContractCompanions([
+        'packages/terminus/src/module.ts',
+        'packages/terminus/src/module.test.ts',
+        ...contractOwners,
+      ]),
+    ).not.toThrow();
   });
 
   it.each([
@@ -269,25 +248,21 @@ function unusedHealthResponse(reportWithPlatform: { status: string }) {
     'docs/getting-started/migrate-from-nestjs.md',
     'docs/getting-started/migrate-from-nestjs.ko.md',
   ])('accepts shared health updates backed by the Docs owner pair in %s', (path) => {
-    expect(() => enforceTerminusRuntimeHealthContractCompanions(
-      [path, ...contractOwners],
-      () => '- /health status=200\n+ /health status=503',
-    )).not.toThrow();
+    expect(() =>
+      enforceTerminusRuntimeHealthContractCompanions(
+        [path, ...contractOwners],
+        () => '- /health status=200\n+ /health status=503',
+      ),
+    ).not.toThrow();
   });
 
   it('does not read shared-document patches after an authoritative path triggers companion enforcement', () => {
-    const completeCompanions = [
-      ...contractOwners,
-      ...governedSurfaces,
-    ];
+    const completeCompanions = [...contractOwners, ...governedSurfaces];
 
     expect(() =>
-      enforceTerminusRuntimeHealthContractCompanions(
-        completeCompanions,
-        () => {
-          throw new Error('shared-document patches are unavailable in this checkout');
-        },
-      ),
+      enforceTerminusRuntimeHealthContractCompanions(completeCompanions, () => {
+        throw new Error('shared-document patches are unavailable in this checkout');
+      }),
     ).not.toThrow();
   });
 });

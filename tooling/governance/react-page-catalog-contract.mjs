@@ -2,7 +2,10 @@ import ts from 'typescript';
 import { readGovernanceText } from './package-documentation.mjs';
 
 const sourceRequirements = [
-  ['packages/runtime/src/route-inspection.ts', ['createRuntimeRouteCatalog', 'createRuntimeInspectionSnapshot', 'pathParams']],
+  [
+    'packages/runtime/src/route-inspection.ts',
+    ['createRuntimeRouteCatalog', 'createRuntimeInspectionSnapshot', 'pathParams'],
+  ],
   ['packages/react/src/page-catalog.ts', ['createReactPageCatalog', "kind: 'react-page'", 'Object.freeze']],
   ['packages/react/src/index.ts', ['createReactPageCatalog']],
   ['packages/cli/src/commands/inspect.ts', ['createRuntimeInspectionSnapshot', 'describeRoutes']],
@@ -40,28 +43,33 @@ function assertRequiredMarkers(readText, requirements) {
     const missingMarkers = requiredMarkers.filter((marker) => !source.includes(marker));
 
     if (missingMarkers.length > 0) {
-      throw new Error(`${relativePath} must keep the React page catalog contract markers: ${missingMarkers.join(', ')}.`);
+      throw new Error(
+        `${relativePath} must keep the React page catalog contract markers: ${missingMarkers.join(', ')}.`,
+      );
     }
   }
 }
 
-export function enforceReactPageCatalogContract(
-  readText = readGovernanceText,
-) {
+export function enforceReactPageCatalogContract(readText = readGovernanceText) {
   assertRequiredMarkers(readText, sourceRequirements);
   assertRequiredMarkers(readText, documentationRequirements);
   const path = 'packages/react/src/page-catalog.ts';
   const source = ts.createSourceFile(path, readText(path), ts.ScriptTarget.Latest, true);
   let authoritativeVersion = false;
   const visit = (node) => {
-    if (ts.isPropertyAssignment(node) && node.name.getText(source) === 'versionSelection'
-      && node.initializer.getText(source) === 'descriptor.metadata.versionSelection') {
+    if (
+      ts.isPropertyAssignment(node) &&
+      node.name.getText(source) === 'versionSelection' &&
+      node.initializer.getText(source) === 'descriptor.metadata.versionSelection'
+    ) {
       authoritativeVersion = true;
     }
     ts.forEachChild(node, visit);
   };
   visit(source);
   if (!authoritativeVersion) {
-    throw new Error('React page catalog must preserve authoritative HTTP version selection, not infer it from the path.');
+    throw new Error(
+      'React page catalog must preserve authoritative HTTP version selection, not infer it from the path.',
+    );
   }
 }

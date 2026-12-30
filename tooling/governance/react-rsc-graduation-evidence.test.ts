@@ -47,12 +47,7 @@ const companionPaths = [
   'tooling/governance/react-rsc-graduation-policy.mjs',
   approvalRecordPath,
 ] as const;
-const completeChangedFiles = [
-  reactPackageManifestPath,
-  ...companionPaths,
-  ...concreteEvidencePaths,
-  changesetPath,
-];
+const completeChangedFiles = [reactPackageManifestPath, ...companionPaths, ...concreteEvidencePaths, changesetPath];
 
 function read(relativePath: string): string {
   return readFileSync(resolve(repoRoot, relativePath), 'utf8');
@@ -119,9 +114,9 @@ describe('React RSC graduation evidence gate', () => {
     const docsAndToolingOnly = [reactPackageManifestPath, ...companionPaths, '.changeset/react-rsc-stable.md'];
 
     // When/Then: a changed-file list cannot substitute policy prose for a concrete stable entrypoint.
-    expect(() =>
-      enforceReactRscGraduationEvidenceUpdates(docsAndToolingOnly, stableGraduationSources()),
-    ).toThrowError(/packages\/react\/src\/rsc\.ts/);
+    expect(() => enforceReactRscGraduationEvidenceUpdates(docsAndToolingOnly, stableGraduationSources())).toThrowError(
+      /packages\/react\/src\/rsc\.ts/,
+    );
   });
 
   it.each(concreteEvidencePaths)('rejects a stable graduation attempt missing %s', (missingPath) => {

@@ -22,8 +22,8 @@ function overrideFile(relativePath: string, transform: (content: string) => stri
 
     if (mutated === original) {
       throw new Error(
-        `Governance fixture for ${relativePath} left the source unchanged: its anchor text has drifted away from the current implementation. `
-        + 'Update the fixture so it actually breaks the seam under test, otherwise this guard is asserting nothing.',
+        `Governance fixture for ${relativePath} left the source unchanged: its anchor text has drifted away from the current implementation. ` +
+          'Update the fixture so it actually breaks the seam under test, otherwise this guard is asserting nothing.',
       );
     }
 
@@ -43,7 +43,8 @@ describe('request-pipeline import boundary governance', () => {
   it('rejects HTTP DTO binding reads routed through @fluojs/core/internal', () => {
     // Given
     const readWithInternalHttpImport = overrideFile('packages/http/src/adapters/dto-binding-plan.ts', (content) =>
-      content.replace("} from '@fluojs/core/request-pipeline';", "} from '@fluojs/core/internal';"));
+      content.replace("} from '@fluojs/core/request-pipeline';", "} from '@fluojs/core/internal';"),
+    );
 
     // When
     const runGovernanceGuard = () => enforceRequestPipelineImportBoundary(readWithInternalHttpImport);
@@ -57,7 +58,8 @@ describe('request-pipeline import boundary governance', () => {
   it('rejects GraphQL input processing reads routed through @fluojs/core/internal', () => {
     // Given
     const readWithInternalGraphqlImport = overrideFile('packages/graphql/src/pipeline/input-pipeline.ts', (content) =>
-      content.replace("from '@fluojs/core/request-pipeline';", "from '@fluojs/core/internal';"));
+      content.replace("from '@fluojs/core/request-pipeline';", "from '@fluojs/core/internal';"),
+    );
 
     // When
     const runGovernanceGuard = () => enforceRequestPipelineImportBoundary(readWithInternalGraphqlImport);
@@ -71,7 +73,8 @@ describe('request-pipeline import boundary governance', () => {
   it('rejects dropping the request-pipeline seam read from a governed consumer', () => {
     // Given
     const readWithoutSeamImport = overrideFile('packages/validation/src/internal/dto-metadata-cache.ts', (content) =>
-      content.replace("} from '@fluojs/core/request-pipeline';", "} from './dto-metadata-shim.js';"));
+      content.replace("} from '@fluojs/core/request-pipeline';", "} from './dto-metadata-shim.js';"),
+    );
 
     // When
     const runGovernanceGuard = () => enforceRequestPipelineImportBoundary(readWithoutSeamImport);

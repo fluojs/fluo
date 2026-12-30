@@ -39,7 +39,7 @@ function compilerHost(options: ts.CompilerOptions, sources: ReadonlyMap<string, 
 
   // A missing paths target otherwise falls back through pnpm workspace symlinks to warm dist.
   host.fileExists = (path) => !isWarmDeclaration(path) && (sources.has(path) || fileExists(path));
-  host.readFile = (path) => isWarmDeclaration(path) ? undefined : sources.get(path) ?? readFile(path);
+  host.readFile = (path) => (isWarmDeclaration(path) ? undefined : (sources.get(path) ?? readFile(path)));
   host.getSourceFile = (path, languageVersion, onError, shouldCreateNewSourceFile) => {
     if (isWarmDeclaration(path)) return undefined;
     const source = sources.get(path);
@@ -208,7 +208,8 @@ describe('COLD public Result rollback declarations', () => {
       const host = compilerHost(config.options);
       const writeFile = host.writeFile;
       host.writeFile = (path, ...args) => {
-        if (!isWithin(outputDirectory, resolve(path))) throw new Error(`Declaration output escaped COLD build: ${path}`);
+        if (!isWithin(outputDirectory, resolve(path)))
+          throw new Error(`Declaration output escaped COLD build: ${path}`);
         writeFile(path, ...args);
       };
       const program = ts.createProgram(config.fileNames, config.options, host);
@@ -218,7 +219,10 @@ describe('COLD public Result rollback declarations', () => {
       expect(result.emitSkipped, name).toBe(false);
     }
     for (const [specifier, paths] of Object.entries(declarationPaths)) {
-      expect(paths.every((path) => existsSync(path) && isWithin(coldRoot, canonicalPath(path))), specifier).toBe(true);
+      expect(
+        paths.every((path) => existsSync(path) && isWithin(coldRoot, canonicalPath(path))),
+        specifier,
+      ).toBe(true);
     }
   }, 300_000);
 
@@ -245,7 +249,8 @@ describe('COLD public Result rollback declarations', () => {
            { shouldRollback(value) { exact<Equal<typeof value, string>>(); return value === 'custom'; } });`,
       ];
     });
-    const policies = ['Prisma', 'Drizzle', 'Mongoose'].map((namespace) => `
+    const policies = ['Prisma', 'Drizzle', 'Mongoose'].map(
+      (namespace) => `
       const ${namespace}Policy: ${namespace}.TransactionBoundaryOptions<Outcome> =
         { shouldRollback: value => value.kind === 'rejected', requireAfterCommit: true };
       const ${namespace}Empty: ${namespace}.TransactionBoundaryOptions = {};
@@ -264,7 +269,8 @@ describe('COLD public Result rollback declarations', () => {
       };
       const ${namespace}Observation: ${namespace}.TransactionRollbackObservation = { confirmRollback: async () => true as const };
       exact<Equal<ReturnType<${namespace}.TransactionRollbackObservation['confirmRollback']>, true | Promise<true>>>();
-    `);
+    `,
+    );
     const decorators = `
       const factory = { adapterName: '@prisma/adapter-pg', connect: async () => ({}) };
       const observedPrisma = Prisma.createPrismaRollbackObserver(factory);
@@ -314,9 +320,9 @@ describe('COLD public Result rollback declarations', () => {
     `;
 
     // When
-    const diagnostics = compile(new Map([
-      [join(coldRoot, 'consumer.ts'), [consumer, ...calls, ...policies, decorators].join('\n')],
-    ]));
+    const diagnostics = compile(
+      new Map([[join(coldRoot, 'consumer.ts'), [consumer, ...calls, ...policies, decorators].join('\n')]]),
+    );
 
     // Then
     expect(diagnosticText(diagnostics)).toBe('');
@@ -353,8 +359,14 @@ describe('COLD public Result rollback declarations', () => {
         );
       } else {
         invalid.push(
-          { source: `${name}.transaction(async () => outcome, { readConcern: { level: 'snapshot' } });`, codes: [2353] },
-          { source: `${name}.requestTransaction(async () => outcome, signal, { readConcern: { level: 'snapshot' } });`, codes: [2353] },
+          {
+            source: `${name}.transaction(async () => outcome, { readConcern: { level: 'snapshot' } });`,
+            codes: [2353],
+          },
+          {
+            source: `${name}.requestTransaction(async () => outcome, signal, { readConcern: { level: 'snapshot' } });`,
+            codes: [2353],
+          },
           { source: `${name}.transaction(async () => outcome, undefined, {});`, codes: [2554] },
           { source: `${name}.requestTransaction(async () => outcome, signal, undefined, {});`, codes: [2554] },
         );
@@ -366,8 +378,14 @@ describe('COLD public Result rollback declarations', () => {
     }
     for (const namespace of ['Prisma', 'Drizzle', 'Mongoose']) {
       invalid.push(
-        { source: `const observation: ${namespace}.TransactionRollbackObservation = { confirmRollback: () => false };`, codes: [2322] },
-        { source: `const observation: ${namespace}.TransactionRollbackObservation = { confirmRollback() {} };`, codes: [2322] },
+        {
+          source: `const observation: ${namespace}.TransactionRollbackObservation = { confirmRollback: () => false };`,
+          codes: [2322],
+        },
+        {
+          source: `const observation: ${namespace}.TransactionRollbackObservation = { confirmRollback() {} };`,
+          codes: [2322],
+        },
         {
           source: `const error = new ${namespace}.TransactionRollbackOnlyError(outcome); error.result = outcome;`,
           codes: [2540],
@@ -401,20 +419,29 @@ describe('COLD public Result rollback declarations', () => {
       },
     );
     const prefix = `${consumer}\n`;
-    const sources = new Map(invalid.map(({ source }, index) => [
-      join(coldRoot, `invalid-${index}.ts`), `${prefix}${source}`,
-    ]));
+    const sources = new Map(
+      invalid.map(({ source }, index) => [join(coldRoot, `invalid-${index}.ts`), `${prefix}${source}`]),
+    );
 
     // When
     const diagnostics = compile(sources);
 
     // Then: dependency, prelude, or unrelated errors cannot satisfy a negative expectation.
-    expect(diagnosticText(diagnostics.filter((diagnostic) =>
-      !diagnostic.file || !sources.has(diagnostic.file.fileName)
-      || diagnostic.start === undefined || diagnostic.start < prefix.length,
-    ))).toBe('');
+    expect(
+      diagnosticText(
+        diagnostics.filter(
+          (diagnostic) =>
+            !diagnostic.file ||
+            !sources.has(diagnostic.file.fileName) ||
+            diagnostic.start === undefined ||
+            diagnostic.start < prefix.length,
+        ),
+      ),
+    ).toBe('');
     for (const [index, { source, codes }] of invalid.entries()) {
-      const fileDiagnostics = diagnostics.filter((diagnostic) => diagnostic.file?.fileName === join(coldRoot, `invalid-${index}.ts`));
+      const fileDiagnostics = diagnostics.filter(
+        (diagnostic) => diagnostic.file?.fileName === join(coldRoot, `invalid-${index}.ts`),
+      );
       expect(fileDiagnostics.length, source).toBeGreaterThan(0);
       expect(diagnosticText(fileDiagnostics.filter((diagnostic) => !codes.includes(diagnostic.code))), source).toBe('');
     }
@@ -422,12 +449,17 @@ describe('COLD public Result rollback declarations', () => {
 
   it('keeps rollback owner helpers and a framework Result type out of public root exports', () => {
     // Given
-    const sources = new Map(targets.flatMap((name) =>
-      ['RollbackOwner', 'ResultBoundary', 'evaluateResult', 'observeRollback', 'Result'].map((symbol) => [
-        join(coldRoot, `${name.slice('@fluojs/'.length)}-${symbol}.ts`),
-        `import type { ${symbol} } from '${name}';`,
-      ] as const),
-    ));
+    const sources = new Map(
+      targets.flatMap((name) =>
+        ['RollbackOwner', 'ResultBoundary', 'evaluateResult', 'observeRollback', 'Result'].map(
+          (symbol) =>
+            [
+              join(coldRoot, `${name.slice('@fluojs/'.length)}-${symbol}.ts`),
+              `import type { ${symbol} } from '${name}';`,
+            ] as const,
+        ),
+      ),
+    );
 
     // When
     const diagnostics = compile(sources);
@@ -440,9 +472,12 @@ describe('COLD public Result rollback declarations', () => {
   it('reports missing COLD roots instead of falling back to warm workspace declarations', () => {
     // Given: the cold outputs exist, but these explicit mappings point to nonexistent targets.
     const missingPaths = { ...declarationPaths };
-    for (const name of targets) missingPaths[name] = [join(coldRoot, 'missing', `${name.slice('@fluojs/'.length)}.d.ts`)];
+    for (const name of targets)
+      missingPaths[name] = [join(coldRoot, 'missing', `${name.slice('@fluojs/'.length)}.d.ts`)];
     const fixture = join(coldRoot, 'missing-roots.ts');
-    const sources = new Map([[fixture, targets.map((name, index) => `import * as Package${index} from '${name}';`).join('\n')]]);
+    const sources = new Map([
+      [fixture, targets.map((name, index) => `import * as Package${index} from '${name}';`).join('\n')],
+    ]);
 
     // When
     const diagnostics = compile(sources, missingPaths);

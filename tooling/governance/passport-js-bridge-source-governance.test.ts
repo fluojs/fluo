@@ -17,25 +17,22 @@ describe('Passport.js bridge source governance', () => {
     ['provide: adapterToken,', "provide: Symbol.for('decoy.adapter'),", 'adapterToken'],
     ['useValue: { ...options },', 'useValue: undefined,', 'optionsToken'],
     ['inject: [strategyToken, optionsToken],', 'inject: [strategyToken],', 'optionsToken'],
-  ] as const)(
-    'requires the source bridge provider for %s',
-    (implementedProvider, regressedProvider, expectedToken) => {
-      // Given
-      const targetPath = 'packages/passport/src/adapters/passport-js.ts';
-      const readWithoutRequiredProvider = (relativePath: string): string => {
-        const content = read(relativePath);
-        return relativePath === targetPath
-          ? `${content.replace(implementedProvider, regressedProvider)}\nconst decoy = "${implementedProvider}";\n`
-          : content;
-      };
+  ] as const)('requires the source bridge provider for %s', (implementedProvider, regressedProvider, expectedToken) => {
+    // Given
+    const targetPath = 'packages/passport/src/adapters/passport-js.ts';
+    const readWithoutRequiredProvider = (relativePath: string): string => {
+      const content = read(relativePath);
+      return relativePath === targetPath
+        ? `${content.replace(implementedProvider, regressedProvider)}\nconst decoy = "${implementedProvider}";\n`
+        : content;
+    };
 
-      // When
-      const runGovernanceGuard = () => enforcePassportJsBridgeNestjsMigration(readWithoutRequiredProvider);
+    // When
+    const runGovernanceGuard = () => enforcePassportJsBridgeNestjsMigration(readWithoutRequiredProvider);
 
-      // Then
-      expect(runGovernanceGuard).toThrowError(new RegExp(expectedToken, 'u'));
-    },
-  );
+    // Then
+    expect(runGovernanceGuard).toThrowError(new RegExp(expectedToken, 'u'));
+  });
 
   it('rejects a registry assignment implemented only inside an uncalled decoy', () => {
     // Given

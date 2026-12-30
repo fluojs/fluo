@@ -18,8 +18,10 @@ it.each(['undefined', "'uri'", 'route.path.startsWith("/v") ? "uri" : undefined'
       `versionSelection: ${replacement}`,
     );
     expect(variant).not.toBe(source);
-    expect(() => enforceReactPageCatalogContract((candidate: string) =>
-      candidate === path ? variant : readGovernanceText(candidate),
-    )).toThrow(/authoritative HTTP version selection/u);
+    expect(() =>
+      enforceReactPageCatalogContract((candidate: string) =>
+        candidate === path ? variant : readGovernanceText(candidate),
+      ),
+    ).toThrow(/authoritative HTTP version selection/u);
   },
 );

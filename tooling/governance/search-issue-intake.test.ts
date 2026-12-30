@@ -5,18 +5,14 @@ import { describe, expect, it } from 'vitest';
 
 import domain from '../../.agents/skills/search-issue/references/domain.json' with { type: 'json' };
 
-const intakeScript = resolve(
-  process.cwd(),
-  '.agents/skills/search-issue/scripts/intake.mjs',
-);
+const intakeScript = resolve(process.cwd(), '.agents/skills/search-issue/scripts/intake.mjs');
 
 const runIntake = (...arguments_: readonly string[]): string =>
   execFileSync(process.execPath, [intakeScript, ...arguments_], {
     encoding: 'utf8',
   }).trim();
 
-const runJson = (...arguments_: readonly string[]): unknown =>
-  JSON.parse(runIntake(...arguments_));
+const runJson = (...arguments_: readonly string[]): unknown => JSON.parse(runIntake(...arguments_));
 
 describe('$search-issue target intake', () => {
   it('offers all, group, and package target modes', () => {
@@ -70,29 +66,34 @@ describe('$search-issue target intake', () => {
         const [, groupPrefix, label] = groupLabel.match(/^(\d+\. |\[\d+\] )?(.+)$/) ?? [];
         const boundary = details.lastIndexOf('; ');
         const description = details.slice(0, boundary);
-        const members = details.slice(boundary + 2).split(', ').map((member) => {
-          const [, prefix, name] = member.match(/^(\d+\. |\(\d+\) )?@fluojs\/([\w.-]+) \(\2\)$/) ?? [];
-          return { prefix, name };
-        });
+        const members = details
+          .slice(boundary + 2)
+          .split(', ')
+          .map((member) => {
+            const [, prefix, name] = member.match(/^(\d+\. |\(\d+\) )?@fluojs\/([\w.-]+) \(\2\)$/) ?? [];
+            return { prefix, name };
+          });
         return { slug, groupPrefix, label, description, members };
       });
 
-      expect(rows).toEqual(catalogGroups.map(([slug, members], index) => {
-        const number = index + 1;
-        return {
-          slug,
-          groupPrefix: mode === 'group' ? `[${number}] ` : mode === 'legacy' ? `${number}. ` : undefined,
-          label: labels[slug],
-          description: descriptions[slug],
-          members: members.map((name) => {
-            const number = domain.packages.indexOf(name) + 1;
-            return {
-              name,
-              prefix: mode === 'package' ? `(${number}) ` : mode === 'legacy' ? `${number}. ` : undefined,
-            };
-          }),
-        };
-      }));
+      expect(rows).toEqual(
+        catalogGroups.map(([slug, members], index) => {
+          const number = index + 1;
+          return {
+            slug,
+            groupPrefix: mode === 'group' ? `[${number}] ` : mode === 'legacy' ? `${number}. ` : undefined,
+            label: labels[slug],
+            description: descriptions[slug],
+            members: members.map((name) => {
+              const number = domain.packages.indexOf(name) + 1;
+              return {
+                name,
+                prefix: mode === 'package' ? `(${number}) ` : mode === 'legacy' ? `${number}. ` : undefined,
+              };
+            }),
+          };
+        }),
+      );
 
       if (mode === 'group') {
         const numbers = rows.map(({ groupPrefix }) => groupPrefix?.match(/\d+/)?.[0] ?? '');
@@ -103,9 +104,7 @@ describe('$search-issue target intake', () => {
         });
       }
       if (mode === 'package') {
-        const numbers = rows.flatMap(({ members }) =>
-          members.map(({ prefix }) => prefix?.match(/\d+/)?.[0] ?? ''),
-        );
+        const numbers = rows.flatMap(({ members }) => members.map(({ prefix }) => prefix?.match(/\d+/)?.[0] ?? ''));
         expect(runJson('resolve', mode, ...numbers)).toEqual({
           mode,
           packages: catalogGroups.flatMap(([, members]) => members),
@@ -161,13 +160,16 @@ describe('$search-issue purpose intake', () => {
 
     const catalog = runIntake('purposes');
 
-    const rows = catalog.split('\n').slice(2).map((line) => {
-      const cells = line.split('|').map((cell) => cell.trim());
-      expect(cells).toHaveLength(5);
-      const [, slug, details, route] = cells;
-      const [, number, label] = details.match(/^(\d+)\. (.+?) — \S/u) ?? [];
-      return { slug, number, label, reviewers: route.split(', ') };
-    });
+    const rows = catalog
+      .split('\n')
+      .slice(2)
+      .map((line) => {
+        const cells = line.split('|').map((cell) => cell.trim());
+        expect(cells).toHaveLength(5);
+        const [, slug, details, route] = cells;
+        const [, number, label] = details.match(/^(\d+)\. (.+?) — \S/u) ?? [];
+        return { slug, number, label, reviewers: route.split(', ') };
+      });
     expect(rows).toEqual(expected);
   });
 });

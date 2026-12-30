@@ -6,10 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { enforcePassportJsBridgeNestjsMigration } from './passport-js-bridge-nestjs-migration.mjs';
 
 const repoRoot = join(import.meta.dirname, '..', '..');
-const guideDocuments = [
-  'docs/architecture/auth-and-jwt.md',
-  'docs/architecture/auth-and-jwt.ko.md',
-] as const;
+const guideDocuments = ['docs/architecture/auth-and-jwt.md', 'docs/architecture/auth-and-jwt.ko.md'] as const;
 
 function read(relativePath: string): string {
   return readFileSync(join(repoRoot, relativePath), 'utf8');
@@ -32,10 +29,7 @@ describe('Passport.js bridge example governance', () => {
     const readWithInvalidPrincipal = (relativePath: string): string => {
       const content = read(relativePath);
       return relativePath === targetPath
-        ? content.replace(
-          'return { claims: { ...user }, subject: user.id };',
-          'return { claims: { ...user } };',
-        )
+        ? content.replace('return { claims: { ...user }, subject: user.id };', 'return { claims: { ...user } };')
         : content;
     };
 
@@ -68,15 +62,15 @@ describe('Passport.js bridge example governance', () => {
       const content = read(relativePath);
       return relativePath === targetPath
         ? content.replace(
-          'mapPrincipal: ({ user }) => mapGoogleUser(user),',
-          `mapPrincipal: ({ context, user }) => {
+            'mapPrincipal: ({ user }) => mapGoogleUser(user),',
+            `mapPrincipal: ({ context, user }) => {
     const principal = mapGoogleUser(user);
     return {
       ...principal,
       claims: { ...principal.claims, requestMethod: context.requestContext.request.method },
     };
   },`,
-        )
+          )
         : content;
     };
 
@@ -93,11 +87,7 @@ describe('Passport.js bridge example governance', () => {
       'providers: [GoogleStrategy]',
       /googleBridge\.providers/u,
     ],
-    [
-      '[googleBridge.strategy]',
-      '[]',
-      /googleBridge\.strategy/u,
-    ],
+    ['[googleBridge.strategy]', '[]', /googleBridge\.strategy/u],
   ] as const)(
     'rejects incomplete AuthModule bridge wiring in %s',
     (implementedShape, incompleteShape, expectedContract) => {
@@ -105,9 +95,7 @@ describe('Passport.js bridge example governance', () => {
         // Given
         const readWithIncompleteWiring = (relativePath: string): string => {
           const content = read(relativePath);
-          return relativePath === targetPath
-            ? content.replace(implementedShape, incompleteShape)
-            : content;
+          return relativePath === targetPath ? content.replace(implementedShape, incompleteShape) : content;
         };
 
         // When
@@ -127,9 +115,7 @@ describe('Passport.js bridge example governance', () => {
       // Given
       const readWithDuplicateFence = (relativePath: string): string => {
         const content = read(relativePath);
-        return relativePath === targetPath
-          ? `${content}\n\`\`\`typescript\n${decoy}\n\`\`\`\n`
-          : content;
+        return relativePath === targetPath ? `${content}\n\`\`\`typescript\n${decoy}\n\`\`\`\n` : content;
       };
 
       // When

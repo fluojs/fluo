@@ -24,7 +24,9 @@ describe('isGovernedPublicExportSourcePath', () => {
 
 describe('collectPublicExportTSDocViolations', () => {
   it('reports missing summaries and required tags on changed public exports', () => {
-    const violations = collectPublicExportTSDocViolations(['packages/core/src/example.ts'], () => `
+    const violations = collectPublicExportTSDocViolations(
+      ['packages/core/src/example.ts'],
+      () => `
 export function greet(name: string): string {
   return name;
 }
@@ -35,7 +37,8 @@ export function greet(name: string): string {
 export interface ExampleOptions {
   enabled: boolean;
 }
-`);
+`,
+    );
 
     expect(violations).toEqual([
       {
@@ -49,7 +52,9 @@ export interface ExampleOptions {
   });
 
   it('ignores re-export barrels and accepts practical rich TSDoc', () => {
-    const violations = collectPublicExportTSDocViolations(['packages/core/src/example.ts'], () => `
+    const violations = collectPublicExportTSDocViolations(
+      ['packages/core/src/example.ts'],
+      () => `
 /**
  * Format a greeting for the current caller.
  *
@@ -66,18 +71,22 @@ export function greet(name: string): string {
 }
 
 export { greet as createGreeting };
-`);
+`,
+    );
 
     expect(violations).toEqual([]);
   });
 
   it('requires @param and @returns on exported arrow-function constants', () => {
-    const violations = collectPublicExportTSDocViolations(['packages/validation/src/example.ts'], () => `
+    const violations = collectPublicExportTSDocViolations(
+      ['packages/validation/src/example.ts'],
+      () => `
 /**
  * Format a greeting.
  */
 export const greet = (name: string): string => name;
-`);
+`,
+    );
 
     expect(violations).toHaveLength(1);
     expect(violations[0]).toMatchObject({
@@ -89,14 +98,17 @@ export const greet = (name: string): string => name;
   });
 
   it('requires @param and @returns on exported function-expression constants', () => {
-    const violations = collectPublicExportTSDocViolations(['packages/validation/src/example.ts'], () => `
+    const violations = collectPublicExportTSDocViolations(
+      ['packages/validation/src/example.ts'],
+      () => `
 /**
  * Format a greeting.
  */
 export const greet = function (name: string): string {
   return name;
 };
-`);
+`,
+    );
 
     expect(violations).toHaveLength(1);
     expect(violations[0]).toMatchObject({
@@ -108,7 +120,9 @@ export const greet = function (name: string): string {
   });
 
   it('accepts exported arrow-function constants when required tags are present', () => {
-    const violations = collectPublicExportTSDocViolations(['packages/validation/src/example.ts'], () => `
+    const violations = collectPublicExportTSDocViolations(
+      ['packages/validation/src/example.ts'],
+      () => `
 /**
  * Format a greeting.
  *
@@ -116,7 +130,8 @@ export const greet = function (name: string): string {
  * @returns The formatted greeting value.
  */
 export const greet = (name: string): string => name;
-`);
+`,
+    );
 
     expect(violations).toEqual([]);
   });
@@ -133,13 +148,21 @@ describe('enforcePublicExportTSDocBaseline', () => {
 describe('publicExportTSDocTargetPaths', () => {
   it('keeps diff-scoped mode unchanged by default', () => {
     expect(
-      publicExportTSDocTargetPaths('changed', ['packages/http/src/handler.ts'], ['packages/http/src/handler.ts', 'packages/core/src/app.ts']),
+      publicExportTSDocTargetPaths(
+        'changed',
+        ['packages/http/src/handler.ts'],
+        ['packages/http/src/handler.ts', 'packages/core/src/app.ts'],
+      ),
     ).toEqual(['packages/http/src/handler.ts']);
   });
 
   it('returns the full governed workspace set in full mode', () => {
     expect(
-      publicExportTSDocTargetPaths('full', ['packages/http/src/handler.ts'], ['packages/http/src/handler.ts', 'packages/core/src/app.ts']),
+      publicExportTSDocTargetPaths(
+        'full',
+        ['packages/http/src/handler.ts'],
+        ['packages/http/src/handler.ts', 'packages/core/src/app.ts'],
+      ),
     ).toEqual(['packages/http/src/handler.ts', 'packages/core/src/app.ts']);
   });
 });
@@ -161,13 +184,23 @@ describe('governedPublicExportSourcePathsFromWorkspace', () => {
 describe('enforcePublicExportTSDocBaselineForMode', () => {
   it('lets diff mode ignore untouched governed files', () => {
     expect(() =>
-      enforcePublicExportTSDocBaselineForMode('changed', () => 'export const HTTP_STATUS = 200;\n', [], ['packages/http/src/handler.ts']),
+      enforcePublicExportTSDocBaselineForMode(
+        'changed',
+        () => 'export const HTTP_STATUS = 200;\n',
+        [],
+        ['packages/http/src/handler.ts'],
+      ),
     ).not.toThrow();
   });
 
   it('makes full mode fail for untouched governed files that miss the baseline', () => {
     expect(() =>
-      enforcePublicExportTSDocBaselineForMode('full', () => 'export const HTTP_STATUS = 200;\n', [], ['packages/http/src/handler.ts']),
+      enforcePublicExportTSDocBaselineForMode(
+        'full',
+        () => 'export const HTTP_STATUS = 200;\n',
+        [],
+        ['packages/http/src/handler.ts'],
+      ),
     ).toThrowError(/governed public exports must include a TSDoc summary/);
   });
 });

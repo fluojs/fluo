@@ -52,10 +52,7 @@ function assertTableOfContents(markdown: string, tocHeading: string): void {
   const documentHeadings = headings(markdown);
   const tocTitle = headings(tocHeading)[0].text;
   const tocHeadings = documentHeadings.filter((heading) => heading.text === tocTitle);
-  expect(
-    tocHeadings,
-    'must contain exactly one table-of-contents heading',
-  ).toHaveLength(1);
+  expect(tocHeadings, 'must contain exactly one table-of-contents heading').toHaveLength(1);
   const tocIndex = documentHeadings.indexOf(tocHeadings[0]);
   const toc = markdown.slice(tocHeadings[0].end, documentHeadings[tocIndex + 1]?.start);
   const links = [...activeLinks(toc)];
@@ -70,7 +67,10 @@ function assertTableOfContents(markdown: string, tocHeading: string): void {
     const destinations = target ? headings(readRepositoryText(`packages/redis/${target}`)) : documentHeadings;
     if (fragment !== undefined) {
       const anchors = destinations.map(({ text }) =>
-        text.toLowerCase().replace(/[^\p{L}\p{N}_ -]/gu, '').replaceAll(' ', '-'),
+        text
+          .toLowerCase()
+          .replace(/[^\p{L}\p{N}_ -]/gu, '')
+          .replaceAll(' ', '-'),
       );
       expect(anchors, 'must resolve every table-of-contents fragment to a heading').toContain(fragment);
     }
@@ -86,8 +86,10 @@ function compileExamples(sources: ReadonlyMap<string, string>) {
     moduleResolution: ModuleResolutionKind.Bundler,
     noEmit: true,
     paths: Object.fromEntries(
-      Object.entries(collectWorkspaceAliases(new URL('../../', import.meta.url)))
-        .map(([name, sourcePath]) => [name, [sourcePath]]),
+      Object.entries(collectWorkspaceAliases(new URL('../../', import.meta.url))).map(([name, sourcePath]) => [
+        name,
+        [sourcePath],
+      ]),
     ),
     strict: true,
     target: ScriptTarget.ES2022,
@@ -112,8 +114,8 @@ function compileExamples(sources: ReadonlyMap<string, string>) {
 function assertDocumentedExamples(documents: ReadonlyMap<string, string>): void {
   const sources = new Map<string, string>();
   for (const [relativePath, markdown] of documents) {
-    const examples = typescriptExamples(markdown).filter((source) =>
-      source.includes('RedisPubSubMicroserviceTransport') || source.includes('class AnalyticsStore'),
+    const examples = typescriptExamples(markdown).filter(
+      (source) => source.includes('RedisPubSubMicroserviceTransport') || source.includes('class AnalyticsStore'),
     );
     expect(examples, relativePath).toHaveLength(2);
     examples.forEach((source, index) => {
@@ -160,25 +162,28 @@ function evaluateNamedClients(source: string): void {
     ['@fluojs/redis', redis],
   ]);
 
-  runInNewContext(compiled.outputText, {
-    exports,
-    Symbol,
-    require(name: string) {
-      if (!publicPackages.has(name)) {
-        throw new Error(`Unexpected runtime import: ${name}`);
-      }
-      return publicPackages.get(name);
+  runInNewContext(
+    compiled.outputText,
+    {
+      exports,
+      Symbol,
+      require(name: string) {
+        if (!publicPackages.has(name)) {
+          throw new Error(`Unexpected runtime import: ${name}`);
+        }
+        return publicPackages.get(name);
+      },
     },
-  }, { timeout: 1_000 });
+    { timeout: 1_000 },
+  );
 
   const { AppModule, AnalyticsStore } = exports;
   if (typeof AppModule !== 'function' || typeof AnalyticsStore !== 'function') {
     throw new Error('Missing Named Clients classes');
   }
-  expect(
-    core.getModuleMetadata(AppModule)?.providers,
-    'must register AnalyticsStore in AppModule.providers',
-  ).toEqual([AnalyticsStore]);
+  expect(core.getModuleMetadata(AppModule)?.providers, 'must register AnalyticsStore in AppModule.providers').toEqual([
+    AnalyticsStore,
+  ]);
 }
 
 function getOwningModuleBlock(content: string, factoryName: string): string {
@@ -186,17 +191,11 @@ function getOwningModuleBlock(content: string, factoryName: string): string {
   const moduleDeclarationIndex = content.indexOf('@Module({', factoryDeclarationIndex);
   const moduleEndIndex = content.indexOf('\n})', moduleDeclarationIndex);
 
-  expect(
+  expect(factoryDeclarationIndex, `must declare ${factoryName} before its owning module`).toBeGreaterThanOrEqual(0);
+  expect(moduleDeclarationIndex, `must declare an owning module after ${factoryName}`).toBeGreaterThan(
     factoryDeclarationIndex,
-    `must declare ${factoryName} before its owning module`,
-  ).toBeGreaterThanOrEqual(0);
-  expect(
-    moduleDeclarationIndex,
-    `must declare an owning module after ${factoryName}`,
-  ).toBeGreaterThan(factoryDeclarationIndex);
-  expect(moduleEndIndex, `must close the owning module for ${factoryName}`).toBeGreaterThan(
-    moduleDeclarationIndex,
   );
+  expect(moduleEndIndex, `must close the owning module for ${factoryName}`).toBeGreaterThan(moduleDeclarationIndex);
 
   return content.slice(moduleDeclarationIndex, moduleEndIndex + '\n})'.length);
 }
@@ -208,17 +207,21 @@ describe('Redis client ownership documentation', () => {
     assertDocumentedExamples(documents);
   }, 30_000);
 
-  it.each(documentPairs.flat())('%s rejects a Pub/Sub import restored to the package root', (relativePath) => {
-    const documents = new Map(documentPairs.flat().map((path) => [path, read(path)]));
-    documents.set(relativePath, read(relativePath).replaceAll(
-      "from '@fluojs/microservices/redis'",
-      "from '@fluojs/microservices'",
-    ));
+  it.each(documentPairs.flat())(
+    '%s rejects a Pub/Sub import restored to the package root',
+    (relativePath) => {
+      const documents = new Map(documentPairs.flat().map((path) => [path, read(path)]));
+      documents.set(
+        relativePath,
+        read(relativePath).replaceAll("from '@fluojs/microservices/redis'", "from '@fluojs/microservices'"),
+      );
 
-    expect(() => assertDocumentedExamples(documents)).toThrow(
-      'TS2305: Module \'"@fluojs/microservices"\' has no exported member \'RedisPubSubMicroserviceTransport\'.',
-    );
-  }, 30_000);
+      expect(() => assertDocumentedExamples(documents)).toThrow(
+        "TS2305: Module '\"@fluojs/microservices\"' has no exported member 'RedisPubSubMicroserviceTransport'.",
+      );
+    },
+    30_000,
+  );
 
   it('keeps the manifest root, Pub/Sub and Streams entrypoints on their declared public boundaries', () => {
     const manifest = JSON.parse(read('packages/microservices/package.json'));
@@ -233,16 +236,21 @@ describe('Redis client ownership documentation', () => {
     });
   });
 
-  it.each(documentPairs[0])('%s evaluates Named Clients with AnalyticsStore registered in AppModule', (relativePath) => {
-    const examples = typescriptExamples(read(relativePath)).filter((source) => source.includes('class AnalyticsStore'));
-    expect(examples).toHaveLength(1);
-    const example = examples[0];
-    if (example === undefined) {
-      throw new Error(`Missing Named Clients example in ${relativePath}`);
-    }
+  it.each(documentPairs[0])(
+    '%s evaluates Named Clients with AnalyticsStore registered in AppModule',
+    (relativePath) => {
+      const examples = typescriptExamples(read(relativePath)).filter((source) =>
+        source.includes('class AnalyticsStore'),
+      );
+      expect(examples).toHaveLength(1);
+      const example = examples[0];
+      if (example === undefined) {
+        throw new Error(`Missing Named Clients example in ${relativePath}`);
+      }
 
-    evaluateNamedClients(example);
-  });
+      evaluateNamedClients(example);
+    },
+  );
 
   it.each(documentPairs[0])('%s rejects Named Clients without AnalyticsStore registration', (relativePath) => {
     const markdown = read(relativePath).replace('providers: [AnalyticsStore]', 'providers: []');
@@ -255,15 +263,16 @@ describe('Redis client ownership documentation', () => {
   });
 
   it('rejects a Named Clients example that registers AnalyticsStore before declaring it', () => {
-    const example = typescriptExamples(read(documentPairs[0][0]))
-      .find((source) => source.includes('class AnalyticsStore'));
+    const example = typescriptExamples(read(documentPairs[0][0])).find((source) =>
+      source.includes('class AnalyticsStore'),
+    );
     if (example === undefined) {
       throw new Error('Missing Named Clients example');
     }
     const providerStart = example.indexOf('@Inject(');
     const moduleStart = example.indexOf('@Module({');
-    const lateProvider = example.slice(0, providerStart)
-      + example.slice(moduleStart) + example.slice(providerStart, moduleStart);
+    const lateProvider =
+      example.slice(0, providerStart) + example.slice(moduleStart) + example.slice(providerStart, moduleStart);
 
     expect(() => evaluateNamedClients(lateProvider)).toThrow(/Cannot access 'AnalyticsStore' before initialization/u);
   });
@@ -279,8 +288,9 @@ describe('Redis client ownership documentation', () => {
     it('rejects a broken anchor', () => {
       const markdown = readRepositoryText(relativePath).replaceAll(`](${publicApiLink})`, '](#public-api)');
 
-      expect(() => assertTableOfContents(markdown, tocHeading))
-        .toThrow('must resolve every table-of-contents fragment to a heading');
+      expect(() => assertTableOfContents(markdown, tocHeading)).toThrow(
+        'must resolve every table-of-contents fragment to a heading',
+      );
     });
 
     it('rejects a duplicate table of contents shadowing a broken later anchor', () => {
@@ -290,8 +300,9 @@ describe('Redis client ownership documentation', () => {
         `${tocHeading}\n\n- [Installation](${installationFragment})\n\n${tocHeading}\n`,
       );
 
-      expect(() => assertTableOfContents(duplicateToc, tocHeading))
-        .toThrow('must contain exactly one table-of-contents heading');
+      expect(() => assertTableOfContents(duplicateToc, tocHeading)).toThrow(
+        'must contain exactly one table-of-contents heading',
+      );
     });
 
     it.each([
@@ -300,10 +311,7 @@ describe('Redis client ownership documentation', () => {
       ['one leading space', ` ${tocHeading}`],
       ['two leading spaces', `  ${tocHeading}`],
       ['three leading spaces', `   ${tocHeading}`],
-      ...[1, 3, 4, 5, 6].map((level) => [
-        `level ${level}`,
-        tocHeading.replace(/^##/u, '#'.repeat(level)),
-      ]),
+      ...[1, 3, 4, 5, 6].map((level) => [`level ${level}`, tocHeading.replace(/^##/u, '#'.repeat(level))]),
     ])('rejects a %s normalized duplicate table of contents shadowing a broken later anchor', (_, duplicateHeading) => {
       const markdown = readRepositoryText(relativePath).replaceAll(`](${publicApiLink})`, '](#public-api)');
       const duplicateToc = markdown.replace(
@@ -311,14 +319,18 @@ describe('Redis client ownership documentation', () => {
         `${tocHeading}\n\n- [Installation](${installationFragment})\n\n${duplicateHeading}\n`,
       );
 
-      expect(() => assertTableOfContents(duplicateToc, tocHeading))
-        .toThrow('must contain exactly one table-of-contents heading');
+      expect(() => assertTableOfContents(duplicateToc, tocHeading)).toThrow(
+        'must contain exactly one table-of-contents heading',
+      );
     });
 
     it.each([1, 2, 3, 4, 5, 6])('resolves normalized ATX headings at level %i within the TOC body only', (level) => {
-      const markdown = readRepositoryText(relativePath).replace(/^## (.+)$/gmu, (_, title: string) =>
-        `   ${'#'.repeat(level)} \t${title} ## \t`
-        + (title === tocHeading.slice(3) ? '' : '\n\n[Outside the TOC](#public-api)'));
+      const markdown = readRepositoryText(relativePath).replace(
+        /^## (.+)$/gmu,
+        (_, title: string) =>
+          `   ${'#'.repeat(level)} \t${title} ## \t` +
+          (title === tocHeading.slice(3) ? '' : '\n\n[Outside the TOC](#public-api)'),
+      );
 
       expect(() => assertTableOfContents(markdown, tocHeading)).not.toThrow();
     });
@@ -338,8 +350,9 @@ describe('Redis client ownership documentation', () => {
     it('rejects an empty duplicate table of contents at the end of the document', () => {
       const duplicateToc = `${readRepositoryText(relativePath)}\n${tocHeading}\n`;
 
-      expect(() => assertTableOfContents(duplicateToc, tocHeading))
-        .toThrow('must contain exactly one table-of-contents heading');
+      expect(() => assertTableOfContents(duplicateToc, tocHeading)).toThrow(
+        'must contain exactly one table-of-contents heading',
+      );
     });
   });
 
@@ -354,8 +367,7 @@ describe('Redis client ownership documentation', () => {
     const korean = read(koreanPath);
 
     expect(codeFences(korean)).toEqual(codeFences(english));
-    expect(headings(korean).map((heading) => heading.level))
-      .toEqual(headings(english).map((heading) => heading.level));
+    expect(headings(korean).map((heading) => heading.level)).toEqual(headings(english).map((heading) => heading.level));
   });
 
   it('keeps client construction and raw Pub/Sub cleanup ownership aligned across companion docs', () => {
@@ -383,13 +395,15 @@ describe('Redis client ownership documentation', () => {
     expect(read('docs/guides/redis-pubsub.ko.md')).toContain('Transport를 닫아도 subscriber 구독만 해제되므로');
     expect(read('docs/guides/redis-pubsub.md')).toContain(failureSafeShutdown);
     expect(read('docs/guides/redis-pubsub.ko.md')).toContain(failureSafeShutdown);
-    expect(read('docs/getting-started/migrate-from-nestjs.md')).toContain('rather than accepting or adopting an external client');
+    expect(read('docs/getting-started/migrate-from-nestjs.md')).toContain(
+      'rather than accepting or adopting an external client',
+    );
     expect(read('docs/getting-started/migrate-from-nestjs.ko.md')).toContain('외부 client를 받거나 채택하지 않고');
     expect(read('docs/CONTEXT.md')).toContain('Each `RedisModule.forRoot(...)` registration creates a new client');
-    expect(read('docs/CONTEXT.ko.md')).toContain('각 `RedisModule.forRoot(...)` 등록은 최종 option으로 새 client를 생성');
-    expect(read('docs/CONTEXT.md')).toContain(
-      'Every named-token consumer must still be explicitly declared',
+    expect(read('docs/CONTEXT.ko.md')).toContain(
+      '각 `RedisModule.forRoot(...)` 등록은 최종 option으로 새 client를 생성',
     );
+    expect(read('docs/CONTEXT.md')).toContain('Every named-token consumer must still be explicitly declared');
     expect(read('docs/CONTEXT.ko.md')).toContain(
       'named token consumer는 importing module의 `providers`에 나열하기 전에 명시적으로 선언해야',
     );
@@ -407,12 +421,8 @@ describe('Redis client ownership documentation', () => {
       const content = read(relativePath);
       const moduleBlock = getOwningModuleBlock(content, factoryName);
 
-      expect(content, `${relativePath} must declare ${factoryName}`).toContain(
-        `export class ${factoryName} {`,
-      );
-      expect(moduleBlock, `${relativePath} must import Redis registrations`).toContain(
-        'RedisModule.forRoot(',
-      );
+      expect(content, `${relativePath} must declare ${factoryName}`).toContain(`export class ${factoryName} {`);
+      expect(moduleBlock, `${relativePath} must import Redis registrations`).toContain('RedisModule.forRoot(');
       expect(moduleBlock, `${relativePath} must register ${factoryName} as a provider`).toContain(
         `  providers: [${factoryName}],`,
       );

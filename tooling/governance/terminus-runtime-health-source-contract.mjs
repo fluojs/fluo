@@ -44,10 +44,11 @@ function isReportStatusComparison(expression) {
 
   const operands = [expression.left, expression.right];
   const statusOperand = operands.find(
-    (operand) => isPropertyAccessExpression(operand)
-      && isIdentifier(operand.expression)
-      && operand.expression.text === 'reportWithPlatform'
-      && operand.name.text === 'status',
+    (operand) =>
+      isPropertyAccessExpression(operand) &&
+      isIdentifier(operand.expression) &&
+      operand.expression.text === 'reportWithPlatform' &&
+      operand.name.text === 'status',
   );
   const okOperand = operands.find((operand) => isStringLiteral(operand) && operand.text === 'ok');
 
@@ -76,8 +77,11 @@ function hasHealthStatusContract(healthCheck) {
   }
 
   const statusCodeProperty = findProperty(returnedObject, 'statusCode');
-  if (statusCodeProperty === undefined || !isPropertyAssignment(statusCodeProperty)
-    || !isConditionalExpression(statusCodeProperty.initializer)) {
+  if (
+    statusCodeProperty === undefined ||
+    !isPropertyAssignment(statusCodeProperty) ||
+    !isConditionalExpression(statusCodeProperty.initializer)
+  ) {
     return false;
   }
 
@@ -93,21 +97,26 @@ function hasHealthStatusContract(healthCheck) {
 }
 
 function callMatches(node, receiverName, methodName, argumentName) {
-  return isCallExpression(node)
-    && isPropertyAccessExpression(node.expression)
-    && isIdentifier(node.expression.expression)
-    && node.expression.expression.text === receiverName
-    && node.expression.name.text === methodName
-    && node.arguments.length === 1
-    && isIdentifier(node.arguments[0])
-    && node.arguments[0].text === argumentName;
+  return (
+    isCallExpression(node) &&
+    isPropertyAccessExpression(node.expression) &&
+    isIdentifier(node.expression.expression) &&
+    node.expression.expression.text === receiverName &&
+    node.expression.name.text === methodName &&
+    node.arguments.length === 1 &&
+    isIdentifier(node.arguments[0]) &&
+    node.arguments[0].text === argumentName
+  );
 }
 
 function hasReadinessRegistration(functionBody) {
   return functionBody.statements.some((statement) => {
-    if (!isForOfStatement(statement) || !isIdentifier(statement.expression)
-      || statement.expression.text !== 'readinessChecks'
-      || !isVariableDeclarationList(statement.initializer)) {
+    if (
+      !isForOfStatement(statement) ||
+      !isIdentifier(statement.expression) ||
+      statement.expression.text !== 'readinessChecks' ||
+      !isVariableDeclarationList(statement.initializer)
+    ) {
       return false;
     }
 
@@ -130,9 +139,11 @@ function hasReadinessRegistration(functionBody) {
 function hasLivenessRegistration(functionBody) {
   let found = false;
   forEachChild(functionBody, function visit(node) {
-    if (isCallExpression(node)
-      && isPropertyAccessExpression(node.expression)
-      && node.expression.name.text === 'addLivenessCheck') {
+    if (
+      isCallExpression(node) &&
+      isPropertyAccessExpression(node.expression) &&
+      node.expression.name.text === 'addLivenessCheck'
+    ) {
       found = true;
     }
     forEachChild(node, visit);
@@ -151,9 +162,10 @@ export function enforceTerminusRuntimeSourceContract(runtimeSource, assertContra
     ScriptKind.TS,
   );
   const runtimeModuleFactory = sourceFile.statements.find(
-    (statement) => isFunctionDeclaration(statement)
-      && statement.name?.text === 'createTerminusRuntimeModule'
-      && statement.body !== undefined,
+    (statement) =>
+      isFunctionDeclaration(statement) &&
+      statement.name?.text === 'createTerminusRuntimeModule' &&
+      statement.body !== undefined,
   );
   assertContract(
     runtimeModuleFactory?.body !== undefined,
@@ -165,24 +177,24 @@ export function enforceTerminusRuntimeSourceContract(runtimeSource, assertContra
     .flatMap((statement) => [...statement.declarationList.declarations])
     .find((declaration) => isIdentifier(declaration.name) && declaration.name.text === 'healthModule');
   const healthModuleCall = healthModuleDeclaration?.initializer;
-  const healthModuleOptions = healthModuleCall !== undefined
-    && isCallExpression(healthModuleCall)
-    && isPropertyAccessExpression(healthModuleCall.expression)
-    && isIdentifier(healthModuleCall.expression.expression)
-    && healthModuleCall.expression.expression.text === 'HealthModule'
-    && healthModuleCall.expression.name.text === 'forRoot'
-    && healthModuleCall.arguments[0] !== undefined
-    && isObjectLiteralExpression(healthModuleCall.arguments[0])
-    ? healthModuleCall.arguments[0]
-    : undefined;
-  const healthCheckProperty = healthModuleOptions === undefined
-    ? undefined
-    : findProperty(healthModuleOptions, 'healthCheck');
+  const healthModuleOptions =
+    healthModuleCall !== undefined &&
+    isCallExpression(healthModuleCall) &&
+    isPropertyAccessExpression(healthModuleCall.expression) &&
+    isIdentifier(healthModuleCall.expression.expression) &&
+    healthModuleCall.expression.expression.text === 'HealthModule' &&
+    healthModuleCall.expression.name.text === 'forRoot' &&
+    healthModuleCall.arguments[0] !== undefined &&
+    isObjectLiteralExpression(healthModuleCall.arguments[0])
+      ? healthModuleCall.arguments[0]
+      : undefined;
+  const healthCheckProperty =
+    healthModuleOptions === undefined ? undefined : findProperty(healthModuleOptions, 'healthCheck');
 
   assertContract(
-    healthCheckProperty !== undefined
-      && isPropertyAssignment(healthCheckProperty)
-      && hasHealthStatusContract(healthCheckProperty.initializer),
+    healthCheckProperty !== undefined &&
+      isPropertyAssignment(healthCheckProperty) &&
+      hasHealthStatusContract(healthCheckProperty.initializer),
     'packages/terminus/src/module.ts must keep Terminus aggregated health and unhealthy HTTP 503 behavior.',
   );
   assertContract(

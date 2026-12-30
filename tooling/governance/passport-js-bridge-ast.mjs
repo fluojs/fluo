@@ -16,8 +16,9 @@ function parseSource(relativePath, sourceText) {
 }
 
 function propertyInitializer(object, name) {
-  const property = object.properties.find((candidate) =>
-    ts.isPropertyAssignment(candidate) && candidate.name.getText() === name);
+  const property = object.properties.find(
+    (candidate) => ts.isPropertyAssignment(candidate) && candidate.name.getText() === name,
+  );
   return property && ts.isPropertyAssignment(property) ? property.initializer : undefined;
 }
 
@@ -26,8 +27,13 @@ function isIdentifierNamed(node, name) {
 }
 
 function isOptionsValue(node) {
-  return node !== undefined && ts.isObjectLiteralExpression(node) && node.properties.some((property) =>
-    ts.isSpreadAssignment(property) && isIdentifierNamed(property.expression, 'options'));
+  return (
+    node !== undefined &&
+    ts.isObjectLiteralExpression(node) &&
+    node.properties.some(
+      (property) => ts.isSpreadAssignment(property) && isIdentifierNamed(property.expression, 'options'),
+    )
+  );
 }
 
 function findReturnedObject(functionDeclaration) {
@@ -49,8 +55,11 @@ function returnedIdentifier(functionDeclaration) {
 }
 
 function isStrategyLoop(node) {
-  if (!ts.isForOfStatement(node) || !isIdentifierNamed(node.expression, 'strategies') ||
-    !ts.isVariableDeclarationList(node.initializer)) {
+  if (
+    !ts.isForOfStatement(node) ||
+    !isIdentifierNamed(node.expression, 'strategies') ||
+    !ts.isVariableDeclarationList(node.initializer)
+  ) {
     return false;
   }
   const [declaration] = node.initializer.declarations;
@@ -63,9 +72,14 @@ function hasRegistryAssignment(strategyLoop, registryName) {
     if (ts.isFunctionLike(node)) {
       return;
     }
-    if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
-      ts.isElementAccessExpression(node.left) && isIdentifierNamed(node.left.expression, registryName) &&
-      node.left.argumentExpression.getText() === 'strategy.name' && node.right.getText() === 'strategy.token') {
+    if (
+      ts.isBinaryExpression(node) &&
+      node.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
+      ts.isElementAccessExpression(node.left) &&
+      isIdentifierNamed(node.left.expression, registryName) &&
+      node.left.argumentExpression.getText() === 'strategy.name' &&
+      node.right.getText() === 'strategy.token'
+    ) {
       found = true;
     }
     ts.forEachChild(node, visit);
@@ -77,35 +91,48 @@ function hasRegistryAssignment(strategyLoop, registryName) {
 export function enforcePassportBridgeSourceAst(readText) {
   const bridgePath = 'packages/passport/src/adapters/passport-js.ts';
   const bridgeSource = parseSource(bridgePath, readText(bridgePath));
-  const factory = bridgeSource.statements.find((statement) =>
-    ts.isFunctionDeclaration(statement) && statement.name?.text === 'createPassportJsStrategyBridge');
+  const factory = bridgeSource.statements.find(
+    (statement) => ts.isFunctionDeclaration(statement) && statement.name?.text === 'createPassportJsStrategyBridge',
+  );
   const returnedBridge = factory && findReturnedObject(factory);
   if (!returnedBridge) {
     fail(bridgePath, 'must return a bridge object from createPassportJsStrategyBridge(...)');
   }
   const providers = propertyInitializer(returnedBridge, 'providers');
   const strategy = propertyInitializer(returnedBridge, 'strategy');
-  const providerElements = providers && ts.isArrayLiteralExpression(providers)
-    ? providers.elements.filter(ts.isObjectLiteralExpression)
-    : [];
-  const hasOptionsProvider = providerElements.some((element) =>
-    isIdentifierNamed(propertyInitializer(element, 'provide'), 'optionsToken') &&
-    isOptionsValue(propertyInitializer(element, 'useValue')));
+  const providerElements =
+    providers && ts.isArrayLiteralExpression(providers) ? providers.elements.filter(ts.isObjectLiteralExpression) : [];
+  const hasOptionsProvider = providerElements.some(
+    (element) =>
+      isIdentifierNamed(propertyInitializer(element, 'provide'), 'optionsToken') &&
+      isOptionsValue(propertyInitializer(element, 'useValue')),
+  );
   const hasAdapterProvider = providerElements.some((element) => {
     if (!isIdentifierNamed(propertyInitializer(element, 'provide'), 'adapterToken')) {
       return false;
     }
     const inject = propertyInitializer(element, 'inject');
-    return inject && ts.isArrayLiteralExpression(inject) &&
+    return (
+      inject &&
+      ts.isArrayLiteralExpression(inject) &&
       inject.elements.some((dependency) => isIdentifierNamed(dependency, 'strategyToken')) &&
       inject.elements.some((dependency) => isIdentifierNamed(dependency, 'optionsToken')) &&
-      propertyInitializer(element, 'useFactory') !== undefined;
+      propertyInitializer(element, 'useFactory') !== undefined
+    );
   });
-  const strategyName = strategy && ts.isObjectLiteralExpression(strategy) && strategy.properties.some((property) =>
-    ts.isShorthandPropertyAssignment(property) && property.name.text === 'name');
-  const strategyToken = strategy && ts.isObjectLiteralExpression(strategy) && strategy.properties.some((property) =>
-    ts.isPropertyAssignment(property) && property.name.getText() === 'token' &&
-    isIdentifierNamed(property.initializer, 'adapterToken'));
+  const strategyName =
+    strategy &&
+    ts.isObjectLiteralExpression(strategy) &&
+    strategy.properties.some((property) => ts.isShorthandPropertyAssignment(property) && property.name.text === 'name');
+  const strategyToken =
+    strategy &&
+    ts.isObjectLiteralExpression(strategy) &&
+    strategy.properties.some(
+      (property) =>
+        ts.isPropertyAssignment(property) &&
+        property.name.getText() === 'token' &&
+        isIdentifierNamed(property.initializer, 'adapterToken'),
+    );
   if (!hasOptionsProvider) {
     fail(bridgePath, 'must expose an optionsToken value provider');
   }
@@ -118,8 +145,9 @@ export function enforcePassportBridgeSourceAst(readText) {
 
   const modulePath = 'packages/auth-http/src/module.ts';
   const moduleSource = parseSource(modulePath, readText(modulePath));
-  const registryFactory = moduleSource.statements.find((statement) =>
-    ts.isFunctionDeclaration(statement) && statement.name?.text === 'createStrategyRegistry');
+  const registryFactory = moduleSource.statements.find(
+    (statement) => ts.isFunctionDeclaration(statement) && statement.name?.text === 'createStrategyRegistry',
+  );
   const registry = registryFactory && returnedIdentifier(registryFactory);
   const strategyLoop = registryFactory?.body?.statements.find(isStrategyLoop);
   if (!registry || !strategyLoop || !hasRegistryAssignment(strategyLoop, registry.text)) {

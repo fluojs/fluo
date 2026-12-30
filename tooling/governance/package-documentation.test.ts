@@ -24,7 +24,10 @@ it.each(['.md', '.ko.md'])('package docs: %s index -> only directly linked local
     [`packages/demo/docs/topic${suffix}`, 'topic'],
   ]);
 
-  const text = readPackageDocumentation(`packages/demo/README${suffix}`, (path) => files.get(path) ?? `unexpected: ${path}`);
+  const text = readPackageDocumentation(
+    `packages/demo/README${suffix}`,
+    (path) => files.get(path) ?? `unexpected: ${path}`,
+  );
 
   expect(text).toBe([home, api, 'topic'].join('\n\n'));
 });
@@ -36,7 +39,7 @@ it.each([
   ['packages/demo/src/index.ts', '[Docs](./docs/README.md)'],
   ['examples/demo/README.md', '[Docs](./docs/README.md)'],
 ])('package docs: %s without an active package index -> original bytes only', (path, source) => {
-  const result = readPackageDocumentation(path, (candidate) => candidate === path ? source : 'unexpected');
+  const result = readPackageDocumentation(path, (candidate) => (candidate === path ? source : 'unexpected'));
 
   expect(result).toBe(source);
 });
@@ -48,8 +51,9 @@ it('package docs: missing linked owner -> propagate the read failure', () => {
     throw new Error(`Missing ${path}`);
   };
 
-  expect(() => readPackageDocumentation('packages/demo/README.md', read))
-    .toThrow('Missing packages/demo/docs/reference/api.md');
+  expect(() => readPackageDocumentation('packages/demo/README.md', read)).toThrow(
+    'Missing packages/demo/docs/reference/api.md',
+  );
 });
 
 it('Queue companion gate: topic-only change -> still requires producer regression evidence', () => {

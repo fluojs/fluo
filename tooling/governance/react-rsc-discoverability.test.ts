@@ -14,9 +14,7 @@ function read(relativePath: string): string {
 
 function readWithPackageExports(packageExports: Readonly<Record<string, unknown>>) {
   return (relativePath: string): string =>
-    relativePath === 'packages/react/package.json'
-      ? JSON.stringify({ exports: packageExports })
-      : read(relativePath);
+    relativePath === 'packages/react/package.json' ? JSON.stringify({ exports: packageExports }) : read(relativePath);
 }
 
 function readWithOverride(relativePath: string, source: string) {
@@ -154,5 +152,4 @@ describe('experimental React RSC discoverability', () => {
       /stable root.*RSC symbol ReactRscBridge/,
     );
   });
-
 });

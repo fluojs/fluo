@@ -18,7 +18,11 @@ export function changedPublicExportSourcePathsFromGit(
 
 export function governedPublicExportSourcePathsFromWorkspace(relativePaths?: string[]): string[];
 
-export function publicExportTSDocTargetPaths(mode?: 'changed' | 'full', changedPaths?: string[], workspacePaths?: string[]): string[];
+export function publicExportTSDocTargetPaths(
+  mode?: 'changed' | 'full',
+  changedPaths?: string[],
+  workspacePaths?: string[],
+): string[];
 
 export function collectPublicExportTSDocViolations(
   relativePaths: string[],

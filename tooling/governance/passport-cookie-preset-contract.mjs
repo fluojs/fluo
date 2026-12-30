@@ -12,14 +12,12 @@ function findCookieAuthForRoot(sourceFile) {
   let forRoot;
 
   function visit(node) {
-    if (
-      ts.isClassDeclaration(node)
-      && node.name?.text === 'CookieAuthModule'
-    ) {
-      forRoot = node.members.find((member) =>
-        ts.isMethodDeclaration(member)
-        && member.name.getText(sourceFile) === 'forRoot'
-        && member.modifiers?.some((modifier) => modifier.kind === ts.SyntaxKind.StaticKeyword),
+    if (ts.isClassDeclaration(node) && node.name?.text === 'CookieAuthModule') {
+      forRoot = node.members.find(
+        (member) =>
+          ts.isMethodDeclaration(member) &&
+          member.name.getText(sourceFile) === 'forRoot' &&
+          member.modifiers?.some((modifier) => modifier.kind === ts.SyntaxKind.StaticKeyword),
       );
       return;
     }
@@ -33,20 +31,23 @@ function findCookieAuthForRoot(sourceFile) {
 }
 
 function isPassportRegistration(node, sourceFile) {
-  return ts.isCallExpression(node)
-    && ts.isPropertyAccessExpression(node.expression)
-    && node.expression.expression.getText(sourceFile) === 'PassportModule'
-    && node.expression.name.text === 'forRoot';
+  return (
+    ts.isCallExpression(node) &&
+    ts.isPropertyAccessExpression(node.expression) &&
+    node.expression.expression.getText(sourceFile) === 'PassportModule' &&
+    node.expression.name.text === 'forRoot'
+  );
 }
 
 function findPassportRegistrationsInReturnedModuleImports(forRoot, sourceFile) {
-  const returnedModule = forRoot.body?.statements.find((statement) =>
-    ts.isReturnStatement(statement)
-    && statement.expression !== undefined
-    && ts.isCallExpression(statement.expression)
-    && ts.isIdentifier(statement.expression.expression)
-    && statement.expression.expression.text === 'defineModule'
-    && ts.isObjectLiteralExpression(statement.expression.arguments[1]),
+  const returnedModule = forRoot.body?.statements.find(
+    (statement) =>
+      ts.isReturnStatement(statement) &&
+      statement.expression !== undefined &&
+      ts.isCallExpression(statement.expression) &&
+      ts.isIdentifier(statement.expression.expression) &&
+      statement.expression.expression.text === 'defineModule' &&
+      ts.isObjectLiteralExpression(statement.expression.arguments[1]),
   );
   const definition = returnedModule?.expression?.arguments[1];
 
@@ -54,10 +55,11 @@ function findPassportRegistrationsInReturnedModuleImports(forRoot, sourceFile) {
     return [];
   }
 
-  const imports = definition.properties.find((property) =>
-    ts.isPropertyAssignment(property)
-    && property.name.getText(sourceFile) === 'imports'
-    && ts.isArrayLiteralExpression(property.initializer),
+  const imports = definition.properties.find(
+    (property) =>
+      ts.isPropertyAssignment(property) &&
+      property.name.getText(sourceFile) === 'imports' &&
+      ts.isArrayLiteralExpression(property.initializer),
   );
 
   if (!imports || !ts.isPropertyAssignment(imports) || !ts.isArrayLiteralExpression(imports.initializer)) {
@@ -74,48 +76,54 @@ function hasDefaultStrategySpread(options, parameterName) {
 
   const defaultStrategies = options.properties
     .map((property, index) => ({ index, property }))
-    .filter(({ property }) =>
-      ts.isPropertyAssignment(property) && property.name.getText() === 'defaultStrategy');
+    .filter(({ property }) => ts.isPropertyAssignment(property) && property.name.getText() === 'defaultStrategy');
   const passportOptionSpreads = options.properties
     .map((property, index) => ({ index, property }))
-    .filter(({ property }) =>
-      ts.isSpreadAssignment(property) && property.expression.getText() === parameterName);
+    .filter(({ property }) => ts.isSpreadAssignment(property) && property.expression.getText() === parameterName);
 
-  return defaultStrategies.length === 1
-    && passportOptionSpreads.length === 1
-    && passportOptionSpreads[0].index < defaultStrategies[0].index
-    && ts.isPropertyAssignment(defaultStrategies[0].property)
-    && defaultStrategies[0].property.initializer.getText() ===
-      `${parameterName}.defaultStrategy ?? COOKIE_AUTH_STRATEGY_NAME`;
+  return (
+    defaultStrategies.length === 1 &&
+    passportOptionSpreads.length === 1 &&
+    passportOptionSpreads[0].index < defaultStrategies[0].index &&
+    ts.isPropertyAssignment(defaultStrategies[0].property) &&
+    defaultStrategies[0].property.initializer.getText() ===
+      `${parameterName}.defaultStrategy ?? COOKIE_AUTH_STRATEGY_NAME`
+  );
 }
 
 function hasCookieRegistration(strategies) {
-  return ts.isArrayLiteralExpression(strategies)
-    && strategies.elements.some((element) =>
-      ts.isObjectLiteralExpression(element)
-      && element.properties.some((property) =>
-        ts.isPropertyAssignment(property)
-        && property.name.getText() === 'name'
-        && property.initializer.getText() === 'COOKIE_AUTH_STRATEGY_NAME',
-      )
-      && element.properties.some((property) =>
-        ts.isPropertyAssignment(property)
-        && property.name.getText() === 'token'
-        && property.initializer.getText() === 'CookieAuthStrategy',
-      ),
-    );
+  return (
+    ts.isArrayLiteralExpression(strategies) &&
+    strategies.elements.some(
+      (element) =>
+        ts.isObjectLiteralExpression(element) &&
+        element.properties.some(
+          (property) =>
+            ts.isPropertyAssignment(property) &&
+            property.name.getText() === 'name' &&
+            property.initializer.getText() === 'COOKIE_AUTH_STRATEGY_NAME',
+        ) &&
+        element.properties.some(
+          (property) =>
+            ts.isPropertyAssignment(property) &&
+            property.name.getText() === 'token' &&
+            property.initializer.getText() === 'CookieAuthStrategy',
+        ),
+    )
+  );
 }
 
 function hasAdditionalStrategiesSpread(strategies, parameterName) {
-  return ts.isArrayLiteralExpression(strategies)
-    && strategies.elements.some((element) =>
-      ts.isSpreadElement(element) && element.expression.getText() === parameterName,
-    );
+  return (
+    ts.isArrayLiteralExpression(strategies) &&
+    strategies.elements.some((element) => ts.isSpreadElement(element) && element.expression.getText() === parameterName)
+  );
 }
 
 function hasOneDirectMainPassportCookiePresetGuardInvocation(sourceFile) {
-  const mains = sourceFile.statements.filter((statement) =>
-    ts.isFunctionDeclaration(statement) && statement.name?.text === 'main');
+  const mains = sourceFile.statements.filter(
+    (statement) => ts.isFunctionDeclaration(statement) && statement.name?.text === 'main',
+  );
 
   if (mains.length !== 1 || mains[0].body === undefined) {
     return false;
@@ -128,10 +136,10 @@ function hasOneDirectMainPassportCookiePresetGuardInvocation(sourceFile) {
       terminated = true;
     }
     if (
-      ts.isExpressionStatement(statement)
-      && ts.isCallExpression(statement.expression)
-      && ts.isIdentifier(statement.expression.expression)
-      && statement.expression.expression.text === 'enforcePassportCookiePresetContract'
+      ts.isExpressionStatement(statement) &&
+      ts.isCallExpression(statement.expression) &&
+      ts.isIdentifier(statement.expression.expression) &&
+      statement.expression.expression.text === 'enforcePassportCookiePresetContract'
     ) {
       if (terminated) {
         return false;
