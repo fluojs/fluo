@@ -133,7 +133,7 @@ export function FileDropZone({ dispatch, state }: FileDropZoneProps) {
         <span className="mode-badge">static/report JSON</span>
       </div>
       <p>
-        Drag & drop a JSON file, or choose one manually. Live mode remains the primary path through{' '}
+        {'Drag & drop a JSON file, or choose one manually. Live mode remains the primary path through '}
         <code>fluo dev --studio</code>.
       </p>
       <input type="file" id="file-input" accept="application/json" onChange={(event) => void handleInput(event)} />

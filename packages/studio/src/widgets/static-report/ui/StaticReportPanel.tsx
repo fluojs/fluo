@@ -38,7 +38,7 @@ function renderSnapshotSummary(
         <span className="chip">report health: {reportSummary.healthStatus}</span>
         <span className="chip">report readiness: {reportSummary.readinessStatus}</span>
         <span className="chip">
-          report timing:{' '}
+          {'report timing: '}
           {reportSummary.timingTotalMs === undefined ? 'unavailable' : `${reportSummary.timingTotalMs.toFixed(3)}ms`}
         </span>
       </div>
@@ -299,7 +299,8 @@ export function StaticReportPanel({ dispatch, state }: StaticReportPanelProps) {
       <section className="card">
         <h2>Diagnostics issues</h2>
         <p className="muted">
-          Fix hints and dependency chains are rendered from <code>diagnostics.fixHint</code> and{' '}
+          Fix hints and dependency chains are rendered from <code>diagnostics.fixHint</code>
+          {' and '}
           <code>diagnostics.dependsOn</code>.
         </p>
         {snapshot ? (

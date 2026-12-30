@@ -38,8 +38,8 @@ export function DiagnosticsPanel({ state }: DiagnosticsPanelProps) {
                 <strong>severity:</strong> {diagnostic.severity}
                 {diagnostic.targetId ? (
                   <>
-                    {' '}
-                    · <strong>target:</strong> {diagnostic.targetId}
+                    {' · '}
+                    <strong>target:</strong> {diagnostic.targetId}
                   </>
                 ) : null}
               </p>
