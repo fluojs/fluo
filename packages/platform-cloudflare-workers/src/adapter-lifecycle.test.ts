@@ -213,7 +213,7 @@ describe('@fluojs/platform-cloudflare-workers lifecycle regressions', () => {
     const source = readFileSync(new URL('./adapter.ts', import.meta.url), 'utf8');
 
     expect(source).toMatch(
-      /import \{\s*createFetchStyleHttpAdapterRealtimeCapability,\s*\} from '@fluojs\/http\/internal';/s,
+      /import \{\s*createFetchStyleHttpAdapterRealtimeCapability,?\s*\} from '@fluojs\/http\/internal';/s,
     );
     expect(source).toMatch(
       /import type \{[\s\S]*Dispatcher,[\s\S]*HttpApplicationAdapter,[\s\S]*\} from '@fluojs\/http';/,
