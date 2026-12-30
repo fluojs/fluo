@@ -3,7 +3,6 @@ import { describe, expect, it } from 'vitest';
 import { Container } from './container.js';
 import { CircularDependencyError, ScopeMismatchError } from './errors.js';
 
-
 interface Deferred {
   readonly promise: Promise<void>;
   resolve(): void;
@@ -59,10 +58,7 @@ describe('Container lifecycle regressions', () => {
     );
 
     // When
-    const resolutions = Promise.all([
-      container.resolve(firstToken),
-      container.resolve(secondToken),
-    ]);
+    const resolutions = Promise.all([container.resolve(firstToken), container.resolve(secondToken)]);
     await factoriesStarted.promise;
     factoryRelease.resolve();
 
@@ -115,10 +111,7 @@ describe('Container lifecycle regressions', () => {
     const requestScope = root.createRequestScope();
 
     // When
-    const resolutions = Promise.all([
-      requestScope.resolve(firstToken),
-      requestScope.resolve(secondToken),
-    ]);
+    const resolutions = Promise.all([requestScope.resolve(firstToken), requestScope.resolve(secondToken)]);
     await factoriesStarted.promise;
     factoryRelease.resolve();
 
@@ -139,15 +132,17 @@ describe('Container lifecycle regressions', () => {
     const firstGate = createDeferred();
     const secondGate = createDeferred();
     const thirdGate = createDeferred();
-    const createGate = (gate: Deferred): (() => Promise<void>) => async () => {
-      startedFactories += 1;
+    const createGate =
+      (gate: Deferred): (() => Promise<void>) =>
+      async () => {
+        startedFactories += 1;
 
-      if (startedFactories === 3) {
-        factoriesStarted.resolve();
-      }
+        if (startedFactories === 3) {
+          factoriesStarted.resolve();
+        }
 
-      await gate.promise;
-    };
+        await gate.promise;
+      };
     const flushMicrotasks = async (): Promise<void> => {
       for (let index = 0; index < 10; index += 1) {
         await Promise.resolve();
@@ -157,9 +152,21 @@ describe('Container lifecycle regressions', () => {
       { provide: firstGateToken, useFactory: createGate(firstGate) },
       { provide: secondGateToken, useFactory: createGate(secondGate) },
       { provide: thirdGateToken, useFactory: createGate(thirdGate) },
-      { provide: firstToken, inject: [firstGateToken, secondToken], useFactory: (_gate: unknown, second: unknown) => second },
-      { provide: secondToken, inject: [secondGateToken, thirdToken], useFactory: (_gate: unknown, third: unknown) => third },
-      { provide: thirdToken, inject: [thirdGateToken, firstToken], useFactory: (_gate: unknown, first: unknown) => first },
+      {
+        provide: firstToken,
+        inject: [firstGateToken, secondToken],
+        useFactory: (_gate: unknown, second: unknown) => second,
+      },
+      {
+        provide: secondToken,
+        inject: [secondGateToken, thirdToken],
+        useFactory: (_gate: unknown, third: unknown) => third,
+      },
+      {
+        provide: thirdToken,
+        inject: [thirdGateToken, firstToken],
+        useFactory: (_gate: unknown, first: unknown) => first,
+      },
     );
 
     // When
@@ -229,10 +236,7 @@ describe('Container lifecycle regressions', () => {
     // When
     const secondResolution = container.resolve(secondToken);
     await dependencyStarted.promise;
-    const resolutions = Promise.all([
-      container.resolve(firstToken),
-      secondResolution,
-    ]);
+    const resolutions = Promise.all([container.resolve(firstToken), secondResolution]);
     const assertion = expect(resolutions).resolves.toEqual(['first', 'second']);
     dependencyRelease.resolve();
     await firstGateStarted.promise;
@@ -290,10 +294,11 @@ describe('Container lifecycle regressions', () => {
     const requestScope = new Container().createRequestScope();
 
     // When
-    const overrideSingletons = () => requestScope.override(
-      { multi: true, provide: token, useValue: 'first' },
-      { multi: true, provide: token, useValue: 'second' },
-    );
+    const overrideSingletons = () =>
+      requestScope.override(
+        { multi: true, provide: token, useValue: 'first' },
+        { multi: true, provide: token, useValue: 'second' },
+      );
 
     // Then
     expect(overrideSingletons).toThrow(ScopeMismatchError);

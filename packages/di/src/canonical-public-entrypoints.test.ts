@@ -25,9 +25,14 @@ beforeAll(async () => {
   const buildClosureScript = 'tooling/scripts/run-workspace-build-closure.mjs';
   const packages = resolveWorkspaceBuildOrder('@fluojs/di', repositoryRoot);
   for (const entry of [
-    'package.json', 'pnpm-workspace.yaml', 'tsconfig.base.json',
-    'tooling/babel', 'tooling/tsconfig', 'tooling/vite',
-    'tooling/scripts/clean-dist.mjs', buildClosureScript,
+    'package.json',
+    'pnpm-workspace.yaml',
+    'tsconfig.base.json',
+    'tooling/babel',
+    'tooling/tsconfig',
+    'tooling/vite',
+    'tooling/scripts/clean-dist.mjs',
+    buildClosureScript,
     ...packages.map((name) => `packages/${name.slice('@fluojs/'.length)}`),
   ]) {
     await cp(join(repositoryRoot, entry), join(fixtureRoot, entry), {
@@ -37,9 +42,10 @@ beforeAll(async () => {
     });
   }
   await symlink(join(repositoryRoot, 'node_modules'), join(fixtureRoot, 'node_modules'), 'dir');
-  await execFileAsync(process.execPath, [
-    join(fixtureRoot, buildClosureScript), '@fluojs/di',
-  ], { cwd: fixtureRoot, env: process.env });
+  await execFileAsync(process.execPath, [join(fixtureRoot, buildClosureScript), '@fluojs/di'], {
+    cwd: fixtureRoot,
+    env: process.env,
+  });
 }, 300_000);
 
 it('removes compatibility names from the complete emitted declaration export graph', () => {
@@ -73,18 +79,35 @@ it('removes compatibility names from the complete emitted declaration export gra
 });
 
 it('compiles canonical consumers against emitted public declarations', () => {
-  const result = spawnSync(process.execPath, [
-    fileURLToPath(new URL('../../../node_modules/typescript/bin/tsc', import.meta.url)),
-    '--noEmit', '--strict', '--skipLibCheck', '--target', 'ES2022',
-    '--module', 'NodeNext', '--moduleResolution', 'NodeNext', '--ignoreConfig',
-    'packages/di/typecheck/canonical-injection.ts',
-  ], { cwd: fixtureRoot, encoding: 'utf8' });
+  const result = spawnSync(
+    process.execPath,
+    [
+      fileURLToPath(new URL('../../../node_modules/typescript/bin/tsc', import.meta.url)),
+      '--noEmit',
+      '--strict',
+      '--skipLibCheck',
+      '--target',
+      'ES2022',
+      '--module',
+      'NodeNext',
+      '--moduleResolution',
+      'NodeNext',
+      '--ignoreConfig',
+      'packages/di/typecheck/canonical-injection.ts',
+    ],
+    { cwd: fixtureRoot, encoding: 'utf8' },
+  );
 
   expect(result.status, `${result.stdout}\n${result.stderr}`).toBe(0);
 });
 
 it('uses emitted JavaScript through every public entrypoint without compatibility exports', () => {
-  const result = spawnSync(process.execPath, ['--input-type=module', '--eval', `
+  const result = spawnSync(
+    process.execPath,
+    [
+      '--input-type=module',
+      '--eval',
+      `
     import assert from 'node:assert/strict';
     import * as core from '@fluojs/core';
     import * as di from '@fluojs/di';
@@ -118,7 +141,10 @@ it('uses emitted JavaScript through every public entrypoint without compatibilit
       await container.dispose();
     }
     console.log('PUBLIC_ENTRYPOINTS_OK');
-  `], { cwd: packageRoot, encoding: 'utf8' });
+  `,
+    ],
+    { cwd: packageRoot, encoding: 'utf8' },
+  );
 
   expect(result.status, `${result.stdout}\n${result.stderr}`).toBe(0);
   expect(result.stdout.trim()).toBe('PUBLIC_ENTRYPOINTS_OK');

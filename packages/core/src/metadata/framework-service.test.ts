@@ -10,9 +10,7 @@ import {
 describe('framework service identity metadata', () => {
   it('FrameworkService: standard class decoration records the compatible identity', () => {
     const identity = { id: '@fluojs/test/decorated-service', version: 1 };
-    expectTypeOf(FrameworkService(identity)).toEqualTypeOf<
-      (value: Function, context: ClassDecoratorContext) => void
-    >();
+    expectTypeOf(FrameworkService(identity)).toEqualTypeOf<(value: Function, context: ClassDecoratorContext) => void>();
 
     @FrameworkService(identity)
     class DecoratedService {}

@@ -1,9 +1,4 @@
-import {
-  type ClassDiMetadata,
-  defineClassDiMetadata,
-  defineModuleMetadata,
-  type ModuleMetadata,
-} from './metadata.js';
+import { type ClassDiMetadata, defineClassDiMetadata, defineModuleMetadata, type ModuleMetadata } from './metadata.js';
 import type { InjectionToken } from './types.js';
 
 type StandardClassDecoratorFn = (value: Function, context: ClassDecoratorContext) => void;

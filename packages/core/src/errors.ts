@@ -31,14 +31,16 @@ export function isFluoError(value: unknown, owner?: `@fluojs/${string}`): value 
   if (!(value instanceof Error) || !isRecord(value)) return false;
 
   const contract = value[fluoErrorContractKey];
-  return isRecord(contract)
-    && contract.version === FLUO_ERROR_CONTRACT_VERSION
-    && typeof contract.owner === 'string'
-    && (owner === undefined || contract.owner === owner)
-    && typeof value.name === 'string'
-    && typeof value.message === 'string'
-    && typeof value.code === 'string'
-    && (value.meta === undefined || (isRecord(value.meta) && !Array.isArray(value.meta)));
+  return (
+    isRecord(contract) &&
+    contract.version === FLUO_ERROR_CONTRACT_VERSION &&
+    typeof contract.owner === 'string' &&
+    (owner === undefined || contract.owner === owner) &&
+    typeof value.name === 'string' &&
+    typeof value.message === 'string' &&
+    typeof value.code === 'string' &&
+    (value.meta === undefined || (isRecord(value.meta) && !Array.isArray(value.meta)))
+  );
 }
 
 /**

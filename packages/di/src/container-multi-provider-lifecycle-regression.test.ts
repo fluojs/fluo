@@ -3,7 +3,6 @@ import { describe, expect, it } from 'vitest';
 import { Container } from './container.js';
 import { CircularDependencyError } from './errors.js';
 
-
 interface Deferred {
   readonly promise: Promise<void>;
   resolve(): void;
@@ -70,10 +69,7 @@ describe.each(cachedMultiProviderScopes)('$label multi-provider lifecycle', ({ s
     const container = scope === 'request' ? root.createRequestScope() : root;
 
     // When
-    const resolutions = Promise.all([
-      container.resolve(collectionToken),
-      container.resolve(dependentToken),
-    ]);
+    const resolutions = Promise.all([container.resolve(collectionToken), container.resolve(dependentToken)]);
     await factoriesStarted.promise;
     factoryRelease.resolve();
 
@@ -136,10 +132,7 @@ describe('cached multi-provider wait edges', () => {
     // When
     const secondResolution = container.resolve(secondToken);
     await dependencyStarted.promise;
-    const resolutions = Promise.all([
-      container.resolve(firstToken),
-      secondResolution,
-    ]);
+    const resolutions = Promise.all([container.resolve(firstToken), secondResolution]);
     const assertion = expect(resolutions).resolves.toEqual(['first', 'second']);
     dependencyRelease.resolve();
     await firstGateStarted.promise;

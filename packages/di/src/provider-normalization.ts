@@ -66,15 +66,23 @@ function isScope(value: unknown): value is Scope {
 
 function assertProviderToken(provider: ProviderObjectInput): asserts provider is ValidatedProviderObject {
   if (!('provide' in provider) || !isToken(provider.provide)) {
-    throw new InvalidProviderError('Provider object must include a string, symbol, or constructable class provide token.');
+    throw new InvalidProviderError(
+      'Provider object must include a string, symbol, or constructable class provide token.',
+    );
   }
 }
 
 function assertProviderStrategy(provider: ProviderObjectInput): void {
-  const strategyCount = Number('useValue' in provider) + Number('useFactory' in provider) + Number('useClass' in provider) + Number('useExisting' in provider);
+  const strategyCount =
+    Number('useValue' in provider) +
+    Number('useFactory' in provider) +
+    Number('useClass' in provider) +
+    Number('useExisting' in provider);
 
   if (strategyCount !== 1) {
-    throw new InvalidProviderError('Provider object must declare exactly one of useValue, useFactory, useClass, or useExisting.');
+    throw new InvalidProviderError(
+      'Provider object must declare exactly one of useValue, useFactory, useClass, or useExisting.',
+    );
   }
 }
 
@@ -113,9 +121,12 @@ function normalizeProviderMulti(multi: unknown, providerToken: Token): boolean |
 function normalizeInjectToken(token: unknown, providerToken: Token, index: number): NormalizedInjectToken {
   if (typeof token === 'object' && token !== null && '__forwardRef__' in token && token.__forwardRef__ === true) {
     if (!('forwardRef' in token) || !isTokenResolver(token.forwardRef)) {
-      throw new InvalidProviderError(`Provider inject forwardRef wrapper at index ${String(index)} must expose a callable forwardRef function.`, {
-        token: providerToken,
-      });
+      throw new InvalidProviderError(
+        `Provider inject forwardRef wrapper at index ${String(index)} must expose a callable forwardRef function.`,
+        {
+          token: providerToken,
+        },
+      );
     }
 
     return Object.freeze<ForwardRefToken>({
@@ -126,9 +137,12 @@ function normalizeInjectToken(token: unknown, providerToken: Token, index: numbe
 
   if (typeof token === 'object' && token !== null && '__optional__' in token && token.__optional__ === true) {
     if (!('token' in token) || !isToken(token.token)) {
-      throw new InvalidProviderError(`Provider inject optional wrapper at index ${String(index)} must contain a valid token.`, {
-        token: providerToken,
-      });
+      throw new InvalidProviderError(
+        `Provider inject optional wrapper at index ${String(index)} must contain a valid token.`,
+        {
+          token: providerToken,
+        },
+      );
     }
 
     return Object.freeze<OptionalInjectToken>({
@@ -141,10 +155,13 @@ function normalizeInjectToken(token: unknown, providerToken: Token, index: numbe
     return normalizeFrameworkServiceToken(token);
   }
 
-  throw new InvalidProviderError(`Provider inject entry at index ${String(index)} must be a string, symbol, class, ForwardRef.create(), or Optional.create() token wrapper.`, {
-    token: providerToken,
-    hint: 'Check that every dependency token is defined, and use ForwardRef.create() for declaration-order cycles.',
-  });
+  throw new InvalidProviderError(
+    `Provider inject entry at index ${String(index)} must be a string, symbol, class, ForwardRef.create(), or Optional.create() token wrapper.`,
+    {
+      token: providerToken,
+      hint: 'Check that every dependency token is defined, and use ForwardRef.create() for declaration-order cycles.',
+    },
+  );
 }
 
 function normalizeInject(inject: unknown, providerToken: Token): readonly NormalizedInjectToken[] {
@@ -261,7 +278,10 @@ export function normalizeProvider(provider: Provider): NormalizedProvider {
 
   if ('useExisting' in objectProvider) {
     if (!isToken(objectProvider.useExisting)) {
-      throw new InvalidProviderError('Alias provider useExisting must be a string, symbol, or constructable class token.', { token: provide });
+      throw new InvalidProviderError(
+        'Alias provider useExisting must be a string, symbol, or constructable class token.',
+        { token: provide },
+      );
     }
 
     const useExisting = normalizeFrameworkServiceToken(objectProvider.useExisting);
@@ -283,7 +303,9 @@ export function normalizeProvider(provider: Provider): NormalizedProvider {
     });
   }
 
-  throw new InvalidProviderError('Provider object must declare exactly one of useValue, useFactory, useClass, or useExisting.');
+  throw new InvalidProviderError(
+    'Provider object must declare exactly one of useValue, useFactory, useClass, or useExisting.',
+  );
 }
 
 /**

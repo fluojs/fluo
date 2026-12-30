@@ -18,7 +18,9 @@ const controllerMetadataStore = createClonedWeakMapStore<Function, ControllerMet
   cloneControllerMetadata,
   getGlobalMetadataWeakMap<Function, ControllerMetadata>(metadataKeys.controller),
 );
-const routeMetadataStore = getGlobalMetadataWeakMap<object, Map<MetadataPropertyKey, RouteMetadata>>(metadataKeys.route);
+const routeMetadataStore = getGlobalMetadataWeakMap<object, Map<MetadataPropertyKey, RouteMetadata>>(
+  metadataKeys.route,
+);
 
 function cloneRouteHeaders(headers: RouteMetadata['headers']): RouteMetadata['headers'] {
   return headers?.map((header) => ({ ...header }));
@@ -133,11 +135,7 @@ export function getControllerMetadata(target: Function): ControllerMetadata | un
  * @param propertyKey Route property whose previous stored record is replaced.
  * @param metadata Complete route record to copy into the store.
  */
-export function defineRouteMetadata(
-  target: object,
-  propertyKey: MetadataPropertyKey,
-  metadata: RouteMetadata,
-): void {
+export function defineRouteMetadata(target: object, propertyKey: MetadataPropertyKey, metadata: RouteMetadata): void {
   getOrCreatePropertyMap(routeMetadataStore, target).set(propertyKey, cloneRouteMetadata(metadata));
 }
 
@@ -150,7 +148,9 @@ function resolveRequiredRouteFields(
   const path = stored?.path ?? standard?.path;
 
   if (method === undefined || path === undefined) {
-    throw new InvariantError(`Route metadata for property key "${String(propertyKey)}" is missing required "method" or "path".`);
+    throw new InvariantError(
+      `Route metadata for property key "${String(propertyKey)}" is missing required "method" or "path".`,
+    );
   }
 
   return { method, path };

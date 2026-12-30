@@ -1,4 +1,10 @@
-import { cloneCollection, cloneMutableValue, getGlobalMetadataCounter, getGlobalMetadataWeakMap, metadataKeys } from './shared.js';
+import {
+  cloneCollection,
+  cloneMutableValue,
+  getGlobalMetadataCounter,
+  getGlobalMetadataWeakMap,
+  metadataKeys,
+} from './shared.js';
 import type { ModuleMetadata } from './types.js';
 
 const moduleMetadataVersionKey = Symbol.for('fluo.metadata.version.module');
@@ -104,14 +110,19 @@ function freezeModuleMetadata(metadata: ModuleMetadata): ModuleMetadata {
 export function defineModuleMetadata(target: Function, metadata: ModuleMetadata): void {
   const existing = moduleMetadataStore.get(target);
 
-  moduleMetadataStore.set(target, freezeModuleMetadata(cloneModuleMetadata({
-    controllers: metadata.controllers ?? existing?.controllers,
-    exports: metadata.exports ?? existing?.exports,
-    global: metadata.global !== undefined ? metadata.global : existing?.global,
-    imports: metadata.imports ?? existing?.imports,
-    middleware: metadata.middleware ?? existing?.middleware,
-    providers: metadata.providers ?? existing?.providers,
-  })));
+  moduleMetadataStore.set(
+    target,
+    freezeModuleMetadata(
+      cloneModuleMetadata({
+        controllers: metadata.controllers ?? existing?.controllers,
+        exports: metadata.exports ?? existing?.exports,
+        global: metadata.global !== undefined ? metadata.global : existing?.global,
+        imports: metadata.imports ?? existing?.imports,
+        middleware: metadata.middleware ?? existing?.middleware,
+        providers: metadata.providers ?? existing?.providers,
+      }),
+    ),
+  );
   moduleMetadataVersion.value += 1;
 }
 

@@ -2,10 +2,7 @@ import type { Token } from '@fluojs/core';
 export { FrameworkService } from '@fluojs/core/internal';
 
 import { ContainerResolutionError } from './errors.js';
-import {
-  type MultiContributionResolverOwner,
-  multiContributionResolverFor,
-} from './multi-contribution-registry.js';
+import { type MultiContributionResolverOwner, multiContributionResolverFor } from './multi-contribution-registry.js';
 
 /**
  * Resolves one ordered multi-provider contribution through its owning container.
@@ -27,10 +24,10 @@ export async function resolveMultiContribution(
   const resolver = multiContributionResolverFor(container);
 
   if (!resolver) {
-    throw new ContainerResolutionError(
-      'Container does not expose the internal multi-provider contribution resolver.',
-      { token, hint: 'Create the container through the @fluojs/di Container constructor.' },
-    );
+    throw new ContainerResolutionError('Container does not expose the internal multi-provider contribution resolver.', {
+      token,
+      hint: 'Create the container through the @fluojs/di Container constructor.',
+    });
   }
 
   return resolver(token, contributionIndex);

@@ -14,23 +14,25 @@ describe('NestJS runtime lifecycle migration documentation', () => {
 
   it.each([
     ['missing hook', (source: string) => source.replace('  OnModuleInit,\n', '')],
-    ['wrong owner', (source: string) => source.replace(
-      /(export type \{[^}]+\} from )'@fluojs\/core'/u,
-      "$1'@fluojs/runtime'",
-    )],
-    ['value export', (source: string) => source.replace(
-      'export type {\n  LifecycleHooks,',
-      'export {\n  LifecycleHooks,',
-    )],
-    ['different source name', (source: string) => source.replace(
-      '  OnModuleInit,',
-      '  OnModuleDestroy as OnModuleInit,',
-    )],
+    [
+      'wrong owner',
+      (source: string) => source.replace(/(export type \{[^}]+\} from )'@fluojs\/core'/u, "$1'@fluojs/runtime'"),
+    ],
+    [
+      'value export',
+      (source: string) => source.replace('export type {\n  LifecycleHooks,', 'export {\n  LifecycleHooks,'),
+    ],
+    [
+      'different source name',
+      (source: string) => source.replace('  OnModuleInit,', '  OnModuleDestroy as OnModuleInit,'),
+    ],
   ] as const)('rejects runtime lifecycle re-exports with %s', (_name, change) => {
-    const readWithChangedReexports = (relativePath: string): string =>
-      relativePath === 'packages/runtime/src/types.ts'
-        ? change(read(relativePath))
-        : read(relativePath);
+    const relativePath = 'packages/runtime/src/types.ts';
+    const source = read(relativePath);
+    const changedSource = change(source);
+    expect(changedSource).not.toBe(source);
+    const readWithChangedReexports = (requestedPath: string): string =>
+      requestedPath === relativePath ? changedSource : read(requestedPath);
 
     const runGovernanceGuard = () => enforceRuntimeLifecycleNestjsMigrationDocs(readWithChangedReexports);
 
@@ -38,10 +40,12 @@ describe('NestJS runtime lifecycle migration documentation', () => {
   });
 
   it('rejects a missing canonical core hook declaration', () => {
-    const readWithMissingHook = (relativePath: string): string =>
-      relativePath === 'packages/core/src/lifecycle.ts'
-        ? read(relativePath).replace(/export interface OnModuleInit \{[^}]+\}/u, '')
-        : read(relativePath);
+    const relativePath = 'packages/core/src/lifecycle.ts';
+    const source = read(relativePath);
+    const changedSource = source.replace(/export interface OnModuleInit \{[^}]+\}/u, '');
+    expect(changedSource).not.toBe(source);
+    const readWithMissingHook = (requestedPath: string): string =>
+      requestedPath === relativePath ? changedSource : read(requestedPath);
 
     const runGovernanceGuard = () => enforceRuntimeLifecycleNestjsMigrationDocs(readWithMissingHook);
 
@@ -49,18 +53,12 @@ describe('NestJS runtime lifecycle migration documentation', () => {
   });
 
   it.each([
-    [
-      'packages/runtime/README.md',
-      '`beforeApplicationShutdown()` is supported as a fluo runtime lifecycle hook.',
-    ],
+    ['packages/runtime/README.md', '`beforeApplicationShutdown()` is supported as a fluo runtime lifecycle hook.'],
     [
       'docs/getting-started/migrate-from-nestjs.md',
       'Use the beforeApplicationShutdown compatibility shim during migration.',
     ],
-    [
-      'packages/runtime/README.ko.md',
-      '`beforeApplicationShutdown()`은 fluo runtime lifecycle hook으로 지원됩니다.',
-    ],
+    ['packages/runtime/README.ko.md', '`beforeApplicationShutdown()`은 fluo runtime lifecycle hook으로 지원됩니다.'],
     [
       'docs/getting-started/migrate-from-nestjs.ko.md',
       '마이그레이션에서는 beforeApplicationShutdown compatibility shim을 사용하세요.',
@@ -78,10 +76,7 @@ describe('NestJS runtime lifecycle migration documentation', () => {
   });
 
   it.each([
-    [
-      'packages/runtime/README.md',
-      '`beforeApplicationShutdown()` is unsupported by default but remains available.',
-    ],
+    ['packages/runtime/README.md', '`beforeApplicationShutdown()` is unsupported by default but remains available.'],
     [
       'packages/runtime/README.ko.md',
       '`beforeApplicationShutdown()`은 기본적으로 지원되지 않지만 계속 사용할 수 있습니다.',
@@ -102,7 +97,10 @@ describe('NestJS runtime lifecycle migration documentation', () => {
     ['packages/runtime/README.md', 'fluo supports `beforeApplicationShutdown()` as a runtime lifecycle hook.'],
     ['docs/getting-started/migrate-from-nestjs.md', '`beforeApplicationShutdown()` is a supported hook in fluo.'],
     ['packages/runtime/README.ko.md', 'fluo는 `beforeApplicationShutdown()`을 runtime lifecycle hook으로 지원합니다.'],
-    ['docs/getting-started/migrate-from-nestjs.ko.md', 'fluo가 지원하는 lifecycle hook은 `beforeApplicationShutdown()`입니다.'],
+    [
+      'docs/getting-started/migrate-from-nestjs.ko.md',
+      'fluo가 지원하는 lifecycle hook은 `beforeApplicationShutdown()`입니다.',
+    ],
   ] as const)('rejects reordered positive compatibility claims in %s', (relativePath, contradiction) => {
     // Given
     const readWithContradiction = (requestedPath: string): string =>
@@ -131,14 +129,8 @@ describe('NestJS runtime lifecycle migration documentation', () => {
   });
 
   it.each([
-    [
-      'packages/runtime/README.md',
-      'fluo supports `beforeApplicationShutdown()`, but does not recommend it.',
-    ],
-    [
-      'packages/runtime/README.ko.md',
-      'fluo는 `beforeApplicationShutdown()`을 지원하지만 사용을 권장하지 않습니다.',
-    ],
+    ['packages/runtime/README.md', 'fluo supports `beforeApplicationShutdown()`, but does not recommend it.'],
+    ['packages/runtime/README.ko.md', 'fluo는 `beforeApplicationShutdown()`을 지원하지만 사용을 권장하지 않습니다.'],
   ] as const)('rejects positive support despite unrelated negation in %s', (relativePath, mixedClaim) => {
     // Given
     const readWithMixedClaim = (requestedPath: string): string =>
@@ -238,14 +230,16 @@ describe('NestJS runtime lifecycle migration documentation', () => {
   });
 
   it.each([
-    ['  | { beforeApplicationShutdown(): MaybePromise<void> };', /beforeApplicationShutdown/],
-    ['  | string;', /unrecognized/],
+    ['{ beforeApplicationShutdown(): MaybePromise<void> }', /beforeApplicationShutdown/],
+    ['string', /unrecognized/],
   ] as const)('rejects an unrecognized LifecycleHooks union member %s', (unionMember, expectedError) => {
     // Given
+    const relativePath = 'packages/core/src/lifecycle.ts';
+    const source = read(relativePath);
+    const changedSource = source.replace(/(\|\s*OnApplicationShutdown);/u, `$1 | ${unionMember};`);
+    expect(changedSource).not.toBe(source);
     const readWithUnionMember = (requestedPath: string): string =>
-      requestedPath === 'packages/core/src/lifecycle.ts'
-        ? read(requestedPath).replace('  | OnApplicationShutdown;', `  | OnApplicationShutdown\n${unionMember}`)
-        : read(requestedPath);
+      requestedPath === relativePath ? changedSource : read(requestedPath);
 
     // When
     const runGovernanceGuard = () => enforceRuntimeLifecycleNestjsMigrationDocs(readWithUnionMember);
@@ -254,37 +248,37 @@ describe('NestJS runtime lifecycle migration documentation', () => {
     expect(runGovernanceGuard).toThrow(expectedError);
   });
 
-  describe.each([
-    'packages/runtime/src/bootstrap.ts',
-    'packages/runtime/src/internal/lifecycle.ts',
-  ])('runtime lifecycle owner %s', (relativePath) => {
-    it.each([
-      [
-        'template-literal probe',
-        'function isBeforeApplicationShutdown(value: unknown): boolean {\n  return hasMethod(value, `beforeApplicationShutdown`);\n}',
-      ],
-      [
-        'element-access invocation',
-        "async function runBeforeApplicationShutdown(instance: Record<string, () => Promise<void>>) {\n  await instance['beforeApplicationShutdown']();\n}",
-      ],
-      [
-        'parenthesized receiver invocation',
-        'async function runBeforeApplicationShutdown(instance: { beforeApplicationShutdown(): Promise<void> }) {\n  await (instance).beforeApplicationShutdown();\n}',
-      ],
-      [
-        'asserted receiver invocation',
-        'async function runBeforeApplicationShutdown(instance: unknown) {\n  await (instance as { beforeApplicationShutdown(): Promise<void> }).beforeApplicationShutdown();\n}',
-      ],
-    ] as const)('rejects a lifecycle bootstrap %s', (_caseName, bypassSource) => {
-      // Given
-      const readWithBypass = (requestedPath: string): string =>
-        requestedPath === relativePath ? `${read(requestedPath)}\n${bypassSource}` : read(requestedPath);
+  describe.each(['packages/runtime/src/bootstrap.ts', 'packages/runtime/src/internal/lifecycle.ts'])(
+    'runtime lifecycle owner %s',
+    (relativePath) => {
+      it.each([
+        [
+          'template-literal probe',
+          'function isBeforeApplicationShutdown(value: unknown): boolean {\n  return hasMethod(value, `beforeApplicationShutdown`);\n}',
+        ],
+        [
+          'element-access invocation',
+          "async function runBeforeApplicationShutdown(instance: Record<string, () => Promise<void>>) {\n  await instance['beforeApplicationShutdown']();\n}",
+        ],
+        [
+          'parenthesized receiver invocation',
+          'async function runBeforeApplicationShutdown(instance: { beforeApplicationShutdown(): Promise<void> }) {\n  await (instance).beforeApplicationShutdown();\n}',
+        ],
+        [
+          'asserted receiver invocation',
+          'async function runBeforeApplicationShutdown(instance: unknown) {\n  await (instance as { beforeApplicationShutdown(): Promise<void> }).beforeApplicationShutdown();\n}',
+        ],
+      ] as const)('rejects a lifecycle bootstrap %s', (_caseName, bypassSource) => {
+        // Given
+        const readWithBypass = (requestedPath: string): string =>
+          requestedPath === relativePath ? `${read(requestedPath)}\n${bypassSource}` : read(requestedPath);
 
-      // When
-      const runGovernanceGuard = () => enforceRuntimeLifecycleNestjsMigrationDocs(readWithBypass);
+        // When
+        const runGovernanceGuard = () => enforceRuntimeLifecycleNestjsMigrationDocs(readWithBypass);
 
-      // Then
-      expect(runGovernanceGuard).toThrow(/beforeApplicationShutdown/);
-    });
-  });
+        // Then
+        expect(runGovernanceGuard).toThrow(/beforeApplicationShutdown/);
+      });
+    },
+  );
 });

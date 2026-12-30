@@ -21,8 +21,4 @@ export interface OnApplicationShutdown {
 }
 
 /** Convenience union covering every public provider lifecycle hook contract. */
-export type LifecycleHooks =
-  | OnModuleInit
-  | OnApplicationBootstrap
-  | OnModuleDestroy
-  | OnApplicationShutdown;
+export type LifecycleHooks = OnModuleInit | OnApplicationBootstrap | OnModuleDestroy | OnApplicationShutdown;

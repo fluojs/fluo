@@ -23,9 +23,7 @@ describe('metadata precedence', () => {
     Object.defineProperty(ExampleDto, ensureMetadataSymbol(), {
       configurable: true,
       value: {
-        [standardMetadataKeys.dtoFieldValidation]: new Map([
-          ['name', [{ kind: 'minLength', value: 3 }]],
-        ]),
+        [standardMetadataKeys.dtoFieldValidation]: new Map([['name', [{ kind: 'minLength', value: 3 }]]]),
       },
     });
     appendDtoFieldValidationRule(ExampleDto.prototype, 'name', {
@@ -52,9 +50,7 @@ describe('metadata precedence', () => {
     Object.defineProperty(ExampleDto, ensureMetadataSymbol(), {
       configurable: true,
       value: {
-        [standardMetadataKeys.dtoFieldValidation]: new Map([
-          ['name', [{ kind: 'maxLength', value: 17 }]],
-        ]),
+        [standardMetadataKeys.dtoFieldValidation]: new Map([['name', [{ kind: 'maxLength', value: 17 }]]]),
       },
     });
     appendDtoFieldValidationRule(ExampleDto.prototype, 'name', {
@@ -82,7 +78,9 @@ describe('metadata precedence', () => {
     const originalDescriptor = Object.getOwnPropertyDescriptor(Symbol, 'metadata');
     const fallbackSymbol = ensureMetadataSymbol();
     const nativeSymbol = Symbol('native.metadata');
-    const inheritedFallbackInjectionMetadata = new Map([['service', { optional: true, token: 'INHERITED_FALLBACK_LOGGER' }]]);
+    const inheritedFallbackInjectionMetadata = new Map([
+      ['service', { optional: true, token: 'INHERITED_FALLBACK_LOGGER' }],
+    ]);
     const ownFallbackBag: StandardMetadataBag = {
       [standardMetadataKeys.controller]: { basePath: '/child-fallback' },
     };

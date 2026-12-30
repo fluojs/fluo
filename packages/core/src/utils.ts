@@ -1,7 +1,4 @@
-function cloneIntoDescriptorValue(
-  descriptor: PropertyDescriptor,
-  seen: WeakMap<object, unknown>,
-): PropertyDescriptor {
+function cloneIntoDescriptorValue(descriptor: PropertyDescriptor, seen: WeakMap<object, unknown>): PropertyDescriptor {
   if (!('value' in descriptor)) {
     return descriptor;
   }

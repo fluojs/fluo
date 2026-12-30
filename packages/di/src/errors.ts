@@ -50,11 +50,7 @@ function formatDiContext(ctx?: DiErrorContext): string {
  */
 export class InvalidProviderError extends FluoCodeError {
   constructor(message: string, context?: DiErrorContext) {
-    super(
-      message + formatDiContext(context),
-      'INVALID_PROVIDER',
-      context ? { meta: buildMeta(context) } : undefined,
-    );
+    super(message + formatDiContext(context), 'INVALID_PROVIDER', context ? { meta: buildMeta(context) } : undefined);
     setFluoErrorContract(this, '@fluojs/di');
   }
 }
@@ -98,11 +94,7 @@ export class RequestScopeResolutionError extends FluoCodeError {
  */
 export class ScopeMismatchError extends FluoCodeError {
   constructor(message: string, context?: DiErrorContext) {
-    super(
-      message + formatDiContext(context),
-      'SCOPE_MISMATCH',
-      context ? { meta: buildMeta(context) } : undefined,
-    );
+    super(message + formatDiContext(context), 'SCOPE_MISMATCH', context ? { meta: buildMeta(context) } : undefined);
     setFluoErrorContract(this, '@fluojs/di');
   }
 }
@@ -118,7 +110,8 @@ export class ScopeMismatchError extends FluoCodeError {
 export class CircularDependencyError extends FluoCodeError {
   constructor(chain: readonly unknown[], detail?: string) {
     const path = chain.map((token) => formatTokenName(token)).join(' -> ');
-    const hint = 'Break the constructor cycle by extracting shared logic into a separate provider, introducing a mediator, or moving the interaction to a later boundary. ForwardRef.create() only defers declaration-time token lookup and cannot resolve a true constructor cycle.';
+    const hint =
+      'Break the constructor cycle by extracting shared logic into a separate provider, introducing a mediator, or moving the interaction to a later boundary. ForwardRef.create() only defers declaration-time token lookup and cannot resolve a true constructor cycle.';
     super(
       (detail ? `Circular dependency detected: ${path}. ${detail}` : `Circular dependency detected: ${path}`) +
         `\n  Dependency chain: ${path}` +
@@ -136,14 +129,11 @@ export class CircularDependencyError extends FluoCodeError {
 export class DuplicateProviderError extends FluoCodeError {
   constructor(token: unknown) {
     const name = formatTokenName(token);
-    const hint = 'Use container.override() for intentional overrides, or check for accidental double-registration in your module providers array.';
-    super(
-      `Token "${name}" is already registered.` +
-        `\n  Token: ${name}` +
-        `\n  Hint: ${hint}`,
-      'DUPLICATE_PROVIDER',
-      { meta: { token: name, hint } },
-    );
+    const hint =
+      'Use container.override() for intentional overrides, or check for accidental double-registration in your module providers array.';
+    super(`Token "${name}" is already registered.` + `\n  Token: ${name}` + `\n  Hint: ${hint}`, 'DUPLICATE_PROVIDER', {
+      meta: { token: name, hint },
+    });
     setFluoErrorContract(this, '@fluojs/di');
   }
 }

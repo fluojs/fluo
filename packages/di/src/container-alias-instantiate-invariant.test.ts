@@ -179,7 +179,9 @@ describe('alias providers never reach instantiate() (#4023)', () => {
         { provide: Replacement, useClass: Replacement, scope: 'request' },
         { provide: ALIAS, useExisting: Original },
       );
-      const request = root.createRequestScope().override({ provide: ALIAS, useExisting: Replacement, scope: 'request' });
+      const request = root
+        .createRequestScope()
+        .override({ provide: ALIAS, useExisting: Replacement, scope: 'request' });
 
       expect(await request.resolve(ALIAS)).toBe(await request.resolve(Replacement));
       expect(await root.resolve(ALIAS)).toBe(await root.resolve(Original));

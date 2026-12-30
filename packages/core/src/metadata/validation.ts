@@ -21,8 +21,12 @@ import type {
   StandardDtoValidationRecord,
 } from './types.js';
 
-const dtoFieldBindingStore = getGlobalMetadataWeakMap<object, Map<MetadataPropertyKey, DtoFieldBindingMetadata>>(metadataKeys.dtoFieldBinding);
-const dtoFieldValidationStore = getGlobalMetadataWeakMap<object, Map<MetadataPropertyKey, DtoFieldValidationRule[]>>(metadataKeys.dtoFieldValidation);
+const dtoFieldBindingStore = getGlobalMetadataWeakMap<object, Map<MetadataPropertyKey, DtoFieldBindingMetadata>>(
+  metadataKeys.dtoFieldBinding,
+);
+const dtoFieldValidationStore = getGlobalMetadataWeakMap<object, Map<MetadataPropertyKey, DtoFieldValidationRule[]>>(
+  metadataKeys.dtoFieldValidation,
+);
 const classValidationStore = createClonedWeakMapStore<Function, ClassValidationRule[]>(
   (rules) => rules.map((rule) => cloneMutableValue(rule)),
   getGlobalMetadataWeakMap<Function, ClassValidationRule[]>(metadataKeys.classValidation),
@@ -82,10 +86,7 @@ function getInheritedStoredDtoValidationMap(target: object): Map<MetadataPropert
 
     for (const [propertyKey, rules] of stored) {
       const existing = merged.get(propertyKey) ?? [];
-      merged.set(propertyKey, [
-        ...existing,
-        ...rules.map((rule) => cloneMutableValue(rule)),
-      ]);
+      merged.set(propertyKey, [...existing, ...rules.map((rule) => cloneMutableValue(rule))]);
     }
   }
 
@@ -100,12 +101,19 @@ function getStandardDtoBindingMap(target: object): Map<MetadataPropertyKey, Stan
   return getStandardConstructorMetadataMap<StandardDtoBindingRecord>(target, standardMetadataKeys.dtoFieldBinding);
 }
 
-function getStandardDtoValidationMap(target: object): Map<MetadataPropertyKey, StandardDtoValidationRecord> | undefined {
-  return getStandardConstructorMetadataMap<StandardDtoValidationRecord>(target, standardMetadataKeys.dtoFieldValidation);
+function getStandardDtoValidationMap(
+  target: object,
+): Map<MetadataPropertyKey, StandardDtoValidationRecord> | undefined {
+  return getStandardConstructorMetadataMap<StandardDtoValidationRecord>(
+    target,
+    standardMetadataKeys.dtoFieldValidation,
+  );
 }
 
 function getStandardClassValidationRules(target: Function): ClassValidationRule[] | undefined {
-  const rules = getStandardMetadataBag(target)?.[standardMetadataKeys.classValidation] as ClassValidationRule[] | undefined;
+  const rules = getStandardMetadataBag(target)?.[standardMetadataKeys.classValidation] as
+    | ClassValidationRule[]
+    | undefined;
 
   return rules ? rules.map((rule) => cloneMutableValue(rule)) : undefined;
 }
@@ -119,7 +127,10 @@ function getStandardClassValidationRules(target: Function): ClassValidationRule[
  * @param propertyKey DTO field whose binding is resolved.
  * @returns A fresh mutable binding record, or undefined when no source is resolved.
  */
-export function getDtoFieldBindingMetadata(target: object, propertyKey: MetadataPropertyKey): DtoFieldBindingMetadata | undefined {
+export function getDtoFieldBindingMetadata(
+  target: object,
+  propertyKey: MetadataPropertyKey,
+): DtoFieldBindingMetadata | undefined {
   const stored = getInheritedStoredDtoBindingMap(target).get(propertyKey);
   const standard = getStandardDtoBindingMap(target)?.get(propertyKey);
   const source = stored?.source ?? standard?.source;
@@ -199,8 +210,9 @@ export function appendClassValidationRule(target: Function, rule: ClassValidatio
 export function getDtoBindingSchema(dto: Constructor): DtoBindingSchemaEntry[] {
   const stored = getInheritedStoredDtoBindingMap(dto.prototype);
   const standard =
-    (getStandardMetadataBag(dto)?.[standardMetadataKeys.dtoFieldBinding] as Map<MetadataPropertyKey, StandardDtoBindingRecord> | undefined) ??
-    new Map<MetadataPropertyKey, StandardDtoBindingRecord>();
+    (getStandardMetadataBag(dto)?.[standardMetadataKeys.dtoFieldBinding] as
+      | Map<MetadataPropertyKey, StandardDtoBindingRecord>
+      | undefined) ?? new Map<MetadataPropertyKey, StandardDtoBindingRecord>();
   const keys = mergeMetadataPropertyKeys(stored, standard);
 
   return keys.flatMap((propertyKey) => {
@@ -212,19 +224,19 @@ export function getDtoBindingSchema(dto: Constructor): DtoBindingSchemaEntry[] {
       return [];
     }
 
-      const converter = storedEntry?.converter ?? standardEntry?.converter;
+    const converter = storedEntry?.converter ?? standardEntry?.converter;
 
-      return [
-        {
-          propertyKey,
-          metadata: {
-            ...(converter === undefined ? {} : { converter }),
-            key: storedEntry?.key ?? standardEntry?.key,
-            optional: storedEntry?.optional ?? standardEntry?.optional,
-            source,
-          },
+    return [
+      {
+        propertyKey,
+        metadata: {
+          ...(converter === undefined ? {} : { converter }),
+          key: storedEntry?.key ?? standardEntry?.key,
+          optional: storedEntry?.optional ?? standardEntry?.optional,
+          source,
         },
-      ];
+      },
+    ];
   });
 }
 
@@ -237,14 +249,14 @@ export function getDtoBindingSchema(dto: Constructor): DtoBindingSchemaEntry[] {
  * @param propertyKey DTO field whose validation rules are collected.
  * @returns A fresh array of cloned rules, empty when neither source provides rules.
  */
-export function getDtoFieldValidationRules(target: object, propertyKey: MetadataPropertyKey): readonly DtoFieldValidationRule[] {
+export function getDtoFieldValidationRules(
+  target: object,
+  propertyKey: MetadataPropertyKey,
+): readonly DtoFieldValidationRule[] {
   const stored = getInheritedStoredDtoValidationMap(target).get(propertyKey) ?? [];
   const standard = getStandardDtoValidationMap(target)?.get(propertyKey) ?? [];
 
-  return [
-    ...standard.map((rule) => cloneMutableValue(rule)),
-    ...stored.map((rule) => cloneMutableValue(rule)),
-  ];
+  return [...standard.map((rule) => cloneMutableValue(rule)), ...stored.map((rule) => cloneMutableValue(rule))];
 }
 
 /**
@@ -258,7 +270,8 @@ export function getDtoFieldValidationRules(target: object, propertyKey: Metadata
  */
 export function getDtoValidationSchema(dto: Constructor): DtoValidationSchemaEntry[] {
   const stored = getInheritedStoredDtoValidationMap(dto.prototype);
-  const standard = getStandardDtoValidationMap(dto.prototype) ?? new Map<MetadataPropertyKey, StandardDtoValidationRecord>();
+  const standard =
+    getStandardDtoValidationMap(dto.prototype) ?? new Map<MetadataPropertyKey, StandardDtoValidationRecord>();
   const keys = mergeMetadataPropertyKeys(stored, standard);
 
   return keys.flatMap((propertyKey) => {

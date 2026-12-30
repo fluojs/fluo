@@ -83,7 +83,14 @@ describe('multi alias providers (#4017)', () => {
     }
     const container = new Container().register(
       { provide: Plugin, useClass: Plugin, scope: 'request' },
-      { provide: token, useFactory: () => { constructions += 1; return 'first'; }, multi: true },
+      {
+        provide: token,
+        useFactory: () => {
+          constructions += 1;
+          return 'first';
+        },
+        multi: true,
+      },
       { provide: token, useExisting: Plugin, multi: true },
       { provide: Consumer, useClass: Consumer, inject: [token] },
     );
@@ -108,7 +115,14 @@ describe('multi alias providers (#4017)', () => {
     }
     const container = new Container().register(
       { provide: '', useClass: Plugin, scope: 'request' },
-      { provide: token, useFactory: () => { constructions += 1; return 'first'; }, multi: true },
+      {
+        provide: token,
+        useFactory: () => {
+          constructions += 1;
+          return 'first';
+        },
+        multi: true,
+      },
       { provide: token, useExisting: '', multi: true },
       { provide: Consumer, useClass: Consumer, inject: [token] },
     );
@@ -134,7 +148,8 @@ describe('multi alias providers (#4017)', () => {
     class First {}
     class Second {}
     const container = new Container().register(
-      First, Second,
+      First,
+      Second,
       { provide: token, useValue: 'old-first', multi: true },
       { provide: token, useValue: 'old-second', multi: true },
     );
@@ -156,10 +171,9 @@ describe('multi alias providers (#4017)', () => {
     class Plugin {}
     const container = new Container().register(Plugin, { provide: token, useValue: 'original', multi: true });
 
-    expect(() => container.override(
-      { provide: token, useExisting: Plugin, multi: true },
-      { provide: token, useValue: 'single' },
-    )).toThrow(DuplicateProviderError);
+    expect(() =>
+      container.override({ provide: token, useExisting: Plugin, multi: true }, { provide: token, useValue: 'single' }),
+    ).toThrow(DuplicateProviderError);
 
     await expect(container.resolve(token)).resolves.toEqual(['original']);
   });

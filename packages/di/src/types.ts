@@ -1,4 +1,11 @@
-import type { Constructor, ForwardRefToken, InjectionToken, MaybePromise, OptionalInjectToken, Token } from '@fluojs/core';
+import type {
+  Constructor,
+  ForwardRefToken,
+  InjectionToken,
+  MaybePromise,
+  OptionalInjectToken,
+  Token,
+} from '@fluojs/core';
 
 export type { ForwardRefToken, OptionalInjectToken } from '@fluojs/core';
 
@@ -133,7 +140,12 @@ export class ForwardRef {
  * @returns `true` when the value carries the ForwardRef marker.
  */
 export function isForwardRef(value: unknown): value is ForwardRefToken {
-  return typeof value === 'object' && value !== null && '__forwardRef__' in value && (value as ForwardRefToken).__forwardRef__ === true;
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    '__forwardRef__' in value &&
+    (value as ForwardRefToken).__forwardRef__ === true
+  );
 }
 
 /**
@@ -160,5 +172,10 @@ export class Optional {
  * @returns `true` when the value wraps an optional token.
  */
 export function isOptionalToken(value: unknown): value is OptionalInjectToken {
-  return typeof value === 'object' && value !== null && '__optional__' in value && (value as OptionalInjectToken).__optional__ === true;
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    '__optional__' in value &&
+    (value as OptionalInjectToken).__optional__ === true
+  );
 }

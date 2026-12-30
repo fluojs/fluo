@@ -20,7 +20,9 @@ import * as pipeline from '@fluojs/core/request-pipeline';
 import * as di from '@fluojs/di';
 import * as diInternal from '@fluojs/di/internal';
 
-class Dependency { readonly value = 1; }
+class Dependency {
+  readonly value = 1;
+}
 const deferred: ForwardRefToken<Dependency> = ForwardRef.create(() => Dependency);
 const optional: OptionalInjectToken<Dependency> = Optional.create(Dependency);
 const sharedDeferred: CoreForwardRefToken<Dependency> = deferred;
@@ -31,7 +33,10 @@ const scopes: readonly ProviderScope[] = ['singleton', 'request', 'transient'];
 @Inject(...entries)
 @Scope(scopes[0]!)
 class Service {
-  constructor(readonly dependency: Dependency, readonly optionalDependency: Dependency | undefined) {}
+  constructor(
+    readonly dependency: Dependency,
+    readonly optionalDependency: Dependency | undefined,
+  ) {}
 }
 
 @Module({ global: true, providers: [Dependency, Service], exports: [Service] })

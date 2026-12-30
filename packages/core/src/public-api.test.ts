@@ -222,10 +222,12 @@ describe('@fluojs/core public API surface', () => {
 
     coreInternalApi.defineInjectionMetadata(target, 'service', { optional: true, token });
 
-    expect(coreInternalApi.getInjectionSchema(target)).toEqual([{
-      propertyKey: 'service',
-      metadata: { optional: true, token },
-    }]);
+    expect(coreInternalApi.getInjectionSchema(target)).toEqual([
+      {
+        propertyKey: 'service',
+        metadata: { optional: true, token },
+      },
+    ]);
   });
 
   it('keeps request-pipeline metadata helpers available from the documented integration seam', () => {

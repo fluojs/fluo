@@ -16,10 +16,7 @@ describe('publicToken', () => {
     const namespace = `public-token-test/${randomUUID()}`;
     const exported = core.publicToken<BlogService>(namespace);
     const imported = core.publicToken<BlogService>(namespace);
-    const container = new Container().register(
-      BlogService,
-      { provide: exported, useExisting: BlogService },
-    );
+    const container = new Container().register(BlogService, { provide: exported, useExisting: BlogService });
     try {
       // When
       const service = await container.resolve(imported);
@@ -71,7 +68,9 @@ describe('publicToken', () => {
     // Given
     const token = core.publicToken<{ readonly actor: string }>(randomUUID());
     const root = new Container().register({
-      provide: token, scope: 'request', useFactory: () => ({ actor: 'anonymous' }),
+      provide: token,
+      scope: 'request',
+      useFactory: () => ({ actor: 'anonymous' }),
     });
     const alice = root.createRequestScope().override({ provide: token, useValue: { actor: 'alice' } });
     const bob = root.createRequestScope().override({ provide: token, useValue: { actor: 'bob' } });
