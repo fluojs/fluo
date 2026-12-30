@@ -49,9 +49,9 @@ function normalizeEmailModuleOptions(options: EmailModuleOptions): NormalizedEma
   }
 
   const transport = options.transport;
-  const createTransport = isTransportFactory(transport)
-    ? (async (): Promise<EmailTransport> => transport.create())
-    : (async (): Promise<EmailTransport> => transport as EmailTransport);
+  const createTransport: NormalizedEmailModuleOptions['transport']['create'] = isTransportFactory(transport)
+    ? async () => transport.create()
+    : async () => transport as EmailTransport;
 
   return {
     defaultFrom: normalizeAddress(options.defaultFrom),
@@ -63,7 +63,7 @@ function normalizeEmailModuleOptions(options: EmailModuleOptions): NormalizedEma
     transport: {
       create: createTransport,
       kind: isTransportFactory(transport) ? transport.kind?.trim() || 'custom-factory' : 'custom-instance',
-      ownsResources: isTransportFactory(transport) ? transport.ownsResources ?? true : false,
+      ownsResources: isTransportFactory(transport) ? (transport.ownsResources ?? true) : false,
     },
     verifyOnModuleInit: options.verifyOnModuleInit ?? false,
   };
@@ -126,16 +126,16 @@ export class EmailModule {
    * @returns A module definition that exports {@link EmailService}, {@link EmailChannel}, and {@link EMAIL_CHANNEL} globally by default or only to explicit importers when `options.global` is `false`.
    *
    * @example
-    * ```ts
-    * EmailModule.forRoot({
-    *   defaultFrom: 'noreply@example.com',
-    *   transport: {
-    *     kind: 'example-transport',
-    *     create: async () => exampleTransport,
-    *   },
-    * });
-    * ```
-    */
+   * ```ts
+   * EmailModule.forRoot({
+   *   defaultFrom: 'noreply@example.com',
+   *   transport: {
+   *     kind: 'example-transport',
+   *     create: async () => exampleTransport,
+   *   },
+   * });
+   * ```
+   */
   static forRoot(options: EmailModuleOptions): ModuleType {
     return buildEmailModule(options);
   }
@@ -147,18 +147,18 @@ export class EmailModule {
    * @returns A module definition that resolves async options independently for each active application container and exports its providers globally by default or only to explicit importers when `options.global` is `false`.
    *
    * @example
-    * ```ts
-    * EmailModule.forRootAsync({
-    *   inject: [ConfigService],
-    *   useFactory: (config) => ({
-    *     defaultFrom: config.mail.from,
-    *     transport: {
-    *       kind: config.mail.kind,
-    *       create: () => config.mail.transport,
-    *     },
-    *   }),
-    * });
-    * ```
+   * ```ts
+   * EmailModule.forRootAsync({
+   *   inject: [ConfigService],
+   *   useFactory: (config) => ({
+   *     defaultFrom: config.mail.from,
+   *     transport: {
+   *       kind: config.mail.kind,
+   *       create: () => config.mail.transport,
+   *     },
+   *   }),
+   * });
+   * ```
    */
   static forRootAsync(options: EmailAsyncModuleOptions): ModuleType {
     return buildEmailModuleAsync(options);

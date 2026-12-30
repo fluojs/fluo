@@ -64,7 +64,11 @@ function createHealth(input: EmailStatusAdapterInput): PlatformHealthReport {
     };
   }
 
-  if (input.lifecycleState === 'created' || input.lifecycleState === 'starting' || input.lifecycleState === 'stopping') {
+  if (
+    input.lifecycleState === 'created' ||
+    input.lifecycleState === 'starting' ||
+    input.lifecycleState === 'stopping'
+  ) {
     return {
       reason: 'Email transport is transitioning lifecycle state.',
       status: 'degraded',

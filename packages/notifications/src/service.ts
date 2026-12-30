@@ -6,10 +6,7 @@ import {
   NotificationQueueNotConfiguredError,
   NotificationQueueResultIntegrityError,
 } from './errors.js';
-import {
-  createNotificationDispatchSnapshot,
-  createNotificationLifecycleEventSnapshot,
-} from './snapshots.js';
+import { createNotificationDispatchSnapshot, createNotificationLifecycleEventSnapshot } from './snapshots.js';
 import { createNotificationsPlatformStatusSnapshot } from './status.js';
 import { NOTIFICATION_CHANNELS, NOTIFICATIONS_OPTIONS } from './tokens.js';
 import type {
@@ -142,7 +139,9 @@ export class NotificationsService {
     }
 
     try {
-      const delivery = await channel.send(createNotificationDispatchSnapshot(dispatchNotification), { signal: options.signal });
+      const delivery = await channel.send(createNotificationDispatchSnapshot(dispatchNotification), {
+        signal: options.signal,
+      });
       const status = delivery.status ?? 'delivered';
       const result: NotificationDispatchResult = {
         channel: dispatchNotification.channel,
@@ -245,7 +244,10 @@ export class NotificationsService {
 
       try {
         throwIfAborted(options.signal);
-        const ids = validateQueueBatchDeliveryIds(await queue.enqueueMany(jobs, { signal: options.signal }), admittedJobCount);
+        const ids = validateQueueBatchDeliveryIds(
+          await queue.enqueueMany(jobs, { signal: options.signal }),
+          admittedJobCount,
+        );
         results = dispatchNotifications.map((notification, index) => {
           const deliveryId = ids[index];
 
@@ -266,7 +268,12 @@ export class NotificationsService {
 
       for (let index = 0; index < dispatchNotifications.length; index += 1) {
         const notification = dispatchNotifications[index];
-        await this.publishLifecycleEventBestEffort('notification.dispatch.queued', notification, options, results[index]?.deliveryId);
+        await this.publishLifecycleEventBestEffort(
+          'notification.dispatch.queued',
+          notification,
+          options,
+          results[index]?.deliveryId,
+        );
       }
 
       return {
@@ -301,7 +308,7 @@ export class NotificationsService {
     return {
       failed: failures.length,
       failures,
-        queued: results.filter((result) => result.status === 'queued').length,
+      queued: results.filter((result) => result.status === 'queued').length,
       results,
       succeeded: results.length,
     };
@@ -322,7 +329,9 @@ export class NotificationsService {
     });
   }
 
-  private createQueueJob<TRequest extends NotificationDispatchRequest>(notification: TRequest): NotificationsQueueJob<TRequest> {
+  private createQueueJob<TRequest extends NotificationDispatchRequest>(
+    notification: TRequest,
+  ): NotificationsQueueJob<TRequest> {
     return {
       channel: notification.channel,
       id: this.createQueueJobId(notification),
@@ -407,12 +416,13 @@ export class NotificationsService {
     const event = createNotificationLifecycleEventSnapshot({
       channel: notification.channel,
       deliveryId,
-      error: error instanceof Error
-        ? {
-            message: error.message,
-            name: error.name,
-          }
-        : undefined,
+      error:
+        error instanceof Error
+          ? {
+              message: error.message,
+              name: error.name,
+            }
+          : undefined,
       name,
       notification,
       occurredAt: new Date().toISOString(),
@@ -541,16 +551,22 @@ export class NotificationsService {
         };
 
         if (!(options.continueOnError ?? false)) {
-          await this.publishFailureLifecycleEvents(notifications.slice(index), options, error, requestedPublicationResults.slice(index));
+          await this.publishFailureLifecycleEvents(
+            notifications.slice(index),
+            options,
+            error,
+            requestedPublicationResults.slice(index),
+          );
           throw error;
         }
 
         try {
           await this.publishFailureLifecycleEvent(notification, options, error, requestedPublicationResults[index]);
         } catch (publicationError) {
-          failure.error = publicationError instanceof Error
-            ? publicationError
-            : createLifecyclePublicationFailureError(error, publicationError);
+          failure.error =
+            publicationError instanceof Error
+              ? publicationError
+              : createLifecyclePublicationFailureError(error, publicationError);
         }
 
         failures.push(failure);
@@ -573,18 +589,27 @@ function throwIfAborted(signal: AbortSignal | undefined): void {
 
 function validateQueueBatchDeliveryIds(value: unknown, expectedCount: number): readonly string[] {
   if (!Array.isArray(value)) {
-    throw createQueueResultIntegrityError('enqueueMany', `expected ${expectedCount} queue ids but received a non-array result`);
+    throw createQueueResultIntegrityError(
+      'enqueueMany',
+      `expected ${expectedCount} queue ids but received a non-array result`,
+    );
   }
 
   const descriptors = Object.getOwnPropertyDescriptors(value);
   const lengthDescriptor = Object.getOwnPropertyDescriptor(value, 'length');
 
   if (!isOwnDataPropertyDescriptor(lengthDescriptor)) {
-    throw createQueueResultIntegrityError('enqueueMany', `expected ${expectedCount} queue ids but received an invalid length descriptor`);
+    throw createQueueResultIntegrityError(
+      'enqueueMany',
+      `expected ${expectedCount} queue ids but received an invalid length descriptor`,
+    );
   }
 
   if (lengthDescriptor.value !== expectedCount) {
-    throw createQueueResultIntegrityError('enqueueMany', `expected ${expectedCount} queue ids but received ${String(lengthDescriptor.value)}`);
+    throw createQueueResultIntegrityError(
+      'enqueueMany',
+      `expected ${expectedCount} queue ids but received ${String(lengthDescriptor.value)}`,
+    );
   }
 
   const ids: string[] = [];
@@ -615,10 +640,12 @@ function validateQueueBatchDeliveryIds(value: unknown, expectedCount: number): r
 function isOwnDataPropertyDescriptor(
   descriptor: PropertyDescriptor | undefined,
 ): descriptor is PropertyDescriptor & { value: unknown } {
-  return descriptor !== undefined
-    && Object.hasOwn(descriptor, 'value')
-    && !Object.hasOwn(descriptor, 'get')
-    && !Object.hasOwn(descriptor, 'set');
+  return (
+    descriptor !== undefined &&
+    Object.hasOwn(descriptor, 'value') &&
+    !Object.hasOwn(descriptor, 'get') &&
+    !Object.hasOwn(descriptor, 'set')
+  );
 }
 
 function validateQueueDeliveryId(value: unknown): string {
@@ -636,7 +663,10 @@ function createQueueResultIntegrityError(
   return new NotificationQueueResultIntegrityError(operation, message);
 }
 
-function createLifecyclePublicationFailureError(dispatchError: unknown, ...publicationErrors: unknown[]): AggregateError {
+function createLifecyclePublicationFailureError(
+  dispatchError: unknown,
+  ...publicationErrors: unknown[]
+): AggregateError {
   const primaryMessage = dispatchError instanceof Error ? dispatchError.message : 'Notification dispatch failed.';
 
   return new AggregateError(

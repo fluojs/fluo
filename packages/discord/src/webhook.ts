@@ -61,11 +61,7 @@ function parseWebhookUrl(webhookUrl: string): URL {
   }
 }
 
-function resolveWebhookUrl(
-  webhookUrl: URL,
-  message: NormalizedDiscordMessage,
-  wait: boolean,
-): string {
+function resolveWebhookUrl(webhookUrl: URL, message: NormalizedDiscordMessage, wait: boolean): string {
   const url = new URL(webhookUrl.toString());
   url.searchParams.set('wait', String(wait));
 

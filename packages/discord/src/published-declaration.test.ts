@@ -80,11 +80,9 @@ describe('@fluojs/discord published declaration surface', () => {
     // Given: the cold-built declaration text consumed by published TypeScript users.
     const declarationText = readFileSync(declarationTypesPath, 'utf8');
     const payload = getDiscordNotificationPayloadDeclaration(declarationText);
-    const payloadText = ts.createPrinter({ removeComments: true }).printNode(
-      ts.EmitHint.Unspecified,
-      payload,
-      payload.getSourceFile(),
-    );
+    const payloadText = ts
+      .createPrinter({ removeComments: true })
+      .printNode(ts.EmitHint.Unspecified, payload, payload.getSourceFile());
     const propertyNames = payload.members
       .filter(ts.isPropertySignature)
       .map((property) => property.name?.getText(payload.getSourceFile()));

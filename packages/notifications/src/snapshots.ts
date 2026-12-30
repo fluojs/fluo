@@ -32,19 +32,17 @@ export function createNotificationDispatchSnapshot<TRequest extends Notification
  * @returns The immutable lifecycle event snapshot.
  * @internal
  */
-export function createNotificationLifecycleEventSnapshot<TRequest extends NotificationDispatchRequest>(
-  event: {
-    channel: string;
-    deliveryId?: string;
-    error?: {
-      message: string;
-      name: string;
-    };
-    name: NotificationLifecycleEvent<TRequest>['name'];
-    notification: TRequest;
-    occurredAt: string;
-  },
-): NotificationLifecycleEvent<TRequest> {
+export function createNotificationLifecycleEventSnapshot<TRequest extends NotificationDispatchRequest>(event: {
+  channel: string;
+  deliveryId?: string;
+  error?: {
+    message: string;
+    name: string;
+  };
+  name: NotificationLifecycleEvent<TRequest>['name'];
+  notification: TRequest;
+  occurredAt: string;
+}): NotificationLifecycleEvent<TRequest> {
   return freezeSnapshot(
     createLifecycleSnapshot(event, new Map<object, object>()),
   ) as NotificationLifecycleEvent<TRequest>;
@@ -231,10 +229,7 @@ function createLifecycleSnapshot<T>(value: T, seen: Map<object, object>): Notifi
     seen.set(value, snapshot);
 
     for (const [key, entry] of value) {
-      snapshot.entries.push([
-        createLifecycleSnapshot(key, seen),
-        createLifecycleSnapshot(entry, seen),
-      ]);
+      snapshot.entries.push([createLifecycleSnapshot(key, seen), createLifecycleSnapshot(entry, seen)]);
     }
 
     return snapshot as NotificationSnapshotMap<unknown, unknown> as NotificationSnapshot<T>;
@@ -326,8 +321,8 @@ function assertSnapshotObjectIsDataOnly(value: object): void {
   const prototype = Object.getPrototypeOf(value);
 
   if (
-    (Array.isArray(value) && prototype !== Array.prototype)
-    || (!Array.isArray(value) && prototype !== null && prototype !== Object.prototype)
+    (Array.isArray(value) && prototype !== Array.prototype) ||
+    (!Array.isArray(value) && prototype !== null && prototype !== Object.prototype)
   ) {
     throw new TypeError('Notification snapshots only support data properties on plain objects.');
   }

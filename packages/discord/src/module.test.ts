@@ -252,15 +252,27 @@ describe('DiscordModule', () => {
       let reportShutdownStarted = (): void => {
         throw new Error('Shutdown-start resolver was not initialized.');
       };
-      const rendering = new Promise<void>((resolve) => { releaseRendering = resolve; });
-      const delivery = new Promise<void>((resolve) => { releaseDelivery = resolve; });
-      const renderingStarted = new Promise<void>((resolve) => { reportRenderingStarted = resolve; });
-      const deliveryStarted = new Promise<void>((resolve) => { reportDeliveryStarted = resolve; });
-      const shutdownStarted = new Promise<void>((resolve) => { reportShutdownStarted = resolve; });
+      const rendering = new Promise<void>((resolve) => {
+        releaseRendering = resolve;
+      });
+      const delivery = new Promise<void>((resolve) => {
+        releaseDelivery = resolve;
+      });
+      const renderingStarted = new Promise<void>((resolve) => {
+        reportRenderingStarted = resolve;
+      });
+      const deliveryStarted = new Promise<void>((resolve) => {
+        reportDeliveryStarted = resolve;
+      });
+      const shutdownStarted = new Promise<void>((resolve) => {
+        reportShutdownStarted = resolve;
+      });
       const close = vi.fn(async () => {
-        expect(events).toEqual(outcome === 'renderer-rejection'
-          ? ['render-start', 'render-end']
-          : ['render-start', 'render-end', 'send-start', 'send-end']);
+        expect(events).toEqual(
+          outcome === 'renderer-rejection'
+            ? ['render-start', 'render-end']
+            : ['render-start', 'render-end', 'send-start', 'send-end'],
+        );
         events.push('close');
       });
       class AppModule {}
@@ -316,9 +328,10 @@ describe('DiscordModule', () => {
         return shutdown;
       });
       const dispatch = notifications.dispatch({ channel: 'discord', payload: {}, template: 'deploy.finished' });
-      const dispatchResult = outcome === 'success'
-        ? expect(dispatch).resolves.toMatchObject({ deliveryId: 'graph-drained', status: 'delivered' })
-        : expect(dispatch).rejects.toBe(failure);
+      const dispatchResult =
+        outcome === 'success'
+          ? expect(dispatch).resolves.toMatchObject({ deliveryId: 'graph-drained', status: 'delivered' })
+          : expect(dispatch).rejects.toBe(failure);
       let shutdown: Promise<void> | undefined;
 
       try {
@@ -326,8 +339,9 @@ describe('DiscordModule', () => {
         shutdown = app.close();
         await shutdownStarted;
 
-        await expect(notifications.dispatch({ channel: 'discord', payload: { content: 'too late' } }))
-          .rejects.toBeInstanceOf(DiscordTransportError);
+        await expect(
+          notifications.dispatch({ channel: 'discord', payload: { content: 'too late' } }),
+        ).rejects.toBeInstanceOf(DiscordTransportError);
         expect(events).toEqual(['render-start']);
         expect(close).not.toHaveBeenCalled();
         releaseRendering();
@@ -576,7 +590,10 @@ describe('DiscordModule', () => {
       },
     });
 
-    container.register({ provide: DISCORD_CONFIG as Token<string>, useValue: 'thread-release' }, ...moduleProviders(moduleType));
+    container.register(
+      { provide: DISCORD_CONFIG as Token<string>, useValue: 'thread-release' },
+      ...moduleProviders(moduleType),
+    );
 
     const service = await container.resolve(DiscordService);
     const channel = await container.resolve(DiscordChannel);
@@ -984,9 +1001,7 @@ describe('DiscordModule', () => {
         fetch: vi.fn<DiscordFetchLike>(),
         webhookUrl: 'not-a-valid-webhook-url',
       }),
-    ).toThrowError(
-      new DiscordConfigurationError('Discord webhook transport requires a valid absolute `webhookUrl`.'),
-    );
+    ).toThrowError(new DiscordConfigurationError('Discord webhook transport requires a valid absolute `webhookUrl`.'));
   });
 
   it('rejects sends before module bootstrap marks the transport ready', async () => {
@@ -1151,9 +1166,9 @@ describe('DiscordModule', () => {
     const service = await container.resolve(DiscordService);
     await service.onModuleInit();
 
-    await expect(service.sendMany([{ content: 'ok-1' }, { content: 'fail-2' }, { content: 'ok-3' }])).rejects.toThrowError(
-      'provider rejected fail-2',
-    );
+    await expect(
+      service.sendMany([{ content: 'ok-1' }, { content: 'fail-2' }, { content: 'ok-3' }]),
+    ).rejects.toThrowError('provider rejected fail-2');
     expect(transport.sent).toEqual(['ok-1', 'fail-2']);
   });
 
@@ -1356,115 +1371,130 @@ describe('DiscordModule', () => {
     expect(transport.verifyCalls).toBe(0);
   });
 
-  it.each((['forRoot', 'forRootAsync'] as const).flatMap((registration) => [
-    {},
-    { create: false },
-    { create: undefined },
-    { create: null },
-    { create: 'not-a-factory' },
-    { create: 42 },
-    { create: {} },
-  ].map((fields) => ({ fields, registration }))))('$registration preserves direct transport ownership with non-callable create: $fields', async ({ fields, registration }) => {
-    const transport = Object.assign(new PassiveTransport(), fields, {
-      kind: 'misleading-factory',
-      ownsResources: true,
-    });
-    const container = new Container();
-    const options = {
-      defaultThreadId: 'thread-owned-by-app',
-      transport,
-      verifyOnModuleInit: true,
-    };
-    const moduleType = registration === 'forRoot'
-      ? DiscordModule.forRoot(options)
-      : DiscordModule.forRootAsync({ useFactory: async () => options });
+  it.each(
+    (['forRoot', 'forRootAsync'] as const).flatMap((registration) =>
+      [
+        {},
+        { create: false },
+        { create: undefined },
+        { create: null },
+        { create: 'not-a-factory' },
+        { create: 42 },
+        { create: {} },
+      ].map((fields) => ({ fields, registration })),
+    ),
+  )(
+    '$registration preserves direct transport ownership with non-callable create: $fields',
+    async ({ fields, registration }) => {
+      const transport = Object.assign(new PassiveTransport(), fields, {
+        kind: 'misleading-factory',
+        ownsResources: true,
+      });
+      const container = new Container();
+      const options = {
+        defaultThreadId: 'thread-owned-by-app',
+        transport,
+        verifyOnModuleInit: true,
+      };
+      const moduleType =
+        registration === 'forRoot'
+          ? DiscordModule.forRoot(options)
+          : DiscordModule.forRootAsync({ useFactory: async () => options });
 
-    container.register(...moduleProviders(moduleType));
-    const service = await container.resolve(DiscordService);
+      container.register(...moduleProviders(moduleType));
+      const service = await container.resolve(DiscordService);
 
-    await service.onModuleInit();
-    expect(service.createPlatformStatusSnapshot()).toMatchObject({
-      details: {
-        lifecycleState: 'ready',
-        transportKind: 'custom-instance',
-        verifiedOnModuleInit: true,
-      },
-      ownership: {
-        externallyManaged: true,
-        ownsResources: false,
-      },
-      readiness: { critical: true, status: 'ready' },
-    });
+      await service.onModuleInit();
+      expect(service.createPlatformStatusSnapshot()).toMatchObject({
+        details: {
+          lifecycleState: 'ready',
+          transportKind: 'custom-instance',
+          verifiedOnModuleInit: true,
+        },
+        ownership: {
+          externallyManaged: true,
+          ownsResources: false,
+        },
+        readiness: { critical: true, status: 'ready' },
+      });
 
-    await service.send({ content: 'App-owned transport' });
-    await service.onApplicationShutdown();
+      await service.send({ content: 'App-owned transport' });
+      await service.onApplicationShutdown();
 
-    expect(transport.sent).toEqual(['App-owned transport']);
-    expect(transport.closeCalls).toBe(0);
-    expect(transport.verifyCalls).toBe(1);
-    expect(service.createPlatformStatusSnapshot()).toMatchObject({
-      details: { lifecycleState: 'stopped' },
-      ownership: {
-        externallyManaged: true,
-        ownsResources: false,
-      },
-      readiness: {
-        reason: 'Discord transport is shutting down or already stopped.',
-        status: 'not-ready',
-      },
-    });
+      expect(transport.sent).toEqual(['App-owned transport']);
+      expect(transport.closeCalls).toBe(0);
+      expect(transport.verifyCalls).toBe(1);
+      expect(service.createPlatformStatusSnapshot()).toMatchObject({
+        details: { lifecycleState: 'stopped' },
+        ownership: {
+          externallyManaged: true,
+          ownsResources: false,
+        },
+        readiness: {
+          reason: 'Discord transport is shutting down or already stopped.',
+          status: 'not-ready',
+        },
+      });
 
-    await expect(service.send({ content: 'After shutdown' })).rejects.toThrowError(
-      new DiscordTransportError('Discord transport is shutting down or already stopped.'),
-    );
-    expect(transport.sent).toEqual(['App-owned transport']);
-  });
+      await expect(service.send({ content: 'After shutdown' })).rejects.toThrowError(
+        new DiscordTransportError('Discord transport is shutting down or already stopped.'),
+      );
+      expect(transport.sent).toEqual(['App-owned transport']);
+    },
+  );
 
-  it.each((['forRoot', 'forRootAsync'] as const).flatMap((registration) => [
-    { metadata: {}, expectedKind: 'custom-factory', expectedOwnership: true },
-    { metadata: { kind: ' receiver-factory ', ownsResources: false }, expectedKind: 'receiver-factory', expectedOwnership: false },
-    { metadata: { kind: '   ', ownsResources: true }, expectedKind: 'custom-factory', expectedOwnership: true },
-  ].map((entry) => ({ ...entry, registration }))))('$registration prefers callable create over send with factory metadata: $metadata', async ({
-    metadata,
-    expectedKind,
-    expectedOwnership,
-    registration,
-  }) => {
-    const created = new PassiveTransport();
-    const create = vi.fn(function(this: { created: DiscordTransport }) {
-      return this.created;
-    });
-    const factory = Object.assign(new PassiveTransport(), { create, created }, metadata);
-    const options = { transport: factory };
-    const moduleType = registration === 'forRoot'
-      ? DiscordModule.forRoot(options)
-      : DiscordModule.forRootAsync({ useFactory: async () => options });
-    const container = new Container();
-    container.register(...moduleProviders(moduleType));
-    const service = await container.resolve(DiscordService);
+  it.each(
+    (['forRoot', 'forRootAsync'] as const).flatMap((registration) =>
+      [
+        { metadata: {}, expectedKind: 'custom-factory', expectedOwnership: true },
+        {
+          metadata: { kind: ' receiver-factory ', ownsResources: false },
+          expectedKind: 'receiver-factory',
+          expectedOwnership: false,
+        },
+        { metadata: { kind: '   ', ownsResources: true }, expectedKind: 'custom-factory', expectedOwnership: true },
+      ].map((entry) => ({ ...entry, registration })),
+    ),
+  )(
+    '$registration prefers callable create over send with factory metadata: $metadata',
+    async ({ metadata, expectedKind, expectedOwnership, registration }) => {
+      const created = new PassiveTransport();
+      const create = vi.fn(function (this: { created: DiscordTransport }) {
+        return this.created;
+      });
+      const factory = Object.assign(new PassiveTransport(), { create, created }, metadata);
+      const options = { transport: factory };
+      const moduleType =
+        registration === 'forRoot'
+          ? DiscordModule.forRoot(options)
+          : DiscordModule.forRootAsync({ useFactory: async () => options });
+      const container = new Container();
+      container.register(...moduleProviders(moduleType));
+      const service = await container.resolve(DiscordService);
 
-    await service.onModuleInit();
-    await service.send({ content: 'Factory-created transport' });
+      await service.onModuleInit();
+      await service.send({ content: 'Factory-created transport' });
 
-    expect(create).toHaveBeenCalledOnce();
-    expect(create.mock.contexts).toEqual([factory]);
-    expect(factory.sent).toEqual([]);
-    expect(created.sent).toEqual(['Factory-created transport']);
-    expect(service.createPlatformStatusSnapshot()).toMatchObject({
-      details: { lifecycleState: 'ready', transportKind: expectedKind },
-      ownership: { externallyManaged: !expectedOwnership, ownsResources: expectedOwnership },
-      readiness: { status: 'ready' },
-    });
+      expect(create).toHaveBeenCalledOnce();
+      expect(create.mock.contexts).toEqual([factory]);
+      expect(factory.sent).toEqual([]);
+      expect(created.sent).toEqual(['Factory-created transport']);
+      expect(service.createPlatformStatusSnapshot()).toMatchObject({
+        details: { lifecycleState: 'ready', transportKind: expectedKind },
+        ownership: { externallyManaged: !expectedOwnership, ownsResources: expectedOwnership },
+        readiness: { status: 'ready' },
+      });
 
-    await service.onApplicationShutdown();
+      await service.onApplicationShutdown();
 
-    expect(created.closeCalls).toBe(expectedOwnership ? 1 : 0);
-    expect(factory.closeCalls).toBe(0);
-    expect(service.createPlatformStatusSnapshot()).toMatchObject({
-      details: { lifecycleState: 'stopped' },
-      readiness: { status: 'not-ready' },
-    });
-  });
+      expect(created.closeCalls).toBe(expectedOwnership ? 1 : 0);
+      expect(factory.closeCalls).toBe(0);
+      expect(service.createPlatformStatusSnapshot()).toMatchObject({
+        details: { lifecycleState: 'stopped' },
+        readiness: { status: 'not-ready' },
+      });
+    },
+  );
 
   it('rejects sends while a concurrent shutdown is still closing the transport', async () => {
     const transport = new DeferredCloseTransport();

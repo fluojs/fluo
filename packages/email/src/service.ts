@@ -34,7 +34,9 @@ function normalizeAddress(address: EmailAddressLike): EmailAddress {
   };
 }
 
-function normalizeAddressList(value: EmailAddressLike | readonly EmailAddressLike[] | undefined): NormalizedEmailAddressList {
+function normalizeAddressList(
+  value: EmailAddressLike | readonly EmailAddressLike[] | undefined,
+): NormalizedEmailAddressList {
   if (!value) {
     return [];
   }

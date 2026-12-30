@@ -1,11 +1,25 @@
 /// <reference types="node" />
 
 import { spawnSync, type SpawnSyncReturns } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { dirname, join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { gunzipSync } from 'node:zlib';
-import { resolveWorkspaceBuildOrder, withWorkspaceArtifactSnapshot } from '../../../../tooling/scripts/run-workspace-build-closure.mjs';
+import {
+  resolveWorkspaceBuildOrder,
+  withWorkspaceArtifactSnapshot,
+} from '../../../../tooling/scripts/run-workspace-build-closure.mjs';
 import { builtPackage } from '../../../../tooling/testing/emitted-package.mjs';
 
 const commandTimeoutMs = 180_000;
@@ -144,13 +158,16 @@ function resolveInstalledPackage(packageName: string, workspace: string): string
 
 function packPackage(packageDirectory: string, tarballDirectory: string): string {
   const existingArchives = new Set(readdirSync(tarballDirectory));
-  const isPublishedNodemailer = JSON.parse(readFileSync(join(packageDirectory, 'package.json'), 'utf8')).name === 'nodemailer';
+  const isPublishedNodemailer =
+    JSON.parse(readFileSync(join(packageDirectory, 'package.json'), 'utf8')).name === 'nodemailer';
   // Published Nodemailer 10 already contains dist; its prepare script references unpublished build sources.
   const args = ['pack', '--json', '--pack-destination', tarballDirectory];
   if (isPublishedNodemailer) args.push('--config.ignore-scripts=true');
   const packed = runCommand('pnpm', args, packageDirectory);
   expectCommandSuccess(`pnpm pack in ${packageDirectory}`, packed);
-  const filename = readdirSync(tarballDirectory).find((entry) => entry.endsWith('.tgz') && !existingArchives.has(entry));
+  const filename = readdirSync(tarballDirectory).find(
+    (entry) => entry.endsWith('.tgz') && !existingArchives.has(entry),
+  );
   if (!filename) {
     throw new Error(`pnpm pack did not report an archive for ${packageDirectory}.`);
   }
@@ -175,7 +192,11 @@ function addPackedDependency(
  * @param nodemailerDirectory Optional independently installed Nodemailer package for peer compatibility checks.
  * @returns A disposable consumer fixture with its packed manifest and typecheck command.
  */
-export function createPackedEmailConsumer(workspace: string, observeSnapshot?: () => void, nodemailerDirectory?: string): PackedEmailConsumer {
+export function createPackedEmailConsumer(
+  workspace: string,
+  observeSnapshot?: () => void,
+  nodemailerDirectory?: string,
+): PackedEmailConsumer {
   const sandboxPath = mkdtempSync(join(tmpdir(), 'fluo-email-clean-consumer-'));
 
   try {
@@ -190,9 +211,10 @@ export function createPackedEmailConsumer(workspace: string, observeSnapshot?: (
       const manifest = readPackedManifest(emailTarballPath);
       archives[manifest.name] = `file:${emailTarballPath}`;
       for (const dependencyName of consumerDependencyNames) {
-        const directory = dependencyName === 'nodemailer' && nodemailerDirectory
-          ? nodemailerDirectory
-          : resolveInstalledPackage(dependencyName, workspace);
+        const directory =
+          dependencyName === 'nodemailer' && nodemailerDirectory
+            ? nodemailerDirectory
+            : resolveInstalledPackage(dependencyName, workspace);
         addPackedDependency(dependencyName, directory, tarballDirectory, archives);
       }
       return manifest;
@@ -210,7 +232,10 @@ export function createPackedEmailConsumer(workspace: string, observeSnapshot?: (
       join(consumerDirectory, 'package.json'),
       `${JSON.stringify({ name: 'email-clean-consumer', private: true, type: 'module', dependencies: archives }, null, 2)}\n`,
     );
-    writeFileSync(join(consumerDirectory, 'tsconfig.json'), `${JSON.stringify({ compilerOptions, include: ['src/**/*.ts'] }, null, 2)}\n`);
+    writeFileSync(
+      join(consumerDirectory, 'tsconfig.json'),
+      `${JSON.stringify({ compilerOptions, include: ['src/**/*.ts'] }, null, 2)}\n`,
+    );
     mkdirSync(join(consumerDirectory, 'src'));
     writeFileSync(
       join(consumerDirectory, 'src', 'index.ts'),
@@ -232,10 +257,20 @@ export function createPackedEmailConsumer(workspace: string, observeSnapshot?: (
 
     expectCommandSuccess(
       'offline clean consumer install',
-      runCommand('npm', ['install', '--offline', '--ignore-scripts', '--no-audit', '--no-fund', '--package-lock=false'], consumerDirectory),
+      runCommand(
+        'npm',
+        ['install', '--offline', '--ignore-scripts', '--no-audit', '--no-fund', '--package-lock=false'],
+        consumerDirectory,
+      ),
     );
-    expectCommandSuccess('clean consumer Nodemailer types', runCommand('npm', ['ls', '@types/nodemailer'], consumerDirectory));
-    expectCommandSuccess('clean consumer Nodemailer version', runCommand('npm', ['ls', 'nodemailer'], consumerDirectory));
+    expectCommandSuccess(
+      'clean consumer Nodemailer types',
+      runCommand('npm', ['ls', '@types/nodemailer'], consumerDirectory),
+    );
+    expectCommandSuccess(
+      'clean consumer Nodemailer version',
+      runCommand('npm', ['ls', 'nodemailer'], consumerDirectory),
+    );
 
     return {
       directory: consumerDirectory,
@@ -243,7 +278,11 @@ export function createPackedEmailConsumer(workspace: string, observeSnapshot?: (
       packedManifest,
       cleanup: () => rmSync(sandboxPath, { force: true, recursive: true }),
       typecheck: () => {
-        const result = runCommand(process.execPath, [join(consumerDirectory, 'node_modules', 'typescript', 'bin', 'tsc'), '--project', 'tsconfig.json'], consumerDirectory);
+        const result = runCommand(
+          process.execPath,
+          [join(consumerDirectory, 'node_modules', 'typescript', 'bin', 'tsc'), '--project', 'tsconfig.json'],
+          consumerDirectory,
+        );
         expectCommandSuccess('packed consumer typecheck', result);
         return result;
       },

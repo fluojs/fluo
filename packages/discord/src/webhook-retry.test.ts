@@ -124,7 +124,13 @@ describe('Discord webhook retries', () => {
       });
 
       const pending = transport.send(
-        { attachments: [], components: [], content: 'Retry HTTP backoff boundaries', embeds: [], threadId: 'thread-ops' },
+        {
+          attachments: [],
+          components: [],
+          content: 'Retry HTTP backoff boundaries',
+          embeds: [],
+          threadId: 'thread-ops',
+        },
         {},
       );
 
@@ -264,10 +270,7 @@ describe('Discord webhook retries', () => {
     });
 
     await expect(
-      transport.send(
-        { attachments: [], components: [], content: 'Minimum retry boundaries', embeds: [] },
-        {},
-      ),
+      transport.send({ attachments: [], components: [], content: 'Minimum retry boundaries', embeds: [] }, {}),
     ).rejects.toThrowError(
       new DiscordTransportError(
         'Discord webhook delivery failed with status 503 Service Unavailable after 1 attempt(s). Upstream response body was omitted from the caller-visible error.',
@@ -310,10 +313,7 @@ describe('Discord webhook retries', () => {
     });
 
     await expect(
-      transport.send(
-        { attachments: [], components: [], content: 'Maximum retry attempt boundary', embeds: [] },
-        {},
-      ),
+      transport.send({ attachments: [], components: [], content: 'Maximum retry attempt boundary', embeds: [] }, {}),
     ).resolves.toMatchObject({
       messageId: 'max-attempt-boundary',
       ok: true,
@@ -434,7 +434,13 @@ describe('Discord webhook retries', () => {
       });
 
       const pending = transport.send(
-        { attachments: [], components: [], content: `Retry HTTP ${String(status)}`, embeds: [], threadId: 'thread-ops' },
+        {
+          attachments: [],
+          components: [],
+          content: `Retry HTTP ${String(status)}`,
+          embeds: [],
+          threadId: 'thread-ops',
+        },
         {},
       );
       const expectation = expect(pending).resolves.toMatchObject({
@@ -544,7 +550,10 @@ describe('Discord webhook retries', () => {
     });
 
     await expect(
-      transport.send({ attachments: [], components: [], content: 'Permanent failure', embeds: [], threadId: 'thread-ops' }, {}),
+      transport.send(
+        { attachments: [], components: [], content: 'Permanent failure', embeds: [], threadId: 'thread-ops' },
+        {},
+      ),
     ).rejects.toThrowError(
       new DiscordTransportError(
         'Discord webhook delivery failed with status 400 Bad Request after 1 attempt(s). Upstream response body was omitted from the caller-visible error.',

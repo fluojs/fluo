@@ -63,7 +63,9 @@ function createAddress(address: { address: string; name?: string }): string | Ma
   return address.address;
 }
 
-function createAddressList(addresses: readonly { address: string; name?: string }[]): (string | Mail.Address)[] | undefined {
+function createAddressList(
+  addresses: readonly { address: string; name?: string }[],
+): (string | Mail.Address)[] | undefined {
   if (addresses.length === 0) {
     return undefined;
   }
@@ -102,8 +104,11 @@ function createSendMailOptions(message: NormalizedEmailMessage): Mail.Options {
 }
 
 function normalizeAddressList(value: readonly (string | Mail.Address)[] | undefined): string[] {
-  return value?.map((entry) => (typeof entry === 'string' ? entry : entry.address))
-    .filter((address) => address !== undefined) ?? [];
+  return (
+    value
+      ?.map((entry) => (typeof entry === 'string' ? entry : entry.address))
+      .filter((address) => address !== undefined) ?? []
+  );
 }
 
 /**

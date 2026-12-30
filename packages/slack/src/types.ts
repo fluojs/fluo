@@ -121,12 +121,15 @@ export interface SlackFetchResponse {
 }
 
 /** Minimal fetch-compatible function signature used by the built-in webhook transport helper. */
-export type SlackFetchLike = (input: string, init?: {
+export type SlackFetchLike = (
+  input: string,
+  init?: {
     body?: string;
     headers?: Readonly<Record<string, string>>;
     method?: string;
     signal?: AbortSignal;
-  }) => MaybePromise<SlackFetchResponse>;
+  },
+) => MaybePromise<SlackFetchResponse>;
 
 /** Options accepted by {@link createSlackWebhookTransport}. */
 export interface SlackWebhookTransportOptions {
@@ -241,7 +244,8 @@ export interface SlackModuleOptions {
 }
 
 /** Async registration options for Slack modules that derive config through DI. */
-export type SlackAsyncModuleOptions = AsyncModuleOptions<Omit<SlackModuleOptions, 'global'>> & Pick<SlackModuleOptions, 'global'>;
+export type SlackAsyncModuleOptions = AsyncModuleOptions<Omit<SlackModuleOptions, 'global'>> &
+  Pick<SlackModuleOptions, 'global'>;
 
 /** Normalized module options resolved once during module registration. */
 export interface NormalizedSlackModuleOptions {

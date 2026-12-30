@@ -111,7 +111,10 @@ test('email queue JSON round trip preserves native Uint8Array indexed bytes when
     const stored = {
       notification: {
         ...notification,
-        payload: { text: 'Invalid stored attachment', attachments: [{ filename: 'invalid.bin', content: invalidContent }] },
+        payload: {
+          text: 'Invalid stored attachment',
+          attachments: [{ filename: 'invalid.bin', content: invalidContent }],
+        },
       },
       queuedAt: '2026-11-23T00:00:00.000Z',
     };
@@ -126,7 +129,10 @@ test('email queue JSON round trip preserves native Uint8Array indexed bytes when
   await worker.handle({
     notification: {
       ...notification,
-      payload: { text: 'Valid empty wire attachment', attachments: [{ filename: 'empty.bin', content: { bytes: [] } }] },
+      payload: {
+        text: 'Valid empty wire attachment',
+        attachments: [{ filename: 'empty.bin', content: { bytes: [] } }],
+      },
     },
     queuedAt: '2026-11-23T00:00:00.000Z',
   });
@@ -169,10 +175,15 @@ test('email queue JSON round trip preserves native Uint8Array indexed bytes when
     }
   }
   const digest = new DigestNotification();
-  const directError = await directWorker.handle({
-    notification: digest,
-    queuedAt: '2026-11-23T00:00:00.000Z',
-  }).then(() => null, (error) => error);
+  const directError = await directWorker
+    .handle({
+      notification: digest,
+      queuedAt: '2026-11-23T00:00:00.000Z',
+    })
+    .then(
+      () => null,
+      (error) => error,
+    );
   assert.ifError(directError);
   assert.equal(handedOff[0], digest);
   assert.equal(directMessages.length, 1);
@@ -213,10 +224,13 @@ test('email queue JSON round trip preserves native Uint8Array indexed bytes when
   assert.equal(directMessages[1].subject, 'Direct envelope');
   assert.deepEqual(directMessages[1].metadata, { trace: 'unchanged' });
   assert.equal(directMessages[1].attachments, attachments);
-  assert.deepEqual(directMessages[1].attachments.map((attachment) => [attachment.filename, attachment.contentType]), [
-    ['report.txt', 'text/plain'],
-    ['report.bin', 'application/octet-stream'],
-  ]);
+  assert.deepEqual(
+    directMessages[1].attachments.map((attachment) => [attachment.filename, attachment.contentType]),
+    [
+      ['report.txt', 'text/plain'],
+      ['report.bin', 'application/octet-stream'],
+    ],
+  );
   assert.equal(directMessages[1].attachments[0].content, 'report');
   assert.equal(directMessages[1].attachments[1].content, content);
   assert.ok(content instanceof Uint8Array);
@@ -256,12 +270,19 @@ test('email queue JSON round trip preserves native Uint8Array indexed bytes when
     Object.freeze(new BinaryAttachment(new Uint8Array(0))),
   ]);
   const native = {
-    channel: 'email', recipients: ['ops@example.com'], metadata: { opaque },
+    channel: 'email',
+    recipients: ['ops@example.com'],
+    metadata: { opaque },
     payload: { text: 'Native', attachments: producerAttachments, templateData: { opaque } },
   };
-  const stringDto = Object.freeze(new JsonNotification(Object.freeze({
-    text: 'String DTO', attachments: Object.freeze([{ filename: 'report.txt', content: 'report' }]),
-  })));
+  const stringDto = Object.freeze(
+    new JsonNotification(
+      Object.freeze({
+        text: 'String DTO',
+        attachments: Object.freeze([{ filename: 'report.txt', content: 'report' }]),
+      }),
+    ),
+  );
   const emptyDto = Object.freeze(new JsonNotification(Object.freeze({ text: 'Empty DTO' })));
   for (const method of ['enqueue', 'enqueueMany']) {
     const stored = [];
@@ -285,7 +306,10 @@ test('email queue JSON round trip preserves native Uint8Array indexed bytes when
       },
     });
     const requests = [native, stringDto, emptyDto, native, emptyDto].map((notification, index) => ({
-      channel: 'email', id: `producer-${index}`, notification, queuedAt: '2026-11-23T00:00:00.000Z',
+      channel: 'email',
+      id: `producer-${index}`,
+      notification,
+      queuedAt: '2026-11-23T00:00:00.000Z',
     }));
     const before = directMessages.length;
     const projectionStart = projections.length;
@@ -320,13 +344,20 @@ test('email queue JSON round trip preserves native Uint8Array indexed bytes when
         assert.equal(message.to[0].address, 'ops@example.com');
         assert.equal(message.subject, 'JSON projection');
         assert.equal(message.text, index === 1 ? 'String DTO' : 'Empty DTO');
-        assert.deepEqual(message.attachments, index === 1 ? [{ filename: 'report.txt', content: 'report' }] : undefined);
+        assert.deepEqual(
+          message.attachments,
+          index === 1 ? [{ filename: 'report.txt', content: 'report' }] : undefined,
+        );
       }
     }
     assert.equal(directMessages.length, before + 5);
-    assert.deepEqual(projections.slice(projectionStart), [stringDto, emptyDto, emptyDto].map((notification) => ({
-      notification, key: 'notification',
-    })));
+    assert.deepEqual(
+      projections.slice(projectionStart),
+      [stringDto, emptyDto, emptyDto].map((notification) => ({
+        notification,
+        key: 'notification',
+      })),
+    );
     const serializationError = new Error('Original notification projection failed');
     class FailingNotification extends JsonNotification {
       toJSON() {
@@ -353,14 +384,25 @@ test('email queue JSON round trip preserves native Uint8Array indexed bytes when
     toJSON(key) {
       projections.push({ notification: this, key });
       return {
-        channel: this.channel, payload: this.payload, recipients: ['projected@example.com'], subject: 'Joint projection',
-        toJSON() { throw new Error('Returned notification must not be projected twice'); },
+        channel: this.channel,
+        payload: this.payload,
+        recipients: ['projected@example.com'],
+        subject: 'Joint projection',
+        toJSON() {
+          throw new Error('Returned notification must not be projected twice');
+        },
       };
     }
   }
-  const joint = Object.freeze(new JointNotification(Object.freeze({
-    text: 'Joint body', attachments: producerAttachments, templateData: { opaque },
-  })));
+  const joint = Object.freeze(
+    new JointNotification(
+      Object.freeze({
+        text: 'Joint body',
+        attachments: producerAttachments,
+        templateData: { opaque },
+      }),
+    ),
+  );
   for (const method of ['enqueue', 'enqueueMany']) {
     const stored = [];
     const adapter = createEmailNotificationsQueueAdapter({
@@ -373,10 +415,15 @@ test('email queue JSON round trip preserves native Uint8Array indexed bytes when
         stored.push(...batch);
         return batch.map(() => 'joint');
       },
-      async inspectDeadLetters() { return { malformedRecordCount: 0, records: [] }; },
+      async inspectDeadLetters() {
+        return { malformedRecordCount: 0, records: [] };
+      },
     });
     const request = {
-      channel: 'email', id: 'joint', notification: joint, queuedAt: '2026-11-23T00:00:00.000Z',
+      channel: 'email',
+      id: 'joint',
+      notification: joint,
+      queuedAt: '2026-11-23T00:00:00.000Z',
     };
     const projectionStart = projections.length;
     const before = directMessages.length;
@@ -384,7 +431,10 @@ test('email queue JSON round trip preserves native Uint8Array indexed bytes when
     else await adapter.enqueueMany([request]);
     assert.equal(stored.length, 1);
     const restored = Object.assign(Object.create(EmailNotificationQueueJob.prototype), stored[0]);
-    const jointError = await directWorker.handle(restored).then(() => null, (error) => error);
+    const jointError = await directWorker.handle(restored).then(
+      () => null,
+      (error) => error,
+    );
     assert.ifError(jointError);
     const message = directMessages.at(-1);
     assert.equal(directMessages.length, before + 1);
@@ -404,13 +454,17 @@ test('email queue JSON round trip preserves native Uint8Array indexed bytes when
     assert.equal(projections.at(-1).notification, joint);
     const projectionError = new Error('Joint projection failed');
     class FailingJoint extends JointNotification {
-      toJSON() { throw projectionError; }
+      toJSON() {
+        throw projectionError;
+      }
     }
     const failing = { ...request, notification: new FailingJoint(joint.payload) };
     if (method === 'enqueue') await assert.rejects(adapter.enqueue(failing), projectionError);
-    else await assert.rejects(adapter.enqueueMany([
-      { ...request, notification: native }, failing, request,
-    ]), projectionError);
+    else
+      await assert.rejects(
+        adapter.enqueueMany([{ ...request, notification: native }, failing, request]),
+        projectionError,
+      );
     assert.equal(stored.length, 1);
     assert.equal(directMessages.length, before + 1);
     assert.equal(projections.length, projectionStart + 1);
@@ -425,29 +479,52 @@ test('email queue JSON round trip preserves native Uint8Array indexed bytes when
       Object.freeze({ filename: 'text.txt', content: 'text' }),
       Object.freeze({ filename: 'selected.bin', contentType: 'application/octet-stream', content: selectedView }),
     ]);
-    const discarded = { filename: 'discarded.bin', get content() { discardedReads++; throw new Error('Discarded content was read'); } };
+    const discarded = {
+      filename: 'discarded.bin',
+      get content() {
+        discardedReads++;
+        throw new Error('Discarded content was read');
+      },
+    };
     const raw = [discarded, selectedAttachments[1]];
     const selectedCalls = [];
-    Object.defineProperty(raw, 'toJSON', { value: function (key) {
-      selectedCalls.push({ key, receiver: this }); return selectedAttachments;
-    } });
+    Object.defineProperty(raw, 'toJSON', {
+      value: function (key) {
+        selectedCalls.push({ key, receiver: this });
+        return selectedAttachments;
+      },
+    });
     Object.freeze(raw);
     const selectedNotification = Object.freeze({
-      channel: 'email', recipients: ['selected@example.com'],
+      channel: 'email',
+      recipients: ['selected@example.com'],
       payload: Object.freeze({ text: 'Selected body', attachments: raw }),
     });
     const stored = [];
     const adapter = createEmailNotificationsQueueAdapter({
-      async enqueue(job) { stored.push(JSON.parse(JSON.stringify(job))); return 'selected'; },
+      async enqueue(job) {
+        stored.push(JSON.parse(JSON.stringify(job)));
+        return 'selected';
+      },
       async enqueueMany(entries) {
         const batch = entries.map(({ job }) => JSON.parse(JSON.stringify(job)));
-        stored.push(...batch); return batch.map(() => 'selected');
+        stored.push(...batch);
+        return batch.map(() => 'selected');
       },
-      async inspectDeadLetters() { return { malformedRecordCount: 0, records: [] }; },
+      async inspectDeadLetters() {
+        return { malformedRecordCount: 0, records: [] };
+      },
     });
-    const request = { channel: 'email', id: 'selected-view', notification: selectedNotification, queuedAt: '2026-11-23T00:00:00.000Z' };
-    const enqueueError = await (method === 'enqueue' ? adapter.enqueue(request) : adapter.enqueueMany([request]))
-      .then(() => null, (error) => error);
+    const request = {
+      channel: 'email',
+      id: 'selected-view',
+      notification: selectedNotification,
+      queuedAt: '2026-11-23T00:00:00.000Z',
+    };
+    const enqueueError = await (method === 'enqueue' ? adapter.enqueue(request) : adapter.enqueueMany([request])).then(
+      () => null,
+      (error) => error,
+    );
     assert.ifError(enqueueError);
     assert.equal(discardedReads, 0);
     assert.deepEqual(selectedCalls, [{ key: 'attachments', receiver: raw }]);
@@ -459,12 +536,19 @@ test('email queue JSON round trip preserves native Uint8Array indexed bytes when
 
     const projectedCalls = [];
     const original = [{ filename: 'raw.txt', content: 'raw' }];
-    Object.defineProperty(original, 'toJSON', { value: function (key) {
-      projectedCalls.push({ key, receiver: this }); return selectedAttachments;
-    } });
-    const fromString = { ...request, notification: {
-      ...selectedNotification, payload: { text: 'Selected from string', attachments: original },
-    } };
+    Object.defineProperty(original, 'toJSON', {
+      value: function (key) {
+        projectedCalls.push({ key, receiver: this });
+        return selectedAttachments;
+      },
+    });
+    const fromString = {
+      ...request,
+      notification: {
+        ...selectedNotification,
+        payload: { text: 'Selected from string', attachments: original },
+      },
+    };
     if (method === 'enqueue') await adapter.enqueue(fromString);
     else await adapter.enqueueMany([fromString]);
     await directWorker.handle(Object.assign(Object.create(EmailNotificationQueueJob.prototype), stored[1]));
@@ -480,9 +564,15 @@ test('email queue JSON round trip preserves native Uint8Array indexed bytes when
         length: { value: 1, enumerable: true },
         [Symbol.toStringTag]: { value: 'Uint16Array' },
       });
-      const attachment = Object.freeze({ filename: 'native.bin', contentType: 'application/octet-stream', content: view });
+      const attachment = Object.freeze({
+        filename: 'native.bin',
+        contentType: 'application/octet-stream',
+        content: view,
+      });
       const nativeNotification = Object.freeze({
-        channel: 'email', recipients: ['native@example.com'], payload: Object.freeze({ text: 'Native body', attachments: Object.freeze([attachment]) }),
+        channel: 'email',
+        recipients: ['native@example.com'],
+        payload: Object.freeze({ text: 'Native body', attachments: Object.freeze([attachment]) }),
       });
       const nativeRequest = { ...request, notification: nativeNotification };
       if (method === 'enqueue') await adapter.enqueue(nativeRequest);
@@ -494,17 +584,27 @@ test('email queue JSON round trip preserves native Uint8Array indexed bytes when
       assert.deepEqual([restoredContent[0], restoredContent[1], restoredContent[2]], [0, 255, 42]);
       const projectionCalls = [];
       const projectedAttachment = Object.freeze({
-        filename: 'raw.bin', content: new Uint8Array([9]),
-        toJSON(key) { projectionCalls.push({ key, receiver: this }); return attachment; },
+        filename: 'raw.bin',
+        content: new Uint8Array([9]),
+        toJSON(key) {
+          projectionCalls.push({ key, receiver: this });
+          return attachment;
+        },
       });
-      const projectedRequest = { ...request, notification: {
-        ...nativeNotification, payload: { ...nativeNotification.payload, attachments: [projectedAttachment] },
-      } };
+      const projectedRequest = {
+        ...request,
+        notification: {
+          ...nativeNotification,
+          payload: { ...nativeNotification.payload, attachments: [projectedAttachment] },
+        },
+      };
       if (method === 'enqueue') await adapter.enqueue(projectedRequest);
       else await adapter.enqueueMany([projectedRequest]);
       await directWorker.handle(Object.assign(Object.create(EmailNotificationQueueJob.prototype), stored.at(-1)));
       assert.deepEqual(directMessages.at(-1).attachments[0], {
-        filename: 'native.bin', contentType: 'application/octet-stream', content: new Uint8Array([0, 255, 42]),
+        filename: 'native.bin',
+        contentType: 'application/octet-stream',
+        content: new Uint8Array([0, 255, 42]),
       });
       assert.deepEqual(projectionCalls, [{ key: '0', receiver: projectedAttachment }]);
       assert.deepEqual(projectedAttachment.content, new Uint8Array([9]));
@@ -523,9 +623,16 @@ test('email queue JSON round trip preserves native Uint8Array indexed bytes when
       Object.defineProperty(new Uint16Array([0, 255, 42]), Symbol.toStringTag, { value: 'Uint8Array' }),
       Object.defineProperty(new DataView(new ArrayBuffer(3)), Symbol.toStringTag, { value: 'Uint8Array' }),
     ]) {
-      await assert.rejects(directWorker.handle({ notification: {
-        ...selectedNotification, payload: { text: 'Invalid brand', attachments: [{ content: invalid }] },
-      }, queuedAt: request.queuedAt }), EmailMessageValidationError);
+      await assert.rejects(
+        directWorker.handle({
+          notification: {
+            ...selectedNotification,
+            payload: { text: 'Invalid brand', attachments: [{ content: invalid }] },
+          },
+          queuedAt: request.queuedAt,
+        }),
+        EmailMessageValidationError,
+      );
     }
     assert.equal(directMessages.length, beforeInvalid);
   }

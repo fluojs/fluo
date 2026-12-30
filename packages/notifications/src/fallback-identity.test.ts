@@ -125,10 +125,24 @@ describe('notification fallback identity', () => {
       fallbackResults.push(await fallbackService.dispatch(request));
     }
 
-    const [queuedArrayBuffer, queuedChangedArrayBuffer, queuedEquivalentArrayBuffer, queuedDataView, queuedChangedDataView, queuedEquivalentDataView, queuedOffsetDataView] =
-      queuedJobs.map((job) => job.id);
-    const [fallbackArrayBuffer, fallbackChangedArrayBuffer, fallbackEquivalentArrayBuffer, fallbackDataView, fallbackChangedDataView, fallbackEquivalentDataView, fallbackOffsetDataView] =
-      fallbackResults.map((result) => result.deliveryId);
+    const [
+      queuedArrayBuffer,
+      queuedChangedArrayBuffer,
+      queuedEquivalentArrayBuffer,
+      queuedDataView,
+      queuedChangedDataView,
+      queuedEquivalentDataView,
+      queuedOffsetDataView,
+    ] = queuedJobs.map((job) => job.id);
+    const [
+      fallbackArrayBuffer,
+      fallbackChangedArrayBuffer,
+      fallbackEquivalentArrayBuffer,
+      fallbackDataView,
+      fallbackChangedDataView,
+      fallbackEquivalentDataView,
+      fallbackOffsetDataView,
+    ] = fallbackResults.map((result) => result.deliveryId);
 
     // Then
     expect(queuedChangedArrayBuffer).not.toBe(queuedArrayBuffer);

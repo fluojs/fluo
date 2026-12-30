@@ -190,70 +190,78 @@ function rejectWhenAborted(
 }
 
 describe('NotificationsModule', () => {
-  it.each([true, false])('dispatch preserves admitted options when queue=%s and the caller reuses them', async (queue) => {
-    const requested = createDeferred();
-    const release = createDeferred();
-    const events: NotificationLifecycleEvent[] = [];
-    const signals: Array<AbortSignal | undefined> = [];
-    const original = new AbortController();
-    const replacement = new AbortController();
-    const options: NotificationDispatchOptions = {
-      publishLifecycleEvents: true,
-      queue,
-      signal: original.signal,
-    };
-    const service = new NotificationsService({
-      channels: [],
-      events: {
+  it.each([true, false])(
+    'dispatch preserves admitted options when queue=%s and the caller reuses them',
+    async (queue) => {
+      const requested = createDeferred();
+      const release = createDeferred();
+      const events: NotificationLifecycleEvent[] = [];
+      const signals: Array<AbortSignal | undefined> = [];
+      const original = new AbortController();
+      const replacement = new AbortController();
+      const options: NotificationDispatchOptions = {
         publishLifecycleEvents: true,
-        publisher: {
-          async publish(event) {
-            events.push(event);
-            if (event.notification.id === 'first' && event.name === 'notification.dispatch.requested') {
-              requested.resolve();
-              await release.promise;
-            }
+        queue,
+        signal: original.signal,
+      };
+      const service = new NotificationsService(
+        {
+          channels: [],
+          events: {
+            publishLifecycleEvents: true,
+            publisher: {
+              async publish(event) {
+                events.push(event);
+                if (event.notification.id === 'first' && event.name === 'notification.dispatch.requested') {
+                  requested.resolve();
+                  await release.promise;
+                }
+              },
+            },
+          },
+          queue: {
+            bulkThreshold: 10,
+            adapter: {
+              async enqueue(_job, context) {
+                signals.push(context?.signal);
+                return 'queue-delivery';
+              },
+            },
           },
         },
-      },
-      queue: {
-        bulkThreshold: 10,
-        adapter: {
-          async enqueue(_job, context) {
-            signals.push(context?.signal);
-            return 'queue-delivery';
+        [
+          {
+            channel: 'email',
+            async send(_notification, context) {
+              signals.push(context?.signal);
+              return { externalId: 'direct-delivery' };
+            },
           },
-        },
-      },
-    }, [{
-      channel: 'email',
-      async send(_notification, context) {
-        signals.push(context?.signal);
-        return { externalId: 'direct-delivery' };
-      },
-    }]);
+        ],
+      );
 
-    const first = service.dispatch({ id: 'first', channel: 'email', payload: {} }, options);
-    await requested.promise;
-    let second: Awaited<ReturnType<typeof service.dispatch>>;
-    try {
-      options.queue = !queue;
-      options.publishLifecycleEvents = false;
-      options.signal = replacement.signal;
-      second = await service.dispatch({ id: 'second', channel: 'email', payload: {} }, options);
-    } finally {
-      release.resolve();
-      await Promise.allSettled([first]);
-    }
+      const first = service.dispatch({ id: 'first', channel: 'email', payload: {} }, options);
+      await requested.promise;
+      let second: Awaited<ReturnType<typeof service.dispatch>>;
+      try {
+        options.queue = !queue;
+        options.publishLifecycleEvents = false;
+        options.signal = replacement.signal;
+        second = await service.dispatch({ id: 'second', channel: 'email', payload: {} }, options);
+      } finally {
+        release.resolve();
+        await Promise.allSettled([first]);
+      }
 
-    await expect(first).resolves.toMatchObject({ status: queue ? 'queued' : 'delivered' });
-    expect(second.status).toBe(queue ? 'delivered' : 'queued');
-    expect(signals).toEqual([replacement.signal, original.signal]);
-    expect(events.map((event) => [event.notification.id, event.name])).toEqual([
-      ['first', 'notification.dispatch.requested'],
-      ['first', queue ? 'notification.dispatch.queued' : 'notification.dispatch.delivered'],
-    ]);
-  });
+      await expect(first).resolves.toMatchObject({ status: queue ? 'queued' : 'delivered' });
+      expect(second.status).toBe(queue ? 'delivered' : 'queued');
+      expect(signals).toEqual([replacement.signal, original.signal]);
+      expect(events.map((event) => [event.notification.id, event.name])).toEqual([
+        ['first', 'notification.dispatch.requested'],
+        ['first', queue ? 'notification.dispatch.queued' : 'notification.dispatch.delivered'],
+      ]);
+    },
+  );
 
   it.each(['direct', 'native', 'sequential'] as const)(
     'dispatchMany preserves admitted options during %s delivery when the caller reuses them',
@@ -271,48 +279,55 @@ describe('NotificationsModule', () => {
         queue: mode !== 'direct',
         signal: original.signal,
       };
-      const service = new NotificationsService({
-        channels: [],
-        events: {
-          publishLifecycleEvents: true,
-          publisher: {
-            async publish(event) {
-              events.push(event);
-              if (event.notification.id === 'first' && event.name === 'notification.dispatch.requested') {
-                requested.resolve();
-                await release.promise;
-              }
+      const service = new NotificationsService(
+        {
+          channels: [],
+          events: {
+            publishLifecycleEvents: true,
+            publisher: {
+              async publish(event) {
+                events.push(event);
+                if (event.notification.id === 'first' && event.name === 'notification.dispatch.requested') {
+                  requested.resolve();
+                  await release.promise;
+                }
+              },
+            },
+          },
+          queue: {
+            bulkThreshold: 10,
+            adapter: {
+              async enqueue(job, context) {
+                signals.push(context?.signal);
+                if (job.notification.id === 'first') {
+                  throw deliveryError;
+                }
+                return 'queued-delivery';
+              },
+              ...(mode === 'native'
+                ? {
+                    async enqueueMany(jobs: readonly NotificationsQueueJob[], context?: { signal?: AbortSignal }) {
+                      signals.push(context?.signal);
+                      return jobs.map((job) => `queued:${job.id}`);
+                    },
+                  }
+                : {}),
             },
           },
         },
-        queue: {
-          bulkThreshold: 10,
-          adapter: {
-            async enqueue(job, context) {
+        [
+          {
+            channel: 'email',
+            async send(notification, context) {
               signals.push(context?.signal);
-              if (job.notification.id === 'first') {
+              if (notification.id === 'first') {
                 throw deliveryError;
               }
-              return 'queued-delivery';
+              return { externalId: 'direct-delivery' };
             },
-            ...(mode === 'native' ? {
-              async enqueueMany(jobs: readonly NotificationsQueueJob[], context?: { signal?: AbortSignal }) {
-                signals.push(context?.signal);
-                return jobs.map((job) => `queued:${job.id}`);
-              },
-            } : {}),
           },
-        },
-      }, [{
-        channel: 'email',
-        async send(notification, context) {
-          signals.push(context?.signal);
-          if (notification.id === 'first') {
-            throw deliveryError;
-          }
-          return { externalId: 'direct-delivery' };
-        },
-      }]);
+        ],
+      );
       const batch = [
         { id: 'first', channel: 'email', payload: {} },
         { id: 'last', channel: 'email', payload: {} },
@@ -342,20 +357,26 @@ describe('NotificationsModule', () => {
       if (mode !== 'native') {
         expect(result.failures[0]?.error).toBe(deliveryError);
       }
-      expect(signals).toEqual(mode === 'native'
-        ? [replacement.signal, original.signal]
-        : [replacement.signal, original.signal, original.signal]);
-      expect(events.map((event) => [event.notification.id, event.name])).toEqual(mode === 'direct' ? [
-        ['first', 'notification.dispatch.requested'],
-        ['first', 'notification.dispatch.failed'],
-        ['last', 'notification.dispatch.requested'],
-        ['last', 'notification.dispatch.delivered'],
-      ] : [
-        ['first', 'notification.dispatch.requested'],
-        ['last', 'notification.dispatch.requested'],
-        ['first', mode === 'native' ? 'notification.dispatch.queued' : 'notification.dispatch.failed'],
-        ['last', 'notification.dispatch.queued'],
-      ]);
+      expect(signals).toEqual(
+        mode === 'native'
+          ? [replacement.signal, original.signal]
+          : [replacement.signal, original.signal, original.signal],
+      );
+      expect(events.map((event) => [event.notification.id, event.name])).toEqual(
+        mode === 'direct'
+          ? [
+              ['first', 'notification.dispatch.requested'],
+              ['first', 'notification.dispatch.failed'],
+              ['last', 'notification.dispatch.requested'],
+              ['last', 'notification.dispatch.delivered'],
+            ]
+          : [
+              ['first', 'notification.dispatch.requested'],
+              ['last', 'notification.dispatch.requested'],
+              ['first', mode === 'native' ? 'notification.dispatch.queued' : 'notification.dispatch.failed'],
+              ['last', 'notification.dispatch.queued'],
+            ],
+      );
     },
   );
 
@@ -368,31 +389,40 @@ describe('NotificationsModule', () => {
       const original = new AbortController();
       const abortError = new Error('aborted before queue handoff');
       const queue = new RecordingQueueAdapter();
-      const service = new NotificationsService({
-        channels: [],
-        events: {
-          publishLifecycleEvents: true,
-          publisher: {
-            async publish(event) {
-              await publisher.publish(event);
-              if (event.name === 'notification.dispatch.requested') {
-                requested.resolve();
-                await release.promise;
-              }
+      const service = new NotificationsService(
+        {
+          channels: [],
+          events: {
+            publishLifecycleEvents: true,
+            publisher: {
+              async publish(event) {
+                await publisher.publish(event);
+                if (event.name === 'notification.dispatch.requested') {
+                  requested.resolve();
+                  await release.promise;
+                }
+              },
             },
           },
+          queue: {
+            bulkThreshold: 1,
+            adapter: mode === 'sequential' ? { enqueue: queue.enqueue.bind(queue) } : queue,
+          },
         },
-        queue: {
-          bulkThreshold: 1,
-          adapter: mode === 'sequential' ? { enqueue: queue.enqueue.bind(queue) } : queue,
-        },
-      }, [{ channel: 'email', async send() { return {}; } }]);
+        [
+          {
+            channel: 'email',
+            async send() {
+              return {};
+            },
+          },
+        ],
+      );
       const options: NotificationDispatchOptions = { queue: true, signal: original.signal };
       const notification = { channel: 'email', payload: {} };
 
-      const dispatch = mode === 'single'
-        ? service.dispatch(notification, options)
-        : service.dispatchMany([notification], options);
+      const dispatch =
+        mode === 'single' ? service.dispatch(notification, options) : service.dispatchMany([notification], options);
       await requested.promise;
       try {
         options.signal = new AbortController().signal;
@@ -418,27 +448,34 @@ describe('NotificationsModule', () => {
     { batch: true, modulePublication: false },
   ])('dispatch lifecycle override restores module defaults: %j', async ({ batch, modulePublication }) => {
     const publisher = new RecordingPublisher();
-    const service = new NotificationsService({
-      channels: [],
-      events: { publishLifecycleEvents: modulePublication, publisher },
-    }, [{ channel: 'email', async send() { return {}; } }]);
+    const service = new NotificationsService(
+      {
+        channels: [],
+        events: { publishLifecycleEvents: modulePublication, publisher },
+      },
+      [
+        {
+          channel: 'email',
+          async send() {
+            return {};
+          },
+        },
+      ],
+    );
     const notification = { channel: 'email', payload: {} };
-    const dispatch = (options?: NotificationDispatchOptions) => batch
-      ? service.dispatchMany([notification], options)
-      : service.dispatch(notification, options);
+    const dispatch = (options?: NotificationDispatchOptions) =>
+      batch ? service.dispatchMany([notification], options) : service.dispatch(notification, options);
 
     await dispatch({ publishLifecycleEvents: !modulePublication });
-    expect(publisher.events.map((event) => event.name)).toEqual(modulePublication ? [] : [
-      'notification.dispatch.requested',
-      'notification.dispatch.delivered',
-    ]);
+    expect(publisher.events.map((event) => event.name)).toEqual(
+      modulePublication ? [] : ['notification.dispatch.requested', 'notification.dispatch.delivered'],
+    );
     publisher.events.length = 0;
     await dispatch();
 
-    expect(publisher.events.map((event) => event.name)).toEqual(modulePublication ? [
-      'notification.dispatch.requested',
-      'notification.dispatch.delivered',
-    ] : []);
+    expect(publisher.events.map((event) => event.name)).toEqual(
+      modulePublication ? ['notification.dispatch.requested', 'notification.dispatch.delivered'] : [],
+    );
   });
 
   it('makes default global providers visible through a real testing module graph', async () => {
@@ -880,7 +917,14 @@ describe('NotificationsModule', () => {
     };
     const container = new Container();
     const moduleType = NotificationsModule.forRoot({
-      channels: [{ channel: 'email', async send() { return { externalId: 'direct-should-not-run' }; } }],
+      channels: [
+        {
+          channel: 'email',
+          async send() {
+            return { externalId: 'direct-should-not-run' };
+          },
+        },
+      ],
       events: { publisher },
       queue: { adapter: queue },
     });
@@ -921,7 +965,14 @@ describe('NotificationsModule', () => {
     };
     const container = new Container();
     const moduleType = NotificationsModule.forRoot({
-      channels: [{ channel: 'email', async send() { return { externalId: 'direct-should-not-run' }; } }],
+      channels: [
+        {
+          channel: 'email',
+          async send() {
+            return { externalId: 'direct-should-not-run' };
+          },
+        },
+      ],
       events: { publisher },
       queue: { adapter: queue },
     });
@@ -988,7 +1039,10 @@ describe('NotificationsModule', () => {
 
     container.register(...moduleProviders(moduleType));
     const service = await container.resolve(NotificationsService);
-    const result = await service.dispatch({ channel: 'email', payload: { template: 'single-direct' } }, { queue: false });
+    const result = await service.dispatch(
+      { channel: 'email', payload: { template: 'single-direct' } },
+      { queue: false },
+    );
 
     expect(result).toMatchObject({ deliveryId: 'direct-disabled-queue', status: 'delivered' });
     expect(deliveries).toEqual(['single-direct']);
@@ -1215,9 +1269,9 @@ describe('NotificationsModule', () => {
     container.register(...moduleProviders(moduleType));
     const service = await container.resolve(NotificationsService);
 
-    await expect(service.dispatch({ channel: 'email', payload: { template: 'single' } }, { queue: true })).rejects.toThrow(
-      'queue enqueue failed',
-    );
+    await expect(
+      service.dispatch({ channel: 'email', payload: { template: 'single' } }, { queue: true }),
+    ).rejects.toThrow('queue enqueue failed');
     expect(publisher.events).toMatchObject([
       {
         channel: 'email',
@@ -1297,7 +1351,9 @@ describe('NotificationsModule', () => {
     container.register(...moduleProviders(moduleType));
     const service = await container.resolve(NotificationsService);
 
-    await expect(service.dispatch({ channel: 'email', payload: { template: 'default-events' } })).resolves.toMatchObject({
+    await expect(
+      service.dispatch({ channel: 'email', payload: { template: 'default-events' } }),
+    ).resolves.toMatchObject({
       deliveryId: 'delivery-default-events',
       status: 'delivered',
     });
@@ -1328,7 +1384,9 @@ describe('NotificationsModule', () => {
     container.register(...moduleProviders(moduleType));
     const service = await container.resolve(NotificationsService);
 
-    await expect(service.dispatch({ channel: 'email', payload: { template: 'events-disabled' } })).resolves.toMatchObject({
+    await expect(
+      service.dispatch({ channel: 'email', payload: { template: 'events-disabled' } }),
+    ).resolves.toMatchObject({
       deliveryId: 'delivery-events-disabled',
       status: 'delivered',
     });
@@ -1358,7 +1416,10 @@ describe('NotificationsModule', () => {
       },
       {
         channel: 'discord',
-        error: { message: 'No notification channel is registered for "discord".', name: 'NotificationChannelNotFoundError' },
+        error: {
+          message: 'No notification channel is registered for "discord".',
+          name: 'NotificationChannelNotFoundError',
+        },
         name: 'notification.dispatch.failed',
       },
     ]);
@@ -1454,9 +1515,11 @@ describe('NotificationsModule', () => {
           const service = await container.resolve(NotificationsService);
           const notification = { channel: 'email', payload: {} };
 
-          const error = await (path === 'direct' || path === 'single queue'
-            ? service.dispatch(notification, { queue: path === 'single queue' })
-            : service.dispatchMany([notification], { queue: true })).catch((reason: unknown) => reason);
+          const error = await (
+            path === 'direct' || path === 'single queue'
+              ? service.dispatch(notification, { queue: path === 'single queue' })
+              : service.dispatchMany([notification], { queue: true })
+          ).catch((reason: unknown) => reason);
 
           if (outcome === 'fulfilled' && !rejectFailed) {
             expect(error).toBe(dispatchError);
@@ -1490,24 +1553,28 @@ describe('NotificationsModule', () => {
         const acceptedJobs: NotificationsQueueJob[] = [];
         const container = new Container();
         const moduleType = NotificationsModule.forRoot({
-          channels: [{
-            channel: 'email',
-            async send() {
-              return { externalId: 'delivered:1' };
+          channels: [
+            {
+              channel: 'email',
+              async send() {
+                return { externalId: 'delivered:1' };
+              },
             },
-          }],
+          ],
           queue: {
             adapter: {
               async enqueue(job) {
                 acceptedJobs.push(job);
                 return 'queued:1';
               },
-              ...(path === 'native bulk' ? {
-                async enqueueMany(jobs: readonly NotificationsQueueJob[]) {
-                  acceptedJobs.push(...jobs);
-                  return ['queued:1'];
-                },
-              } : {}),
+              ...(path === 'native bulk'
+                ? {
+                    async enqueueMany(jobs: readonly NotificationsQueueJob[]) {
+                      acceptedJobs.push(...jobs);
+                      return ['queued:1'];
+                    },
+                  }
+                : {}),
             },
           },
           events: {
@@ -1528,18 +1595,21 @@ describe('NotificationsModule', () => {
         const service = await container.resolve(NotificationsService);
         const notification = { channel: 'email', id: 'accepted-job', payload: {} };
 
-        const result = path === 'direct' || path === 'single queue'
-          ? await service.dispatch(notification, { queue: path === 'single queue' })
-          : await service.dispatchMany([notification], { queue: true });
+        const result =
+          path === 'direct' || path === 'single queue'
+            ? await service.dispatch(notification, { queue: path === 'single queue' })
+            : await service.dispatchMany([notification], { queue: true });
 
         const expected = {
           channel: 'email',
           deliveryId: path === 'direct' ? 'delivered:1' : 'queued:1',
           status: path === 'direct' ? 'delivered' : 'queued',
         };
-        expect(result).toMatchObject(path === 'direct' || path === 'single queue'
-          ? expected
-          : { failed: 0, failures: [], queued: 1, succeeded: 1, results: [expected] });
+        expect(result).toMatchObject(
+          path === 'direct' || path === 'single queue'
+            ? expected
+            : { failed: 0, failures: [], queued: 1, succeeded: 1, results: [expected] },
+        );
         expect(acceptedJobs.map((job) => job.id)).toEqual(path === 'direct' ? [] : ['accepted-job']);
         expect(events.map((event) => event.name)).toEqual([
           'notification.dispatch.requested',
@@ -1549,127 +1619,143 @@ describe('NotificationsModule', () => {
     },
   );
 
-  describe.each(['direct', 'native bulk', 'sequential queue'] as const)(
-    'mixed requested rejections: %s',
-    (path) => {
-      it.each([false, true])('preserves failure order with failed publication rejection=%s', async (rejectFailed) => {
-        const dispatchError = new Error('mixed delivery failed');
-        const requestedError = new Error('requested Error rejection');
-        const failedError = new Error('terminal Error rejection');
-        const events: NotificationLifecycleEvent[] = [];
-        const accepted: string[] = [];
-        const notifications = ['accepted', 'fulfilled', 'error', 'undefined'].map((id) => ({
-          channel: 'email',
-          id,
-          payload: {},
-        }));
-        const deliver = async (notification: NotificationDispatchRequest): Promise<string> => {
-          if (notification.id !== 'accepted') {
-            throw dispatchError;
-          }
-          accepted.push(notification.id);
-          return 'accepted:1';
-        };
-        const container = new Container();
-        const moduleType = NotificationsModule.forRoot({
-          channels: [{
+  describe.each(['direct', 'native bulk', 'sequential queue'] as const)('mixed requested rejections: %s', (path) => {
+    it.each([false, true])('preserves failure order with failed publication rejection=%s', async (rejectFailed) => {
+      const dispatchError = new Error('mixed delivery failed');
+      const requestedError = new Error('requested Error rejection');
+      const failedError = new Error('terminal Error rejection');
+      const events: NotificationLifecycleEvent[] = [];
+      const accepted: string[] = [];
+      const notifications = ['accepted', 'fulfilled', 'error', 'undefined'].map((id) => ({
+        channel: 'email',
+        id,
+        payload: {},
+      }));
+      const deliver = async (notification: NotificationDispatchRequest): Promise<string> => {
+        if (notification.id !== 'accepted') {
+          throw dispatchError;
+        }
+        accepted.push(notification.id);
+        return 'accepted:1';
+      };
+      const container = new Container();
+      const moduleType = NotificationsModule.forRoot({
+        channels: [
+          {
             channel: 'email',
             async send(notification) {
               return { externalId: await deliver(notification) };
             },
-          }],
-          queue: {
-            adapter: {
-              async enqueue(job) {
-                return deliver(job.notification);
-              },
-              ...(path === 'native bulk' ? {
-                async enqueueMany() {
-                  throw dispatchError;
-                },
-              } : {}),
-            },
           },
-          events: {
-            publisher: {
-              async publish(event) {
-                events.push(event);
-                const id = event.notification.id;
-                if (event.name === 'notification.dispatch.requested') {
-                  if (id === 'error' || id === 'accepted') {
-                    return Promise.reject(requestedError);
-                  }
-                  if (id === 'undefined') {
-                    return Promise.reject();
-                  }
-                }
-                if (rejectFailed && event.name === 'notification.dispatch.failed') {
-                  return Promise.reject(id === 'undefined' ? undefined : failedError);
-                }
-              },
+        ],
+        queue: {
+          adapter: {
+            async enqueue(job) {
+              return deliver(job.notification);
             },
+            ...(path === 'native bulk'
+              ? {
+                  async enqueueMany() {
+                    throw dispatchError;
+                  },
+                }
+              : {}),
           },
-        });
-        container.register(...moduleProviders(moduleType));
-        const service = await container.resolve(NotificationsService);
-
-        const result = await service.dispatchMany(
-          path === 'native bulk' ? notifications.slice(1) : notifications,
-          { queue: path !== 'direct', continueOnError: true },
-        ).catch((reason: unknown) => reason instanceof Error ? reason : new Error('Unexpected non-Error dispatch rejection.'));
-
-        if (path === 'native bulk') {
-          expect(result).toBeInstanceOf(AggregateError);
-          if (!(result instanceof AggregateError)) {
-            throw new Error('Expected bulk requested publication rejections.');
-          }
-          const expected = [dispatchError, requestedError, undefined, ...(rejectFailed ? [failedError, failedError, undefined] : [])];
-          expect(result.errors).toHaveLength(expected.length);
-          expected.forEach((reason, index) => {
-            expect(result.errors[index]).toBe(reason);
-          });
-          expect(accepted).toEqual([]);
-        } else {
-          if (result instanceof Error) {
-            throw new Error('Expected partial dispatch results.');
-          }
-          expect(result).toMatchObject({
-            succeeded: 1,
-            failed: 3,
-            queued: path === 'direct' ? 0 : 1,
-            results: [{ deliveryId: 'accepted:1', status: path === 'direct' ? 'delivered' : 'queued' }],
-          });
-          expect(accepted).toEqual(['accepted']);
-          expect(result.failures.map((failure) => failure.notification.id)).toEqual(['fulfilled', 'error', 'undefined']);
-          result.failures.forEach((failure, index) => {
-            const expected = [
-              dispatchError,
-              ...(index === 1 ? [requestedError] : index === 2 ? [undefined] : []),
-              ...(rejectFailed ? [index === 2 ? undefined : failedError] : []),
-            ];
-            if (expected.length === 1) {
-              expect(failure.error).toBe(dispatchError);
-            } else {
-              expect(failure.error).toBeInstanceOf(AggregateError);
-              if (!(failure.error instanceof AggregateError)) {
-                throw new Error('Expected item-specific publication failures.');
+        },
+        events: {
+          publisher: {
+            async publish(event) {
+              events.push(event);
+              const id = event.notification.id;
+              if (event.name === 'notification.dispatch.requested') {
+                if (id === 'error' || id === 'accepted') {
+                  return Promise.reject(requestedError);
+                }
+                if (id === 'undefined') {
+                  return Promise.reject();
+                }
               }
-              const aggregate = failure.error;
-              expect(aggregate.errors).toHaveLength(expected.length);
-              expected.forEach((reason, errorIndex) => {
-                expect(aggregate.errors[errorIndex]).toBe(reason);
-              });
-            }
-          });
-        }
-        expect(events.filter((event) => event.name === 'notification.dispatch.failed')
-          .map((event) => event.notification.id)).toEqual(['fulfilled', 'error', 'undefined']);
-        expect(events.filter((event) => event.name === 'notification.dispatch.queued'
-          || event.name === 'notification.dispatch.delivered').map((event) => event.notification.id))
-          .toEqual(path === 'native bulk' ? [] : ['accepted']);
+              if (rejectFailed && event.name === 'notification.dispatch.failed') {
+                return Promise.reject(id === 'undefined' ? undefined : failedError);
+              }
+            },
+          },
+        },
       });
-    },
-  );
+      container.register(...moduleProviders(moduleType));
+      const service = await container.resolve(NotificationsService);
+
+      const result = await service
+        .dispatchMany(path === 'native bulk' ? notifications.slice(1) : notifications, {
+          queue: path !== 'direct',
+          continueOnError: true,
+        })
+        .catch((reason: unknown) =>
+          reason instanceof Error ? reason : new Error('Unexpected non-Error dispatch rejection.'),
+        );
+
+      if (path === 'native bulk') {
+        expect(result).toBeInstanceOf(AggregateError);
+        if (!(result instanceof AggregateError)) {
+          throw new Error('Expected bulk requested publication rejections.');
+        }
+        const expected = [
+          dispatchError,
+          requestedError,
+          undefined,
+          ...(rejectFailed ? [failedError, failedError, undefined] : []),
+        ];
+        expect(result.errors).toHaveLength(expected.length);
+        expected.forEach((reason, index) => {
+          expect(result.errors[index]).toBe(reason);
+        });
+        expect(accepted).toEqual([]);
+      } else {
+        if (result instanceof Error) {
+          throw new Error('Expected partial dispatch results.');
+        }
+        expect(result).toMatchObject({
+          succeeded: 1,
+          failed: 3,
+          queued: path === 'direct' ? 0 : 1,
+          results: [{ deliveryId: 'accepted:1', status: path === 'direct' ? 'delivered' : 'queued' }],
+        });
+        expect(accepted).toEqual(['accepted']);
+        expect(result.failures.map((failure) => failure.notification.id)).toEqual(['fulfilled', 'error', 'undefined']);
+        result.failures.forEach((failure, index) => {
+          const expected = [
+            dispatchError,
+            ...(index === 1 ? [requestedError] : index === 2 ? [undefined] : []),
+            ...(rejectFailed ? [index === 2 ? undefined : failedError] : []),
+          ];
+          if (expected.length === 1) {
+            expect(failure.error).toBe(dispatchError);
+          } else {
+            expect(failure.error).toBeInstanceOf(AggregateError);
+            if (!(failure.error instanceof AggregateError)) {
+              throw new Error('Expected item-specific publication failures.');
+            }
+            const aggregate = failure.error;
+            expect(aggregate.errors).toHaveLength(expected.length);
+            expected.forEach((reason, errorIndex) => {
+              expect(aggregate.errors[errorIndex]).toBe(reason);
+            });
+          }
+        });
+      }
+      expect(
+        events.filter((event) => event.name === 'notification.dispatch.failed').map((event) => event.notification.id),
+      ).toEqual(['fulfilled', 'error', 'undefined']);
+      expect(
+        events
+          .filter(
+            (event) =>
+              event.name === 'notification.dispatch.queued' || event.name === 'notification.dispatch.delivered',
+          )
+          .map((event) => event.notification.id),
+      ).toEqual(path === 'native bulk' ? [] : ['accepted']);
+    });
+  });
 
   it.each([false, true])(
     'preserves only pending requested failures after fail-fast queue fallback with failed rejection=%s',
@@ -1681,12 +1767,14 @@ describe('NotificationsModule', () => {
       const enqueued: string[] = [];
       const container = new Container();
       const moduleType = NotificationsModule.forRoot({
-        channels: [{
-          channel: 'email',
-          async send() {
-            return {};
+        channels: [
+          {
+            channel: 'email',
+            async send() {
+              return {};
+            },
           },
-        }],
+        ],
         queue: {
           adapter: {
             async enqueue(job) {
@@ -1723,25 +1811,34 @@ describe('NotificationsModule', () => {
       container.register(...moduleProviders(moduleType));
       const service = await container.resolve(NotificationsService);
 
-      const error = await service.dispatchMany(
-        ['accepted', 'fulfilled', 'error', 'undefined'].map((id) => ({ channel: 'email', id, payload: {} })),
-        { queue: true },
-      ).catch((reason: unknown) => reason);
+      const error = await service
+        .dispatchMany(
+          ['accepted', 'fulfilled', 'error', 'undefined'].map((id) => ({ channel: 'email', id, payload: {} })),
+          { queue: true },
+        )
+        .catch((reason: unknown) => reason);
 
       expect(error).toBeInstanceOf(AggregateError);
       if (!(error instanceof AggregateError)) {
         throw new Error('Expected pending requested publication failures.');
       }
-      const expected = [dispatchError, pendingRequestedError, undefined, ...(rejectFailed ? [undefined, undefined, undefined] : [])];
+      const expected = [
+        dispatchError,
+        pendingRequestedError,
+        undefined,
+        ...(rejectFailed ? [undefined, undefined, undefined] : []),
+      ];
       expect(error.errors).toHaveLength(expected.length);
       expected.forEach((reason, index) => {
         expect(error.errors[index]).toBe(reason);
       });
       expect(enqueued).toEqual(['accepted', 'fulfilled']);
-      expect(events.filter((event) => event.name === 'notification.dispatch.failed')
-        .map((event) => event.notification.id)).toEqual(['fulfilled', 'error', 'undefined']);
-      expect(events.filter((event) => event.name === 'notification.dispatch.queued')
-        .map((event) => event.deliveryId)).toEqual(['queued:accepted']);
+      expect(
+        events.filter((event) => event.name === 'notification.dispatch.failed').map((event) => event.notification.id),
+      ).toEqual(['fulfilled', 'error', 'undefined']);
+      expect(
+        events.filter((event) => event.name === 'notification.dispatch.queued').map((event) => event.deliveryId),
+      ).toEqual(['queued:accepted']);
     },
   );
 
@@ -1819,9 +1916,10 @@ describe('NotificationsModule', () => {
 
     const service = await container.resolve(NotificationsService);
 
-    await expect(
-      service.dispatch({ channel: 'slack', payload: { message: 'hello' } }),
-    ).resolves.toMatchObject({ channel: 'slack', deliveryId: 'slack-1' });
+    await expect(service.dispatch({ channel: 'slack', payload: { message: 'hello' } })).resolves.toMatchObject({
+      channel: 'slack',
+      deliveryId: 'slack-1',
+    });
 
     expect(service).toBeInstanceOf(NotificationsService);
     expect(factoryCalls).toEqual(['secret-key']);
@@ -1992,7 +2090,10 @@ describe('NotificationsModule', () => {
       queued: 2,
       succeeded: 2,
     });
-    expect(result.results.map((entry: NotificationDispatchResult) => entry.deliveryId)).toEqual(['queued:1', 'queued:2']);
+    expect(result.results.map((entry: NotificationDispatchResult) => entry.deliveryId)).toEqual([
+      'queued:1',
+      'queued:2',
+    ]);
     expect(publisher.events).toMatchObject([
       {
         channel: 'email',
@@ -2039,7 +2140,14 @@ describe('NotificationsModule', () => {
     ];
     const container = new Container();
     const moduleType = NotificationsModule.forRoot({
-      channels: [{ channel: 'email', async send() { throw new Error('Expected queue-backed delivery.'); } }],
+      channels: [
+        {
+          channel: 'email',
+          async send() {
+            throw new Error('Expected queue-backed delivery.');
+          },
+        },
+      ],
       events: { publisher },
       queue: { adapter: queue, bulkThreshold: 2 },
     });
@@ -2048,9 +2156,7 @@ describe('NotificationsModule', () => {
     const service = await container.resolve(NotificationsService);
     abortController.abort(abortError);
 
-    await expect(
-      service.dispatchMany(notifications, { signal: abortController.signal }),
-    ).rejects.toBe(abortError);
+    await expect(service.dispatchMany(notifications, { signal: abortController.signal })).rejects.toBe(abortError);
 
     expect(enqueueManyCalls).toBe(0);
     expect(enqueueCalls).toBe(0);
@@ -2082,7 +2188,14 @@ describe('NotificationsModule', () => {
     };
     const container = new Container();
     const moduleType = NotificationsModule.forRoot({
-      channels: [{ channel: 'email', async send() { return { externalId: 'direct-should-not-run' }; } }],
+      channels: [
+        {
+          channel: 'email',
+          async send() {
+            return { externalId: 'direct-should-not-run' };
+          },
+        },
+      ],
       events: { publisher },
       queue: { adapter: queue, bulkThreshold: 2 },
     });
@@ -2146,7 +2259,10 @@ describe('NotificationsModule', () => {
       queued: 2,
       succeeded: 2,
     });
-    expect(result.results.map((entry: NotificationDispatchResult) => entry.deliveryId)).toEqual(['queued:1', 'queued:2']);
+    expect(result.results.map((entry: NotificationDispatchResult) => entry.deliveryId)).toEqual([
+      'queued:1',
+      'queued:2',
+    ]);
   });
 
   it('rejects malformed enqueueMany results without fabricating queued successes', async () => {
@@ -2179,7 +2295,9 @@ describe('NotificationsModule', () => {
         { channel: 'email', payload: { template: 'digest', userId: 'u1' } },
         { channel: 'email', payload: { template: 'digest', userId: 'u2' } },
       ]),
-    ).rejects.toThrow('Notifications queue adapter returned an invalid enqueueMany() result: expected 2 queue ids but received 1.');
+    ).rejects.toThrow(
+      'Notifications queue adapter returned an invalid enqueueMany() result: expected 2 queue ids but received 1.',
+    );
 
     expect(queue.jobs).toHaveLength(2);
     expect(publisher.events.map((event) => event.name)).toEqual([
@@ -2357,7 +2475,9 @@ describe('NotificationsModule', () => {
         { channel: 'email', payload: { template: 'digest', userId: 'u1' } },
         { channel: 'email', payload: { template: 'digest', userId: 'u2' } },
       ]),
-    ).rejects.toThrow('Notifications queue adapter returned an invalid enqueueMany() result: queue id at index 1 must be a non-empty string.');
+    ).rejects.toThrow(
+      'Notifications queue adapter returned an invalid enqueueMany() result: queue id at index 1 must be a non-empty string.',
+    );
   });
 
   it('rejects non-string enqueueMany ids without substituting fallback delivery ids', async () => {
@@ -2386,7 +2506,9 @@ describe('NotificationsModule', () => {
         { channel: 'email', payload: { template: 'digest', userId: 'u1' } },
         { channel: 'email', payload: { template: 'digest', userId: 'u2' } },
       ]),
-    ).rejects.toThrow('Notifications queue adapter returned an invalid enqueueMany() result: queue id at index 1 must be a non-empty string.');
+    ).rejects.toThrow(
+      'Notifications queue adapter returned an invalid enqueueMany() result: queue id at index 1 must be a non-empty string.',
+    );
   });
 
   it.each([
@@ -2497,7 +2619,8 @@ describe('NotificationsModule', () => {
       ]);
       expect(result.failures).toHaveLength(1);
       expect(result.failures[0]?.error).toMatchObject({
-        message: 'Notifications queue adapter returned an invalid enqueue() result: queue id must be a non-empty string.',
+        message:
+          'Notifications queue adapter returned an invalid enqueue() result: queue id must be a non-empty string.',
         name: 'NotificationQueueResultIntegrityError',
       });
       expect(result.failures[0]?.notification).toMatchObject({ id: 'first-job' });
@@ -2536,7 +2659,9 @@ describe('NotificationsModule', () => {
         { channel: 'email', payload: { template: 'digest', userId: 'u1' } },
         { channel: 'email', payload: { template: 'digest', userId: 'u2' } },
       ]),
-    ).rejects.toThrow('Notifications queue adapter returned an invalid enqueueMany() result: queue id at index 0 must be present.');
+    ).rejects.toThrow(
+      'Notifications queue adapter returned an invalid enqueueMany() result: queue id at index 0 must be present.',
+    );
   });
 
   it('falls back to per-job enqueue calls when the queue adapter omits enqueueMany', async () => {
@@ -2569,7 +2694,10 @@ describe('NotificationsModule', () => {
     ]);
 
     expect(queue.jobs).toHaveLength(2);
-    expect(result.results.map((entry: NotificationDispatchResult) => entry.deliveryId)).toEqual(['queued:1', 'queued:2']);
+    expect(result.results.map((entry: NotificationDispatchResult) => entry.deliveryId)).toEqual([
+      'queued:1',
+      'queued:2',
+    ]);
     expect(publisher.events.map((event) => event.name)).toEqual([
       'notification.dispatch.requested',
       'notification.dispatch.requested',
@@ -2625,7 +2753,14 @@ describe('NotificationsModule', () => {
     };
     const container = new Container();
     const moduleType = NotificationsModule.forRoot({
-      channels: [{ channel: 'email', async send() { return { externalId: 'direct-should-not-run' }; } }],
+      channels: [
+        {
+          channel: 'email',
+          async send() {
+            return { externalId: 'direct-should-not-run' };
+          },
+        },
+      ],
       events: { publisher },
       queue: { adapter: queue, bulkThreshold: 2 },
     });
@@ -2693,7 +2828,14 @@ describe('NotificationsModule', () => {
     ];
     const container = new Container();
     const moduleType = NotificationsModule.forRoot({
-      channels: [{ channel: 'email', async send() { throw new Error('Expected queue-backed delivery.'); } }],
+      channels: [
+        {
+          channel: 'email',
+          async send() {
+            throw new Error('Expected queue-backed delivery.');
+          },
+        },
+      ],
       events: { publisher },
       queue: { adapter: queue, bulkThreshold: 2 },
     });
@@ -2712,13 +2854,8 @@ describe('NotificationsModule', () => {
     expect(enqueueIds).toEqual(['fallback-A', 'fallback-B']);
     expect(listenerRemoved).toBe(true);
     expect(result).toMatchObject({ succeeded: 1, queued: 1, failed: 2 });
-    expect(result.results).toEqual([
-      { channel: 'email', deliveryId: 'queued:fallback-A', status: 'queued' },
-    ]);
-    expect(result.failures.map((failure) => failure.notification)).toEqual([
-      notifications[1],
-      notifications[2],
-    ]);
+    expect(result.results).toEqual([{ channel: 'email', deliveryId: 'queued:fallback-A', status: 'queued' }]);
+    expect(result.failures.map((failure) => failure.notification)).toEqual([notifications[1], notifications[2]]);
     expect(result.failures[0]?.error).toBe(abortError);
     expect(result.failures[1]?.error).toBe(abortError);
     expect(publisher.events.map((event) => [event.notification.id, event.name])).toEqual([
@@ -2769,7 +2906,10 @@ describe('NotificationsModule', () => {
       queued: 2,
       succeeded: 2,
     });
-    expect(result.results.map((entry: NotificationDispatchResult) => entry.deliveryId)).toEqual(['queued:1', 'queued:2']);
+    expect(result.results.map((entry: NotificationDispatchResult) => entry.deliveryId)).toEqual([
+      'queued:1',
+      'queued:2',
+    ]);
     expect(result.failures).toHaveLength(1);
     expect(result.failures[0]?.notification).toEqual(notifications[1]);
     expect(result.failures[0]?.notification).not.toBe(notifications[1]);
@@ -2827,7 +2967,10 @@ describe('NotificationsModule', () => {
       queued: 2,
       succeeded: 2,
     });
-    expect(result.results.map((entry: NotificationDispatchResult) => entry.deliveryId)).toEqual(['queued:1', 'queued:2']);
+    expect(result.results.map((entry: NotificationDispatchResult) => entry.deliveryId)).toEqual([
+      'queued:1',
+      'queued:2',
+    ]);
     expect(result.failures).toHaveLength(1);
     expect(result.failures[0]?.notification).toEqual(notifications[1]);
     expect(result.failures[0]?.notification).not.toBe(notifications[1]);
@@ -2938,12 +3081,18 @@ describe('NotificationsModule', () => {
       { channel: 'email', name: 'notification.dispatch.requested' },
       {
         channel: 'email',
-        error: { message: 'Queue-backed notification delivery requires a configured queue adapter.', name: 'NotificationQueueNotConfiguredError' },
+        error: {
+          message: 'Queue-backed notification delivery requires a configured queue adapter.',
+          name: 'NotificationQueueNotConfiguredError',
+        },
         name: 'notification.dispatch.failed',
       },
       {
         channel: 'email',
-        error: { message: 'Queue-backed notification delivery requires a configured queue adapter.', name: 'NotificationQueueNotConfiguredError' },
+        error: {
+          message: 'Queue-backed notification delivery requires a configured queue adapter.',
+          name: 'NotificationQueueNotConfiguredError',
+        },
         name: 'notification.dispatch.failed',
       },
     ]);
@@ -3100,12 +3249,18 @@ describe('NotificationsModule', () => {
       },
       {
         channel: 'email',
-        error: { message: 'No notification channel is registered for "discord".', name: 'NotificationChannelNotFoundError' },
+        error: {
+          message: 'No notification channel is registered for "discord".',
+          name: 'NotificationChannelNotFoundError',
+        },
         name: 'notification.dispatch.failed',
       },
       {
         channel: 'discord',
-        error: { message: 'No notification channel is registered for "discord".', name: 'NotificationChannelNotFoundError' },
+        error: {
+          message: 'No notification channel is registered for "discord".',
+          name: 'NotificationChannelNotFoundError',
+        },
         name: 'notification.dispatch.failed',
       },
     ]);
@@ -3275,10 +3430,40 @@ describe('NotificationsModule', () => {
     container.register(...moduleProviders(moduleType));
     const service = await container.resolve(NotificationsService);
 
-    await service.dispatch({ channel: 'email', payload: createPayload([['a', 'alpha'], ['b', 'beta']]) }, { queue: true });
-    await service.dispatch({ channel: 'email', payload: createPayload([['b', 'beta'], ['a', 'alpha']]) }, { queue: true });
-    const firstFallback = await service.dispatch({ channel: 'email', payload: createPayload([['a', 'alpha'], ['b', 'beta']]) });
-    const reorderedFallback = await service.dispatch({ channel: 'email', payload: createPayload([['b', 'beta'], ['a', 'alpha']]) });
+    await service.dispatch(
+      {
+        channel: 'email',
+        payload: createPayload([
+          ['a', 'alpha'],
+          ['b', 'beta'],
+        ]),
+      },
+      { queue: true },
+    );
+    await service.dispatch(
+      {
+        channel: 'email',
+        payload: createPayload([
+          ['b', 'beta'],
+          ['a', 'alpha'],
+        ]),
+      },
+      { queue: true },
+    );
+    const firstFallback = await service.dispatch({
+      channel: 'email',
+      payload: createPayload([
+        ['a', 'alpha'],
+        ['b', 'beta'],
+      ]),
+    });
+    const reorderedFallback = await service.dispatch({
+      channel: 'email',
+      payload: createPayload([
+        ['b', 'beta'],
+        ['a', 'alpha'],
+      ]),
+    });
 
     expectGeneratedQueueJobId(queue.jobs[0]?.id);
     expect(queue.jobs[1]?.id).toBe(queue.jobs[0]?.id);
@@ -3306,7 +3491,10 @@ describe('NotificationsModule', () => {
     container.register(...moduleProviders(moduleType));
     const service = await container.resolve(NotificationsService);
 
-    await service.dispatch({ channel: 'email', id: 'caller-supplied-job-id', payload: { template: 'explicit-id' } }, { queue: true });
+    await service.dispatch(
+      { channel: 'email', id: 'caller-supplied-job-id', payload: { template: 'explicit-id' } },
+      { queue: true },
+    );
 
     expect(queue.jobs.map((job) => job.id)).toEqual(['caller-supplied-job-id']);
   });
@@ -3332,14 +3520,29 @@ describe('NotificationsModule', () => {
     container.register(...moduleProviders(moduleType));
     const service = await container.resolve(NotificationsService);
 
-    await service.dispatch({ channel: 'email', payload: { scheduledAt: new Date('2026-01-01T00:00:00.000Z') } }, { queue: true });
-    await service.dispatch({ channel: 'email', payload: { scheduledAt: new Date('2026-01-02T00:00:00.000Z') } }, { queue: true });
+    await service.dispatch(
+      { channel: 'email', payload: { scheduledAt: new Date('2026-01-01T00:00:00.000Z') } },
+      { queue: true },
+    );
+    await service.dispatch(
+      { channel: 'email', payload: { scheduledAt: new Date('2026-01-02T00:00:00.000Z') } },
+      { queue: true },
+    );
     await service.dispatch({ channel: 'email', payload: { tags: new Set(['one', 'two']) } }, { queue: true });
     await service.dispatch({ channel: 'email', payload: { tags: new Set(['three', 'two']) } }, { queue: true });
     await service.dispatch({ channel: 'email', payload: { attributes: new Map([['tier', 'gold']]) } }, { queue: true });
-    await service.dispatch({ channel: 'email', payload: { attributes: new Map([['tier', 'silver']]) } }, { queue: true });
-    await service.dispatch({ channel: 'email', payload: { callbackUrl: new URL('https://example.com/orders/one') } }, { queue: true });
-    await service.dispatch({ channel: 'email', payload: { callbackUrl: new URL('https://example.com/orders/two') } }, { queue: true });
+    await service.dispatch(
+      { channel: 'email', payload: { attributes: new Map([['tier', 'silver']]) } },
+      { queue: true },
+    );
+    await service.dispatch(
+      { channel: 'email', payload: { callbackUrl: new URL('https://example.com/orders/one') } },
+      { queue: true },
+    );
+    await service.dispatch(
+      { channel: 'email', payload: { callbackUrl: new URL('https://example.com/orders/two') } },
+      { queue: true },
+    );
     await service.dispatch({ channel: 'email', payload: { query: new URLSearchParams('a=1') } }, { queue: true });
     await service.dispatch({ channel: 'email', payload: { query: new URLSearchParams('a=2') } }, { queue: true });
     await service.dispatch({ channel: 'email', payload: { segmentPattern: /vip-.+/i } }, { queue: true });

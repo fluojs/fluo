@@ -59,9 +59,7 @@ describe('@fluojs/email public API surface', () => {
   });
 
   it('keeps queue install requirements behind an optional peer dependency', () => {
-    const packageJson = JSON.parse(
-      readFileSync(resolve(import.meta.dirname, '../package.json'), 'utf8'),
-    ) as {
+    const packageJson = JSON.parse(readFileSync(resolve(import.meta.dirname, '../package.json'), 'utf8')) as {
       dependencies?: Record<string, string>;
       peerDependencies?: Record<string, string>;
       peerDependenciesMeta?: Record<string, { optional?: boolean }>;

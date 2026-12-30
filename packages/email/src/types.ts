@@ -217,7 +217,8 @@ export interface EmailModuleOptions {
 }
 
 /** Async registration options for email modules that derive config through DI. */
-export type EmailAsyncModuleOptions = AsyncModuleOptions<Omit<EmailModuleOptions, 'global'>> & Pick<EmailModuleOptions, 'global'>;
+export type EmailAsyncModuleOptions = AsyncModuleOptions<Omit<EmailModuleOptions, 'global'>> &
+  Pick<EmailModuleOptions, 'global'>;
 
 /** Normalized module options resolved once during module registration. */
 export interface NormalizedEmailModuleOptions {

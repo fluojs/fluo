@@ -70,7 +70,11 @@ function createHealth(input: DiscordStatusAdapterInput): PlatformHealthReport {
     };
   }
 
-  if (input.lifecycleState === 'created' || input.lifecycleState === 'starting' || input.lifecycleState === 'stopping') {
+  if (
+    input.lifecycleState === 'created' ||
+    input.lifecycleState === 'starting' ||
+    input.lifecycleState === 'stopping'
+  ) {
     return {
       reason: 'Discord transport is transitioning lifecycle state.',
       status: 'degraded',

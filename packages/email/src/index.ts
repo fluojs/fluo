@@ -1,8 +1,4 @@
-export {
-  EmailConfigurationError,
-  EmailLifecycleError,
-  EmailMessageValidationError,
-} from './errors.js';
+export { EmailConfigurationError, EmailLifecycleError, EmailMessageValidationError } from './errors.js';
 export { EmailChannel } from './channel.js';
 export { EmailModule } from './module.js';
 export { EmailService } from './service.js';

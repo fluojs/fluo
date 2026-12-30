@@ -201,31 +201,32 @@ export interface NotificationSnapshotUrlSearchParams {
  *
  * @typeParam T Value captured in a lifecycle event.
  */
-export type NotificationSnapshot<T> =
-  T extends Date
-    ? NotificationSnapshotDate
-    : T extends ArrayBuffer
-      ? NotificationSnapshotArrayBuffer
-      : T extends ArrayBufferView
-        ? NotificationSnapshotArrayBufferView
-        : T extends RegExp
-          ? NotificationSnapshotRegExp
-          : T extends URL
-            ? NotificationSnapshotUrl
-            : T extends URLSearchParams
-              ? NotificationSnapshotUrlSearchParams
-              : T extends ReadonlyMap<infer TKey, infer TValue>
-                ? NotificationSnapshotMap<TKey, TValue>
-                : T extends ReadonlySet<infer TValue>
-                  ? NotificationSnapshotSet<TValue>
-                  : T extends readonly (infer TValue)[]
-                    ? readonly NotificationSnapshot<TValue>[]
-                    : T extends object
-                      ? { readonly [TKey in keyof T]: NotificationSnapshot<T[TKey]> }
-                      : T;
+export type NotificationSnapshot<T> = T extends Date
+  ? NotificationSnapshotDate
+  : T extends ArrayBuffer
+    ? NotificationSnapshotArrayBuffer
+    : T extends ArrayBufferView
+      ? NotificationSnapshotArrayBufferView
+      : T extends RegExp
+        ? NotificationSnapshotRegExp
+        : T extends URL
+          ? NotificationSnapshotUrl
+          : T extends URLSearchParams
+            ? NotificationSnapshotUrlSearchParams
+            : T extends ReadonlyMap<infer TKey, infer TValue>
+              ? NotificationSnapshotMap<TKey, TValue>
+              : T extends ReadonlySet<infer TValue>
+                ? NotificationSnapshotSet<TValue>
+                : T extends readonly (infer TValue)[]
+                  ? readonly NotificationSnapshot<TValue>[]
+                  : T extends object
+                    ? { readonly [TKey in keyof T]: NotificationSnapshot<T[TKey]> }
+                    : T;
 
 /** Published event payload emitted around notification lifecycle transitions. */
-export interface NotificationLifecycleEvent<TRequest extends NotificationDispatchRequest = NotificationDispatchRequest> {
+export interface NotificationLifecycleEvent<
+  TRequest extends NotificationDispatchRequest = NotificationDispatchRequest,
+> {
   readonly channel: string;
   readonly deliveryId?: string;
   readonly error?: {
@@ -304,13 +305,17 @@ export interface NotificationDispatchResult {
 }
 
 /** Failure record returned by tolerant bulk dispatch operations. */
-export interface NotificationDispatchFailure<TRequest extends NotificationDispatchRequest = NotificationDispatchRequest> {
+export interface NotificationDispatchFailure<
+  TRequest extends NotificationDispatchRequest = NotificationDispatchRequest,
+> {
   error: Error;
   notification: TRequest;
 }
 
 /** Summary returned by {@link NotificationsService.dispatchMany}. */
-export interface NotificationDispatchBatchResult<TRequest extends NotificationDispatchRequest = NotificationDispatchRequest> {
+export interface NotificationDispatchBatchResult<
+  TRequest extends NotificationDispatchRequest = NotificationDispatchRequest,
+> {
   failed: number;
   failures: readonly NotificationDispatchFailure<TRequest>[];
   queued: number;
@@ -319,4 +324,5 @@ export interface NotificationDispatchBatchResult<TRequest extends NotificationDi
 }
 
 /** Async registration options for notifications modules that derive config through DI. */
-export type NotificationsAsyncModuleOptions = AsyncModuleOptions<Omit<NotificationsModuleOptions, 'global'>> & Pick<NotificationsModuleOptions, 'global'>;
+export type NotificationsAsyncModuleOptions = AsyncModuleOptions<Omit<NotificationsModuleOptions, 'global'>> &
+  Pick<NotificationsModuleOptions, 'global'>;

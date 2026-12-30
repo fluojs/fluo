@@ -36,9 +36,7 @@ function normalizeNotificationsModuleOptions(
       !Number.isInteger(options.queue.bulkThreshold) ||
       options.queue.bulkThreshold <= 0)
   ) {
-    throw new NotificationsConfigurationError(
-      'Notifications queue bulkThreshold must be a finite positive integer.',
-    );
+    throw new NotificationsConfigurationError('Notifications queue bulkThreshold must be a finite positive integer.');
   }
 
   return {
