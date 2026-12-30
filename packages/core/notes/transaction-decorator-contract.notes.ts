@@ -33,10 +33,7 @@ export type TransactionAccessor<T> = (self: T) => {
  * The decorator returned here is a standard 2023-11 method decorator and therefore
  * receives `ClassMethodDecoratorContext` rather than any reflect-based metadata.
  */
-export type TransactionDecorator = (
-  value: Function,
-  context: ClassMethodDecoratorContext,
-) => Function | void;
+export type TransactionDecorator = (value: Function, context: ClassMethodDecoratorContext) => Function | void;
 
 /**
  * Factory shape for the shared `Transaction` decorator used by ORM packages.
@@ -47,6 +44,4 @@ export type TransactionDecorator = (
  * - package-specific transaction options where the ORM wrapper supports them
  * - no combined object shape such as `Transaction({ accessor: ... })`
  */
-export type TransactionDecoratorFactory<T> = (
-  accessor?: TransactionAccessor<T>,
-) => TransactionDecorator;
+export type TransactionDecoratorFactory<T> = (accessor?: TransactionAccessor<T>) => TransactionDecorator;

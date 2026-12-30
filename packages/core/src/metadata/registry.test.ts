@@ -42,12 +42,14 @@ describe('metadata registry', () => {
     '{ version: 1, counters: {}, weakMaps: new Map() }',
     '{ version: 1, counters: new Map(), weakMaps: {} }',
   ])('rejects a non-configurable collision with %s instead of splitting stores (#4018)', (value) => {
-    runRegistryFixture(`
+    runRegistryFixture(
+      `
       Object.defineProperty(globalThis, Symbol.for('fluo.metadata.registry.v1'), {
         configurable: false,
         value: ${value},
       });
-    `, `
+    `,
+      `
       const isRegistryError = (error) =>
         errors.isFluoError(error, '@fluojs/core')
         && error.code === 'INVARIANT_ERROR'
@@ -57,7 +59,8 @@ describe('metadata registry', () => {
       assert.throws(() => shared.getGlobalMetadataWeakMap(key), isRegistryError);
       assert.throws(() => shared.getGlobalMetadataCounter(key), isRegistryError);
       assert.throws(() => loadModule(), isRegistryError);
-    `);
+    `,
+    );
   });
 
   it.each([
@@ -67,10 +70,12 @@ describe('metadata registry', () => {
       value: { version: 1, counters: new Map(), weakMaps: new Map() },
     });`,
   ])('retains store identity and metadata with a compatible or replaceable registry: %s', (setup) => {
-    runRegistryFixture(`
+    runRegistryFixture(
+      `
       globalThis[Symbol.for('fluo.metadata.registry')] = { version: 999 };
       ${setup}
-    `, `
+    `,
+      `
       const key = Symbol.for('fluo.test.registry-identity');
       const target = {};
       const store = shared.getGlobalMetadataWeakMap(key);
@@ -87,6 +92,7 @@ describe('metadata registry', () => {
         false,
       );
       assert.equal(globalThis[Symbol.for('fluo.metadata.registry')].version, 999);
-    `);
+    `,
+    );
   });
 });

@@ -19,7 +19,6 @@ describe('core decorators', () => {
     class SharedModule {}
 
     @Module({
-
       global: true,
       exports: ['LOGGER'],
       imports: [SharedModule],
@@ -179,7 +178,11 @@ describe('core decorators', () => {
     });
     expect(storedForwardToken).not.toBe(forwardLogger);
     expect(Object.isFrozen(storedForwardToken)).toBe(true);
-    if (typeof storedForwardToken !== 'object' || storedForwardToken === null || !('__forwardRef__' in storedForwardToken)) {
+    if (
+      typeof storedForwardToken !== 'object' ||
+      storedForwardToken === null ||
+      !('__forwardRef__' in storedForwardToken)
+    ) {
       throw new Error('Expected stored forwardRef metadata wrapper');
     }
     expect(storedForwardToken.forwardRef()).toBe(Logger);

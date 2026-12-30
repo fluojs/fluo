@@ -39,11 +39,7 @@ describe('Container disposal retry', () => {
       }
     }
 
-    const container = new Container().register(
-      FirstFailingService,
-      SuccessfulService,
-      LastFailingService,
-    );
+    const container = new Container().register(FirstFailingService, SuccessfulService, LastFailingService);
     await container.resolve(FirstFailingService);
     const successfulService = await container.resolve<SuccessfulService>(SuccessfulService);
     await container.resolve(LastFailingService);
@@ -132,7 +128,7 @@ describe('Container disposal retry', () => {
       expect.unreachable('expected child, parent, and root disposal failures to be aggregated');
     }
 
-    expect(firstError.errors.map((error) => error instanceof Error ? error.message : error)).toEqual([
+    expect(firstError.errors.map((error) => (error instanceof Error ? error.message : error))).toEqual([
       'child failed',
       'parent failed',
       'root failed',
@@ -188,7 +184,7 @@ describe('Container disposal retry', () => {
 
     // Then
     expect(concurrentResults.map((result) => result.status)).toEqual(['rejected', 'rejected']);
-    expect(concurrentResults.map((result) => result.status === 'rejected' ? result.reason : undefined)).toEqual([
+    expect(concurrentResults.map((result) => (result.status === 'rejected' ? result.reason : undefined))).toEqual([
       failure,
       failure,
     ]);
@@ -360,7 +356,7 @@ describe('Container disposal retry', () => {
 
     // Then
     await expect(container.resolve(token)).rejects.toBe(staleFailure);
-    expect((await container.resolve(token))).toBe(sharedInstance);
+    expect(await container.resolve(token)).toBe(sharedInstance);
 
     // When
     await container.dispose();

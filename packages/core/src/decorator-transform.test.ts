@@ -3,9 +3,7 @@ import { afterAll, describe, expect, it } from 'vitest';
 import { ensureMetadataSymbol } from './metadata.js';
 
 const originalMetadataDescriptor = Object.getOwnPropertyDescriptor(Symbol, 'metadata');
-const metadataSymbol =
-  (Symbol as typeof Symbol & { metadata?: symbol }).metadata ??
-  Symbol.for('fluo.test.metadata');
+const metadataSymbol = (Symbol as typeof Symbol & { metadata?: symbol }).metadata ?? Symbol.for('fluo.test.metadata');
 
 Object.defineProperty(Symbol, 'metadata', {
   configurable: true,

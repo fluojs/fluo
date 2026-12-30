@@ -20,11 +20,7 @@ const supportedBuildModules = [
   'utils',
 ] as const;
 const expectedDistEntries = supportedBuildModules
-  .flatMap((moduleName) => [
-    `${moduleName}.d.ts`,
-    `${moduleName}.d.ts.map`,
-    `${moduleName}.js`,
-  ])
+  .flatMap((moduleName) => [`${moduleName}.d.ts`, `${moduleName}.d.ts.map`, `${moduleName}.js`])
   .concat('metadata')
   .sort();
 

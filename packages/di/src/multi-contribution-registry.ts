@@ -76,11 +76,11 @@ function createMultiContributionResolvers(): SharedMultiContributionResolvers {
   });
 }
 
-function isCompatibleMultiContributionResolvers(
-  value: unknown,
-): value is SharedMultiContributionResolvers {
-  return typeof value === 'object'
-    && value !== null
-    && Reflect.get(value, 'version') === MULTI_CONTRIBUTION_RESOLVERS_VERSION
-    && Reflect.get(value, 'resolvers') instanceof WeakMap;
+function isCompatibleMultiContributionResolvers(value: unknown): value is SharedMultiContributionResolvers {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    Reflect.get(value, 'version') === MULTI_CONTRIBUTION_RESOLVERS_VERSION &&
+    Reflect.get(value, 'resolvers') instanceof WeakMap
+  );
 }

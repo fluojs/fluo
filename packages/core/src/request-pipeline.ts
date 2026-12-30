@@ -1,8 +1,4 @@
-import {
-  ensureMetadataSymbol,
-  getOwnStandardConstructorMetadataBag,
-  getStandardMetadataBag,
-} from './metadata.js';
+import { ensureMetadataSymbol, getOwnStandardConstructorMetadataBag, getStandardMetadataBag } from './metadata.js';
 
 export {
   appendClassValidationRule,
@@ -60,6 +56,8 @@ export function getRequestPipelineMetadataBag(target: object): RequestPipelineMe
  * @param constructor Constructor whose own standard decorator metadata should be inspected.
  * @returns The own constructor metadata bag when present, otherwise `undefined`.
  */
-export function getOwnConstructorRequestPipelineMetadataBag(constructor: Function): RequestPipelineMetadataBag | undefined {
+export function getOwnConstructorRequestPipelineMetadataBag(
+  constructor: Function,
+): RequestPipelineMetadataBag | undefined {
   return getOwnStandardConstructorMetadataBag(constructor) as RequestPipelineMetadataBag | undefined;
 }

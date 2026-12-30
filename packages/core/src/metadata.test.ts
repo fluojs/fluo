@@ -110,31 +110,41 @@ describe('metadata helpers', () => {
       method: 'GET',
       path: '/:id',
     });
-    expect(freshMetadata.getInjectionSchema(ExampleController.prototype)).toEqual([{
-      metadata: {
-        optional: true,
-        token: 'LoggerProvider',
+    expect(freshMetadata.getInjectionSchema(ExampleController.prototype)).toEqual([
+      {
+        metadata: {
+          optional: true,
+          token: 'LoggerProvider',
+        },
+        propertyKey: 'service',
       },
-      propertyKey: 'service',
-    }]);
-    expect(freshMetadata.getDtoBindingSchema(ExampleDto)).toEqual([{
-      metadata: {
-        key: 'id',
-        source: 'path',
+    ]);
+    expect(freshMetadata.getDtoBindingSchema(ExampleDto)).toEqual([
+      {
+        metadata: {
+          key: 'id',
+          source: 'path',
+        },
+        propertyKey: 'id',
       },
-      propertyKey: 'id',
-    }]);
-    expect(freshMetadata.getDtoValidationSchema(ExampleDto)).toEqual([{
-      propertyKey: 'id',
-      rules: [{
-        kind: 'notEmpty',
-        message: 'id is required',
-      }],
-    }]);
-    expect(freshMetadata.getClassValidationRules(ExampleDto)).toEqual([{
-      code: 'valid-dto',
-      validate: validateClass,
-    }]);
+    ]);
+    expect(freshMetadata.getDtoValidationSchema(ExampleDto)).toEqual([
+      {
+        propertyKey: 'id',
+        rules: [
+          {
+            kind: 'notEmpty',
+            message: 'id is required',
+          },
+        ],
+      },
+    ]);
+    expect(freshMetadata.getClassValidationRules(ExampleDto)).toEqual([
+      {
+        code: 'valid-dto',
+        validate: validateClass,
+      },
+    ]);
   });
 
   it('round-trips module metadata', () => {
@@ -292,14 +302,17 @@ describe('metadata helpers', () => {
           version: 'standard-v1',
         },
         [standardMetadataKeys.route]: new Map([
-          ['getUser', {
-            guards: [standardGuard],
-            interceptors: [standardInterceptor],
-            method: 'GET',
-            path: '/standard/:id',
-            successStatus: 200,
-            version: 'standard-v2',
-          }],
+          [
+            'getUser',
+            {
+              guards: [standardGuard],
+              interceptors: [standardInterceptor],
+              method: 'GET',
+              path: '/standard/:id',
+              successStatus: 200,
+              version: 'standard-v2',
+            },
+          ],
         ]),
       },
     });
@@ -419,7 +432,7 @@ describe('metadata helpers', () => {
     expect(returnedMiddleware).toBe(middleware);
     expect(Object.isFrozen(returnedMiddleware)).toBe(false);
     expect(metadata?.middleware).not.toBeUndefined();
-    expect(metadata?.middleware).toBe((getModuleMetadata(ExampleModule)?.middleware as unknown[] | undefined));
+    expect(metadata?.middleware).toBe(getModuleMetadata(ExampleModule)?.middleware as unknown[] | undefined);
     returnedMiddleware?.handle();
     expect(middleware.calls).toBe(1);
   });
@@ -515,7 +528,9 @@ describe('metadata helpers', () => {
       middleware: undefined,
       providers: [{ provide: 'COUNTER', useValue: value }],
     });
-    expect((getModuleMetadata(ExampleModule)?.providers?.[0] as { useValue: typeof value } | undefined)?.useValue.count).toBe(1);
+    expect(
+      (getModuleMetadata(ExampleModule)?.providers?.[0] as { useValue: typeof value } | undefined)?.useValue.count,
+    ).toBe(1);
   });
 
   it('freezes and detaches factory provider inject arrays in stable module snapshots', () => {
@@ -984,7 +999,11 @@ describe('metadata helpers', () => {
     expect(storedOptionalToken).not.toBe(optionalCache);
     expect(Object.isFrozen(storedForwardToken)).toBe(true);
     expect(Object.isFrozen(storedOptionalToken)).toBe(true);
-    if (typeof storedForwardToken !== 'object' || storedForwardToken === null || !('__forwardRef__' in storedForwardToken)) {
+    if (
+      typeof storedForwardToken !== 'object' ||
+      storedForwardToken === null ||
+      !('__forwardRef__' in storedForwardToken)
+    ) {
       throw new Error('Expected stored forwardRef metadata wrapper');
     }
     expect(storedForwardToken.forwardRef()).toBe(Logger);
@@ -1200,17 +1219,21 @@ describe('metadata helpers', () => {
 
     try {
       expect(fallbackSymbol).not.toBe(nativeSymbol);
-      expect(getStandardConstructorMetadataRecord<{ basePath: string }>(
-        FallbackEraController.prototype,
-        standardMetadataKeys.controller,
-      )).toEqual({ basePath: '/fallback-era' });
+      expect(
+        getStandardConstructorMetadataRecord<{ basePath: string }>(
+          FallbackEraController.prototype,
+          standardMetadataKeys.controller,
+        ),
+      ).toEqual({ basePath: '/fallback-era' });
       expect(getStandardConstructorMetadataMap(FallbackEraController.prototype, standardMetadataKeys.injection)).toBe(
         fallbackInjectionMetadata,
       );
-      expect(getStandardConstructorMetadataRecord<{ basePath: string }>(
-        NativeEraController.prototype,
-        standardMetadataKeys.controller,
-      )).toEqual({ basePath: '/native-era' });
+      expect(
+        getStandardConstructorMetadataRecord<{ basePath: string }>(
+          NativeEraController.prototype,
+          standardMetadataKeys.controller,
+        ),
+      ).toEqual({ basePath: '/native-era' });
       expect(getStandardConstructorMetadataMap(NativeEraController.prototype, standardMetadataKeys.injection)).toBe(
         nativeInjectionMetadata,
       );
@@ -1259,10 +1282,12 @@ describe('metadata helpers', () => {
 
       expect(metadataBag?.[standardMetadataKeys.controller]).toEqual({ basePath: '/child-fallback' });
       expect(metadataBag?.[standardMetadataKeys.injection]).toBe(inheritedNativeInjectionMetadata);
-      expect(getStandardConstructorMetadataRecord<{ basePath: string }>(
-        ChildController.prototype,
-        standardMetadataKeys.controller,
-      )).toEqual({ basePath: '/child-fallback' });
+      expect(
+        getStandardConstructorMetadataRecord<{ basePath: string }>(
+          ChildController.prototype,
+          standardMetadataKeys.controller,
+        ),
+      ).toEqual({ basePath: '/child-fallback' });
       expect(getStandardConstructorMetadataMap(ChildController.prototype, standardMetadataKeys.injection)).toBe(
         inheritedNativeInjectionMetadata,
       );
@@ -1310,10 +1335,12 @@ describe('metadata helpers', () => {
 
       expect(metadataBag?.[standardMetadataKeys.controller]).toEqual({ basePath: '/child-native' });
       expect(metadataBag?.[standardMetadataKeys.injection]).toBe(inheritedFallbackInjectionMetadata);
-      expect(getStandardConstructorMetadataRecord<{ basePath: string }>(
-        ChildController.prototype,
-        standardMetadataKeys.controller,
-      )).toEqual({ basePath: '/child-native' });
+      expect(
+        getStandardConstructorMetadataRecord<{ basePath: string }>(
+          ChildController.prototype,
+          standardMetadataKeys.controller,
+        ),
+      ).toEqual({ basePath: '/child-native' });
       expect(getStandardConstructorMetadataMap(ChildController.prototype, standardMetadataKeys.injection)).toBe(
         inheritedFallbackInjectionMetadata,
       );
@@ -1347,11 +1374,15 @@ describe('metadata helpers', () => {
 
     expect(getStandardMetadataBag(ExampleController)).toBe(metadataBag);
     expect(getStandardConstructorMetadataBag(ExampleController.prototype)).toBe(metadataBag);
-    expect(getStandardConstructorMetadataRecord<{ basePath: string }>(
-      ExampleController.prototype,
-      standardMetadataKeys.controller,
-    )).toEqual({ basePath: '/users' });
-    expect(getStandardConstructorMetadataMap(ExampleController.prototype, standardMetadataKeys.injection)).toBe(injectionMetadata);
+    expect(
+      getStandardConstructorMetadataRecord<{ basePath: string }>(
+        ExampleController.prototype,
+        standardMetadataKeys.controller,
+      ),
+    ).toEqual({ basePath: '/users' });
+    expect(getStandardConstructorMetadataMap(ExampleController.prototype, standardMetadataKeys.injection)).toBe(
+      injectionMetadata,
+    );
   });
 
   it('ignores non-object standard metadata payloads', () => {

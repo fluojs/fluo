@@ -4,9 +4,10 @@ import type { ClassDiMetadata } from './types.js';
 
 const classDiMetadataVersionKey = Symbol.for('fluo.metadata.version.class-di');
 const classDiMetadataStore = getGlobalMetadataWeakMap<Function, ClassDiMetadata>(metadataKeys.classDi);
-const inheritedClassDiMetadataCache = getGlobalMetadataWeakMap<Function, { metadata: ClassDiMetadata | null; version: number }>(
-  Symbol.for('fluo.metadata.cache.inherited-class-di'),
-);
+const inheritedClassDiMetadataCache = getGlobalMetadataWeakMap<
+  Function,
+  { metadata: ClassDiMetadata | null; version: number }
+>(Symbol.for('fluo.metadata.cache.inherited-class-di'));
 const classDiMetadataVersion = getGlobalMetadataCounter(classDiMetadataVersionKey);
 
 function isForwardRefToken(token: InjectionToken): token is ForwardRefToken {
@@ -69,10 +70,13 @@ function getClassMetadataLineage(target: Function): Function[] {
 export function defineClassDiMetadata(target: Function, metadata: ClassDiMetadata): void {
   const existing = classDiMetadataStore.get(target);
 
-  classDiMetadataStore.set(target, freezeClassDiMetadata({
-    inject: metadata.inject !== undefined ? metadata.inject : existing?.inject,
-    scope: metadata.scope ?? existing?.scope,
-  }));
+  classDiMetadataStore.set(
+    target,
+    freezeClassDiMetadata({
+      inject: metadata.inject !== undefined ? metadata.inject : existing?.inject,
+      scope: metadata.scope ?? existing?.scope,
+    }),
+  );
   classDiMetadataVersion.value += 1;
 }
 

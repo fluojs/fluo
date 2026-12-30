@@ -1,4 +1,11 @@
-import type { Constructor, InjectionToken, MaybePromise, MetadataPropertyKey, MetadataSource, Token } from '../types.js';
+import type {
+  Constructor,
+  InjectionToken,
+  MaybePromise,
+  MetadataPropertyKey,
+  MetadataSource,
+  Token,
+} from '../types.js';
 
 /**
  * Defines the read-only metadata collection type.
@@ -123,10 +130,7 @@ export type CustomClassValidator<T = unknown> = (value: T) => MaybePromise<Valid
 /**
  * Defines the conditional field validator type.
  */
-export type ConditionalFieldValidator<T = unknown> = (
-  dto: T,
-  value: unknown,
-) => MaybePromise<boolean>;
+export type ConditionalFieldValidator<T = unknown> = (dto: T, value: unknown) => MaybePromise<boolean>;
 
 /**
  * Defines the dto field validation rule type.

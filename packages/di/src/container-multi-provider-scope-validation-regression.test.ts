@@ -3,7 +3,6 @@ import { describe, expect, it } from 'vitest';
 import { Container } from './container.js';
 import { ScopeMismatchError } from './errors.js';
 
-
 describe('singleton dependency scope validation across multi providers', () => {
   it('fails with ScopeMismatchError before any multi-provider factory runs', async () => {
     // Given

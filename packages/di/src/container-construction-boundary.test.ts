@@ -3,7 +3,6 @@ import { describe, expect, it } from 'vitest';
 import { Container } from './container.js';
 import { ContainerResolutionError } from './errors.js';
 
-
 describe('Container construction boundary', () => {
   it('supports zero-argument root construction', async () => {
     // Given

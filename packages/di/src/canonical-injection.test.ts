@@ -22,7 +22,10 @@ describe('canonical injection declarations', () => {
 
     @Inject(deferred, optional)
     class Service {
-      constructor(readonly logger: Logger, readonly cache: Cache | undefined) {}
+      constructor(
+        readonly logger: Logger,
+        readonly cache: Cache | undefined,
+      ) {}
     }
     const container = new di.Container().register(Logger, Service);
     try {

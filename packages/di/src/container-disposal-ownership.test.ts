@@ -26,10 +26,7 @@ function createDeferred(): Deferred {
   return { promise, resolve };
 }
 
-function createDisposalProbe(
-  failures: readonly (Error | undefined)[],
-  gate?: DisposalAttemptGate,
-): DisposalProbe {
+function createDisposalProbe(failures: readonly (Error | undefined)[], gate?: DisposalAttemptGate): DisposalProbe {
   let attempts = 0;
 
   return {
@@ -149,7 +146,7 @@ describe('Container disposal ownership', () => {
 
     // Then
     expect(firstResults.map((result) => result.status)).toEqual(['rejected', 'rejected']);
-    expect(firstResults.map((result) => result.status === 'rejected' ? result.reason : undefined)).toEqual([
+    expect(firstResults.map((result) => (result.status === 'rejected' ? result.reason : undefined))).toEqual([
       childFailure,
       childFailure,
     ]);
@@ -192,7 +189,7 @@ describe('Container disposal ownership', () => {
 
     // Then
     expect(firstResults.map((result) => result.status)).toEqual(['rejected', 'rejected']);
-    expect(firstResults.map((result) => result.status === 'rejected' ? result.reason : undefined)).toEqual([
+    expect(firstResults.map((result) => (result.status === 'rejected' ? result.reason : undefined))).toEqual([
       childFailure,
       childFailure,
     ]);
@@ -279,7 +276,9 @@ describe('Container disposal ownership', () => {
 
     // Then
     expect((root as unknown as { staleDisposalTasks: ReadonlySet<unknown> }).staleDisposalTasks.size).toBe(0);
-    expect((descendantScope as unknown as { staleDisposalTasks: ReadonlySet<unknown> }).staleDisposalTasks.size).toBe(1);
+    expect((descendantScope as unknown as { staleDisposalTasks: ReadonlySet<unknown> }).staleDisposalTasks.size).toBe(
+      1,
+    );
 
     // When
     await descendantScope.dispose();

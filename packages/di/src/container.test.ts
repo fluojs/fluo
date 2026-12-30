@@ -3,7 +3,14 @@ import { defineFrameworkServiceIdentity } from '@fluojs/core/internal';
 import { describe, expect, it, vi } from 'vitest';
 
 import { Container } from './container.js';
-import { CircularDependencyError, ContainerResolutionError, DuplicateProviderError, InvalidProviderError, RequestScopeResolutionError, ScopeMismatchError } from './errors.js';
+import {
+  CircularDependencyError,
+  ContainerResolutionError,
+  DuplicateProviderError,
+  InvalidProviderError,
+  RequestScopeResolutionError,
+  ScopeMismatchError,
+} from './errors.js';
 import { ForwardRef, Optional, type Provider } from './types.js';
 
 function defineCompatibleCopies(copyA: Function, copyB: Function, id: string): void {
@@ -47,10 +54,11 @@ describe('Container', () => {
       version: 1,
     });
 
-    const container = new Container().register(
-      ServiceCopyA,
-      { provide: Consumer, useClass: Consumer, inject: [ServiceCopyB] },
-    );
+    const container = new Container().register(ServiceCopyA, {
+      provide: Consumer,
+      useClass: Consumer,
+      inject: [ServiceCopyB],
+    });
 
     const resolvedCopy = await container.resolve(ServiceCopyB);
     const consumer = await container.resolve(Consumer);
@@ -177,21 +185,14 @@ describe('Container', () => {
       { provide: PluginCopyB, useClass: PluginCopyA, multi: true },
       { provide: PluginCopyA, useValue: 'third', multi: true },
     );
-    await expect(container.resolve(PluginCopyB)).resolves.toEqual([
-      'first',
-      expect.any(PluginCopyA),
-      'third',
-    ]);
+    await expect(container.resolve(PluginCopyB)).resolves.toEqual(['first', expect.any(PluginCopyA), 'third']);
 
     container.override(
       { provide: PluginCopyB, useValue: 'replacement-first', multi: true },
       { provide: PluginCopyA, useValue: 'replacement-second', multi: true },
     );
 
-    await expect(container.resolve(PluginCopyA)).resolves.toEqual([
-      'replacement-first',
-      'replacement-second',
-    ]);
+    await expect(container.resolve(PluginCopyA)).resolves.toEqual(['replacement-first', 'replacement-second']);
 
     await container.dispose();
 
@@ -238,15 +239,18 @@ describe('Container', () => {
     defineCompatibleCopies(RequestCopyA, RequestCopyB, '@fluojs/test/request-scope');
     defineCompatibleCopies(CycleCopyA, CycleCopyB, '@fluojs/test/cycle');
 
-    const scoped = new Container().register({
-      provide: RequestCopyA,
-      scope: 'request',
-      useClass: RequestCopyA,
-    }, {
-      provide: SingletonConsumer,
-      useClass: SingletonConsumer,
-      inject: [RequestCopyB],
-    });
+    const scoped = new Container().register(
+      {
+        provide: RequestCopyA,
+        scope: 'request',
+        useClass: RequestCopyA,
+      },
+      {
+        provide: SingletonConsumer,
+        useClass: SingletonConsumer,
+        inject: [RequestCopyB],
+      },
+    );
     const cyclic = new Container().register({
       provide: CycleCopyA,
       useClass: CycleCopyA,
@@ -269,14 +273,11 @@ describe('Container', () => {
 
     const output = Symbol('output');
 
-    const container = new Container().register(
-      Logger,
-      {
-        provide: output,
-        useFactory: (logger) => (logger as Logger).log('ok'),
-        inject: [Logger],
-      },
-    );
+    const container = new Container().register(Logger, {
+      provide: output,
+      useFactory: (logger) => (logger as Logger).log('ok'),
+      inject: [Logger],
+    });
 
     expect(await container.resolve(output)).toBe('logged:ok');
   });
@@ -311,10 +312,11 @@ describe('Container', () => {
     class RootSingleton {}
     class RequestStore {}
 
-    const root = new Container().register(
-      RootSingleton,
-      { provide: RequestStore, scope: 'request', useClass: RequestStore },
-    );
+    const root = new Container().register(RootSingleton, {
+      provide: RequestStore,
+      scope: 'request',
+      useClass: RequestStore,
+    });
     const rootInternals = root as unknown as { childScopes?: Set<Container> };
     const requestScope = root.createRequestScope();
 
@@ -379,15 +381,11 @@ describe('Container', () => {
       readonly id = ++created;
     }
 
-    const root = new Container().register(
-      Logger,
-      RequestService,
-      {
-        provide: TransientService,
-        scope: 'transient',
-        useClass: TransientService,
-      },
-    );
+    const root = new Container().register(Logger, RequestService, {
+      provide: TransientService,
+      scope: 'transient',
+      useClass: TransientService,
+    });
 
     await expect(root.resolve(RequestService)).rejects.toThrow('outside request scope');
 
@@ -595,7 +593,10 @@ describe('Container', () => {
       }
 
       class Root {
-        constructor(public left: Left, public right: Right) {}
+        constructor(
+          public left: Left,
+          public right: Right,
+        ) {}
       }
 
       const container = new Container().register(
@@ -727,9 +728,7 @@ describe('Container', () => {
     it('throws DuplicateProviderError when registering the same token twice', async () => {
       class MyService {}
 
-      expect(() =>
-        new Container().register(MyService, MyService),
-      ).toThrow(DuplicateProviderError);
+      expect(() => new Container().register(MyService, MyService)).toThrow(DuplicateProviderError);
     });
 
     it('allows override() to silently replace an existing provider', async () => {
@@ -979,22 +978,18 @@ describe('Container', () => {
       const token = Symbol('plugins');
 
       expect(() =>
-        new Container().register(
-          { provide: token, useValue: 'a', multi: true },
-          { provide: token, useValue: 'b' },
-        )).toThrow(DuplicateProviderError);
+        new Container().register({ provide: token, useValue: 'a', multi: true }, { provide: token, useValue: 'b' }),
+      ).toThrow(DuplicateProviderError);
     });
 
     it('throws DuplicateProviderError when registering a multi provider after a single provider for the same token', () => {
       const token = Symbol('plugins');
 
       expect(() =>
-        new Container().register(
-          { provide: token, useValue: 'a' },
-          { provide: token, useValue: 'b', multi: true },
-        )).toThrow(DuplicateProviderError);
+        new Container().register({ provide: token, useValue: 'a' }, { provide: token, useValue: 'b', multi: true }),
+      ).toThrow(DuplicateProviderError);
     });
-  
+
     it('keeps root singleton cache isolated when overriding in a request scope', async () => {
       const token = Symbol('singleton-token');
       const rootSingleton = { value: 'root' };
@@ -1059,7 +1054,9 @@ describe('Container', () => {
       const root = new Container();
       const requestScope = root.createRequestScope();
 
-      expect(() => requestScope.register({ provide: token, useValue: 'request-only', multi: true })).toThrow(ScopeMismatchError);
+      expect(() => requestScope.register({ provide: token, useValue: 'request-only', multi: true })).toThrow(
+        ScopeMismatchError,
+      );
     });
   });
 
@@ -1164,14 +1161,11 @@ describe('Container', () => {
         token: Logger,
       };
 
-      const container = new Container().register(
-        Logger,
-        {
-          provide: CONSUMER,
-          useFactory: (forwardDependency, optionalDependency) => [forwardDependency, optionalDependency],
-          inject: [forwardLogger, optionalLogger],
-        },
-      );
+      const container = new Container().register(Logger, {
+        provide: CONSUMER,
+        useFactory: (forwardDependency, optionalDependency) => [forwardDependency, optionalDependency],
+        inject: [forwardLogger, optionalLogger],
+      });
 
       forwardLogger.forwardRef = () => MutatedLogger;
       optionalLogger.token = MutatedLogger;
@@ -1190,10 +1184,18 @@ describe('Container', () => {
       expect(Object.isFrozen(storedForwardToken)).toBe(true);
       expect(Object.isFrozen(storedOptionalToken)).toBe(true);
 
-      if (typeof storedForwardToken !== 'object' || storedForwardToken === null || !('__forwardRef__' in storedForwardToken)) {
+      if (
+        typeof storedForwardToken !== 'object' ||
+        storedForwardToken === null ||
+        !('__forwardRef__' in storedForwardToken)
+      ) {
         expect.unreachable('expected the first normalized inject entry to be a forwardRef wrapper');
       }
-      if (typeof storedOptionalToken !== 'object' || storedOptionalToken === null || !('__optional__' in storedOptionalToken)) {
+      if (
+        typeof storedOptionalToken !== 'object' ||
+        storedOptionalToken === null ||
+        !('__optional__' in storedOptionalToken)
+      ) {
         expect.unreachable('expected the second normalized inject entry to be an optional wrapper');
       }
 
@@ -1285,10 +1287,7 @@ describe('Container', () => {
 
       const LOGGER_ALIAS = Symbol('LoggerAlias');
 
-      const container = new Container().register(
-        Logger,
-        { provide: LOGGER_ALIAS, useExisting: Logger },
-      );
+      const container = new Container().register(Logger, { provide: LOGGER_ALIAS, useExisting: Logger });
 
       const original = await container.resolve(Logger);
       const alias = await container.resolve<Logger>(LOGGER_ALIAS);
@@ -1438,7 +1437,9 @@ describe('Container', () => {
         { provide: SHADOWED, useValue: 'root-shadowed' },
       );
       const child = root.createRequestScope().override({ provide: SHADOWED, useValue: 'child-shadowed' });
-      const grandchild = child.createRequestScope().register({ provide: CHILD_ONLY, useFactory: () => 'grandchild-only', scope: 'request' });
+      const grandchild = child
+        .createRequestScope()
+        .register({ provide: CHILD_ONLY, useFactory: () => 'grandchild-only', scope: 'request' });
 
       expect(grandchild.has(ROOT)).toBe(true);
       expect(grandchild.has(SHADOWED)).toBe(true);
@@ -1452,7 +1453,9 @@ describe('Container', () => {
       const CHILD_PLUGINS = Symbol('ChildPlugins');
 
       const root = new Container().register({ provide: PLUGINS, useValue: 'root-plugin', multi: true });
-      const child = root.createRequestScope().register({ provide: CHILD_PLUGINS, useFactory: () => 'child-plugin', multi: true, scope: 'request' });
+      const child = root
+        .createRequestScope()
+        .register({ provide: CHILD_PLUGINS, useFactory: () => 'child-plugin', multi: true, scope: 'request' });
 
       expect(child.has(PLUGINS)).toBe(true);
       expect(child.has(CHILD_PLUGINS)).toBe(true);
@@ -1501,7 +1504,9 @@ describe('Container', () => {
         { provide: PLUGINS, useValue: 'root-a', multi: true },
         { provide: PLUGINS, useValue: 'root-b', multi: true },
       );
-      const child = root.createRequestScope().register({ provide: PLUGINS, useFactory: () => 'child-c', multi: true, scope: 'request' });
+      const child = root
+        .createRequestScope()
+        .register({ provide: PLUGINS, useFactory: () => 'child-c', multi: true, scope: 'request' });
 
       await expect(root.resolve<string[]>(PLUGINS)).resolves.toEqual(['root-a', 'root-b']);
       await expect(child.resolve<string[]>(PLUGINS)).resolves.toEqual(['root-a', 'root-b', 'child-c']);
@@ -1593,7 +1598,9 @@ describe('Container', () => {
     it('keeps child-owned request providers out of parent lookup and caches', async () => {
       const token = Symbol('ChildRequestProvider');
       const root = new Container();
-      const child = root.createRequestScope().register({ provide: token, useFactory: () => ({ value: 'child' }), scope: 'request' });
+      const child = root
+        .createRequestScope()
+        .register({ provide: token, useFactory: () => ({ value: 'child' }), scope: 'request' });
 
       const first = await child.resolve<{ value: string }>(token);
       const second = await child.resolve<{ value: string }>(token);
@@ -1847,10 +1854,26 @@ describe('Container', () => {
       expect(Reflect.get(state.singletonCache, 'source')).toBeUndefined();
       expect(Reflect.get(state.multiSingletonCache, 'set')).toBeUndefined();
       expect(Reflect.get(state.multiSingletonCache, 'source')).toBeUndefined();
-      expect(Reflect.ownKeys(state.registrations).map((key) => Reflect.get(state.registrations, key)).some((value) => value instanceof Map)).toBe(false);
-      expect(Reflect.ownKeys(state.multiRegistrations).map((key) => Reflect.get(state.multiRegistrations, key)).some((value) => value instanceof Map)).toBe(false);
-      expect(Reflect.ownKeys(state.singletonCache).map((key) => Reflect.get(state.singletonCache, key)).some((value) => value instanceof Map)).toBe(false);
-      expect(Reflect.ownKeys(state.multiSingletonCache).map((key) => Reflect.get(state.multiSingletonCache, key)).some((value) => value instanceof Map)).toBe(false);
+      expect(
+        Reflect.ownKeys(state.registrations)
+          .map((key) => Reflect.get(state.registrations, key))
+          .some((value) => value instanceof Map),
+      ).toBe(false);
+      expect(
+        Reflect.ownKeys(state.multiRegistrations)
+          .map((key) => Reflect.get(state.multiRegistrations, key))
+          .some((value) => value instanceof Map),
+      ).toBe(false);
+      expect(
+        Reflect.ownKeys(state.singletonCache)
+          .map((key) => Reflect.get(state.singletonCache, key))
+          .some((value) => value instanceof Map),
+      ).toBe(false);
+      expect(
+        Reflect.ownKeys(state.multiSingletonCache)
+          .map((key) => Reflect.get(state.multiSingletonCache, key))
+          .some((value) => value instanceof Map),
+      ).toBe(false);
       await expect(container.resolve(token)).resolves.toBe('value');
       await expect(container.resolve<string[]>(plugins)).resolves.toEqual(['plugin']);
     });
@@ -1923,10 +1946,11 @@ describe('Container', () => {
         }
       }
 
-      const root = new Container().register(
-        SingletonService,
-        { provide: RequestService, scope: 'request', useClass: RequestService },
-      );
+      const root = new Container().register(SingletonService, {
+        provide: RequestService,
+        scope: 'request',
+        useClass: RequestService,
+      });
 
       const requestScope = root.createRequestScope();
 
@@ -2093,10 +2117,11 @@ describe('Container', () => {
         }
       }
 
-      const root = new Container().register(
-        RootService,
-        { provide: RequestService, scope: 'request', useClass: RequestService },
-      );
+      const root = new Container().register(RootService, {
+        provide: RequestService,
+        scope: 'request',
+        useClass: RequestService,
+      });
       const requestScope = root.createRequestScope();
 
       await root.resolve(RootService);
@@ -2123,10 +2148,11 @@ describe('Container', () => {
         }
       }
 
-      const root = new Container().register(
-        RootService,
-        { provide: RequestService, scope: 'request', useClass: RequestService },
-      );
+      const root = new Container().register(RootService, {
+        provide: RequestService,
+        scope: 'request',
+        useClass: RequestService,
+      });
       const requestScope = root.createRequestScope();
 
       await root.resolve(RootService);
@@ -2159,14 +2185,11 @@ describe('Container', () => {
       }
 
       const token = Symbol('multi-child-request-service');
-      const root = new Container().register(
-        RootService,
-        {
-          provide: token,
-          scope: 'request',
-          useFactory: () => new RequestService('first child'),
-        },
-      );
+      const root = new Container().register(RootService, {
+        provide: token,
+        scope: 'request',
+        useFactory: () => new RequestService('first child'),
+      });
       const firstRequestScope = root.createRequestScope();
       const secondRequestScope = root.createRequestScope();
 
@@ -2205,8 +2228,7 @@ describe('Container', () => {
       }
 
       const token = Symbol('disposable-token');
-      const container = new Container()
-        .register({ provide: token, useClass: FirstService });
+      const container = new Container().register({ provide: token, useClass: FirstService });
 
       await container.resolve(token);
       container.override({ provide: token, useClass: SecondService });
@@ -2364,7 +2386,9 @@ describe('Container', () => {
       await requestScope.resolve(RequestConsumer);
       root.override({ provide: CONFIG, useValue: 'after-override' });
 
-      const replacement = requestScope.resolve<RequestConsumer>(RequestConsumer).then((consumer) => events.push(`resolved:${consumer.config}`));
+      const replacement = requestScope
+        .resolve<RequestConsumer>(RequestConsumer)
+        .then((consumer) => events.push(`resolved:${consumer.config}`));
       await Promise.resolve();
 
       expect(events).toEqual(['destroy:start:before-override']);
@@ -2469,7 +2493,9 @@ describe('Container', () => {
       class SecondChildService {}
 
       const root = new Container().register({ provide: ROOT_VALUE, useValue: 'root' });
-      const requestScope = root.createRequestScope().override({ provide: CHILD_SERVICE, scope: 'request', useClass: FirstChildService });
+      const requestScope = root
+        .createRequestScope()
+        .override({ provide: CHILD_SERVICE, scope: 'request', useClass: FirstChildService });
 
       await requestScope.resolve(CHILD_SERVICE);
       requestScope.override({ provide: CHILD_SERVICE, scope: 'request', useClass: SecondChildService });
@@ -2499,7 +2525,9 @@ describe('Container', () => {
       class SecondChildService {}
 
       const root = new Container().register({ provide: ROOT_VALUE, useValue: 'root' });
-      const requestScope = root.createRequestScope().override({ provide: CHILD_SERVICE, scope: 'request', useClass: FirstChildService });
+      const requestScope = root
+        .createRequestScope()
+        .override({ provide: CHILD_SERVICE, scope: 'request', useClass: FirstChildService });
 
       await requestScope.resolve(CHILD_SERVICE);
       requestScope.override({ provide: CHILD_SERVICE, scope: 'request', useClass: SecondChildService });
@@ -2633,9 +2661,7 @@ describe('Container', () => {
         }
       }
 
-      const container = new Container().register(
-        { provide: token, useClass: PluginA, multi: true },
-      );
+      const container = new Container().register({ provide: token, useClass: PluginA, multi: true });
 
       await container.resolve(token);
 

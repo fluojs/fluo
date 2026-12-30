@@ -2,7 +2,13 @@ import { Inject, Scope } from '@fluojs/core';
 import { describe, expect, it, vi } from 'vitest';
 
 import { Container } from './container.js';
-import { CircularDependencyError, DuplicateProviderError, InvalidProviderError, RequestScopeResolutionError, ScopeMismatchError } from './errors.js';
+import {
+  CircularDependencyError,
+  DuplicateProviderError,
+  InvalidProviderError,
+  RequestScopeResolutionError,
+  ScopeMismatchError,
+} from './errors.js';
 import { validateProviderInputs } from './internal.js';
 import type { Provider } from './types.js';
 
@@ -67,10 +73,8 @@ describe('provider input validation', () => {
     const container = new Container();
 
     // When
-    const register = () => container.register(
-      { provide: token, useValue: 'ready' },
-      { provide: alias, useExisting: token },
-    );
+    const register = () =>
+      container.register({ provide: token, useValue: 'ready' }, { provide: alias, useExisting: token });
 
     // Then
     expect(register).not.toThrow();
@@ -128,10 +132,7 @@ describe('provider input validation', () => {
       constructor(readonly dependency: Dependency) {}
     }
 
-    const container = new Container().register(
-      Dependency,
-      { provide: Service, useClass: Service, inject: undefined },
-    );
+    const container = new Container().register(Dependency, { provide: Service, useClass: Service, inject: undefined });
 
     const service = await container.resolve(Service);
 
@@ -218,9 +219,9 @@ describe('provider input validation', () => {
     const token = Symbol('single');
     const container = new Container().register({ provide: token, useValue: 'one' });
 
-    expect(() => Reflect.apply(container.register, container, [{ provide: token, useValue: 'two', multi: 'yes' }])).toThrow(
-      InvalidProviderError,
-    );
+    expect(() =>
+      Reflect.apply(container.register, container, [{ provide: token, useValue: 'two', multi: 'yes' }]),
+    ).toThrow(InvalidProviderError);
     await expect(container.resolve(token)).resolves.toBe('one');
   });
 
@@ -333,7 +334,9 @@ describe('value and alias provider scopes', () => {
     const requestScope = new Container().register({ provide: 'target', useValue: 1 }).createRequestScope();
 
     expect(() => requestScope.register({ provide: 'value', useValue: 1 })).toThrow(ScopeMismatchError);
-    expect(() => requestScope.register({ provide: 'value', useValue: 1, scope: 'singleton' })).toThrow(ScopeMismatchError);
+    expect(() => requestScope.register({ provide: 'value', useValue: 1, scope: 'singleton' })).toThrow(
+      ScopeMismatchError,
+    );
     expect(() => requestScope.register({ provide: 'alias', useExisting: 'target' })).toThrow(ScopeMismatchError);
   });
 
@@ -414,10 +417,12 @@ describe('value and alias provider scopes', () => {
       { provide: 'shared', useValue: 'shared' },
       { provide: token, useValue: 'root', multi: true },
     );
-    const first = root.createRequestScope().register(
-      { provide: token, useValue: 'first', multi: true, scope: 'request' },
-      { provide: token, useExisting: 'shared', multi: true, scope: 'request' },
-    );
+    const first = root
+      .createRequestScope()
+      .register(
+        { provide: token, useValue: 'first', multi: true, scope: 'request' },
+        { provide: token, useExisting: 'shared', multi: true, scope: 'request' },
+      );
     const second = root.createRequestScope();
 
     await expect(first.resolve(token)).resolves.toEqual(['root', 'first', 'shared']);
@@ -428,7 +433,9 @@ describe('value and alias provider scopes', () => {
   it('lets a request-scope override() introduce a request alias', async () => {
     const requestScope = new Container().register({ provide: 'target', useValue: 'target' }).createRequestScope();
 
-    expect(() => requestScope.override({ provide: 'singleton-alias', useExisting: 'target' })).toThrow(ScopeMismatchError);
+    expect(() => requestScope.override({ provide: 'singleton-alias', useExisting: 'target' })).toThrow(
+      ScopeMismatchError,
+    );
     requestScope.override({ provide: 'request-alias', useExisting: 'target', scope: 'request' });
 
     await expect(requestScope.resolve('request-alias')).resolves.toBe('target');
@@ -508,11 +515,13 @@ describe('value and alias provider scopes', () => {
     it('still rejects singleton consumers of default aliases over request-scoped targets, naming the target', async () => {
       const alias = Symbol('Alias');
       const consumer = Symbol('Consumer');
-      const requestScope = new Container().register(
-        { provide: 'request-target', useValue: 'request', scope: 'request' },
-        { provide: alias, useExisting: 'request-target', scope: 'transient' },
-        { provide: consumer, useFactory: (value: unknown) => value, inject: [alias] },
-      ).createRequestScope();
+      const requestScope = new Container()
+        .register(
+          { provide: 'request-target', useValue: 'request', scope: 'request' },
+          { provide: alias, useExisting: 'request-target', scope: 'transient' },
+          { provide: consumer, useFactory: (value: unknown) => value, inject: [alias] },
+        )
+        .createRequestScope();
 
       await expect(requestScope.resolve(consumer)).rejects.toThrow(
         'Singleton provider Symbol(Consumer) depends on request-scoped provider request-target.',
@@ -522,11 +531,13 @@ describe('value and alias provider scopes', () => {
     it('rejects singleton consumers of request-scoped multi alias contributions', async () => {
       const multiToken = Symbol('multi');
       const consumer = Symbol('consumer');
-      const requestScope = new Container().register(
-        { provide: 'target', useValue: 'singleton-target' },
-        { provide: multiToken, useExisting: 'target', multi: true, scope: 'request' },
-        { provide: consumer, useFactory: (values: unknown) => values, inject: [multiToken] },
-      ).createRequestScope();
+      const requestScope = new Container()
+        .register(
+          { provide: 'target', useValue: 'singleton-target' },
+          { provide: multiToken, useExisting: 'target', multi: true, scope: 'request' },
+          { provide: consumer, useFactory: (values: unknown) => values, inject: [multiToken] },
+        )
+        .createRequestScope();
 
       await expect(requestScope.resolve(consumer)).rejects.toThrow(ScopeMismatchError);
     });

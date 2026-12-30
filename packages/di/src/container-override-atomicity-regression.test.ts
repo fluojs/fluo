@@ -3,7 +3,6 @@ import { describe, expect, it } from 'vitest';
 import { Container } from './container.js';
 import { DuplicateProviderError, ScopeMismatchError } from './errors.js';
 
-
 describe('Container override batch atomicity regressions', () => {
   it('leaves earlier single registrations unchanged when a later token group is ambiguous', async () => {
     // Given
