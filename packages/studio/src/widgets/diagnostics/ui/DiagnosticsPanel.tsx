@@ -21,15 +21,39 @@ export function DiagnosticsPanel({ state }: DiagnosticsPanelProps) {
         </div>
         <span className="mode-badge">{diagnostics.length} issues</span>
       </div>
-      {diagnostics.length === 0 ? <EmptyState action="Runtime and request diagnostics will appear here when emitted." title="No live diagnostics yet." /> : (
+      {diagnostics.length === 0 ? (
+        <EmptyState
+          action="Runtime and request diagnostics will appear here when emitted."
+          title="No live diagnostics yet."
+        />
+      ) : (
         <div className="diagnostics-list">
           {diagnostics.map((diagnostic, index) => (
-            <article className={`card issue severity-${diagnostic.severity}`} key={`${diagnostic.code}:${diagnostic.targetId ?? index}`}>
+            <article
+              className={`card issue severity-${diagnostic.severity}`}
+              key={`${diagnostic.code}:${diagnostic.targetId ?? index}`}
+            >
               <h3>{diagnostic.code}</h3>
-              <p><strong>severity:</strong> {diagnostic.severity}{diagnostic.targetId ? <> · <strong>target:</strong> {diagnostic.targetId}</> : null}</p>
+              <p>
+                <strong>severity:</strong> {diagnostic.severity}
+                {diagnostic.targetId ? (
+                  <>
+                    {' · '}
+                    <strong>target:</strong> {diagnostic.targetId}
+                  </>
+                ) : null}
+              </p>
               <p>{diagnostic.message}</p>
-              {diagnostic.scope ? <p><strong>scope:</strong> {diagnostic.scope}</p> : null}
-              {diagnostic.fixHint ? <p><strong>fix hint:</strong> {diagnostic.fixHint}</p> : null}
+              {diagnostic.scope ? (
+                <p>
+                  <strong>scope:</strong> {diagnostic.scope}
+                </p>
+              ) : null}
+              {diagnostic.fixHint ? (
+                <p>
+                  <strong>fix hint:</strong> {diagnostic.fixHint}
+                </p>
+              ) : null}
             </article>
           ))}
         </div>

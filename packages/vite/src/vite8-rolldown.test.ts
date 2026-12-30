@@ -46,43 +46,46 @@ describe('fluoDecoratorsPlugin Vite build integration', () => {
   it.each([
     ['built-in preset', undefined],
     ['file URL config', babelConfigUrl],
-  ])('preserves field decorator metadata through the workspace Vite build pipeline with %s', async (_label, babelConfigFile) => {
-    const name = `workspace Vite ${viteVersion} Rolldown with Babel 7`;
-    const plugin = fluoDecoratorsPlugin(babelConfigFile ? { babelConfigFile } : {}) as unknown as PluginOption;
-    const result = await build({
-      configFile: false,
-      logLevel: 'silent',
-      plugins: [decoratorBoundaryProbe, plugin],
-      resolve: {
-        alias: aliases,
-      },
-      build: {
-        minify: false,
-        ssr: fixturePath,
-        write: false,
-      },
-    });
-    if (Array.isArray(result) || !('output' in result)) {
-      throw new Error('Expected one Vite build output.');
-    }
+  ])(
+    'preserves field decorator metadata through the workspace Vite build pipeline with %s',
+    async (_label, babelConfigFile) => {
+      const name = `workspace Vite ${viteVersion} Rolldown with Babel 7`;
+      const plugin = fluoDecoratorsPlugin(babelConfigFile ? { babelConfigFile } : {}) as unknown as PluginOption;
+      const result = await build({
+        configFile: false,
+        logLevel: 'silent',
+        plugins: [decoratorBoundaryProbe, plugin],
+        resolve: {
+          alias: aliases,
+        },
+        build: {
+          minify: false,
+          ssr: fixturePath,
+          write: false,
+        },
+      });
+      if (Array.isArray(result) || !('output' in result)) {
+        throw new Error('Expected one Vite build output.');
+      }
 
-    const chunk = result.output.find((output) => output.type === 'chunk');
+      const chunk = result.output.find((output) => output.type === 'chunk');
 
-    expect(chunk?.type).toBe('chunk');
-    if (chunk?.type !== 'chunk') {
-      return;
-    }
+      expect(chunk?.type).toBe('chunk');
+      if (chunk?.type !== 'chunk') {
+        return;
+      }
 
-    const encodedModule = Buffer.from(chunk.code).toString('base64');
-    const bundledModule = await import(`data:text/javascript;base64,${encodedModule}#${encodeURIComponent(name)}`);
+      const encodedModule = Buffer.from(chunk.code).toString('base64');
+      const bundledModule = await import(`data:text/javascript;base64,${encodedModule}#${encodeURIComponent(name)}`);
 
-    expect(bundledModule.default).toEqual([
-      {
-        metadata: { key: 'display_name', source: 'body' },
-        propertyKey: 'name',
-      },
-    ]);
-  });
+      expect(bundledModule.default).toEqual([
+        {
+          metadata: { key: 'display_name', source: 'body' },
+          propertyKey: 'name',
+        },
+      ]);
+    },
+  );
 
   it('executes a real SSR build using the packaged plugin and isolated Babel 8 dependencies', () => {
     const isolatedFixturePath = join(babel8Root, 'src/vite8-field-decorator.ts');

@@ -35,9 +35,14 @@ beforeAll(async () => {
   const packages = resolveWorkspaceBuildOrder('@fluojs/platform-nextjs', repositoryRoot);
   const buildClosureScript = 'tooling/scripts/run-workspace-build-closure.mjs';
   for (const entry of [
-    'package.json', 'pnpm-workspace.yaml', 'tsconfig.base.json',
-    'tooling/babel', 'tooling/tsconfig', 'tooling/vite',
-    'tooling/scripts/clean-dist.mjs', buildClosureScript,
+    'package.json',
+    'pnpm-workspace.yaml',
+    'tsconfig.base.json',
+    'tooling/babel',
+    'tooling/tsconfig',
+    'tooling/vite',
+    'tooling/scripts/clean-dist.mjs',
+    buildClosureScript,
     'packages/vite',
     ...packages.map((name) => `packages/${name.slice('@fluojs/'.length)}`),
   ]) {
@@ -50,8 +55,9 @@ beforeAll(async () => {
   // Share only installed external tools; copied relative workspace links stay cold.
   await symlink(join(repositoryRoot, 'node_modules'), join(root, 'node_modules'), 'dir');
   for (const name of packages) {
-    await expect(access(join(root, 'packages', name.slice('@fluojs/'.length), 'dist')))
-      .rejects.toMatchObject({ code: 'ENOENT' });
+    await expect(access(join(root, 'packages', name.slice('@fluojs/'.length), 'dist'))).rejects.toMatchObject({
+      code: 'ENOENT',
+    });
   }
   await execFileAsync(process.execPath, [join(root, buildClosureScript), '@fluojs/platform-nextjs'], {
     cwd: root,
@@ -109,7 +115,7 @@ it('rejects unsupported policy values at each published entry point', () => {
   // Given independently invalid callers, not suppressed type errors.
   const invalid = [
     "NextHttpApplicationAdapter.create({ headRouting: 'retry-on-404' });",
-    "const app: NextAdapterOptions = { headRouting: true };",
+    'const app: NextAdapterOptions = { headRouting: true };',
     "const http: FrameworkRequest['headRouting'] = 'get';",
     "const portable: PortableRequest['headRouting'] = false;",
   ];
@@ -119,12 +125,10 @@ it('rejects unsupported policy values at each published entry point', () => {
   expect(diagnostics).toHaveLength(invalid.length);
   expect(diagnostics.every((entry) => entry.file?.fileName === fixture && entry.code === 2322)).toBe(true);
   const lines = diagnostics.map((entry) =>
-    entry.file && entry.start !== undefined
-      ? entry.file.getLineAndCharacterOfPosition(entry.start).line
-      : -1);
+    entry.file && entry.start !== undefined ? entry.file.getLineAndCharacterOfPosition(entry.start).line : -1,
+  );
   expect(lines).toEqual(invalid.map((_, index) => imports.split('\n').length - 1 + index));
 });
-
 
 it('exports bounded parser contracts through cold HTTP, Web, and Next declarations', () => {
   const diagnostics = compile(`${imports}
@@ -188,43 +192,75 @@ adapter.close();
 
 it('rejects removed exports and adapter method aliases at every public entry point', () => {
   const removed = {
-    '': ['createNextAdapter', 'createNextAppRouterHandler', 'createNextPagesRouterHandler',
-      'NextAppRouteHandler', 'NextAppRouterMethodHandlers', 'NextPagesRouterConfig'],
-    '/app-router': ['createNextAdapter', 'NextHttpApplicationAdapter', 'InvalidNextAdapterOptionError',
-      'NextAdapterOptions', 'NextAdapterLoader', 'defineNextApplication', 'createNextPagesRouterHandler'],
-    '/pages-router': ['createNextAdapter', 'NextHttpApplicationAdapter', 'NextAdapterOptions',
-      'NextAdapterLoader', 'defineNextApplication', 'createNextAppRouterHandler'],
+    '': [
+      'createNextAdapter',
+      'createNextAppRouterHandler',
+      'createNextPagesRouterHandler',
+      'NextAppRouteHandler',
+      'NextAppRouterMethodHandlers',
+      'NextPagesRouterConfig',
+    ],
+    '/app-router': [
+      'createNextAdapter',
+      'NextHttpApplicationAdapter',
+      'InvalidNextAdapterOptionError',
+      'NextAdapterOptions',
+      'NextAdapterLoader',
+      'defineNextApplication',
+      'createNextPagesRouterHandler',
+    ],
+    '/pages-router': [
+      'createNextAdapter',
+      'NextHttpApplicationAdapter',
+      'NextAdapterOptions',
+      'NextAdapterLoader',
+      'defineNextApplication',
+      'createNextAppRouterHandler',
+    ],
     '/next-config': ['createNextAdapter', 'NextHttpApplicationAdapter', 'defineNextApplication'],
   };
   const invalid = Object.entries(removed).flatMap(([subpath, names]) =>
-    names.map((name, index) =>
-      `import { ${name} as removed${subpath.replaceAll(/\W/g, '')}${index} } from '@fluojs/platform-nextjs${subpath}';`));
-  const methods = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS']
-    .map((method) => `NextHttpApplicationAdapter.create().${method};`);
+    names.map(
+      (name, index) =>
+        `import { ${name} as removed${subpath.replaceAll(/\W/g, '')}${index} } from '@fluojs/platform-nextjs${subpath}';`,
+    ),
+  );
+  const methods = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'].map(
+    (method) => `NextHttpApplicationAdapter.create().${method};`,
+  );
   const diagnostics = compile(`${imports}${[...invalid, ...methods].join('\n')}`);
   expect(diagnostics).toHaveLength(invalid.length + methods.length);
-  expect(diagnostics.filter((entry) =>
-    entry.file?.fileName !== fixture || ![2305, 2724, 2339, 2459].includes(entry.code))
-    .map((entry) => ({
-      code: entry.code,
-      message: ts.flattenDiagnosticMessageText(entry.messageText, '\n'),
-    }))).toEqual([]);
+  expect(
+    diagnostics
+      .filter((entry) => entry.file?.fileName !== fixture || ![2305, 2724, 2339, 2459].includes(entry.code))
+      .map((entry) => ({
+        code: entry.code,
+        message: ts.flattenDiagnosticMessageText(entry.messageText, '\n'),
+      })),
+  ).toEqual([]);
   const lines = diagnostics.map((entry) =>
-    entry.file && entry.start !== undefined
-      ? entry.file.getLineAndCharacterOfPosition(entry.start).line
-      : -1);
+    entry.file && entry.start !== undefined ? entry.file.getLineAndCharacterOfPosition(entry.start).line : -1,
+  );
   expect(lines).toEqual([...invalid, ...methods].map((_, index) => imports.split('\n').length - 1 + index));
 });
 
 it('exposes only canonical runtime names from emitted public entry points', async () => {
-  const result = await execFileAsync(process.execPath, ['--input-type=module', '-e', `
+  const result = await execFileAsync(
+    process.execPath,
+    [
+      '--input-type=module',
+      '-e',
+      `
     const surface = {};
     for (const path of ['', '/app-router', '/pages-router', '/next-config']) {
       const entry = await import('@fluojs/platform-nextjs' + path);
       surface[path] = Object.keys(entry).sort();
     }
     console.log(JSON.stringify(surface));
-  `], { cwd: join(root, 'packages/platform-nextjs') });
+  `,
+    ],
+    { cwd: join(root, 'packages/platform-nextjs') },
+  );
   expect(JSON.parse(result.stdout)).toEqual({
     '': ['InvalidNextAdapterOptionError', 'NextHttpApplicationAdapter', 'defineNextApplication'],
     '/app-router': ['createNextAppRouterHandler'],

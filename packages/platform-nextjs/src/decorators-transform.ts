@@ -1,14 +1,9 @@
 import { createRequire } from 'node:module';
 
-import {
-  type InputOptions,
-  transformAsync,
-} from '@babel/core';
+import { type InputOptions, transformAsync } from '@babel/core';
 
 const require = createRequire(import.meta.url);
-const decoratorsPluginPath = require.resolve(
-  '@babel/plugin-proposal-decorators',
-);
+const decoratorsPluginPath = require.resolve('@babel/plugin-proposal-decorators');
 const typescriptPresetPath = require.resolve('@babel/preset-typescript');
 
 /** Result returned to the packaged Turbopack decorator loader. */

@@ -23,35 +23,26 @@ const portability = WebRuntimeHttpAdapterPortabilityHarness.create<BootstrapOpti
 });
 
 describe('Next.js Web adapter portability', () => {
-  it('preserves query arrays and decoding', () =>
-    portability.assertPreservesQueryArraysAndDecoding());
+  it('preserves query arrays and decoding', () => portability.assertPreservesQueryArraysAndDecoding());
 
-  it('preserves malformed cookie values', () =>
-    portability.assertPreservesMalformedCookieValues());
+  it('preserves malformed cookie values', () => portability.assertPreservesMalformedCookieValues());
 
-  it('preserves independent response cookies', () =>
-    portability.assertSupportsPortableResponseCookies());
+  it('preserves independent response cookies', () => portability.assertSupportsPortableResponseCookies());
 
-  it('preserves JSON and text raw bodies', () =>
-    portability.assertPreservesRawBodyForJsonAndText());
+  it('preserves JSON and text raw bodies', () => portability.assertPreservesRawBodyForJsonAndText());
 
   it('preserves exact raw bytes for byte-sensitive payloads', () =>
     portability.assertPreservesExactRawBodyBytesForByteSensitivePayloads());
 
-  it('excludes raw bodies from multipart requests', () =>
-    portability.assertExcludesRawBodyForMultipart());
+  it('excludes raw bodies from multipart requests', () => portability.assertExcludesRawBodyForMultipart());
 
-  it('preserves SSE response framing', () =>
-    portability.assertSupportsSseStreaming());
+  it('preserves SSE response framing', () => portability.assertSupportsSseStreaming());
 
-  it('preserves single byte ranges', () =>
-    portability.assertSupportsSingleByteRanges());
+  it('preserves single byte ranges', () => portability.assertSupportsSingleByteRanges());
 
-  it('preserves conditional request responses', () =>
-    portability.assertSupportsConditionalRequests());
+  it('preserves conditional request responses', () => portability.assertSupportsConditionalRequests());
 
-  it('preserves HTTP error representations', () =>
-    portability.assertSupportsHttpErrorRepresentations());
+  it('preserves HTTP error representations', () => portability.assertSupportsHttpErrorRepresentations());
 
   it('does not commit error representations after request abort', () =>
     portability.assertDoesNotCommitAbortedHttpErrorRepresentations());

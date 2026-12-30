@@ -28,7 +28,12 @@ import {
 } from './contracts.js';
 import { initialStudioState, selectSelectedStaticComponent } from './entities/studio/model.js';
 import * as studio from './index.js';
-import { inspectComponentConnections, renderDiagnosticDocsUrl, renderDiagnostics, renderGraphSvg } from './shared/lib/viewer-rendering.js';
+import {
+  inspectComponentConnections,
+  renderDiagnosticDocsUrl,
+  renderDiagnostics,
+  renderGraphSvg,
+} from './shared/lib/viewer-rendering.js';
 
 const packageDir = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const packageCommandTimeoutMs = 120_000;
@@ -167,8 +172,6 @@ function loadViewerFile(content: string, filename: string): void {
   fileInput?.dispatchEvent(new Event('change', { bubbles: true }));
 }
 
-
-
 describe('Studio live contracts', () => {
   const liveSnapshot: studio.StudioLiveSnapshot = {
     appId: 'app-test',
@@ -265,19 +268,21 @@ describe('Studio live contracts', () => {
   });
 
   it('preserves arbitrary string route kinds in live events', () => {
-    const parsed = parseStudioLiveEvent(JSON.stringify({
-      emittedAt: '2026-05-28T00:00:02.000Z',
-      epoch: 'epoch-1',
-      eventId: 'epoch-1:custom-route-kind',
-      payload: {
-        ...liveSnapshot,
-        routes: [{ ...liveSnapshot.routes[0], kind: 'custom-page' }],
-      },
-      sequence: 1,
-      source: { appId: 'app-test', runtime: 'node' },
-      type: 'snapshot',
-      version: 1,
-    }));
+    const parsed = parseStudioLiveEvent(
+      JSON.stringify({
+        emittedAt: '2026-05-28T00:00:02.000Z',
+        epoch: 'epoch-1',
+        eventId: 'epoch-1:custom-route-kind',
+        payload: {
+          ...liveSnapshot,
+          routes: [{ ...liveSnapshot.routes[0], kind: 'custom-page' }],
+        },
+        sequence: 1,
+        source: { appId: 'app-test', runtime: 'node' },
+        type: 'snapshot',
+        version: 1,
+      }),
+    );
 
     if (parsed.type !== 'snapshot') {
       throw new Error('Expected a snapshot event.');
@@ -287,19 +292,20 @@ describe('Studio live contracts', () => {
   });
 
   it('defaults only omitted live route kinds and rejects non-string values', () => {
-    const createEvent = (route: object) => JSON.stringify({
-      emittedAt: '2026-05-28T00:00:02.000Z',
-      epoch: 'epoch-1',
-      eventId: 'epoch-1:route-kind-validation',
-      payload: {
-        ...liveSnapshot,
-        routes: [route],
-      },
-      sequence: 1,
-      source: { appId: 'app-test', runtime: 'node' },
-      type: 'snapshot',
-      version: 1,
-    });
+    const createEvent = (route: object) =>
+      JSON.stringify({
+        emittedAt: '2026-05-28T00:00:02.000Z',
+        epoch: 'epoch-1',
+        eventId: 'epoch-1:route-kind-validation',
+        payload: {
+          ...liveSnapshot,
+          routes: [route],
+        },
+        sequence: 1,
+        source: { appId: 'app-test', runtime: 'node' },
+        type: 'snapshot',
+        version: 1,
+      });
     const { graphNodeId: _graphNodeId, kind: _kind, ...legacyRoute } = liveSnapshot.routes[0] ?? {};
 
     const parsedLegacyEvent = parseStudioLiveEvent(createEvent(legacyRoute));
@@ -336,7 +342,7 @@ describe('Studio live contracts', () => {
           type: 'snapshot',
           version: 1,
         }),
-      )
+      ),
     ).toThrow('Invalid Studio live graph node payload.');
   });
 
@@ -454,11 +460,14 @@ describe('Studio live contracts', () => {
 
     vi.resetModules();
     vi.stubGlobal('EventSource', FakeEventSource);
-    vi.stubGlobal('fetch', vi.fn(async () => ({
-      json: async () => ({ events: [], sequence: 7 }),
-      ok: true,
-      status: 200,
-    })));
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => ({
+        json: async () => ({ events: [], sequence: 7 }),
+        ok: true,
+        status: 200,
+      })),
+    );
     (window as typeof window & { __FLUO_STUDIO__?: { eventsUrl: string; stateUrl: string } }).__FLUO_STUDIO__ = {
       eventsUrl: '/api/events?token=test-token',
       stateUrl: '/api/state?token=test-token',
@@ -501,93 +510,98 @@ describe('Studio live contracts', () => {
     }
   });
 
-  it.each([false, true])('unmounts the packaged viewer and cleans up live sidecar listeners (controlled failure: %s)', async (fail) => {
-    class FakeEventSource {
-      static instances: FakeEventSource[] = [];
-      closed = false;
-      closeCount = 0;
-      onerror: ((event: Event) => void) | null = null;
-      onopen: ((event: Event) => void) | null = null;
-      private readonly listeners = new Map<string, Set<EventListener>>();
+  it.each([false, true])(
+    'unmounts the packaged viewer and cleans up live sidecar listeners (controlled failure: %s)',
+    async (fail) => {
+      class FakeEventSource {
+        static instances: FakeEventSource[] = [];
+        closed = false;
+        closeCount = 0;
+        onerror: ((event: Event) => void) | null = null;
+        onopen: ((event: Event) => void) | null = null;
+        private readonly listeners = new Map<string, Set<EventListener>>();
 
-      constructor(readonly url: string) {
-        FakeEventSource.instances.push(this);
+        constructor(readonly url: string) {
+          FakeEventSource.instances.push(this);
+        }
+
+        addEventListener(type: string, listener: EventListener): void {
+          const listeners = this.listeners.get(type) ?? new Set<EventListener>();
+          listeners.add(listener);
+          this.listeners.set(type, listeners);
+        }
+
+        close(): void {
+          this.closed = true;
+          this.closeCount += 1;
+        }
+
+        listenerCount(type: string): number {
+          return this.listeners.get(type)?.size ?? 0;
+        }
+
+        removeEventListener(type: string, listener: EventListener): void {
+          this.listeners.get(type)?.delete(listener);
+        }
       }
 
-      addEventListener(type: string, listener: EventListener): void {
-        const listeners = this.listeners.get(type) ?? new Set<EventListener>();
-        listeners.add(listener);
-        this.listeners.set(type, listeners);
-      }
+      vi.resetModules();
+      vi.stubGlobal('EventSource', FakeEventSource);
+      (window as typeof window & { __FLUO_STUDIO__?: { eventsUrl: string } }).__FLUO_STUDIO__ = {
+        eventsUrl: '/api/events?token=test-token',
+      };
+      document.body.innerHTML = '<div id="app"></div>';
 
-      close(): void {
-        this.closed = true;
-        this.closeCount += 1;
-      }
-
-      listenerCount(type: string): number {
-        return this.listeners.get(type)?.size ?? 0;
-      }
-
-      removeEventListener(type: string, listener: EventListener): void {
-        this.listeners.get(type)?.delete(listener);
-      }
-    }
-
-    vi.resetModules();
-    vi.stubGlobal('EventSource', FakeEventSource);
-    (window as typeof window & { __FLUO_STUDIO__?: { eventsUrl: string } }).__FLUO_STUDIO__ = {
-      eventsUrl: '/api/events?token=test-token',
-    };
-    document.body.innerHTML = '<div id="app"></div>';
-
-    const setInterval = vi.spyOn(window, 'setInterval');
-    const clearInterval = vi.spyOn(window, 'clearInterval');
-    const failure = new Error('controlled viewer assertion failure');
-    let staleTimer: number | undefined;
-    let unmountCalls = () => 0;
-    let restoreUnmount = () => {};
-    const exercise = async () => {
-      const root = bootstrapStudioApp();
+      const setInterval = vi.spyOn(window, 'setInterval');
+      const clearInterval = vi.spyOn(window, 'clearInterval');
+      const failure = new Error('controlled viewer assertion failure');
+      let staleTimer: number | undefined;
+      let unmountCalls = () => 0;
+      let restoreUnmount = () => {};
+      const exercise = async () => {
+        const root = bootstrapStudioApp();
+        try {
+          const unmount = vi.spyOn(root, 'unmount');
+          unmountCalls = () => unmount.mock.calls.length;
+          restoreUnmount = () => {
+            unmount.mockRestore();
+          };
+          await vi.waitFor(() => {
+            expect(FakeEventSource.instances).toHaveLength(1);
+          });
+          const source = FakeEventSource.instances[0];
+          expect(source?.listenerCount('message')).toBe(1);
+          expect(source?.listenerCount('snapshot')).toBe(1);
+          const timerIndex = setInterval.mock.calls.findIndex(([, delay]) => delay === 5_000);
+          expect(timerIndex).toBeGreaterThanOrEqual(0);
+          staleTimer = setInterval.mock.results[timerIndex]?.value;
+          expect(staleTimer).toBeDefined();
+          if (fail) throw failure;
+        } finally {
+          root.unmount();
+        }
+      };
       try {
-        const unmount = vi.spyOn(root, 'unmount');
-        unmountCalls = () => unmount.mock.calls.length;
-        restoreUnmount = () => { unmount.mockRestore(); };
-        await vi.waitFor(() => {
-          expect(FakeEventSource.instances).toHaveLength(1);
-        });
+        if (fail) {
+          await expect(exercise()).rejects.toBe(failure);
+        } else {
+          await exercise();
+        }
         const source = FakeEventSource.instances[0];
-        expect(source?.listenerCount('message')).toBe(1);
-        expect(source?.listenerCount('snapshot')).toBe(1);
-        const timerIndex = setInterval.mock.calls.findIndex(([, delay]) => delay === 5_000);
-        expect(timerIndex).toBeGreaterThanOrEqual(0);
-        staleTimer = setInterval.mock.results[timerIndex]?.value;
-        expect(staleTimer).toBeDefined();
-        if (fail) throw failure;
+        expect(unmountCalls()).toBe(1);
+        expect(source?.closed).toBe(true);
+        expect(source?.closeCount).toBe(1);
+        expect(source?.listenerCount('message')).toBe(0);
+        expect(source?.listenerCount('snapshot')).toBe(0);
+        expect(clearInterval).toHaveBeenCalledWith(staleTimer);
+        expect(document.querySelector('#app')?.childNodes).toHaveLength(0);
       } finally {
-        root.unmount();
+        restoreUnmount();
+        clearInterval.mockRestore();
+        setInterval.mockRestore();
       }
-    };
-    try {
-      if (fail) {
-        await expect(exercise()).rejects.toBe(failure);
-      } else {
-        await exercise();
-      }
-      const source = FakeEventSource.instances[0];
-      expect(unmountCalls()).toBe(1);
-      expect(source?.closed).toBe(true);
-      expect(source?.closeCount).toBe(1);
-      expect(source?.listenerCount('message')).toBe(0);
-      expect(source?.listenerCount('snapshot')).toBe(0);
-      expect(clearInterval).toHaveBeenCalledWith(staleTimer);
-      expect(document.querySelector('#app')?.childNodes).toHaveLength(0);
-    } finally {
-      restoreUnmount();
-      clearInterval.mockRestore();
-      setInterval.mockRestore();
-    }
-  });
+    },
+  );
 });
 
 describe('parseStudioPayload', () => {
@@ -681,21 +695,23 @@ describe('parseStudioPayload', () => {
   });
 
   it('validates compiled route diagnostics in static inspect snapshots', () => {
-    const parsed = parseStudioPayload(JSON.stringify({
-      ...snapshotFixture,
-      routes: [
-        {
-          controller: 'ProductRouter',
-          graphNodeId: 'runtime-route-node:product',
-          handler: 'show',
-          id: 'GET /products/:productId ProductRouter show',
-          kind: 'react-page',
-          method: 'GET',
-          params: ['productId'],
-          path: '/products/:productId',
-        },
-      ],
-    }));
+    const parsed = parseStudioPayload(
+      JSON.stringify({
+        ...snapshotFixture,
+        routes: [
+          {
+            controller: 'ProductRouter',
+            graphNodeId: 'runtime-route-node:product',
+            handler: 'show',
+            id: 'GET /products/:productId ProductRouter show',
+            kind: 'react-page',
+            method: 'GET',
+            params: ['productId'],
+            path: '/products/:productId',
+          },
+        ],
+      }),
+    );
 
     expect(parsed.payload.snapshot?.routes).toEqual([
       {
@@ -709,61 +725,73 @@ describe('parseStudioPayload', () => {
         path: '/products/:productId',
       },
     ]);
-    expect(() => parseStudioPayload(JSON.stringify({
-      ...snapshotFixture,
-      routes: [{ controller: 'Broken', handler: 'show', id: 'broken', method: 'GET', params: [42], path: '/' }],
-    }))).toThrow('Invalid Studio live route descriptor params payload.');
+    expect(() =>
+      parseStudioPayload(
+        JSON.stringify({
+          ...snapshotFixture,
+          routes: [{ controller: 'Broken', handler: 'show', id: 'broken', method: 'GET', params: [42], path: '/' }],
+        }),
+      ),
+    ).toThrow('Invalid Studio live route descriptor params payload.');
   });
 
   it('preserves arbitrary string route kinds in static inspect snapshots', () => {
-    const parsed = parseStudioPayload(JSON.stringify({
-      ...snapshotFixture,
-      routes: [
-        {
-          controller: 'ProductRouter',
-          handler: 'show',
-          id: 'GET /products/:productId ProductRouter show',
-          kind: 'unknown',
-          method: 'GET',
-          params: ['productId'],
-          path: '/products/:productId',
-        },
-      ],
-    }));
+    const parsed = parseStudioPayload(
+      JSON.stringify({
+        ...snapshotFixture,
+        routes: [
+          {
+            controller: 'ProductRouter',
+            handler: 'show',
+            id: 'GET /products/:productId ProductRouter show',
+            kind: 'unknown',
+            method: 'GET',
+            params: ['productId'],
+            path: '/products/:productId',
+          },
+        ],
+      }),
+    );
 
     expect(parsed.payload.snapshot?.routes?.[0]?.kind).toBe('unknown');
   });
 
   it('rejects non-string route kinds in static inspect snapshots', () => {
-    expect(() => parseStudioPayload(JSON.stringify({
-      ...snapshotFixture,
-      routes: [
-        {
-          controller: 'ProductRouter',
-          handler: 'show',
-          id: 'GET /products/:productId ProductRouter show',
-          kind: 42,
-          method: 'GET',
-          params: ['productId'],
-          path: '/products/:productId',
-        },
-      ],
-    }))).toThrow('Invalid Studio live route descriptor kind payload.');
+    expect(() =>
+      parseStudioPayload(
+        JSON.stringify({
+          ...snapshotFixture,
+          routes: [
+            {
+              controller: 'ProductRouter',
+              handler: 'show',
+              id: 'GET /products/:productId ProductRouter show',
+              kind: 42,
+              method: 'GET',
+              params: ['productId'],
+              path: '/products/:productId',
+            },
+          ],
+        }),
+      ),
+    ).toThrow('Invalid Studio live route descriptor kind payload.');
   });
 
   it('defaults omitted route kinds to http in legacy static inspect snapshots', () => {
-    const parsed = parseStudioPayload(JSON.stringify({
-      ...snapshotFixture,
-      routes: [
-        {
-          controller: 'LegacyController',
-          handler: 'show',
-          id: 'GET /legacy LegacyController show',
-          method: 'GET',
-          path: '/legacy',
-        },
-      ],
-    }));
+    const parsed = parseStudioPayload(
+      JSON.stringify({
+        ...snapshotFixture,
+        routes: [
+          {
+            controller: 'LegacyController',
+            handler: 'show',
+            id: 'GET /legacy LegacyController show',
+            method: 'GET',
+            path: '/legacy',
+          },
+        ],
+      }),
+    );
 
     expectTypeOf(parsed.payload).toEqualTypeOf<studio.StudioParsedPayload>();
     expect(parsed.payload.snapshot?.routes?.[0]?.kind).toBe('http');
@@ -778,7 +806,7 @@ describe('parseStudioPayload', () => {
           generatedAt: '2026-04-02T00:00:00.000Z',
           random: true,
         }),
-      )
+      ),
     ).toThrow('Invalid platform snapshot payload.');
   });
 
@@ -794,7 +822,7 @@ describe('parseStudioPayload', () => {
             },
           ],
         }),
-      )
+      ),
     ).toThrow('Invalid component shape in platform snapshot payload.');
 
     expect(() =>
@@ -808,7 +836,7 @@ describe('parseStudioPayload', () => {
             },
           ],
         }),
-      )
+      ),
     ).toThrow('Invalid optional diagnostics issue fields in platform snapshot payload.');
   });
 
@@ -852,7 +880,7 @@ describe('parseStudioPayload', () => {
           totalMs: 1.23,
           version: 2,
         }),
-      )
+      ),
     ).toThrow('Unsupported bootstrap timing version. Expected version: 1.');
 
     expect(() =>
@@ -862,7 +890,7 @@ describe('parseStudioPayload', () => {
           totalMs: 1.23,
           version: 1,
         }),
-      )
+      ),
     ).toThrow('Invalid phase entry in bootstrap timing payload.');
 
     expect(() =>
@@ -875,7 +903,7 @@ describe('parseStudioPayload', () => {
             version: 1,
           },
         }),
-      )
+      ),
     ).toThrow('Invalid bootstrap timing payload.');
   });
 
@@ -887,7 +915,7 @@ describe('parseStudioPayload', () => {
             snapshot: snapshotFixture,
             timing,
           }),
-        )
+        ),
       ).toThrow('Invalid bootstrap timing payload.');
     }
   });
@@ -959,7 +987,7 @@ describe('parseStudioPayload', () => {
           },
           version: 1,
         }),
-      )
+      ),
     ).toThrow('Invalid inspect report summary payload.');
   });
 
@@ -985,7 +1013,7 @@ describe('parseStudioPayload', () => {
           },
           version: 1,
         }),
-      )
+      ),
     ).toThrow('Inspect report summary does not match snapshot and timing payload data.');
 
     expect(() =>
@@ -1009,7 +1037,7 @@ describe('parseStudioPayload', () => {
           },
           version: 1,
         }),
-      )
+      ),
     ).toThrow('Inspect report summary does not match snapshot and timing payload data.');
   });
 
@@ -1026,7 +1054,7 @@ describe('parseStudioPayload', () => {
           },
           version: 1,
         }),
-      )
+      ),
     ).toThrow('Invalid inspect report artifact payload.');
   });
 
@@ -1185,7 +1213,7 @@ describe('parseStudioPayload', () => {
     });
 
     const restoredQueueNode = document.querySelector<SVGCircleElement>('[data-component="queue.default"]');
-      expect(restoredQueueNode?.classList.contains('module-selected')).toBe(true);
+    expect(restoredQueueNode?.classList.contains('module-selected')).toBe(true);
   });
 
   it('loads snapshot-plus-timing artifacts into static graph and timing views', async () => {
@@ -1329,16 +1357,28 @@ describe('parseStudioPayload', () => {
         ],
         { cwd: consumerRoot, encoding: 'utf8' },
       );
-      expect(packagedViewerResolve.status, [packagedViewerResolve.stdout, packagedViewerResolve.stderr].filter(Boolean).join('\n')).toBe(0);
+      expect(
+        packagedViewerResolve.status,
+        [packagedViewerResolve.stdout, packagedViewerResolve.stderr].filter(Boolean).join('\n'),
+      ).toBe(0);
 
       const directSubpathImport = spawnSync(
         process.execPath,
-        ['--input-type=module', '--eval', "import { parseStudioPayload, renderMermaid } from '@fluojs/studio'; if (typeof parseStudioPayload !== 'function' || typeof renderMermaid !== 'function') process.exit(1);"],
+        [
+          '--input-type=module',
+          '--eval',
+          "import { parseStudioPayload, renderMermaid } from '@fluojs/studio'; if (typeof parseStudioPayload !== 'function' || typeof renderMermaid !== 'function') process.exit(1);",
+        ],
         { cwd: consumerRoot, encoding: 'utf8' },
       );
-      expect(directSubpathImport.status, [directSubpathImport.stdout, directSubpathImport.stderr].filter(Boolean).join('\n')).toBe(0);
+      expect(
+        directSubpathImport.status,
+        [directSubpathImport.stdout, directSubpathImport.stderr].filter(Boolean).join('\n'),
+      ).toBe(0);
 
-      writeFileSync(resolve(consumerRoot, 'consumer.ts'), `
+      writeFileSync(
+        resolve(consumerRoot, 'consumer.ts'),
+        `
         import { parseStudioPayload, type StudioRouteDescriptor } from '@fluojs/studio';
         import type { StudioNormalizedRouteDescriptor } from '@fluojs/diagnostics';
         const wire: StudioRouteDescriptor = {
@@ -1351,24 +1391,42 @@ describe('parseStudioPayload', () => {
         }));
         const route: StudioNormalizedRouteDescriptor | undefined = parsed.payload.snapshot?.routes?.[0];
         const params: string[] | undefined = route?.params;
-      `);
+      `,
+      );
       const isolatedDeclarations = spawnSync(
         process.execPath,
         [
           resolve(packageDir, '../../node_modules/typescript/bin/tsc'),
-          '--strict', '--noEmit', '--module', 'ESNext', '--moduleResolution', 'Bundler',
-          '--target', 'ES2022', 'consumer.ts',
+          '--strict',
+          '--noEmit',
+          '--module',
+          'ESNext',
+          '--moduleResolution',
+          'Bundler',
+          '--target',
+          'ES2022',
+          'consumer.ts',
         ],
         { cwd: consumerRoot, encoding: 'utf8', timeout: packageCommandTimeoutMs },
       );
-      expect(isolatedDeclarations.status, [isolatedDeclarations.stdout, isolatedDeclarations.stderr].filter(Boolean).join('\n')).toBe(0);
+      expect(
+        isolatedDeclarations.status,
+        [isolatedDeclarations.stdout, isolatedDeclarations.stderr].filter(Boolean).join('\n'),
+      ).toBe(0);
 
       const removedContractsSubpath = spawnSync(
         process.execPath,
-        ['--input-type=module', '--eval', "import('@fluojs/studio/contracts').then(() => process.exit(1), () => process.exit(0));"],
+        [
+          '--input-type=module',
+          '--eval',
+          "import('@fluojs/studio/contracts').then(() => process.exit(1), () => process.exit(0));",
+        ],
         { cwd: consumerRoot, encoding: 'utf8' },
       );
-      expect(removedContractsSubpath.status, [removedContractsSubpath.stdout, removedContractsSubpath.stderr].filter(Boolean).join('\n')).toBe(0);
+      expect(
+        removedContractsSubpath.status,
+        [removedContractsSubpath.stdout, removedContractsSubpath.stderr].filter(Boolean).join('\n'),
+      ).toBe(0);
     } finally {
       rmSync(outputDirectory, { force: true, recursive: true });
     }
@@ -1394,7 +1452,10 @@ describe('applyFilters', () => {
       severities: [],
     });
 
-    expect(filtered.components.map((component: { id: string }) => component.id)).toEqual(['redis.default', 'queue.default']);
+    expect(filtered.components.map((component: { id: string }) => component.id)).toEqual([
+      'redis.default',
+      'queue.default',
+    ]);
     expect(filtered.diagnostics.map((issue: { code: string }) => issue.code)).toEqual(['QUEUE_DEPENDENCY_NOT_READY']);
   });
 
@@ -1427,8 +1488,12 @@ describe('applyFilters', () => {
     });
 
     expect(filteredByHint.components).toEqual([]);
-    expect(filteredByHint.diagnostics.map((issue: { code: string }) => issue.code)).toEqual(['QUEUE_DEPENDENCY_NOT_READY']);
-    expect(filteredByBlocker.diagnostics.map((issue: { componentId: string }) => issue.componentId)).toEqual(['queue.default']);
+    expect(filteredByHint.diagnostics.map((issue: { code: string }) => issue.code)).toEqual([
+      'QUEUE_DEPENDENCY_NOT_READY',
+    ]);
+    expect(filteredByBlocker.diagnostics.map((issue: { componentId: string }) => issue.componentId)).toEqual([
+      'queue.default',
+    ]);
   });
 
   it('renders filtered Mermaid graphs deterministically after snapshot serialization', () => {
@@ -1458,9 +1523,16 @@ describe('applyFilters', () => {
     const mermaid = renderMermaid(filtered);
     const serializedMermaid = renderMermaid(JSON.parse(JSON.stringify(filtered)) as PlatformShellSnapshot);
     const graphSvg = renderGraphSvg(filtered, 'api.gateway', snapshotWithHiddenInternalDependency.components);
-    const summary = inspectComponentConnections(filtered, 'api.gateway', snapshotWithHiddenInternalDependency.components);
+    const summary = inspectComponentConnections(
+      filtered,
+      'api.gateway',
+      snapshotWithHiddenInternalDependency.components,
+    );
 
-    expect(filtered.components.map((component: { id: string }) => component.id)).toEqual(['redis.default', 'api.gateway']);
+    expect(filtered.components.map((component: { id: string }) => component.id)).toEqual([
+      'redis.default',
+      'api.gateway',
+    ]);
     expect(mermaid).toBe(serializedMermaid);
     expect(mermaid).toContain('["queue.default"]');
     expect(mermaid).toMatch(/C\d+ --> EXT_queue_default_/);
@@ -1505,7 +1577,10 @@ describe('applyFilters', () => {
       },
     });
 
-    expect(filtered.components.map((component: { id: string }) => component.id)).toEqual(['redis.default', 'api.gateway']);
+    expect(filtered.components.map((component: { id: string }) => component.id)).toEqual([
+      'redis.default',
+      'api.gateway',
+    ]);
     expect(selected?.id).toBe('queue.default');
   });
 
@@ -1648,16 +1723,19 @@ describe('viewer rendering helpers', () => {
   });
 
   it('separates internal and external dependencies for the selected component', () => {
-    const summary = inspectComponentConnections({
-      ...snapshotFixture,
-      components: [
-        snapshotFixture.components[0],
-        {
-          ...snapshotFixture.components[1],
-          dependencies: ['redis.default', 'aws.sqs.orders'],
-        },
-      ],
-    }, 'queue.default');
+    const summary = inspectComponentConnections(
+      {
+        ...snapshotFixture,
+        components: [
+          snapshotFixture.components[0],
+          {
+            ...snapshotFixture.components[1],
+            dependencies: ['redis.default', 'aws.sqs.orders'],
+          },
+        ],
+      },
+      'queue.default',
+    );
 
     expect(summary?.outgoing.map((component) => component.id)).toEqual(['redis.default']);
     expect(summary?.externalDependencies).toEqual(['aws.sqs.orders']);
@@ -1666,12 +1744,16 @@ describe('viewer rendering helpers', () => {
 
   it('renders only http and https diagnostic docsUrl values as links', () => {
     expect(renderDiagnosticDocsUrl('https://fluo.dev/docs/runtime')).toContain('href="https://fluo.dev/docs/runtime"');
-    expect(renderDiagnosticDocsUrl('javascript:alert(1)')).toBe('<p><strong>docs:</strong> <span>javascript:alert(1)</span></p>');
+    expect(renderDiagnosticDocsUrl('javascript:alert(1)')).toBe(
+      '<p><strong>docs:</strong> <span>javascript:alert(1)</span></p>',
+    );
     expect(renderDiagnosticDocsUrl('docs/runtime')).toBe('<p><strong>docs:</strong> <span>docs/runtime</span></p>');
   });
 
   it('escapes diagnostic docsUrl text even when no link is rendered', () => {
-    expect(renderDiagnosticDocsUrl('javascript:<script>alert(1)</script>')).toContain('javascript:&lt;script&gt;alert(1)&lt;/script&gt;');
+    expect(renderDiagnosticDocsUrl('javascript:<script>alert(1)</script>')).toContain(
+      'javascript:&lt;script&gt;alert(1)&lt;/script&gt;',
+    );
     expect(renderDiagnosticDocsUrl('javascript:<script>alert(1)</script>')).not.toContain('<script>');
   });
 
@@ -1694,17 +1776,20 @@ describe('viewer rendering helpers', () => {
   });
 
   it('renders browser graph edges and nodes for external dependencies', () => {
-    const html = renderGraphSvg({
-      ...snapshotFixture,
-      components: [
-        {
-          ...snapshotFixture.components[0],
-          dependencies: ['aws.sqs.orders'],
-          id: 'queue.consumer',
-        },
-      ],
-      diagnostics: [],
-    }, undefined);
+    const html = renderGraphSvg(
+      {
+        ...snapshotFixture,
+        components: [
+          {
+            ...snapshotFixture.components[0],
+            dependencies: ['aws.sqs.orders'],
+            id: 'queue.consumer',
+          },
+        ],
+        diagnostics: [],
+      },
+      undefined,
+    );
 
     expect(html).toContain('aws.sqs.orders');
     expect(html).toContain('component-external');

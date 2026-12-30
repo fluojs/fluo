@@ -31,12 +31,10 @@ export function defineNextApplication<T>(options: NextApplicationOptions<T>): ()
  * @param options Application namespace and lazy loader.
  * @returns The accessor for that identity.
  */
-export function defineNextApplication(
-  options: NextApplicationOptions<unknown>,
-): () => Promise<unknown> {
+export function defineNextApplication(options: NextApplicationOptions<unknown>): () => Promise<unknown> {
   const { key, load } = options;
   return () => {
-    const registry = processGlobal[registryKey] ??= new Map();
+    const registry = (processGlobal[registryKey] ??= new Map());
     let application = registry.get(key);
     if (!application) {
       // Publish before invoking user code, including reentrant loader calls.

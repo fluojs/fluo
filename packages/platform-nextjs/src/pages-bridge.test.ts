@@ -50,9 +50,7 @@ async function bounded<T>(promise: Promise<T>): Promise<T> {
   }
 }
 
-async function serve(
-  handler: (request: IncomingMessage, response: ServerResponse) => unknown,
-) {
+async function serve(handler: (request: IncomingMessage, response: ServerResponse) => unknown) {
   const received = deferred<{
     request: IncomingMessage;
     response: ServerResponse;
@@ -67,10 +65,13 @@ async function serve(
   const listening = once(server, 'listening');
   server.listen(0, '127.0.0.1');
   await bounded(listening);
-  cleanups.push(() => new Promise<void>((resolve, reject) => {
-    server.closeAllConnections();
-    server.close((error) => error ? reject(error) : resolve());
-  }));
+  cleanups.push(
+    () =>
+      new Promise<void>((resolve, reject) => {
+        server.closeAllConnections();
+        server.close((error) => (error ? reject(error) : resolve()));
+      }),
+  );
   const address = server.address();
   if (address === null || typeof address === 'string') {
     throw new Error('Expected an ephemeral TCP address');
@@ -87,7 +88,9 @@ function connect(url: string, method = 'GET', headers: OutgoingHttpHeaders = {})
   const client = httpRequest(url, { method, headers }, response.resolve);
   client.on('error', response.reject);
   void response.promise.catch(() => undefined);
-  cleanups.push(() => { client.destroy(); });
+  cleanups.push(() => {
+    client.destroy();
+  });
   return { client, response: response.promise };
 }
 
@@ -106,7 +109,9 @@ class BodySource extends Readable {
       'content-type': 'application/octet-stream',
       'content-length': String(chunk.byteLength * count),
     };
-    cleanups.push(() => { this.destroy(); });
+    cleanups.push(() => {
+      this.destroy();
+    });
   }
 
   override _read(): void {
@@ -127,11 +132,7 @@ class ResponseTarget extends Writable {
     return this;
   }
 
-  override _write(
-    _chunk: Buffer,
-    _encoding: BufferEncoding,
-    callback: (error?: Error | null) => void,
-  ): void {
+  override _write(_chunk: Buffer, _encoding: BufferEncoding, callback: (error?: Error | null) => void): void {
     callback();
   }
 }
@@ -143,64 +144,64 @@ describe.each(['default', 'text', 'custom'] as const)('Pages request framing (%s
     { method: 'DELETE', contentLength: undefined, transferEncoding: 'chunked', hasBody: true },
     { method: 'GET', contentLength: '0', transferEncoding: undefined, hasBody: false },
     { method: 'HEAD', contentLength: '0', transferEncoding: undefined, hasBody: false },
-  ])('uses native framing for $method (length=$contentLength, encoding=$transferEncoding)', async ({
-    method, contentLength, transferEncoding, hasBody,
-  }) => {
-    const parse = vi.fn((text: string) => text);
-    const adapter = NextHttpApplicationAdapter.create({
-      bodyParser: mode === 'custom' ? parse : mode,
-      rawBody: true,
-    });
-    const dispatched = deferred<FrameworkRequest>();
-    await adapter.listen({
-      async dispatch(request, response) {
-        dispatched.resolve(request);
-        response.setStatus(204);
-        await response.send(undefined);
-      },
-    });
-    cleanups.push(() => adapter.close());
-    const server = await serve((request, response) =>
-      dispatchNextPagesRequest(adapter, request, response));
-    const headers: OutgoingHttpHeaders = { 'content-type': 'application/json' };
-    if (contentLength !== undefined) {
-      headers['content-length'] = contentLength;
-    }
-    if (transferEncoding !== undefined) {
-      headers['transfer-encoding'] = transferEncoding;
-    }
-    const { client, response } = connect(server.url, method, headers);
+  ])(
+    'uses native framing for $method (length=$contentLength, encoding=$transferEncoding)',
+    async ({ method, contentLength, transferEncoding, hasBody }) => {
+      const parse = vi.fn((text: string) => text);
+      const adapter = NextHttpApplicationAdapter.create({
+        bodyParser: mode === 'custom' ? parse : mode,
+        rawBody: true,
+      });
+      const dispatched = deferred<FrameworkRequest>();
+      await adapter.listen({
+        async dispatch(request, response) {
+          dispatched.resolve(request);
+          response.setStatus(204);
+          await response.send(undefined);
+        },
+      });
+      cleanups.push(() => adapter.close());
+      const server = await serve((request, response) => dispatchNextPagesRequest(adapter, request, response));
+      const headers: OutgoingHttpHeaders = { 'content-type': 'application/json' };
+      if (contentLength !== undefined) {
+        headers['content-length'] = contentLength;
+      }
+      if (transferEncoding !== undefined) {
+        headers['transfer-encoding'] = transferEncoding;
+      }
+      const { client, response } = connect(server.url, method, headers);
 
-    client.end();
+      client.end();
 
-    const { request: native } = await bounded(server.received);
-    expect(native.headers['content-type']).toBe('application/json');
-    expect(native.headers['content-length']).toBe(contentLength);
-    expect(native.headers['transfer-encoding']).toBe(transferEncoding);
-    expect((await bounded(response)).statusCode).toBe(204);
-    await bounded(server.completed);
-    const request = await bounded(dispatched.promise);
-    if (!(request.raw instanceof Request)) {
-      throw new Error('Expected the native Web request');
-    }
-    expect(request.raw.method).toBe(method);
-    if (hasBody) {
-      expect(request.raw.body).toBeInstanceOf(ReadableStream);
-      expect(request.raw.bodyUsed).toBe(true);
-    } else {
-      expect(request.raw.body).toBeNull();
-    }
-    const preservesEmpty = hasBody && mode !== 'default';
-    expect(request.body).toBe(preservesEmpty ? '' : undefined);
-    expect(request.rawBody).toEqual(preservesEmpty ? new Uint8Array(0) : undefined);
-    if (hasBody && mode === 'custom') {
-      expect(parse).toHaveBeenCalledOnce();
-      expect(parse).toHaveBeenCalledWith('', expect.objectContaining({ method }));
-    } else {
-      expect(parse).not.toHaveBeenCalled();
-    }
-    expect(request.signal?.aborted).toBe(false);
-  });
+      const { request: native } = await bounded(server.received);
+      expect(native.headers['content-type']).toBe('application/json');
+      expect(native.headers['content-length']).toBe(contentLength);
+      expect(native.headers['transfer-encoding']).toBe(transferEncoding);
+      expect((await bounded(response)).statusCode).toBe(204);
+      await bounded(server.completed);
+      const request = await bounded(dispatched.promise);
+      if (!(request.raw instanceof Request)) {
+        throw new Error('Expected the native Web request');
+      }
+      expect(request.raw.method).toBe(method);
+      if (hasBody) {
+        expect(request.raw.body).toBeInstanceOf(ReadableStream);
+        expect(request.raw.bodyUsed).toBe(true);
+      } else {
+        expect(request.raw.body).toBeNull();
+      }
+      const preservesEmpty = hasBody && mode !== 'default';
+      expect(request.body).toBe(preservesEmpty ? '' : undefined);
+      expect(request.rawBody).toEqual(preservesEmpty ? new Uint8Array(0) : undefined);
+      if (hasBody && mode === 'custom') {
+        expect(parse).toHaveBeenCalledOnce();
+        expect(parse).toHaveBeenCalledWith('', expect.objectContaining({ method }));
+      } else {
+        expect(parse).not.toHaveBeenCalled();
+      }
+      expect(request.signal?.aborted).toBe(false);
+    },
+  );
 });
 
 const sseContentType = 'Text/Event-Stream; charset=utf-8';
@@ -228,10 +229,7 @@ async function connectToGatedSse() {
         throw new Error('Expected a committed Web response body');
       }
       started.resolve({ signal: request.signal, body: response.raw.body });
-      const produceFrame = await Promise.race([
-        releaseFrame.promise,
-        streamClosed.promise.then(() => false),
-      ]);
+      const produceFrame = await Promise.race([releaseFrame.promise, streamClosed.promise.then(() => false)]);
       if (produceFrame) {
         stream.write(firstFrame);
         stream.close();
@@ -243,7 +241,9 @@ async function connectToGatedSse() {
   const handler = createNextPagesRouterHandler(async () => adapter);
   const server = await serve((request, response) => Reflect.apply(handler, undefined, [request, response]));
   const { client, response } = connect(server.url);
-  cleanups.push(() => { releaseFrame.resolve(false); });
+  cleanups.push(() => {
+    releaseFrame.resolve(false);
+  });
   client.end();
   return { client, response, releaseFrame, streamClosed, producerFinished, started, server };
 }
@@ -262,9 +262,11 @@ describe('Pages transport cancellation and input ownership', () => {
       const pull = vi.fn();
       const body = new ReadableStream({ cancel, pull }, { highWaterMark: 0 });
       const adapter = NextHttpApplicationAdapter.create();
-      vi.spyOn(adapter, 'fetch').mockResolvedValue(new Response(body, {
-        headers: { 'content-type': 'application/octet-stream' },
-      }));
+      vi.spyOn(adapter, 'fetch').mockResolvedValue(
+        new Response(body, {
+          headers: { 'content-type': 'application/octet-stream' },
+        }),
+      );
       const request = Object.assign(Readable.from([]), { headers: {} });
       const target = new ResponseTarget();
       vi.spyOn(target, 'setHeader').mockImplementation(() => {
@@ -354,8 +356,7 @@ describe('Pages transport cancellation and input ownership', () => {
     });
 
     try {
-      await expect(bounded(dispatchNextPagesRequest(adapter, request, target)))
-        .rejects.toBe(headerError);
+      await expect(bounded(dispatchNextPagesRequest(adapter, request, target))).rejects.toBe(headerError);
       expect(cancel).not.toHaveBeenCalled();
       expect(body.locked).toBe(true);
       await expect(bounded(reader.read())).resolves.toEqual({
@@ -377,8 +378,7 @@ describe('Pages transport cancellation and input ownership', () => {
       throw endError;
     });
 
-    await expect(bounded(dispatchNextPagesRequest(adapter, request, target)))
-      .rejects.toBe(endError);
+    await expect(bounded(dispatchNextPagesRequest(adapter, request, target))).rejects.toBe(endError);
     expect(target.listenerCount('finish')).toBe(0);
     expect(target.listenerCount('close')).toBe(0);
     expect(target.listenerCount('error')).toBe(0);
@@ -389,15 +389,14 @@ describe('Pages transport cancellation and input ownership', () => {
     const { signal } = await bounded(fixture.started.promise);
 
     const headers = bounded(fixture.response);
-    await expect(headers, 'HTTP headers must arrive before releasing the first SSE frame')
-      .resolves.toMatchObject({
-        statusCode: 200,
-        headers: {
-          'content-type': sseContentType,
-          'cache-control': 'no-cache, no-transform',
-          'set-cookie': sseCookies,
-        },
-      });
+    await expect(headers, 'HTTP headers must arrive before releasing the first SSE frame').resolves.toMatchObject({
+      statusCode: 200,
+      headers: {
+        'content-type': sseContentType,
+        'cache-control': 'no-cache, no-transform',
+        'set-cookie': sseCookies,
+      },
+    });
     const response = await headers;
     const end = once(response, 'end');
     const chunks: Buffer[] = [];
@@ -415,8 +414,10 @@ describe('Pages transport cancellation and input ownership', () => {
     const fixture = await connectToGatedSse();
     const { signal, body } = await bounded(fixture.started.promise);
     const headers = bounded(fixture.response);
-    await expect(headers, 'HTTP headers must arrive while the SSE producer is still gated')
-      .resolves.toMatchObject({ statusCode: 200, headers: { 'content-type': sseContentType } });
+    await expect(headers, 'HTTP headers must arrive while the SSE producer is still gated').resolves.toMatchObject({
+      statusCode: 200,
+      headers: { 'content-type': sseContentType },
+    });
     const native = await bounded(fixture.server.received);
     expect(body.locked).toBe(true);
 
@@ -469,14 +470,16 @@ describe('Pages transport cancellation and input ownership', () => {
       bootstrap.resolve(adapter);
     }
 
-    await Promise.all([first, second].map(async ({ response: incoming }) => {
-      const response = await bounded(incoming);
-      const chunks: Buffer[] = [];
-      response.on('data', (chunk: Buffer) => chunks.push(chunk));
-      await bounded(once(response, 'end'));
-      expect(response.statusCode).toBe(200);
-      expect(Buffer.concat(chunks).toString()).toBe('shared bootstrap');
-    }));
+    await Promise.all(
+      [first, second].map(async ({ response: incoming }) => {
+        const response = await bounded(incoming);
+        const chunks: Buffer[] = [];
+        response.on('data', (chunk: Buffer) => chunks.push(chunk));
+        await bounded(once(response, 'end'));
+        expect(response.statusCode).toBe(200);
+        expect(Buffer.concat(chunks).toString()).toBe('shared bootstrap');
+      }),
+    );
     await bounded(Promise.all(completions));
     expect(loader).toHaveBeenCalledTimes(1);
   });
@@ -485,7 +488,9 @@ describe('Pages transport cancellation and input ownership', () => {
     // Given
     const entered = deferred<AbortSignal>();
     const release = deferred<void>();
-    cleanups.push(() => { release.resolve(); });
+    cleanups.push(() => {
+      release.resolve();
+    });
     const adapter = NextHttpApplicationAdapter.create();
     await adapter.listen({
       async dispatch(request, response) {
@@ -497,8 +502,7 @@ describe('Pages transport cancellation and input ownership', () => {
         await response.send('late');
       },
     });
-    const server = await serve((request, response) =>
-      dispatchNextPagesRequest(adapter, request, response));
+    const server = await serve((request, response) => dispatchNextPagesRequest(adapter, request, response));
     const { client } = connect(server.url);
     client.end();
     const signal = await bounded(entered.promise);
@@ -536,8 +540,7 @@ describe('Pages transport cancellation and input ownership', () => {
         await cancelled.promise;
       },
     });
-    const server = await serve((request, response) =>
-      dispatchNextPagesRequest(adapter, request, response));
+    const server = await serve((request, response) => dispatchNextPagesRequest(adapter, request, response));
     const { client, response: incoming } = connect(server.url);
     client.end();
     const response = await bounded(incoming);
@@ -615,8 +618,12 @@ describe('Pages transport cancellation and input ownership', () => {
     const demand = deferred<void>();
     const consumed = deferred<void>();
     const release = deferred<void>();
-    cleanups.push(() => { demand.resolve(); });
-    cleanups.push(() => { release.resolve(); });
+    cleanups.push(() => {
+      demand.resolve();
+    });
+    cleanups.push(() => {
+      release.resolve();
+    });
     const adapter = NextHttpApplicationAdapter.create();
     vi.spyOn(adapter, 'fetch').mockImplementation(async (request) => {
       const reader = request.body?.getReader();

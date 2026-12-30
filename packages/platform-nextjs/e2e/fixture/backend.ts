@@ -34,9 +34,15 @@ if (!sentinel) {
 }
 const instance = randomUUID();
 const record = (event: string) => {
-  appendFileSync(sentinel, `${JSON.stringify({
-    event, instance, phase: process.env.FLUO_E2E_PHASE, pid: process.pid,
-  })}\n`);
+  appendFileSync(
+    sentinel,
+    `${JSON.stringify({
+      event,
+      instance,
+      phase: process.env.FLUO_E2E_PHASE,
+      pid: process.pid,
+    })}\n`,
+  );
 };
 record('start');
 if (process.env.FLUO_E2E_PHASE === 'build') {
@@ -124,28 +130,44 @@ function headResult(context: RequestContext, selected: string, status = 200) {
 @UseGuards(HeadGuard)
 class BackendController {
   @Get('/head-get')
-  headGet(_input: undefined, context: RequestContext) { return headResult(context, 'get'); }
+  headGet(_input: undefined, context: RequestContext) {
+    return headResult(context, 'get');
+  }
 
   @Get('/head-explicit')
-  explicitGet(_input: undefined, context: RequestContext) { return headResult(context, 'wrong-get'); }
+  explicitGet(_input: undefined, context: RequestContext) {
+    return headResult(context, 'wrong-get');
+  }
 
   @Head('/head-explicit')
-  explicitHead(_input: undefined, context: RequestContext) { return headResult(context, 'head', 202); }
+  explicitHead(_input: undefined, context: RequestContext) {
+    return headResult(context, 'head', 202);
+  }
 
   @Get('/head-all')
-  allGet(_input: undefined, context: RequestContext) { return headResult(context, 'wrong-all-get'); }
+  allGet(_input: undefined, context: RequestContext) {
+    return headResult(context, 'wrong-all-get');
+  }
 
   @All('/head-all')
-  allHead(_input: undefined, context: RequestContext) { return headResult(context, 'all', 203); }
+  allHead(_input: undefined, context: RequestContext) {
+    return headResult(context, 'all', 203);
+  }
 
   @Get('/head-get-404')
-  get404(_input: undefined, context: RequestContext) { return headResult(context, 'get-404', 404); }
+  get404(_input: undefined, context: RequestContext) {
+    return headResult(context, 'get-404', 404);
+  }
 
   @Get('/head-explicit-404')
-  wrongRetry(_input: undefined, context: RequestContext) { return headResult(context, 'wrong-retry'); }
+  wrongRetry(_input: undefined, context: RequestContext) {
+    return headResult(context, 'wrong-retry');
+  }
 
   @Head('/head-explicit-404')
-  explicit404(_input: undefined, context: RequestContext) { return headResult(context, 'head-404', 404); }
+  explicit404(_input: undefined, context: RequestContext) {
+    return headResult(context, 'head-404', 404);
+  }
 
   @Get('/head-bytes')
   bytes() {
@@ -181,8 +203,11 @@ class BackendController {
   @UseGuards(BodyAuthGuard)
   boundedAuth(_input: undefined, { request }: RequestContext) {
     if (typeof request.body !== 'string') throw new BadRequestException();
-    try { return { body: JSON.parse(request.body) }; }
-    catch { throw new BadRequestException('Invalid post JSON'); }
+    try {
+      return { body: JSON.parse(request.body) };
+    } catch {
+      throw new BadRequestException('Invalid post JSON');
+    }
   }
 
   @Post('/echo')

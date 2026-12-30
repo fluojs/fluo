@@ -4,11 +4,7 @@ import {
   type Dispatcher,
   type HttpApplicationAdapter,
 } from '@fluojs/http';
-import {
-  createWebRequestResponseFactory,
-  dispatchWebRequest,
-  startWebRequestDispatch,
-} from '@fluojs/runtime/web';
+import { createWebRequestResponseFactory, dispatchWebRequest, startWebRequestDispatch } from '@fluojs/runtime/web';
 
 const NOT_READY_PROBLEM = {
   code: 'next_backend_adapter_not_ready',
@@ -60,16 +56,11 @@ function validateMaxBodySize(maxBodySize: number | undefined): void {
   }
 
   if (!Number.isSafeInteger(maxBodySize) || maxBodySize < 0) {
-    throw new InvalidNextAdapterOptionError(
-      'Next backend adapter maxBodySize must be a non-negative safe integer.',
-    );
+    throw new InvalidNextAdapterOptionError('Next backend adapter maxBodySize must be a non-negative safe integer.');
   }
 }
 
-function createProblemResponse(
-  problem: typeof NOT_READY_PROBLEM | typeof SHUTDOWN_PROBLEM,
-  bodyless = false,
-) {
+function createProblemResponse(problem: typeof NOT_READY_PROBLEM | typeof SHUTDOWN_PROBLEM, bodyless = false) {
   return new Response(bodyless ? null : JSON.stringify(problem), {
     headers: { 'content-type': 'application/problem+json' },
     status: problem.status,
@@ -118,9 +109,7 @@ export class NextHttpApplicationAdapter implements HttpApplicationAdapter {
     }
     const rawBody = options.rawBody;
     if (rawBody !== undefined && typeof rawBody !== 'boolean') {
-      throw new InvalidNextAdapterOptionError(
-        'Next backend adapter rawBody must be undefined or a boolean.',
-      );
+      throw new InvalidNextAdapterOptionError('Next backend adapter rawBody must be undefined or a boolean.');
     }
     this.headRouting = headRouting;
     const factory = createWebRequestResponseFactory({

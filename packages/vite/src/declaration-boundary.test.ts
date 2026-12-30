@@ -51,31 +51,27 @@ describe('Vite package declaration boundary', () => {
     expect(readStringArrayProperty(buildConfig, 'exclude')).toEqual(['src/**/*.test.ts', 'src/**/*.spec.ts']);
   });
 
-  it(
-    'keeps the injected Babel test factory out of production declarations',
-    async () => {
-      const outputDirectory = await mkdtemp(join(tmpdir(), 'fluo-vite-declarations-'));
+  it('keeps the injected Babel test factory out of production declarations', async () => {
+    const outputDirectory = await mkdtemp(join(tmpdir(), 'fluo-vite-declarations-'));
 
-      try {
-        await promisify(execFile)(
-          process.execPath,
-          [
-            fileURLToPath(new URL('../../../node_modules/typescript/bin/tsc', import.meta.url)),
-            '--project',
-            'tsconfig.build.json',
-            '--outDir',
-            outputDirectory,
-          ],
-          { cwd: new URL('../', import.meta.url) },
-        );
+    try {
+      await promisify(execFile)(
+        process.execPath,
+        [
+          fileURLToPath(new URL('../../../node_modules/typescript/bin/tsc', import.meta.url)),
+          '--project',
+          'tsconfig.build.json',
+          '--outDir',
+          outputDirectory,
+        ],
+        { cwd: new URL('../', import.meta.url) },
+      );
 
-        const declaration = await readFile(join(outputDirectory, 'decorators-plugin.d.ts'), 'utf8');
+      const declaration = await readFile(join(outputDirectory, 'decorators-plugin.d.ts'), 'utf8');
 
-        expect(declaration).not.toContain('createFluoDecoratorsPluginForTesting');
-      } finally {
-        await rm(outputDirectory, { force: true, recursive: true });
-      }
-    },
-    10_000,
-  );
+      expect(declaration).not.toContain('createFluoDecoratorsPluginForTesting');
+    } finally {
+      await rm(outputDirectory, { force: true, recursive: true });
+    }
+  }, 10_000);
 });

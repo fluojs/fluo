@@ -58,7 +58,12 @@ describe('fluoDecoratorsPlugin', () => {
   });
 
   it('defers direct dependency requests from the package root to the transform that needs them', () => {
-    const output = execFileSync(process.execPath, ['--input-type=module', '--eval', `
+    const output = execFileSync(
+      process.execPath,
+      [
+        '--input-type=module',
+        '--eval',
+        `
       import { registerHooks } from 'node:module';
       import { fileURLToPath } from 'node:url';
 
@@ -106,13 +111,15 @@ describe('fluoDecoratorsPlugin', () => {
         rootImport, creation, skip, skipped, eligible, transformed, reuse, filesystemConfig, urlConfig,
       }));
     `,
-      new URL('./index.ts', import.meta.url).href,
-      new URL('./decorators-plugin.ts', import.meta.url).href,
-      new URL('../../../tooling/babel/babel.config.cjs', import.meta.url).href,
-    ], {
-      cwd: fileURLToPath(new URL('..', import.meta.url)),
-      encoding: 'utf8',
-    });
+        new URL('./index.ts', import.meta.url).href,
+        new URL('./decorators-plugin.ts', import.meta.url).href,
+        new URL('../../../tooling/babel/babel.config.cjs', import.meta.url).href,
+      ],
+      {
+        cwd: fileURLToPath(new URL('..', import.meta.url)),
+        encoding: 'utf8',
+      },
+    );
     expect(JSON.parse(output)).toEqual({
       rootImport: [],
       creation: [],
@@ -127,7 +134,9 @@ describe('fluoDecoratorsPlugin', () => {
   });
 
   it('calls the instance importer only on the first eligible transform and reuses its result', async () => {
-    const transformAsync = vi.fn<BabelTransformAsync>().mockResolvedValue(createFileResult('export const transformed = true;'));
+    const transformAsync = vi
+      .fn<BabelTransformAsync>()
+      .mockResolvedValue(createFileResult('export const transformed = true;'));
     const importer = vi.fn(async () => ({ transformAsync, version: '7.29.7' }));
     const plugin = createFluoDecoratorsPluginForTesting(importer);
 
@@ -207,10 +216,14 @@ export class Example {
     const rawMap: unknown = result.map;
     const decodedMap: unknown = typeof rawMap === 'string' ? JSON.parse(rawMap) : rawMap;
     expect(decodedMap).toEqual(expect.objectContaining({ version: 3 }));
-    expect(result).toEqual(expect.objectContaining({
-      code: expect.stringContaining('@fluojs/core/metadata-preload'),
-    }));
-    expect(transformAsyncMock.mock.calls[0]?.[1]?.configFile).toBe(fileURLToPath(new URL('../../../tooling/babel/babel.config.cjs', import.meta.url)));
+    expect(result).toEqual(
+      expect.objectContaining({
+        code: expect.stringContaining('@fluojs/core/metadata-preload'),
+      }),
+    );
+    expect(transformAsyncMock.mock.calls[0]?.[1]?.configFile).toBe(
+      fileURLToPath(new URL('../../../tooling/babel/babel.config.cjs', import.meta.url)),
+    );
   });
 
   it('resolves file URL and path callback results per eligible module', async () => {
@@ -244,8 +257,12 @@ export class Example {
 
     try {
       // When / Then
-      await expect(runTransform(plugin, 'export const value: number = 1;', '/app/src/example.ts')).rejects.toMatchObject({
-        message: expect.stringContaining(`babelConfigFile not found at ${babelConfigFile} while transforming /app/src/example.ts`),
+      await expect(
+        runTransform(plugin, 'export const value: number = 1;', '/app/src/example.ts'),
+      ).rejects.toMatchObject({
+        message: expect.stringContaining(
+          `babelConfigFile not found at ${babelConfigFile} while transforming /app/src/example.ts`,
+        ),
         cause: expect.objectContaining({ code: 'MODULE_NOT_FOUND' }),
       });
     } finally {
@@ -272,7 +289,9 @@ export class Example {
 
     // When / Then
     await expect(runTransform(plugin, 'export const value: number = 1;', '/app/src/example.ts')).rejects.toMatchObject({
-      message: expect.stringContaining(`Failed to resolve babelConfigFile ${invalidBabelConfigFile} while transforming /app/src/example.ts`),
+      message: expect.stringContaining(
+        `Failed to resolve babelConfigFile ${invalidBabelConfigFile} while transforming /app/src/example.ts`,
+      ),
       cause: expect.objectContaining({ code: conversionError.code, message: conversionError.message }),
     });
     expect(transformAsyncMock).not.toHaveBeenCalled();
@@ -280,7 +299,11 @@ export class Example {
 
   it.each([
     ['with invalid syntax', 'module.exports = {', 'Unexpected end of input'],
-    ['with a missing dependency', "require('@babel/fluo-3835-absent'); module.exports = {};", '@babel/fluo-3835-absent'],
+    [
+      'with a missing dependency',
+      "require('@babel/fluo-3835-absent'); module.exports = {};",
+      '@babel/fluo-3835-absent',
+    ],
   ])('reports an existing config %s as a config load failure', async (_kind, content, causeMessage) => {
     // Given
     const directory = mkdtempSync(join(tmpdir(), 'fluo-3835-config-'));
@@ -290,8 +313,12 @@ export class Example {
 
     try {
       // When / Then
-      await expect(runTransform(plugin, 'export const value: number = 1;', '/app/src/example.ts')).rejects.toMatchObject({
-        message: expect.stringContaining(`Failed to load babelConfigFile ${babelConfigFile} while transforming /app/src/example.ts`),
+      await expect(
+        runTransform(plugin, 'export const value: number = 1;', '/app/src/example.ts'),
+      ).rejects.toMatchObject({
+        message: expect.stringContaining(
+          `Failed to load babelConfigFile ${babelConfigFile} while transforming /app/src/example.ts`,
+        ),
         cause: expect.objectContaining({ message: expect.stringContaining(causeMessage) }),
       });
     } finally {
@@ -308,8 +335,12 @@ export class Example {
 
     try {
       // When / Then
-      await expect(runTransform(plugin, 'export const value: number = 1;', '/app/src/example.ts')).rejects.toMatchObject({
-        message: expect.stringContaining(`Failed to load babelConfigFile ${babelConfigFile} while transforming /app/src/example.ts`),
+      await expect(
+        runTransform(plugin, 'export const value: number = 1;', '/app/src/example.ts'),
+      ).rejects.toMatchObject({
+        message: expect.stringContaining(
+          `Failed to load babelConfigFile ${babelConfigFile} while transforming /app/src/example.ts`,
+        ),
         cause: expect.objectContaining({ message: expect.stringContaining('Unexpected end of input') }),
       });
     } finally {
@@ -341,7 +372,9 @@ export class Example {
     const plugin = fluoDecoratorsPlugin({ babelConfigFile: invalidBabelConfigFile });
 
     // When / Then
-    await expect(runTransform(plugin, 'export const value: number = 1;', '/app/src/example.test.ts')).resolves.toBeNull();
+    await expect(
+      runTransform(plugin, 'export const value: number = 1;', '/app/src/example.test.ts'),
+    ).resolves.toBeNull();
     await expect(runTransform(plugin, 'export const value: number = 1;', '/app/src/example.d.ts')).resolves.toBeNull();
     expect(transformAsyncMock).not.toHaveBeenCalled();
   });
@@ -349,9 +382,9 @@ export class Example {
   it('transforms application TypeScript files whose names contain test or spec substrings', async () => {
     const plugin = fluoDecoratorsPlugin();
 
-    await expect(runTransform(plugin, 'export const value: number = 1;', '/app/src/latest.service.ts')).resolves.toEqual(
-      expect.objectContaining({ code: expect.any(String) }),
-    );
+    await expect(
+      runTransform(plugin, 'export const value: number = 1;', '/app/src/latest.service.ts'),
+    ).resolves.toEqual(expect.objectContaining({ code: expect.any(String) }));
     await expect(
       runTransform(plugin, 'export const value: number = 1;', '/app/src/features/order.spec.builder.ts'),
     ).resolves.toEqual(expect.objectContaining({ code: expect.any(String) }));
@@ -369,12 +402,16 @@ export class Example {
       '/app/src/field.ts',
     );
 
-    expect(result).toEqual(expect.objectContaining({
-      code: expect.stringContaining('@fluojs/core/metadata-preload'),
-    }));
-    expect(result).toEqual(expect.objectContaining({
-      code: expect.not.stringContaining("name = '';"),
-    }));
+    expect(result).toEqual(
+      expect.objectContaining({
+        code: expect.stringContaining('@fluojs/core/metadata-preload'),
+      }),
+    );
+    expect(result).toEqual(
+      expect.objectContaining({
+        code: expect.not.stringContaining("name = '';"),
+      }),
+    );
   });
 
   it('reports missing @babel/core peer from the lazy dynamic import branch', async () => {
@@ -383,7 +420,9 @@ export class Example {
     });
 
     expect(plugin.name).toBe('fluo-babel-decorators');
-    await expect(runTransform(plugin, 'export const value: number = 1;', '/app/src/component.test.ts')).resolves.toBeNull();
+    await expect(
+      runTransform(plugin, 'export const value: number = 1;', '/app/src/component.test.ts'),
+    ).resolves.toBeNull();
 
     await expect(runTransform(plugin, 'export const value: number = 1;', '/app/src/component.ts')).rejects.toThrow(
       `[fluo-babel-decorators] Failed to resolve a Babel peer dependency while transforming /app/src/component.ts. Install @babel/core, @babel/plugin-proposal-decorators, and @babel/preset-typescript in the Vite project. Original error: Cannot find package '@babel/core' imported from vite.config.ts`,
@@ -412,7 +451,9 @@ export class Example {
       };
     });
 
-    await expect(runTransform(plugin, 'globalThis.console.log("no generated code");', '/app/src/entry.ts')).resolves.toBeNull();
+    await expect(
+      runTransform(plugin, 'globalThis.console.log("no generated code");', '/app/src/entry.ts'),
+    ).resolves.toBeNull();
   });
 
   it('passes intentional empty Babel output and its source map through the Vite transform pipeline', async () => {
@@ -434,14 +475,17 @@ export class Example {
 
     try {
       writeFileSync(entryPath, source);
-      writeFileSync(babelConfigFile, `
+      writeFileSync(
+        babelConfigFile,
+        `
         module.exports = {
           ignore: [/ignored\\.ts$/],
           plugins: [() => ({
             visitor: { ExpressionStatement(path) { path.remove(); } },
           })],
         };
-      `);
+      `,
+      );
 
       await expect(runTransform(plugin, source, join(directory, 'ignored.ts'))).resolves.toBeNull();
       const result = await runTransform(plugin, source, entryPath);
@@ -453,9 +497,10 @@ export class Example {
         build: { ssr: entryPath, write: false },
       });
 
-      const map: unknown = typeof result === 'object' && result !== null && 'map' in result && typeof result.map === 'string'
-        ? JSON.parse(result.map)
-        : null;
+      const map: unknown =
+        typeof result === 'object' && result !== null && 'map' in result && typeof result.map === 'string'
+          ? JSON.parse(result.map)
+          : null;
       expect({ result, map, downstreamCode }).toMatchObject({
         result: { code: '' },
         map: { version: 3, sources: ['entry.ts'], sourcesContent: [source], mappings: '' },

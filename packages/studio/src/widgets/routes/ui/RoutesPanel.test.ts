@@ -141,7 +141,9 @@ describe('RoutesPanel', () => {
 
     try {
       // When
-      container.querySelectorAll<HTMLButtonElement>('.route-row')[1]?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      container
+        .querySelectorAll<HTMLButtonElement>('.route-row')[1]
+        ?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
 
       // Then
       expect(dispatch).toHaveBeenCalledWith({ routeId: 'GET /users Users_Controller list', type: 'select-route' });

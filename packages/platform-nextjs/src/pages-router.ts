@@ -1,6 +1,4 @@
-import type {
-  NextApiHandler,
-} from 'next';
+import type { NextApiHandler } from 'next';
 
 import { createLazyNextAdapterResolver, type NextAdapterLoader } from './lazy-adapter.js';
 import { dispatchNextPagesRequest } from './pages-bridge.js';
@@ -18,9 +16,7 @@ export interface NextPagesRouterConfig {
  * @param loadAdapter Dynamic canonical backend module loader.
  * @returns A Next.js API handler that streams Node requests and responses.
  */
-export function createNextPagesRouterHandler(
-  loadAdapter: NextAdapterLoader,
-): NextApiHandler<unknown> {
+export function createNextPagesRouterHandler(loadAdapter: NextAdapterLoader): NextApiHandler<unknown> {
   const resolveAdapter = createLazyNextAdapterResolver(loadAdapter);
 
   return async (request, response) => {

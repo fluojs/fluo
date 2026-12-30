@@ -35,7 +35,11 @@ function waitForViewerExit(process: ViewerProcess, signal: NodeJS.Signals, timeo
         return;
       }
 
-      rejectExit(new Error(`Installed viewer exited with code ${String(code)} and signal ${String(exitedSignal)}; expected ${signal}.`));
+      rejectExit(
+        new Error(
+          `Installed viewer exited with code ${String(code)} and signal ${String(exitedSignal)}; expected ${signal}.`,
+        ),
+      );
     };
 
     process.once('error', rejectFromError);
@@ -49,7 +53,9 @@ function waitForViewerExit(process: ViewerProcess, signal: NodeJS.Signals, timeo
 
     timer = setTimeout(() => {
       cleanup();
-      rejectExit(new ViewerProcessTimeoutError(`Installed viewer did not exit after ${signal} within ${String(timeoutMs)}ms.`));
+      rejectExit(
+        new ViewerProcessTimeoutError(`Installed viewer did not exit after ${signal} within ${String(timeoutMs)}ms.`),
+      );
     }, timeoutMs);
 
     try {
@@ -151,7 +157,9 @@ export function readViewerUrl(process: ViewerProcess, timeoutMs = DEFAULT_VIEWER
 
     timer = setTimeout(() => {
       rejectWithError(
-        new Error(`Installed viewer did not announce its URL within ${String(timeoutMs)}ms: stdout: ${stdout}; stderr: ${stderr}`),
+        new Error(
+          `Installed viewer did not announce its URL within ${String(timeoutMs)}ms: stdout: ${stdout}; stderr: ${stderr}`,
+        ),
       );
     }, timeoutMs);
   });

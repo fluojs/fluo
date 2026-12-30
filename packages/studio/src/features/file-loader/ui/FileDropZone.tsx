@@ -88,7 +88,10 @@ export function FileDropZone({ dispatch, state }: FileDropZoneProps) {
       await copyToClipboard(rawJson);
       dispatch({ connection: { message: 'Loaded JSON copied to clipboard.', status: 'static' }, type: 'connection' });
     } catch (error) {
-      dispatch({ connection: { message: error instanceof Error ? error.message : 'Failed to copy JSON.', status: 'error' }, type: 'connection' });
+      dispatch({
+        connection: { message: error instanceof Error ? error.message : 'Failed to copy JSON.', status: 'error' },
+        type: 'connection',
+      });
     }
   }
 
@@ -101,7 +104,13 @@ export function FileDropZone({ dispatch, state }: FileDropZoneProps) {
       await copyToClipboard(renderMermaid(snapshot));
       dispatch({ connection: { message: 'Mermaid copied to clipboard.', status: 'static' }, type: 'connection' });
     } catch (error) {
-      dispatch({ connection: { message: error instanceof Error ? error.message : 'Failed to copy Mermaid text.', status: 'error' }, type: 'connection' });
+      dispatch({
+        connection: {
+          message: error instanceof Error ? error.message : 'Failed to copy Mermaid text.',
+          status: 'error',
+        },
+        type: 'connection',
+      });
     }
   }
 
@@ -123,12 +132,25 @@ export function FileDropZone({ dispatch, state }: FileDropZoneProps) {
         </div>
         <span className="mode-badge">static/report JSON</span>
       </div>
-      <p>Drag & drop a JSON file, or choose one manually. Live mode remains the primary path through <code>fluo dev --studio</code>.</p>
+      <p>
+        {'Drag & drop a JSON file, or choose one manually. Live mode remains the primary path through '}
+        <code>fluo dev --studio</code>.
+      </p>
       <input type="file" id="file-input" accept="application/json" onChange={(event) => void handleInput(event)} />
       <div className="actions">
-        <button disabled={!rawJson} onClick={() => rawJson && downloadTextFile('fluo-diagnostics.json', rawJson)} type="button">Download loaded JSON</button>
-        <button disabled={!rawJson} onClick={() => void copyJson()} type="button">Copy loaded JSON</button>
-        <button disabled={!snapshot} onClick={() => void copyMermaid()} type="button">Copy Mermaid</button>
+        <button
+          disabled={!rawJson}
+          onClick={() => rawJson && downloadTextFile('fluo-diagnostics.json', rawJson)}
+          type="button"
+        >
+          Download loaded JSON
+        </button>
+        <button disabled={!rawJson} onClick={() => void copyJson()} type="button">
+          Copy loaded JSON
+        </button>
+        <button disabled={!snapshot} onClick={() => void copyMermaid()} type="button">
+          Copy Mermaid
+        </button>
       </div>
       {state.message ? <p className="notice">{state.message}</p> : null}
     </section>

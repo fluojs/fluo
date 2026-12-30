@@ -5,10 +5,13 @@ import { type FluoNextBackendOptions, withFluoNextBackend } from './next-config.
 
 describe('withFluoNextBackend', () => {
   it('restricts decorator compilation to the declared backend paths', () => {
-    const result = withFluoNextBackend({}, {
-      include: /(?:^|\/)backend(?:\/|\.ts$)/u,
-      exclude: '**/*.test.ts',
-    });
+    const result = withFluoNextBackend(
+      {},
+      {
+        include: /(?:^|\/)backend(?:\/|\.ts$)/u,
+        exclude: '**/*.test.ts',
+      },
+    );
 
     expect(result.turbopack?.rules?.['*.ts']).toMatchObject({
       condition: {
@@ -60,11 +63,7 @@ describe('withFluoNextBackend', () => {
             {
               as: '*.js',
               condition: {
-                all: [
-                  { not: 'foreign' },
-                  { not: 'browser' },
-                  { content: /@\w+/u },
-                ],
+                all: [{ not: 'foreign' }, { not: 'browser' }, { content: /@\w+/u }],
               },
               loaders: [
                 {
@@ -140,12 +139,7 @@ describe('withFluoNextBackend', () => {
 
     expect(result.turbopack?.rules?.['*.ts']).toMatchObject({
       condition: {
-        all: [
-          { not: 'foreign' },
-          { not: 'browser' },
-          { content: /@\w+/u },
-          { not: { path: /client/u } },
-        ],
+        all: [{ not: 'foreign' }, { not: 'browser' }, { content: /@\w+/u }, { not: { path: /client/u } }],
       },
     });
   });
@@ -160,12 +154,9 @@ describe('withFluoNextBackend', () => {
 
   it('exports typed opt-in options without replacing the NextConfig contract', () => {
     expectTypeOf(withFluoNextBackend).returns.toEqualTypeOf<NextConfig>();
-    expectTypeOf<FluoNextBackendOptions['include']>()
-      .toEqualTypeOf<string | RegExp | undefined>();
-    expectTypeOf<FluoNextBackendOptions['exclude']>()
-      .toEqualTypeOf<string | RegExp | undefined>();
-    expectTypeOf<FluoNextBackendOptions['preserveModulePaths']>()
-      .toEqualTypeOf<boolean | undefined>();
+    expectTypeOf<FluoNextBackendOptions['include']>().toEqualTypeOf<string | RegExp | undefined>();
+    expectTypeOf<FluoNextBackendOptions['exclude']>().toEqualTypeOf<string | RegExp | undefined>();
+    expectTypeOf<FluoNextBackendOptions['preserveModulePaths']>().toEqualTypeOf<boolean | undefined>();
     expectTypeOf<{ include: string[] }>().not.toExtend<FluoNextBackendOptions>();
     expectTypeOf<{ preserveModulePaths: string }>().not.toExtend<FluoNextBackendOptions>();
   });

@@ -1,9 +1,6 @@
 import type { Buffer } from 'node:buffer';
 import { once } from 'node:events';
-import type {
-  Readable,
-  Writable,
-} from 'node:stream';
+import type { Readable, Writable } from 'node:stream';
 import { finished } from 'node:stream/promises';
 
 import type { NextHttpApplicationAdapter } from './adapter.js';
@@ -11,9 +8,7 @@ import type { NextAdapterLoader } from './lazy-adapter.js';
 
 interface NextPagesRequestSource extends Readable {
   readonly aborted?: boolean;
-  readonly headers: Readonly<
-    Record<string, string | readonly string[] | undefined>
-  >;
+  readonly headers: Readonly<Record<string, string | readonly string[] | undefined>>;
   readonly method?: string;
   readonly url?: string;
 }
@@ -22,19 +17,14 @@ interface NextPagesResponseTarget extends Writable {
   statusCode: number;
   statusMessage: string;
   flushHeaders?(): void;
-  setHeader(
-    name: string,
-    value: number | string | readonly string[],
-  ): this;
+  setHeader(name: string, value: number | string | readonly string[]): this;
 }
 
 type DuplexRequestInit = RequestInit & {
   readonly duplex: 'half';
 };
 
-function createRequestHeaders(
-  source: NextPagesRequestSource['headers'],
-): Headers {
+function createRequestHeaders(source: NextPagesRequestSource['headers']): Headers {
   const headers = new Headers();
 
   for (const [name, value] of Object.entries(source)) {
@@ -55,88 +45,84 @@ function requestMethodAllowsBody(method: string): boolean {
   return method !== 'GET' && method !== 'HEAD';
 }
 
-function createRequestBody(
-  request: NextPagesRequestSource,
-  signal: AbortSignal,
-) {
+function createRequestBody(request: NextPagesRequestSource, signal: AbortSignal) {
   let pull = () => Promise.resolve();
   let dispose = (_cancelled = false) => {};
-  const body = new ReadableStream<Uint8Array>({
-    start(controller) {
-      let stopped = false;
-      let pending: (() => void) | undefined;
-      const finish = (error?: unknown, cancelled = false) => {
-        if (stopped) {
-          return;
-        }
-        stopped = true;
-        request.off('readable', onReadable);
-        request.off('end', onEnd);
-        request.off('error', onError);
-        signal.removeEventListener('abort', onAbort);
-        // Next/Node owns socket disposal and draining after the response.
-        // Cancelling body parsing must leave it alive to deliver errors (413).
-        request.pause();
-        if (!cancelled) {
-          if (error === undefined) {
-            controller.close();
-          } else {
-            controller.error(error);
+  const body = new ReadableStream<Uint8Array>(
+    {
+      start(controller) {
+        let stopped = false;
+        let pending: (() => void) | undefined;
+        const finish = (error?: unknown, cancelled = false) => {
+          if (stopped) {
+            return;
           }
-        }
-        pending?.();
-        pending = undefined;
-      };
-      const onEnd = () => finish();
-      const onError = (error: Error) => finish(error);
-      const onAbort = () => finish(signal.reason);
-      const onReadable = () => {
-        if (!pending || stopped) {
-          return;
-        }
-        const chunk: Buffer | string | null = request.read();
-        if (chunk !== null) {
-          const resolve = pending;
-          pending = undefined;
+          stopped = true;
           request.off('readable', onReadable);
-          controller.enqueue(
-            typeof chunk === 'string' ? new TextEncoder().encode(chunk) : chunk,
-          );
-          resolve();
-        } else if (request.readableEnded) {
-          finish();
-        }
-      };
+          request.off('end', onEnd);
+          request.off('error', onError);
+          signal.removeEventListener('abort', onAbort);
+          // Next/Node owns socket disposal and draining after the response.
+          // Cancelling body parsing must leave it alive to deliver errors (413).
+          request.pause();
+          if (!cancelled) {
+            if (error === undefined) {
+              controller.close();
+            } else {
+              controller.error(error);
+            }
+          }
+          pending?.();
+          pending = undefined;
+        };
+        const onEnd = () => finish();
+        const onError = (error: Error) => finish(error);
+        const onAbort = () => finish(signal.reason);
+        const onReadable = () => {
+          if (!pending || stopped) {
+            return;
+          }
+          const chunk: Buffer | string | null = request.read();
+          if (chunk !== null) {
+            const resolve = pending;
+            pending = undefined;
+            request.off('readable', onReadable);
+            controller.enqueue(typeof chunk === 'string' ? new TextEncoder().encode(chunk) : chunk);
+            resolve();
+          } else if (request.readableEnded) {
+            finish();
+          }
+        };
 
-      dispose = (cancelled = false) => finish(undefined, cancelled);
-      pull = () => new Promise<void>((resolve) => {
-        pending = resolve;
-        request.on('readable', onReadable);
-        onReadable();
-      });
-      request.once('end', onEnd);
-      request.once('error', onError);
-      signal.addEventListener('abort', onAbort, { once: true });
-      if (signal.aborted) {
-        onAbort();
-      } else if (request.readableEnded) {
-        onEnd();
-      }
+        dispose = (cancelled = false) => finish(undefined, cancelled);
+        pull = () =>
+          new Promise<void>((resolve) => {
+            pending = resolve;
+            request.on('readable', onReadable);
+            onReadable();
+          });
+        request.once('end', onEnd);
+        request.once('error', onError);
+        signal.addEventListener('abort', onAbort, { once: true });
+        if (signal.aborted) {
+          onAbort();
+        } else if (request.readableEnded) {
+          onEnd();
+        }
+      },
+      pull() {
+        return pull();
+      },
+      cancel() {
+        dispose(true);
+      },
     },
-    pull() {
-      return pull();
-    },
-    cancel() {
-      dispose(true);
-    },
-  }, { highWaterMark: 0 });
+    { highWaterMark: 0 },
+  );
   return { body, dispose: () => dispose() };
 }
 
-function createWebRequest(
-  request: NextPagesRequestSource,
-  signal: AbortSignal,
-) {
+function createWebRequest(request: NextPagesRequestSource, signal: AbortSignal) {
   const method = (request.method ?? 'GET').toUpperCase();
   const url = new URL(request.url ?? '/', 'http://next.local');
   const headers = createRequestHeaders(request.headers);
@@ -158,10 +144,7 @@ function createWebRequest(
   return { request: new Request(url, init), dispose: body.dispose };
 }
 
-function writeResponseHeaders(
-  source: Headers,
-  target: NextPagesResponseTarget,
-): void {
+function writeResponseHeaders(source: Headers, target: NextPagesResponseTarget): void {
   const setCookies = source.getSetCookie();
 
   source.forEach((value, name) => {
@@ -284,13 +267,15 @@ export async function dispatchNextPagesRequest(
   response.once('error', abort);
   let webRequest: ReturnType<typeof createWebRequest> | undefined;
   try {
-    if (request.aborted || (request.destroyed && !request.readableEnded)
-      || response.destroyed || response.writableEnded) {
+    if (
+      request.aborted ||
+      (request.destroyed && !request.readableEnded) ||
+      response.destroyed ||
+      response.writableEnded
+    ) {
       return;
     }
-    const resolvedAdapter = typeof adapter === 'function'
-      ? await Promise.race([adapter(), disconnected])
-      : adapter;
+    const resolvedAdapter = typeof adapter === 'function' ? await Promise.race([adapter(), disconnected]) : adapter;
     if (!resolvedAdapter || controller.signal.aborted) {
       return;
     }

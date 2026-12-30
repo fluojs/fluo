@@ -25,9 +25,15 @@ export function StudioPage() {
         <div>
           <p className="eyebrow">Fluo Studio</p>
           <h1>Runtime-connected live devtool</h1>
-          <p>Inspect live module wiring, provider/controller ownership, HTTP routes, request flow, timings, and diagnostics from <code>fluo dev --studio</code>. Static JSON loading remains available as compatibility mode.</p>
+          <p>
+            Inspect live module wiring, provider/controller ownership, HTTP routes, request flow, timings, and
+            diagnostics from <code>fluo dev --studio</code>. Static JSON loading remains available as compatibility
+            mode.
+          </p>
         </div>
-        <div className="hero-command"><code>fluo dev --studio</code></div>
+        <div className="hero-command">
+          <code>fluo dev --studio</code>
+        </div>
       </header>
 
       <ConnectionStatusWidget state={state} />

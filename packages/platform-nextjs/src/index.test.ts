@@ -11,10 +11,7 @@ import {
   type RequestContext,
   RequestDto,
 } from '@fluojs/http';
-import {
-  type Application,
-  FluoFactory,
-} from '@fluojs/runtime';
+import { type Application, FluoFactory } from '@fluojs/runtime';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { createNextAppRouterHandler } from './app-router.js';
@@ -28,10 +25,7 @@ interface TestBackend {
 const activeApplications: Application[] = [];
 
 function isEchoBody(value: unknown): value is { readonly message: string } {
-  return typeof value === 'object'
-    && value !== null
-    && 'message' in value
-    && typeof value.message === 'string';
+  return typeof value === 'object' && value !== null && 'message' in value && typeof value.message === 'string';
 }
 
 class SessionConverter {
@@ -76,10 +70,7 @@ class ApiController {
   @Get('/pipeline')
   @RequestDto(SessionRequest)
   pipeline(input: SessionRequest, context: RequestContext) {
-    context.response.setHeader('set-cookie', [
-      'session=rotated; Path=/; HttpOnly; SameSite=Lax',
-      'theme=dark; Path=/',
-    ]);
+    context.response.setHeader('set-cookie', ['session=rotated; Path=/; HttpOnly; SameSite=Lax', 'theme=dark; Path=/']);
     return { session: input.session };
   }
 }
@@ -127,9 +118,7 @@ describe('@fluojs/platform-nextjs', () => {
   it('dispatches a decorated module through FluoFactory', async () => {
     const { adapter } = await createTestBackend();
 
-    const response = await adapter.fetch(
-      new Request('https://next.test/api/health'),
-    );
+    const response = await adapter.fetch(new Request('https://next.test/api/health'));
 
     expect(response.status).toBe(200);
     await expect(response.json()).resolves.toEqual({ status: 'ok' });
@@ -138,16 +127,20 @@ describe('@fluojs/platform-nextjs', () => {
   it('materializes JSON bodies and preserves malformed-body and not-found errors', async () => {
     const { adapter } = await createTestBackend();
 
-    const created = await adapter.fetch(new Request('https://next.test/api/echo', {
-      body: JSON.stringify({ message: 'hello' }),
-      headers: { 'content-type': 'application/json' },
-      method: 'POST',
-    }));
-    const malformed = await adapter.fetch(new Request('https://next.test/api/echo', {
-      body: '{',
-      headers: { 'content-type': 'application/json' },
-      method: 'POST',
-    }));
+    const created = await adapter.fetch(
+      new Request('https://next.test/api/echo', {
+        body: JSON.stringify({ message: 'hello' }),
+        headers: { 'content-type': 'application/json' },
+        method: 'POST',
+      }),
+    );
+    const malformed = await adapter.fetch(
+      new Request('https://next.test/api/echo', {
+        body: '{',
+        headers: { 'content-type': 'application/json' },
+        method: 'POST',
+      }),
+    );
     const missing = await adapter.fetch(new Request('https://next.test/api/missing'));
 
     expect(created.status).toBe(201);
@@ -193,23 +186,15 @@ describe('@fluojs/platform-nextjs', () => {
     const app = await FluoFactory.create(AppModule, { adapter });
     activeApplications.push(app);
 
-    await Promise.all([
-      app.listen(),
-      app.listen(),
-      app.listen(),
-    ]);
+    await Promise.all([app.listen(), app.listen(), app.listen()]);
 
     expect(app.state).toBe('ready');
-    await expect(
-      adapter.fetch(new Request('https://next.test/api/health')),
-    ).resolves.toMatchObject({ status: 200 });
+    await expect(adapter.fetch(new Request('https://next.test/api/health'))).resolves.toMatchObject({ status: 200 });
   });
 
   it('loads one canonical backend for concurrent first requests', async () => {
     const { adapter } = await createTestBackend();
-    let resolveAdapter:
-      | ((adapter: NextHttpApplicationAdapter) => void)
-      | undefined;
+    let resolveAdapter: ((adapter: NextHttpApplicationAdapter) => void) | undefined;
     const adapterPromise = new Promise<NextHttpApplicationAdapter>((resolve) => {
       resolveAdapter = resolve;
     });
@@ -218,15 +203,7 @@ describe('@fluojs/platform-nextjs', () => {
       loadCount += 1;
       return adapterPromise;
     });
-    expect(Object.keys(handlers).sort()).toEqual([
-      'DELETE',
-      'GET',
-      'HEAD',
-      'OPTIONS',
-      'PATCH',
-      'POST',
-      'PUT',
-    ]);
+    expect(Object.keys(handlers).sort()).toEqual(['DELETE', 'GET', 'HEAD', 'OPTIONS', 'PATCH', 'POST', 'PUT']);
     expect(new Set(Object.values(handlers))).toHaveLength(1);
 
     expect(loadCount).toBe(0);
@@ -242,11 +219,7 @@ describe('@fluojs/platform-nextjs', () => {
     }
     resolveAdapter(adapter);
     const resolvedResponses: Response[] = await Promise.all(responses);
-    expect(resolvedResponses.map((response) => response.status)).toEqual([
-      200,
-      200,
-      200,
-    ]);
+    expect(resolvedResponses.map((response) => response.status)).toEqual([200, 200, 200]);
   });
 
   it('keeps backend startup rejection sticky', async () => {
@@ -270,9 +243,7 @@ describe('@fluojs/platform-nextjs', () => {
 
     await app.close('test shutdown');
 
-    const response = await adapter.fetch(
-      new Request('https://next.test/api/health'),
-    );
+    const response = await adapter.fetch(new Request('https://next.test/api/health'));
 
     expect(response.status).toBe(503);
     await expect(response.json()).resolves.toMatchObject({

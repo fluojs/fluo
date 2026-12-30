@@ -63,7 +63,8 @@ function sendRawRequest(server: StudioViewerServer, request: string): Promise<st
       }
       resolveWithResponse();
     };
-    const rejectFromClose = (): void => rejectWithError(new Error('Raw viewer request socket closed before response end.'));
+    const rejectFromClose = (): void =>
+      rejectWithError(new Error('Raw viewer request socket closed before response end.'));
     const rejectFromError = (error: Error): void => rejectWithError(error);
 
     socket.setEncoding('utf8');
@@ -88,8 +89,14 @@ describe('Studio viewer server', () => {
     const viewerDirectory = await mkdtemp(join(tmpdir(), 'fluo-studio-viewer-'));
     temporaryDirectories.push(viewerDirectory);
     await mkdir(join(viewerDirectory, 'assets'));
-    await writeFile(join(viewerDirectory, 'index.html'), '<div id="app"></div><script type="module" src="./assets/viewer.js"></script>');
-    await writeFile(join(viewerDirectory, 'assets', 'viewer.js'), 'document.querySelector("#app").textContent = "Studio";');
+    await writeFile(
+      join(viewerDirectory, 'index.html'),
+      '<div id="app"></div><script type="module" src="./assets/viewer.js"></script>',
+    );
+    await writeFile(
+      join(viewerDirectory, 'assets', 'viewer.js'),
+      'document.querySelector("#app").textContent = "Studio";',
+    );
 
     // When: the viewer is launched on an ephemeral local port.
     const server = await startStudioViewerServer({ port: 0, viewerDirectory });
@@ -202,11 +209,12 @@ describe('Studio viewer server', () => {
     });
     const address = closingServer.address();
     if (!address || typeof address === 'string') {
-      await new Promise<void>((resolve, reject) => closingServer.close((error) => error ? reject(error) : resolve()));
+      await new Promise<void>((resolve, reject) => closingServer.close((error) => (error ? reject(error) : resolve())));
       throw new Error('Failed to allocate socket-closing test port.');
     }
     const viewer: StudioViewerServer = {
-      close: () => new Promise<void>((resolve, reject) => closingServer.close((error) => error ? reject(error) : resolve())),
+      close: () =>
+        new Promise<void>((resolve, reject) => closingServer.close((error) => (error ? reject(error) : resolve()))),
       url: new URL(`http://127.0.0.1:${String(address.port)}/`),
     };
 
@@ -214,8 +222,10 @@ describe('Studio viewer server', () => {
       // When: the raw request helper observes the peer close.
       let timeout: NodeJS.Timeout | undefined;
       const result = await Promise.race([
-        sendRawRequest(viewer, 'GET / HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n')
-          .then(() => 'resolved' as const, () => 'rejected' as const),
+        sendRawRequest(viewer, 'GET / HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n').then(
+          () => 'resolved' as const,
+          () => 'rejected' as const,
+        ),
         new Promise<'timed-out'>((resolve) => {
           timeout = setTimeout(() => resolve('timed-out'), RAW_REQUEST_TIMEOUT_MS + 500);
         }),

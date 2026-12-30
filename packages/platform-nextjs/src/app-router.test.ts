@@ -53,7 +53,10 @@ describe('App Router callback facade', () => {
     // Given one loader used by separate facade definitions.
     const adapter = NextHttpApplicationAdapter.create();
     let loads = 0;
-    const load = async () => { loads += 1; return adapter; };
+    const load = async () => {
+      loads += 1;
+      return adapter;
+    };
     const left = createNextAppRouterHandler(load);
     const right = createNextAppRouterHandler(load);
     const get = defineNextApplication({ key: randomUUID(), load });
@@ -61,8 +64,11 @@ describe('App Router callback facade', () => {
     const sharedRight = createNextAppRouterHandler(get);
     try {
       // When each closure receives overlapping requests.
-      await Promise.all([left, left, right, sharedLeft, sharedRight].map((handler) =>
-        handler.GET(new Request('https://next.test/api/methods'))));
+      await Promise.all(
+        [left, left, right, sharedLeft, sharedRight].map((handler) =>
+          handler.GET(new Request('https://next.test/api/methods')),
+        ),
+      );
       // Then two ordinary closures load twice, while the keyed pair loads once.
       expect(loads).toBe(3);
     } finally {
@@ -94,8 +100,7 @@ describe('App Router callback facade', () => {
 
       expect(synchronousLoads).toBe(1);
       expect(responses.map((response) => response?.status)).toEqual([200, 200]);
-      await expect(Promise.all(responses.map((response) => response?.text())))
-        .resolves.toEqual(['GET', 'POST']);
+      await expect(Promise.all(responses.map((response) => response?.text()))).resolves.toEqual(['GET', 'POST']);
       expect(loads).toBe(1);
     } finally {
       await adapter.close();

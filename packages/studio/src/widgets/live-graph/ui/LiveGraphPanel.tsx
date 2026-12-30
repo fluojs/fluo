@@ -59,7 +59,10 @@ export function LiveGraphPanel({ dispatch, state }: LiveGraphPanelProps) {
             <h2>Modules, classes, and routes</h2>
           </div>
         </div>
-        <EmptyState action="Start with fluo dev --studio and wait for the first runtime snapshot." title="No live snapshot yet." />
+        <EmptyState
+          action="Start with fluo dev --studio and wait for the first runtime snapshot."
+          title="No live snapshot yet."
+        />
       </section>
     );
   }
@@ -80,7 +83,9 @@ export function LiveGraphPanel({ dispatch, state }: LiveGraphPanelProps) {
           <p className="eyebrow">Live runtime graph</p>
           <h2>Modules, classes, and routes</h2>
         </div>
-        <span className="mode-badge">{snapshot.graph.nodes.length} nodes · {snapshot.graph.edges.length} edges</span>
+        <span className="mode-badge">
+          {snapshot.graph.nodes.length} nodes · {snapshot.graph.edges.length} edges
+        </span>
       </div>
       <div className="live-graph-layout">
         <div className="live-graph-canvas" aria-label="Runtime module/provider/controller/route graph">
@@ -97,8 +102,19 @@ export function LiveGraphPanel({ dispatch, state }: LiveGraphPanelProps) {
               const highlighted = edge.from === selectedNodeId || edge.to === selectedNodeId;
               return (
                 <g key={edge.id}>
-                  <line className={`live-edge ${highlighted ? 'live-edge-highlighted' : ''}`} markerEnd="url(#live-arrow)" x1={from.x} x2={to.x} y1={from.y} y2={to.y} />
-                  {highlighted ? <text className="live-edge-label" x={(from.x + to.x) / 2} y={(from.y + to.y) / 2 - 4}>{edge.label ?? edge.kind}</text> : null}
+                  <line
+                    className={`live-edge ${highlighted ? 'live-edge-highlighted' : ''}`}
+                    markerEnd="url(#live-arrow)"
+                    x1={from.x}
+                    x2={to.x}
+                    y1={from.y}
+                    y2={to.y}
+                  />
+                  {highlighted ? (
+                    <text className="live-edge-label" x={(from.x + to.x) / 2} y={(from.y + to.y) / 2 - 4}>
+                      {edge.label ?? edge.kind}
+                    </text>
+                  ) : null}
                 </g>
               );
             })}
@@ -108,10 +124,20 @@ export function LiveGraphPanel({ dispatch, state }: LiveGraphPanelProps) {
               const selected = node.id === selectedNodeId;
               const related = relatedNodeIds.has(node.id);
               return (
-                <g className={`live-node live-node-${nodeTone(node)} ${selected ? 'live-node-selected' : ''} ${related ? 'live-node-related' : ''}`} key={node.id} onClick={() => dispatch({ nodeId: node.id, type: 'select-graph-node' })} role="button" tabIndex={0}>
+                <g
+                  className={`live-node live-node-${nodeTone(node)} ${selected ? 'live-node-selected' : ''} ${related ? 'live-node-related' : ''}`}
+                  key={node.id}
+                  onClick={() => dispatch({ nodeId: node.id, type: 'select-graph-node' })}
+                  role="button"
+                  tabIndex={0}
+                >
                   <rect height="46" rx="14" width="138" x={point.x - 69} y={point.y - 23} />
-                  <text x={point.x} y={point.y - 2}>{node.label}</text>
-                  <text className="live-node-kind" x={point.x} y={point.y + 14}>{node.kind}</text>
+                  <text x={point.x} y={point.y - 2}>
+                    {node.label}
+                  </text>
+                  <text className="live-node-kind" x={point.x} y={point.y + 14}>
+                    {node.kind}
+                  </text>
                 </g>
               );
             })}
@@ -132,14 +158,29 @@ export function LiveGraphPanel({ dispatch, state }: LiveGraphPanelProps) {
                 {snapshot.graph.edges
                   .filter((edge) => edge.from === selectedNode.id || edge.to === selectedNode.id)
                   .map((edge) => (
-                    <button className="edge-row" key={edge.id} onClick={() => dispatch({ nodeId: edge.from === selectedNode.id ? edge.to : edge.from, type: 'select-graph-node' })} type="button">
+                    <button
+                      className="edge-row"
+                      key={edge.id}
+                      onClick={() =>
+                        dispatch({
+                          nodeId: edge.from === selectedNode.id ? edge.to : edge.from,
+                          type: 'select-graph-node',
+                        })
+                      }
+                      type="button"
+                    >
                       <strong>{edge.kind}</strong>
-                      <span>{edge.from === selectedNode.id ? 'to' : 'from'} {edge.from === selectedNode.id ? edge.to : edge.from}</span>
+                      <span>
+                        {edge.from === selectedNode.id ? 'to' : 'from'}{' '}
+                        {edge.from === selectedNode.id ? edge.to : edge.from}
+                      </span>
                     </button>
                   ))}
               </div>
             </>
-          ) : <p className="muted">No node selected.</p>}
+          ) : (
+            <p className="muted">No node selected.</p>
+          )}
         </aside>
       </div>
     </section>

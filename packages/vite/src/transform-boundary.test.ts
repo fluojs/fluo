@@ -40,18 +40,26 @@ describe('fluoDecoratorsPlugin transform boundary', () => {
     const declarationResult = runTransform(plugin, code, '/app/src/types.d.mts');
 
     // Then
-    await expect(tsResult).resolves.toEqual(expect.objectContaining({
-      code: expect.stringContaining("@fluojs/core/metadata-preload"),
-    }));
-    await expect(tsxResult).resolves.toEqual(expect.objectContaining({
-      code: expect.stringContaining("@fluojs/core/metadata-preload"),
-    }));
-    await expect(mtsResult).resolves.toEqual(expect.objectContaining({
-      code: expect.stringContaining("@fluojs/core/metadata-preload"),
-    }));
-    await expect(ctsResult).resolves.toEqual(expect.objectContaining({
-      code: expect.stringContaining("@fluojs/core/metadata-preload"),
-    }));
+    await expect(tsResult).resolves.toEqual(
+      expect.objectContaining({
+        code: expect.stringContaining('@fluojs/core/metadata-preload'),
+      }),
+    );
+    await expect(tsxResult).resolves.toEqual(
+      expect.objectContaining({
+        code: expect.stringContaining('@fluojs/core/metadata-preload'),
+      }),
+    );
+    await expect(mtsResult).resolves.toEqual(
+      expect.objectContaining({
+        code: expect.stringContaining('@fluojs/core/metadata-preload'),
+      }),
+    );
+    await expect(ctsResult).resolves.toEqual(
+      expect.objectContaining({
+        code: expect.stringContaining('@fluojs/core/metadata-preload'),
+      }),
+    );
     await expect(specResult).resolves.toBeNull();
     await expect(declarationResult).resolves.toBeNull();
   });
@@ -68,9 +76,11 @@ describe('fluoDecoratorsPlugin transform boundary', () => {
     );
 
     // Then
-    expect(result).toEqual(expect.objectContaining({
-      code: expect.stringContaining("@fluojs/core/metadata-preload"),
-    }));
+    expect(result).toEqual(
+      expect.objectContaining({
+        code: expect.stringContaining('@fluojs/core/metadata-preload'),
+      }),
+    );
   });
 
   it.each([
@@ -87,9 +97,8 @@ describe('fluoDecoratorsPlugin transform boundary', () => {
     const result = await runTransform(plugin, code, '/app/src/decorated-value.ts');
 
     // Then
-    const transformedCode = result && typeof result === 'object' && 'code' in result && typeof result.code === 'string'
-      ? result.code
-      : '';
+    const transformedCode =
+      result && typeof result === 'object' && 'code' in result && typeof result.code === 'string' ? result.code : '';
     expect(transformedCode).toEqual(expect.any(String));
     expect(transformedCode.match(/@fluojs\/core\/metadata-preload/gu)).toHaveLength(1);
   });
@@ -107,9 +116,8 @@ describe('fluoDecoratorsPlugin transform boundary', () => {
     const result = await runTransform(plugin, code, '/app/src/undecorated-value.ts');
 
     // Then
-    const transformedCode = result && typeof result === 'object' && 'code' in result && typeof result.code === 'string'
-      ? result.code
-      : '';
+    const transformedCode =
+      result && typeof result === 'object' && 'code' in result && typeof result.code === 'string' ? result.code : '';
     expect(transformedCode).toEqual(expect.any(String));
     expect(transformedCode).not.toContain('@fluojs/core/metadata-preload');
   });
@@ -129,20 +137,30 @@ export const value: number = 1;`,
     );
 
     // Then
-    expect(result).toEqual(expect.objectContaining({
-      code: expect.not.stringContaining("@fluojs/core/metadata-preload"),
-    }));
+    expect(result).toEqual(
+      expect.objectContaining({
+        code: expect.not.stringContaining('@fluojs/core/metadata-preload'),
+      }),
+    );
   });
 
   it('keeps the Vite transform boundary on application TypeScript files', async () => {
     const plugin = fluoDecoratorsPlugin();
 
     await expect(runTransform(plugin, 'export const value: number = 1;', '/app/src/app.spec.ts')).resolves.toBeNull();
-    await expect(runTransform(plugin, 'export const value: number = 1;', '/app/src/app.test.ts?import')).resolves.toBeNull();
-    await expect(runTransform(plugin, 'export const value: number = 1;', '/app/src/app.test.ts#hash')).resolves.toBeNull();
+    await expect(
+      runTransform(plugin, 'export const value: number = 1;', '/app/src/app.test.ts?import'),
+    ).resolves.toBeNull();
+    await expect(
+      runTransform(plugin, 'export const value: number = 1;', '/app/src/app.test.ts#hash'),
+    ).resolves.toBeNull();
     await expect(runTransform(plugin, 'export const value: number = 1;', '/app/src/types.d.ts')).resolves.toBeNull();
-    await expect(runTransform(plugin, 'export const value: number = 1;', '/app/src/types.d.ts?raw')).resolves.toBeNull();
-    await expect(runTransform(plugin, 'export const value: number = 1;', '/app/src/types.d.ts#hash')).resolves.toBeNull();
+    await expect(
+      runTransform(plugin, 'export const value: number = 1;', '/app/src/types.d.ts?raw'),
+    ).resolves.toBeNull();
+    await expect(
+      runTransform(plugin, 'export const value: number = 1;', '/app/src/types.d.ts#hash'),
+    ).resolves.toBeNull();
     await expect(
       runTransform(plugin, 'export const value: number = 1;', '/app/node_modules/dependency/index.ts'),
     ).resolves.toBeNull();
@@ -155,18 +173,18 @@ export const value: number = 1;`,
     await expect(
       runTransform(plugin, 'export const value: number = 1;', 'C:\\app\\node_modules\\dependency\\index.ts'),
     ).resolves.toBeNull();
-    await expect(runTransform(plugin, 'export const value: number = 1;', '/app/src/component.tsx?import')).resolves.toEqual(
-      expect.objectContaining({ code: expect.any(String) }),
-    );
-    await expect(runTransform(plugin, 'export const value: number = 1;', '/app/src/component.tsx#hash')).resolves.toEqual(
-      expect.objectContaining({ code: expect.any(String) }),
-    );
+    await expect(
+      runTransform(plugin, 'export const value: number = 1;', '/app/src/component.tsx?import'),
+    ).resolves.toEqual(expect.objectContaining({ code: expect.any(String) }));
+    await expect(
+      runTransform(plugin, 'export const value: number = 1;', '/app/src/component.tsx#hash'),
+    ).resolves.toEqual(expect.objectContaining({ code: expect.any(String) }));
 
-    await expect(runTransform(plugin, 'export const value: number = 1;', '/app/src/component.ts?import')).resolves.toEqual(
-      expect.objectContaining({ code: expect.any(String) }),
-    );
-    await expect(runTransform(plugin, 'export const value: number = 1;', '/app/src/component.ts#hash')).resolves.toEqual(
-      expect.objectContaining({ code: expect.any(String) }),
-    );
+    await expect(
+      runTransform(plugin, 'export const value: number = 1;', '/app/src/component.ts?import'),
+    ).resolves.toEqual(expect.objectContaining({ code: expect.any(String) }));
+    await expect(
+      runTransform(plugin, 'export const value: number = 1;', '/app/src/component.ts#hash'),
+    ).resolves.toEqual(expect.objectContaining({ code: expect.any(String) }));
   });
 });

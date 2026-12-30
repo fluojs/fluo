@@ -58,9 +58,11 @@ function isMissingPeerDependencyError(error: unknown): boolean {
 
   return (
     (code === 'ERR_MODULE_NOT_FOUND' || code === 'MODULE_NOT_FOUND' || firstLine.includes('Cannot find package')) &&
-    BABEL_PEER_DEPENDENCIES.some((dependencyName) =>
-      firstLine.includes(`Cannot find module '${dependencyName}'`) ||
-      firstLine.includes(`Cannot find package '${dependencyName}'`))
+    BABEL_PEER_DEPENDENCIES.some(
+      (dependencyName) =>
+        firstLine.includes(`Cannot find module '${dependencyName}'`) ||
+        firstLine.includes(`Cannot find package '${dependencyName}'`),
+    )
   );
 }
 
@@ -71,8 +73,10 @@ async function createBabelTransformDiagnostic(
 ): Promise<Error> {
   const message = readErrorMessage(error);
   const firstLine = message.split('\n', 1)[0] ?? '';
-  const missingConfig = configFile && (readErrorCode(error) === 'MODULE_NOT_FOUND' || readErrorCode(error) === 'ERR_MODULE_NOT_FOUND')
-    && firstLine.includes(`Cannot find module '${configFile}'`);
+  const missingConfig =
+    configFile &&
+    (readErrorCode(error) === 'MODULE_NOT_FOUND' || readErrorCode(error) === 'ERR_MODULE_NOT_FOUND') &&
+    firstLine.includes(`Cannot find module '${configFile}'`);
 
   if (missingConfig) {
     return new Error(
@@ -89,10 +93,11 @@ async function createBabelTransformDiagnostic(
     );
   }
 
-  if (configFile && (
-    firstLine.startsWith('Error while parsing config') ||
-    (error instanceof Error && error.stack?.includes((await import('node:path')).resolve(configFile)))
-  )) {
+  if (
+    configFile &&
+    (firstLine.startsWith('Error while parsing config') ||
+      (error instanceof Error && error.stack?.includes((await import('node:path')).resolve(configFile))))
+  ) {
     return new Error(
       `[fluo-babel-decorators] Failed to load babelConfigFile ${configFile} while transforming ${filePath}. Original error: ${message}`,
       { cause: error },
@@ -143,8 +148,10 @@ function shouldTransformTypeScriptFile(id: string, transformBoundary: FluoDecora
     return false;
   }
 
-  return !isNodeModulesPath(normalizedFilePath)
-    && (transformBoundary === 'test' || !isTypeScriptTestFile(normalizedFilePath));
+  return (
+    !isNodeModulesPath(normalizedFilePath) &&
+    (transformBoundary === 'test' || !isTypeScriptTestFile(normalizedFilePath))
+  );
 }
 
 function shouldRequestBabelSourceMaps(config: Pick<ResolvedConfig, 'build' | 'command'>): boolean {
@@ -167,9 +174,9 @@ function createMetadataPreloadPlugin(): PluginObject {
         // Babel's TypeScript preset erases `import type`, but keeps an import with only inline type specifiers for evaluation.
         const hasRuntimePreloadImport = path.node.body.some(
           (statement) =>
-            statement.type === 'ImportDeclaration'
-            && statement.importKind !== 'type'
-            && statement.source.value === METADATA_PRELOAD_SOURCE,
+            statement.type === 'ImportDeclaration' &&
+            statement.importKind !== 'type' &&
+            statement.source.value === METADATA_PRELOAD_SOURCE,
         );
 
         if (!hasDecorator || hasRuntimePreloadImport) {
@@ -240,10 +247,11 @@ function createFluoDecoratorsPlugin(
 
       const filePath = readViteFilePath(id);
       const configFile = options.babelConfigFile;
-      const resolvedConfigFile = typeof configFile === 'function' ? configFile(filePath) : configFile ?? false;
-      const babelConfigFile = typeof resolvedConfigFile === 'string' && resolvedConfigFile.startsWith('file://')
-        ? await resolveBabelConfigFileUrl(resolvedConfigFile, filePath)
-        : resolvedConfigFile;
+      const resolvedConfigFile = typeof configFile === 'function' ? configFile(filePath) : (configFile ?? false);
+      const babelConfigFile =
+        typeof resolvedConfigFile === 'string' && resolvedConfigFile.startsWith('file://')
+          ? await resolveBabelConfigFileUrl(resolvedConfigFile, filePath)
+          : resolvedConfigFile;
       const loadedBabelCore = babelCore ?? (await loadBabelCore(filePath, importBabelCoreModule));
       babelCore = loadedBabelCore;
 
@@ -257,9 +265,7 @@ function createFluoDecoratorsPlugin(
           configFile: babelConfigFile,
           filename: filePath,
           plugins,
-          presets: babelConfigFile
-            ? []
-            : [createFluoDecoratorsPreset, '@babel/preset-typescript'],
+          presets: babelConfigFile ? [] : [createFluoDecoratorsPreset, '@babel/preset-typescript'],
           sourceMaps: options.sourceMaps ?? shouldGenerateSourceMaps,
         })
         .catch(async (error: unknown) => {

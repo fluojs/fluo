@@ -32,14 +32,28 @@ export function RequestFlowPanel({ dispatch, state }: RequestFlowPanelProps) {
         </div>
         <span className="mode-badge">bounded retention · no request bodies</span>
       </div>
-      {requests.length === 0 ? <EmptyState action="Send requests to the running app to see route/handler-level traces." title="No live requests yet." /> : (
+      {requests.length === 0 ? (
+        <EmptyState
+          action="Send requests to the running app to see route/handler-level traces."
+          title="No live requests yet."
+        />
+      ) : (
         <div className="request-layout">
           <div className="request-timeline">
             {requests.map((request) => (
-              <button className={`request-row request-row-${statusTone(request.status)} ${request.requestId === selectedRequest?.requestId ? 'request-row-selected' : ''}`} key={request.requestId} onClick={() => dispatch({ requestId: request.requestId, type: 'select-request' })} type="button">
+              <button
+                className={`request-row request-row-${statusTone(request.status)} ${request.requestId === selectedRequest?.requestId ? 'request-row-selected' : ''}`}
+                key={request.requestId}
+                onClick={() => dispatch({ requestId: request.requestId, type: 'select-request' })}
+                type="button"
+              >
                 <span>{request.method}</span>
                 <strong>{request.path}</strong>
-                <small>{request.status}{request.statusCode ? ` · ${String(request.statusCode)}` : ''}{request.durationMs !== undefined ? ` · ${request.durationMs.toFixed(2)}ms` : ''}</small>
+                <small>
+                  {request.status}
+                  {request.statusCode ? ` · ${String(request.statusCode)}` : ''}
+                  {request.durationMs !== undefined ? ` · ${request.durationMs.toFixed(2)}ms` : ''}
+                </small>
               </button>
             ))}
           </div>
@@ -47,13 +61,21 @@ export function RequestFlowPanel({ dispatch, state }: RequestFlowPanelProps) {
             <p className="eyebrow">Selected request</p>
             {selectedRequest ? (
               <>
-                <h3>{selectedRequest.method} {selectedRequest.path}</h3>
+                <h3>
+                  {selectedRequest.method} {selectedRequest.path}
+                </h3>
                 <div className="chips">
                   <span className="chip">id: {selectedRequest.requestId}</span>
                   <span className="chip">status: {selectedRequest.status}</span>
-                  {selectedRequest.statusCode ? <span className="chip">statusCode: {selectedRequest.statusCode}</span> : null}
-                  {selectedRequest.durationMs !== undefined ? <span className="chip">duration: {selectedRequest.durationMs.toFixed(3)}ms</span> : null}
-                  {selectedRequest.controller ? <span className="chip">controller: {selectedRequest.controller}</span> : null}
+                  {selectedRequest.statusCode ? (
+                    <span className="chip">statusCode: {selectedRequest.statusCode}</span>
+                  ) : null}
+                  {selectedRequest.durationMs !== undefined ? (
+                    <span className="chip">duration: {selectedRequest.durationMs.toFixed(3)}ms</span>
+                  ) : null}
+                  {selectedRequest.controller ? (
+                    <span className="chip">controller: {selectedRequest.controller}</span>
+                  ) : null}
                   {selectedRequest.handler ? <span className="chip">handler: {selectedRequest.handler}</span> : null}
                   {selectedRequest.routeId ? <span className="chip">route: {selectedRequest.routeId}</span> : null}
                 </div>
@@ -64,7 +86,9 @@ export function RequestFlowPanel({ dispatch, state }: RequestFlowPanelProps) {
                   </article>
                 ) : null}
               </>
-            ) : <p className="muted">Select a request trace to inspect handler correlation.</p>}
+            ) : (
+              <p className="muted">Select a request trace to inspect handler correlation.</p>
+            )}
           </aside>
         </div>
       )}

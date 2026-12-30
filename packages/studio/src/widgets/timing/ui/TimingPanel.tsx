@@ -15,7 +15,12 @@ function phaseTone(durationMs: number, totalMs: number): string {
 
 function TimingTable({ label, timing }: { label: string; timing?: BootstrapTimingDiagnostics }) {
   if (!timing) {
-    return <EmptyState action="Bootstrap timing appears after runtime snapshot or a timing JSON load." title="No timing diagnostics yet." />;
+    return (
+      <EmptyState
+        action="Bootstrap timing appears after runtime snapshot or a timing JSON load."
+        title="No timing diagnostics yet."
+      />
+    );
   }
 
   return (
@@ -26,14 +31,22 @@ function TimingTable({ label, timing }: { label: string; timing?: BootstrapTimin
       </div>
       <table>
         <thead>
-          <tr><th>phase</th><th>duration (ms)</th><th>slow-area label</th></tr>
+          <tr>
+            <th>phase</th>
+            <th>duration (ms)</th>
+            <th>slow-area label</th>
+          </tr>
         </thead>
         <tbody>
           {timing.phases.map((phase) => (
             <tr key={`${phase.name}:${String(phase.durationMs)}`}>
               <td>{phase.name}</td>
               <td>{phase.durationMs.toFixed(3)}</td>
-              <td><span className={`status-pill status-pill-${phaseTone(phase.durationMs, timing.totalMs)}`}>{phaseTone(phase.durationMs, timing.totalMs)}</span></td>
+              <td>
+                <span className={`status-pill status-pill-${phaseTone(phase.durationMs, timing.totalMs)}`}>
+                  {phaseTone(phase.durationMs, timing.totalMs)}
+                </span>
+              </td>
             </tr>
           ))}
         </tbody>
