@@ -52,9 +52,11 @@ export class ReactModule {
    * @throws TypeError For a malformed destination.
    */
   static formResult<const Options extends ReactFormResultOptions>(options: Options): Options {
-    if (!options.destination.startsWith('/') || options.destination.startsWith('//')
-      || Array.from(options.destination).some((character) =>
-        character === '\\' || character.charCodeAt(0) <= 0x20)) {
+    if (
+      !options.destination.startsWith('/') ||
+      options.destination.startsWith('//') ||
+      Array.from(options.destination).some((character) => character === '\\' || character.charCodeAt(0) <= 0x20)
+    ) {
       throw new TypeError('A form destination must be a root-relative HTTP document URL.');
     }
     const destination = options.destination;
@@ -81,7 +83,11 @@ export class ReactModule {
             return { version: 1, outcome: 'rejected' };
           }
           context.response.setStatus(200);
-          return { version: 1, outcome: 'saved', destination, followUp,
+          return {
+            version: 1,
+            outcome: 'saved',
+            destination,
+            followUp,
             ...(data === undefined ? {} : { data }),
             ...(session === undefined ? {} : { session }),
           };
@@ -102,24 +108,17 @@ export class ReactModule {
     }
     class ReactRootModule extends ReactModule {}
 
-    const pageRendererProvider: Provider<ReactPageRenderer> | undefined = options.renderPage === undefined
-      ? undefined
-      : { provide: REACT_PAGE_RENDERER, useValue: options.renderPage };
+    const pageRendererProvider: Provider<ReactPageRenderer> | undefined =
+      options.renderPage === undefined ? undefined : { provide: REACT_PAGE_RENDERER, useValue: options.renderPage };
     const renderPolicyValidatorProvider: Provider = {
       provide: Symbol('fluo.react.render-policy-validator'),
       useValue: {
         onModuleInit(): void {
-          validateReactRenderPolicyControllers(
-            options.controllers,
-            options.renderPage !== undefined,
-          );
+          validateReactRenderPolicyControllers(options.controllers, options.renderPage !== undefined);
         },
       },
     };
-    const exports = [
-      ...(options.exports ?? []),
-      ...(pageRendererProvider === undefined ? [] : [REACT_PAGE_RENDERER]),
-    ];
+    const exports = [...(options.exports ?? []), ...(pageRendererProvider === undefined ? [] : [REACT_PAGE_RENDERER])];
     const providers = [
       ...(options.providers ?? []),
       renderPolicyValidatorProvider,

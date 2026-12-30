@@ -37,13 +37,22 @@ export type ClientFormStore = {
 
 /** Existing provider approval operations plus an application destination constraint. */
 export type FormEnvironment = {
-  readonly lease?: () => { readonly signal: AbortSignal; readonly current: () => boolean; readonly navigationCurrent?: () => boolean; readonly release: () => void };
+  readonly lease?: () => {
+    readonly signal: AbortSignal;
+    readonly current: () => boolean;
+    readonly navigationCurrent?: () => boolean;
+    readonly release: () => void;
+  };
   readonly decodeRead?: (value: unknown) => unknown;
   readonly sessionChanged?: (change: ReactSessionChange) => Promise<boolean>;
   readonly authRejected?: (reason: 'unauthorized' | 'forbidden') => Promise<void>;
   readonly releaseSession?: () => void;
   readonly decodeSaved?: (value: unknown) => unknown;
-  readonly approve: (destination: string, followUp: 'refresh' | 'navigate', signal: AbortSignal) => Promise<ReactRevalidationResult>;
+  readonly approve: (
+    destination: string,
+    followUp: 'refresh' | 'navigate',
+    signal: AbortSignal,
+  ) => Promise<ReactRevalidationResult>;
   readonly invalidate: () => void;
   readonly allowDestination: (destination: string, signal: AbortSignal) => boolean | Promise<boolean>;
   readonly rememberForms: () => void;
@@ -82,7 +91,10 @@ export function createClientFormStore(mode: 'navigation' | 'background' = 'navig
     snapshot = next;
     for (const listener of listeners) listener();
   };
-  const read = async (saved: Extract<ReactFormMutation, { status: 'saved' }>, environment: FormEnvironment): Promise<void> => {
+  const read = async (
+    saved: Extract<ReactFormMutation, { status: 'saved' }>,
+    environment: FormEnvironment,
+  ): Promise<void> => {
     const expected = ++generation;
     const controller = new AbortController();
     active = controller;
@@ -98,16 +110,25 @@ export function createClientFormStore(mode: 'navigation' | 'background' = 'navig
     }
     let allowed = mode === 'background';
     try {
-      if (mode !== 'background') allowed = await Promise.race([
-        Promise.resolve(environment.allowDestination(saved.destination, controller.signal)), abandoned,
-      ]);
+      if (mode !== 'background')
+        allowed = await Promise.race([
+          Promise.resolve(environment.allowDestination(saved.destination, controller.signal)),
+          abandoned,
+        ]);
     } catch {
       if (expected !== generation) return;
       active = null;
-      publish({ ...snapshot, followUp: { status: 'error', failure: {
-        destination: new URL(saved.destination).pathname, reason: 'application-error',
-        type: saved.followUp === 'refresh' ? 'refresh' : 'push',
-      } } });
+      publish({
+        ...snapshot,
+        followUp: {
+          status: 'error',
+          failure: {
+            destination: new URL(saved.destination).pathname,
+            reason: 'application-error',
+            type: saved.followUp === 'refresh' ? 'refresh' : 'push',
+          },
+        },
+      });
       return;
     }
     if (expected !== generation) return;
@@ -129,10 +150,14 @@ export function createClientFormStore(mode: 'navigation' | 'background' = 'navig
         abandoned.then(() => ({ status: 'cancelled' as const })),
       ]);
     } catch {
-      result = { status: 'error', failure: {
-        destination: new URL(saved.destination).pathname, reason: 'application-error',
-        type: saved.followUp === 'refresh' ? 'refresh' : 'push',
-      } };
+      result = {
+        status: 'error',
+        failure: {
+          destination: new URL(saved.destination).pathname,
+          reason: 'application-error',
+          type: saved.followUp === 'refresh' ? 'refresh' : 'push',
+        },
+      };
     }
     if (expected !== generation) return;
     active = null;
@@ -144,7 +169,9 @@ export function createClientFormStore(mode: 'navigation' | 'background' = 'navig
     getSnapshot: () => snapshot,
     subscribe(listener) {
       listeners.add(listener);
-      return () => { listeners.delete(listener); };
+      return () => {
+        listeners.delete(listener);
+      };
     },
     async submit(submission, environment) {
       if (revoking) return;
@@ -159,7 +186,10 @@ export function createClientFormStore(mode: 'navigation' | 'background' = 'navig
       }
       const expected = ++generation;
       const lease = environment.lease?.();
-      if (lease !== undefined && !lease.current()) { lease.release(); return; }
+      if (lease !== undefined && !lease.current()) {
+        lease.release();
+        return;
+      }
       navigationCurrent = lease?.navigationCurrent;
       submittedRevision = inputRevision;
       readingRequest = submission.method === 'get';
@@ -167,17 +197,27 @@ export function createClientFormStore(mode: 'navigation' | 'background' = 'navig
       const controller = new AbortController();
       active = controller;
       readEnvironment = environment;
-      const revokeLease = (): void => { store.revoke(); };
+      const revokeLease = (): void => {
+        store.revoke();
+      };
       lease?.signal.addEventListener('abort', revokeLease, { once: true });
       releaseLease = () => {
         lease?.signal.removeEventListener('abort', revokeLease);
         lease?.release();
       };
-      const current = (): boolean => expected === generation && !controller.signal.aborted
-        && (lease === undefined || lease.current());
+      const current = (): boolean =>
+        expected === generation && !controller.signal.aborted && (lease === undefined || lease.current());
       const cancellation = new Promise<ReactFormMutation>((resolve) => {
-        controller.signal.addEventListener('abort', () => resolve(submission.method === 'get'
-          ? { status: 'error', reason: 'cancelled' } : { status: 'uncertain', reason: 'cancelled' }), { once: true });
+        controller.signal.addEventListener(
+          'abort',
+          () =>
+            resolve(
+              submission.method === 'get'
+                ? { status: 'error', reason: 'cancelled' }
+                : { status: 'uncertain', reason: 'cancelled' },
+            ),
+          { once: true },
+        );
       });
       publish({ ...snapshot, pending: true, mutation: null, followUp: null });
       if (expected !== generation || controller.signal.aborted) return;
@@ -196,15 +236,21 @@ export function createClientFormStore(mode: 'navigation' | 'background' = 'navig
         }
       }
       if (mutation.status === 'read' && environment.decodeRead !== undefined) {
-        try { mutation = { ...mutation, data: environment.decodeRead(mutation.data) }; }
-        catch { mutation = { status: 'error', reason: 'protocol' }; }
+        try {
+          mutation = { ...mutation, data: environment.decodeRead(mutation.data) };
+        } catch {
+          mutation = { status: 'error', reason: 'protocol' };
+        }
       }
       if (mutation.status === 'read' && environment.decodeSaved !== undefined && environment.decodeRead === undefined) {
         // A generated saved decoder cannot confer its type on an unvalidated GET.
         mutation = { status: 'error', reason: 'protocol' };
       }
       if (!current()) return;
-      snapshot = { ...snapshot, pending: false, mutation,
+      snapshot = {
+        ...snapshot,
+        pending: false,
+        mutation,
         followUp: mutation.status === 'saved' && mutation.session !== undefined ? { status: 'pending' } : null,
         dirty: mutation.status === 'saved' && inputRevision === submittedRevision ? false : snapshot.dirty,
       };
@@ -214,7 +260,7 @@ export function createClientFormStore(mode: 'navigation' | 'background' = 'navig
         releaseLease = undefined;
         const continuation = environment.sessionChanged(mutation.session);
         publish(snapshot);
-        if (!await Promise.race([continuation, cancellation.then(() => false)]) || expected !== generation) {
+        if (!(await Promise.race([continuation, cancellation.then(() => false)])) || expected !== generation) {
           if (expected === generation) publish({ ...snapshot, followUp: { status: 'cancelled' } });
           transferred = false;
           environment.releaseSession?.();
@@ -245,9 +291,13 @@ export function createClientFormStore(mode: 'navigation' | 'background' = 'navig
       }
     },
     async retryRead() {
-      if (snapshot.mutation?.status !== 'saved' || snapshot.followUp?.status === 'pending' || readEnvironment === null) return;
+      if (snapshot.mutation?.status !== 'saved' || snapshot.followUp?.status === 'pending' || readEnvironment === null)
+        return;
       const lease = readEnvironment.lease?.();
-      if (lease !== undefined && !lease.current()) { lease.release(); return; }
+      if (lease !== undefined && !lease.current()) {
+        lease.release();
+        return;
+      }
       navigationCurrent = lease?.navigationCurrent;
       lease?.release();
       await read(snapshot.mutation, readEnvironment);
@@ -261,17 +311,22 @@ export function createClientFormStore(mode: 'navigation' | 'background' = 'navig
       const controller = active;
       active = null;
       snapshot = {
-        ...snapshot, pending: false,
-        mutation: snapshot.pending ? readingRequest
-          ? { status: 'error', reason: 'cancelled' } : { status: 'uncertain', reason: 'cancelled' } : snapshot.mutation,
+        ...snapshot,
+        pending: false,
+        mutation: snapshot.pending
+          ? readingRequest
+            ? { status: 'error', reason: 'cancelled' }
+            : { status: 'uncertain', reason: 'cancelled' }
+          : snapshot.mutation,
         followUp: snapshot.followUp?.status === 'pending' ? { status: 'cancelled' } : snapshot.followUp,
       };
       revoking = true;
       try {
         environment?.releaseSession?.();
         controller?.abort();
+      } finally {
+        revoking = false;
       }
-      finally { revoking = false; }
       publish(snapshot);
     },
     revoke(keepSaved = false) {
@@ -282,8 +337,11 @@ export function createClientFormStore(mode: 'navigation' | 'background' = 'navig
       if (keepSaved) return;
       store.cancel();
       readEnvironment = null;
-      publish({ ...snapshot, dirty: false,
-        mutation: snapshot.mutation?.status === 'uncertain' || snapshot.mutation?.status === 'auth' ? snapshot.mutation : null,
+      publish({
+        ...snapshot,
+        dirty: false,
+        mutation:
+          snapshot.mutation?.status === 'uncertain' || snapshot.mutation?.status === 'auth' ? snapshot.mutation : null,
       });
     },
     changed() {
@@ -296,8 +354,12 @@ export function createClientFormStore(mode: 'navigation' | 'background' = 'navig
       if (form === null || submittedValues === null) return true;
       const current = new FormData(form).getAll(name);
       const original = submittedValues.getAll(name);
-      return current.length === original.length && current.every((value, index) =>
-        typeof value === 'string' && value.replace(/\r?\n|\r/gu, '\r\n') === original[index]);
+      return (
+        current.length === original.length &&
+        current.every(
+          (value, index) => typeof value === 'string' && value.replace(/\r?\n|\r/gu, '\r\n') === original[index],
+        )
+      );
     },
     remember() {
       if (form === null) return;
@@ -305,13 +367,22 @@ export function createClientFormStore(mode: 'navigation' | 'background' = 'navig
         control instanceof HTMLInputElement && control.type !== 'file'
           ? [{ name: control.name, value: control.value, checked: control.checked }]
           : control instanceof HTMLSelectElement && control.multiple
-            ? [{ name: control.name, value: control.value,
-              selectedValues: Array.from(control.selectedOptions, (option) => option.value) }]
-          : control instanceof HTMLTextAreaElement || control instanceof HTMLSelectElement
-            ? [{ name: control.name, value: control.value }] : []);
+            ? [
+                {
+                  name: control.name,
+                  value: control.value,
+                  selectedValues: Array.from(control.selectedOptions, (option) => option.value),
+                },
+              ]
+            : control instanceof HTMLTextAreaElement || control instanceof HTMLSelectElement
+              ? [{ name: control.name, value: control.value }]
+              : [],
+      );
       const activeElement = form.ownerDocument.activeElement;
-      focus = activeElement instanceof HTMLElement && form.contains(activeElement)
-        ? activeElement.getAttribute('name') : null;
+      focus =
+        activeElement instanceof HTMLElement && form.contains(activeElement)
+          ? activeElement.getAttribute('name')
+          : null;
     },
     release(releasingOwner) {
       if (owner !== releasingOwner) return false;
@@ -322,8 +393,14 @@ export function createClientFormStore(mode: 'navigation' | 'background' = 'navig
     },
     attach(next, nextOwner) {
       if (next === null && owner !== nextOwner) return;
-      if (mode === 'background' && next !== null && form !== null && form !== next
-        && form.isConnected && owner !== nextOwner) {
+      if (
+        mode === 'background' &&
+        next !== null &&
+        form !== null &&
+        form !== next &&
+        form.isConnected &&
+        owner !== nextOwner
+      ) {
         throw new TypeError('Background form ids must be unique within a provider.');
       }
       if (next !== null) owner = nextOwner;
@@ -331,7 +408,14 @@ export function createClientFormStore(mode: 'navigation' | 'background' = 'navig
       if (next === null) return;
       const remaining = [...retained];
       for (const control of next.elements) {
-        if (!(control instanceof HTMLInputElement || control instanceof HTMLTextAreaElement || control instanceof HTMLSelectElement)) continue;
+        if (
+          !(
+            control instanceof HTMLInputElement ||
+            control instanceof HTMLTextAreaElement ||
+            control instanceof HTMLSelectElement
+          )
+        )
+          continue;
         const index = remaining.findIndex((item) => item.name === control.name);
         const item = remaining[index];
         if (item === undefined) continue;

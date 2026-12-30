@@ -8,10 +8,7 @@ import type { ReactViteManifestDiagnostic } from './types.js';
  * @param path Optional manifest path for field-level failures.
  * @returns A diagnostic with the stable malformed-manifest code.
  */
-export function createMalformedDiagnostic(
-  message: string,
-  path?: string,
-): ReactViteManifestDiagnostic {
+export function createMalformedDiagnostic(message: string, path?: string): ReactViteManifestDiagnostic {
   return {
     code: DIAGNOSTIC_CODES.malformed,
     message,
@@ -26,10 +23,7 @@ export function createMalformedDiagnostic(
  * @param entry Requested manifest key, `src`, or `name`.
  * @returns A diagnostic with the role-specific missing-entry code.
  */
-export function createMissingEntryDiagnostic(
-  role: EntryRole,
-  entry: string,
-): ReactViteManifestDiagnostic {
+export function createMissingEntryDiagnostic(role: EntryRole, entry: string): ReactViteManifestDiagnostic {
   return {
     code: role === 'server' ? DIAGNOSTIC_CODES.missingServerEntry : DIAGNOSTIC_CODES.missingClientEntry,
     entry,

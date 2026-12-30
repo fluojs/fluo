@@ -1,19 +1,11 @@
 import type { MaybePromise } from '@fluojs/core';
-import type {
-  HtmlErrorRepresentationProvider,
-  HttpErrorRepresentationContext,
-} from '@fluojs/http/portable';
+import type { HtmlErrorRepresentationProvider, HttpErrorRepresentationContext } from '@fluojs/http/portable';
 
-import {
-  type ReactReadableStreamRenderer,
-  renderReactServerEntryToBytes,
-} from './render.js';
+import { type ReactReadableStreamRenderer, renderReactServerEntryToBytes } from './render.js';
 import type { ReactServerEntry } from './server-entry.js';
 
 /** Application callback that creates one React error document after HTTP classifies the outcome. */
-export type ReactErrorDocumentRenderer = (
-  context: HttpErrorRepresentationContext,
-) => MaybePromise<ReactServerEntry>;
+export type ReactErrorDocumentRenderer = (context: HttpErrorRepresentationContext) => MaybePromise<ReactServerEntry>;
 
 /** Options for adapting an application React document renderer to the HTTP HTML provider seam. */
 export type ReactErrorRepresentationProviderOptions = {

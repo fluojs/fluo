@@ -1,12 +1,7 @@
 import { useSyncExternalStore } from 'react';
 
 import { useClientNavigationStore } from './provider.js';
-import type {
-  ReactNavigationSnapshot,
-  ReactReadonlySearchParams,
-  ReactRouter,
-  ReactRouteSnapshot,
-} from './types.js';
+import type { ReactNavigationSnapshot, ReactReadonlySearchParams, ReactRouter, ReactRouteSnapshot } from './types.js';
 
 /**
  * Read the router operations bound to the hydrated browser document.

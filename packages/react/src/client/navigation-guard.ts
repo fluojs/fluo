@@ -42,7 +42,7 @@ export function useNavigationGuard(options: ReactNavigationGuardOptions): ReactN
     if (!options.beforeUnload || !options.when) return;
     const warn = (event: BeforeUnloadEvent): void => {
       const session = store.getSnapshot().session;
-      if (!current.current.when || session !== undefined && session.status !== 'approved') return;
+      if (!current.current.when || (session !== undefined && session.status !== 'approved')) return;
       event.preventDefault();
       event.returnValue = '';
     };

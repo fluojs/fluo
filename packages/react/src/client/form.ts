@@ -22,11 +22,15 @@ export type ReactFormOptions<Input extends object, Data = unknown> = {
   readonly onSubmit?: (event: FormEvent<HTMLFormElement>) => void;
 } & (
   | { /** Independent latest-request-wins work. */ readonly mode: 'background'; readonly method?: 'get' | 'post' }
-  | { /** Omission preserves navigation-oriented POST and busy skipping. */ readonly mode?: 'navigation'; readonly method?: 'post' }
-) & (
-  | { readonly fields: Readonly<Record<keyof Input, string>>; readonly contract?: never }
-  | { readonly contract: ReactFormContract<Input, Data>; readonly fields?: never }
-);
+  | {
+      /** Omission preserves navigation-oriented POST and busy skipping. */ readonly mode?: 'navigation';
+      readonly method?: 'post';
+    }
+) &
+  (
+    | { readonly fields: Readonly<Record<keyof Input, string>>; readonly contract?: never }
+    | { readonly contract: ReactFormContract<Input, Data>; readonly fields?: never }
+  );
 
 /** One canonical progressive native form binding, with typed authored input/error access. */
 export type ReactFormBinding<Input extends object, Data = unknown> = {
@@ -83,9 +87,7 @@ export function useForm<Input extends object>(
  * @param options Authored names or a generated saved-data contract.
  * @returns The independent native form binding.
  */
-export function useForm<Input extends object>(
-  options: ReactFormOptions<Input>,
-): ReactFormBinding<Input> {
+export function useForm<Input extends object>(options: ReactFormOptions<Input>): ReactFormBinding<Input> {
   const fields = options.contract === undefined ? options.fields : options.contract.fields;
   const navigation = useClientNavigationStore();
   const route = navigation.getSnapshot();
@@ -103,16 +105,23 @@ export function useForm<Input extends object>(
   currentFields.current = fields;
   const state = useSyncExternalStore(form.subscribe, form.getSnapshot, form.getSnapshot);
   const connected = useSyncExternalStore(navigation.subscribe, navigation.isConnected, () => false);
-  const ref = useCallback((node: HTMLFormElement | null): void => {
-    element.current = node;
-    form.attach(node, owner.current);
-  }, [form]);
-  useEffect(() => () => {
-    if (form.release(owner.current) && navigation.forms.get(key) === form) navigation.forms.delete(key);
-  }, [form, key, navigation]);
+  const ref = useCallback(
+    (node: HTMLFormElement | null): void => {
+      element.current = node;
+      form.attach(node, owner.current);
+    },
+    [form],
+  );
+  useEffect(
+    () => () => {
+      if (form.release(owner.current) && navigation.forms.get(key) === form) navigation.forms.delete(key);
+    },
+    [form, key, navigation],
+  );
   const fieldErrors = (field: keyof Input & string): readonly string[] =>
     state.mutation?.status === 'validation' && form.unchanged(fields[field])
-      ? state.mutation.fieldErrors[field] ?? [] : [];
+      ? (state.mutation.fieldErrors[field] ?? [])
+      : [];
   useEffect(() => {
     if (state.mutation?.status !== 'validation' || element.current === null || !form.canFocus()) return;
     const current = element.current;
@@ -123,8 +132,9 @@ export function useForm<Input extends object>(
       if ((state.mutation.fieldErrors[field]?.length ?? 0) === 0) continue;
       const name = names[field];
       if (name === undefined || !form.unchanged(name)) continue;
-      const control = Array.from(current.elements).find((candidate) =>
-        candidate instanceof HTMLElement && candidate.getAttribute('name') === name);
+      const control = Array.from(current.elements).find(
+        (candidate) => candidate instanceof HTMLElement && candidate.getAttribute('name') === name,
+      );
       if (control instanceof HTMLElement) control.focus({ preventScroll: true });
       break;
     }
@@ -133,23 +143,34 @@ export function useForm<Input extends object>(
     connected,
     state,
     formProps: {
-      id: options.id, action: options.action, method: options.method ?? 'post', encType: 'application/x-www-form-urlencoded', ref,
+      id: options.id,
+      action: options.action,
+      method: options.method ?? 'post',
+      encType: 'application/x-www-form-urlencoded',
+      ref,
       onInput: form.changed,
       onSubmit(event) {
         options.onSubmit?.(event);
         if (event.defaultPrevented || !connected) return;
         // Old DOM handlers may reenter synchronously while session revocation aborts work.
-        if (navigation.forms.get(key) !== form
-          || route.session?.generation !== navigation.getSnapshot().session?.generation) {
+        if (
+          navigation.forms.get(key) !== form ||
+          route.session?.generation !== navigation.getSnapshot().session?.generation
+        ) {
           event.preventDefault();
           return;
         }
-        if (navigation.getSnapshot().url.split('#', 1)[0]
-          !== `${window.location.pathname}${window.location.search}`) return;
+        if (navigation.getSnapshot().url.split('#', 1)[0] !== `${window.location.pathname}${window.location.search}`)
+          return;
         const nativeEvent = event.nativeEvent;
         const selected: unknown = Reflect.get(nativeEvent, 'submitter');
         const submitter = selected instanceof HTMLElement ? selected : null;
-        const submission = captureFormSubmission(event.currentTarget, submitter, options.actions ?? [options.action], mode);
+        const submission = captureFormSubmission(
+          event.currentTarget,
+          submitter,
+          options.actions ?? [options.action],
+          mode,
+        );
         if (submission === undefined) return;
         event.preventDefault();
         void form.submit(submission, {
@@ -159,25 +180,35 @@ export function useForm<Input extends object>(
           releaseSession: () => navigation.releaseFormSession(form),
           invalidate: mode === 'background' ? navigation.invalidateBackground : navigation.router.invalidate,
           approve: (destination, followUp, signal) =>
-            mode === 'background' ? navigation.approveBackground(signal, form)
+            mode === 'background'
+              ? navigation.approveBackground(signal, form)
               : navigation.approveForm(destination, followUp, signal, form),
           allowDestination: options.allowDestination,
           ...(options.contract === undefined ? {} : { decodeSaved: options.contract.decodeSaved }),
           ...(options.contract?.decodeRead === undefined ? {} : { decodeRead: options.contract.decodeRead }),
-          rememberForms: () => { for (const other of navigation.forms.values()) other.remember(); },
+          rememberForms: () => {
+            for (const other of navigation.forms.values()) other.remember();
+          },
         });
       },
     },
     fieldErrors,
     values(field) {
-      return element.current === null ? [] : new FormData(element.current)
-        .getAll(fields[field]).filter((value): value is string => typeof value === 'string');
+      return element.current === null
+        ? []
+        : new FormData(element.current)
+            .getAll(fields[field])
+            .filter((value): value is string => typeof value === 'string');
     },
     fieldProps(field) {
       const id = `${options.id}-${field}`;
       const invalid = fieldErrors(field).length > 0;
-      return { id, name: fields[field], 'aria-invalid': invalid,
-        'aria-describedby': invalid ? `${id}-errors` : undefined };
+      return {
+        id,
+        name: fields[field],
+        'aria-invalid': invalid,
+        'aria-describedby': invalid ? `${id}-errors` : undefined,
+      };
     },
     cancel: form.cancel,
     retryRead: form.retryRead,

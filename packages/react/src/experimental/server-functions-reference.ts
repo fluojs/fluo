@@ -60,21 +60,14 @@ export function createReactServerFunctionReferenceSigner(
 
   const encoder = new TextEncoder();
   const secretSnapshot = new Uint8Array(secret);
-  const key = crypto.subtle.importKey(
-    'raw',
-    secretSnapshot,
-    { hash: 'SHA-256', name: 'HMAC' },
-    false,
-    ['sign', 'verify'],
-  );
+  const key = crypto.subtle.importKey('raw', secretSnapshot, { hash: 'SHA-256', name: 'HMAC' }, false, [
+    'sign',
+    'verify',
+  ]);
 
   return {
     async createReference(actionId) {
-      const signature = await crypto.subtle.sign(
-        'HMAC',
-        await key,
-        encoder.encode(`${signaturePrefix}${actionId}`),
-      );
+      const signature = await crypto.subtle.sign('HMAC', await key, encoder.encode(`${signaturePrefix}${actionId}`));
       return Object.freeze({ value: `v1:${actionId}:${toHex(signature)}` });
     },
     async verifyReference(reference) {

@@ -57,10 +57,12 @@ function isMetadataPropertyKey(value: unknown): value is MetadataPropertyKey {
 }
 
 function isRenderPolicyStore(value: unknown): value is ReactRenderPolicyStore {
-  return typeof value === 'object'
-    && value !== null
-    && Array.isArray(Reflect.get(value, 'classRecords'))
-    && Reflect.get(value, 'methodRecords') instanceof Map;
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    Array.isArray(Reflect.get(value, 'classRecords')) &&
+    Reflect.get(value, 'methodRecords') instanceof Map
+  );
 }
 
 function getMetadataObject(metadata: unknown): object {
@@ -121,9 +123,7 @@ function getLegacyMethodRecords(
   routerToken: Function,
 ): Map<MetadataPropertyKey, ReactRenderPolicyRecord[]> | undefined {
   const prototype = Reflect.get(routerToken, 'prototype');
-  return typeof prototype === 'object' && prototype !== null
-    ? legacyMethodPolicyStore.get(prototype)
-    : undefined;
+  return typeof prototype === 'object' && prototype !== null ? legacyMethodPolicyStore.get(prototype) : undefined;
 }
 
 /**
@@ -193,20 +193,14 @@ export function getReactRenderPolicySites(routerToken: Function): readonly React
 
     const standardMethods = getOwnStandardPolicyStore(constructor)?.methodRecords;
     const legacyMethods = getLegacyMethodRecords(constructor);
-    const propertyKeys = new Set([
-      ...(standardMethods?.keys() ?? []),
-      ...(legacyMethods?.keys() ?? []),
-    ]);
+    const propertyKeys = new Set([...(standardMethods?.keys() ?? []), ...(legacyMethods?.keys() ?? [])]);
 
     for (const propertyKey of propertyKeys) {
       methodSites.push({
         kind: 'method',
         owner: constructor,
         propertyKey,
-        records: [
-          ...(standardMethods?.get(propertyKey) ?? []),
-          ...(legacyMethods?.get(propertyKey) ?? []),
-        ],
+        records: [...(standardMethods?.get(propertyKey) ?? []), ...(legacyMethods?.get(propertyKey) ?? [])],
       });
     }
   }

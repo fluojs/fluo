@@ -1,13 +1,6 @@
-import {
-  registerFrameworkResponseWriter,
-  type FrameworkResponseWriterContext,
-} from '@fluojs/http/internal';
+import { registerFrameworkResponseWriter, type FrameworkResponseWriterContext } from '@fluojs/http/internal';
 
-import {
-  collectReadableStream,
-  pipeReadableStream,
-  throwIfReactRequestAborted,
-} from '../render-stream.js';
+import { collectReadableStream, pipeReadableStream, throwIfReactRequestAborted } from '../render-stream.js';
 import {
   REACT_RSC_FLIGHT_CONTENT_TYPE,
   type ReactFlightPayload,
@@ -34,10 +27,7 @@ function isBufferedPayload(payload: ReactFlightPayload): payload is string | Uin
   return typeof payload === 'string' || payload instanceof Uint8Array;
 }
 
-function applyFlightResponseMetadata(
-  entry: ReactFlightResponse,
-  context: FrameworkResponseWriterContext,
-): void {
+function applyFlightResponseMetadata(entry: ReactFlightResponse, context: FrameworkResponseWriterContext): void {
   context.applySuccessResponseMetadata();
 
   if (entry.status !== undefined) {
@@ -105,8 +95,5 @@ export function createReactFlightResponse(
     ...(options.status !== undefined ? { status: options.status } : {}),
   };
 
-  return registerFrameworkResponseWriter(
-    entry,
-    (context): Promise<void> => writeReactFlightResponse(entry, context),
-  );
+  return registerFrameworkResponseWriter(entry, (context): Promise<void> => writeReactFlightResponse(entry, context));
 }

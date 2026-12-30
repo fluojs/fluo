@@ -1,11 +1,5 @@
-import {
-  ReactServerFunctionClientError,
-  ReactServerFunctionConfigurationError,
-} from './server-functions-errors.js';
-import {
-  parseReactServerFunctionArguments,
-  parseReactServerFunctionValue,
-} from './server-functions-serialization.js';
+import { ReactServerFunctionClientError, ReactServerFunctionConfigurationError } from './server-functions-errors.js';
+import { parseReactServerFunctionArguments, parseReactServerFunctionValue } from './server-functions-serialization.js';
 import {
   REACT_SERVER_FUNCTION_ERROR_CODES,
   REACT_SERVER_FUNCTION_REQUEST_HEADER,
@@ -69,10 +63,7 @@ async function readBoundedResponseText(response: Response, maxResponseBytes: num
     if (error instanceof ReactServerFunctionClientError) {
       throw error;
     }
-    throw new ReactServerFunctionClientError(
-      'Server Function response body could not be read.',
-      response.status,
-    );
+    throw new ReactServerFunctionClientError('Server Function response body could not be read.', response.status);
   } finally {
     reader.releaseLock();
   }
@@ -89,9 +80,7 @@ async function readBoundedResponseText(response: Response, maxResponseBytes: num
  * @param options Explicit endpoint, signed reference, fetch transport, and response limits.
  * @returns An async callable accepting only the documented JSON-compatible value subset.
  */
-export function createReactServerFunctionClient(
-  options: ReactServerFunctionClientOptions,
-): ReactServerFunctionClient {
+export function createReactServerFunctionClient(options: ReactServerFunctionClientOptions): ReactServerFunctionClient {
   if (options.endpoint.trim().length === 0) {
     throw new ReactServerFunctionConfigurationError('Server Function client endpoints must not be empty.');
   }
@@ -134,10 +123,7 @@ export function createReactServerFunctionClient(
         method: 'POST',
       });
     } catch {
-      throw new ReactServerFunctionClientError(
-        'Server Function request failed before receiving an HTTP response.',
-        0,
-      );
+      throw new ReactServerFunctionClientError('Server Function request failed before receiving an HTTP response.', 0);
     }
     const responseText = await readBoundedResponseText(response, maxResponseBytes);
     const responseBody = parseJson(responseText, response.status);
@@ -145,7 +131,11 @@ export function createReactServerFunctionClient(
       throw new ReactServerFunctionClientError('Server Function request failed.', response.status, responseBody);
     }
     if (!isResponseRecord(responseBody) || !Object.hasOwn(responseBody, 'result')) {
-      throw new ReactServerFunctionClientError('Server Function response is missing a result.', response.status, responseBody);
+      throw new ReactServerFunctionClientError(
+        'Server Function response is missing a result.',
+        response.status,
+        responseBody,
+      );
     }
     const result = parseReactServerFunctionValue(responseBody.result, maxSerializationDepth);
     if (!result.ok) {

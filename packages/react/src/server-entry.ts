@@ -1,14 +1,8 @@
-import {
-  registerFrameworkResponseWriter,
-  type FrameworkResponseWriterContext,
-} from '@fluojs/http/internal';
+import { registerFrameworkResponseWriter, type FrameworkResponseWriterContext } from '@fluojs/http/internal';
 import type { FrameworkRequest } from '@fluojs/http/portable';
 import { cloneElement, isValidElement, type ReactNode } from 'react';
 
-import type {
-  ReactSsrDiagnosticCode,
-  ReactSsrDiagnosticPhase,
-} from './diagnostics.js';
+import type { ReactSsrDiagnosticCode, ReactSsrDiagnosticPhase } from './diagnostics.js';
 import type { ReactRenderContext } from './render.js';
 
 const serverEntryKey = Symbol.for('fluo.react.serverEntry');
@@ -51,10 +45,7 @@ export type ReactRecoverableErrorContext = {
 };
 
 /** Hook invoked when React reports a recoverable streaming render error. */
-export type ReactRecoverableErrorHandler = (
-  error: unknown,
-  context: ReactRecoverableErrorContext,
-) => void;
+export type ReactRecoverableErrorHandler = (error: unknown, context: ReactRecoverableErrorContext) => void;
 
 /** Options used to create a React server entry. */
 export type ReactServerEntryOptions = {
@@ -109,9 +100,7 @@ export type ReactServerEntry = {
  * @returns Whether the value carries the React server entry brand.
  */
 export function isReactServerEntry(value: unknown): value is ReactServerEntry {
-  return typeof value === 'object'
-    && value !== null
-    && Reflect.get(value, serverEntryKey) === true;
+  return typeof value === 'object' && value !== null && Reflect.get(value, serverEntryKey) === true;
 }
 
 function cloneAssetMap(assetMap: ReactAssetMap | undefined): ReactAssetMap {
@@ -141,7 +130,9 @@ function getBootstrapAssetSource(asset: ReactBootstrapAsset): string {
   return typeof asset === 'string' ? asset : asset.src;
 }
 
-function cloneUniqueBootstrapAssets(assets: readonly ReactBootstrapAsset[] | undefined): readonly ReactBootstrapAsset[] {
+function cloneUniqueBootstrapAssets(
+  assets: readonly ReactBootstrapAsset[] | undefined,
+): readonly ReactBootstrapAsset[] {
   const cloned: ReactBootstrapAsset[] = [];
   const seenSources = new Set<string>();
 
@@ -198,10 +189,7 @@ function cloneNodeAssetMapProp(
  * @param options Optional status, headers, and recoverable error hook for the render.
  * @returns A defensive React server entry snapshot suitable for `renderReactResponse(...)`.
  */
-export function createReactServerEntry(
-  node: ReactNode,
-  options: ReactServerEntryOptions = {},
-): ReactServerEntry {
+export function createReactServerEntry(node: ReactNode, options: ReactServerEntryOptions = {}): ReactServerEntry {
   const assetMap = cloneAssetMap(options.assetMap);
   const entry: ReactServerEntry = {
     assetMap,
@@ -222,9 +210,9 @@ export function createReactServerEntry(
   });
 
   return registerFrameworkResponseWriter(entry, async (context: FrameworkResponseWriterContext): Promise<void> => {
-      const { renderReactResponse } = await import('./render.js');
-      await renderReactResponse(entry, context.requestContext, {
-        applySuccessResponseMetadata: context.applySuccessResponseMetadata,
-      });
+    const { renderReactResponse } = await import('./render.js');
+    await renderReactResponse(entry, context.requestContext, {
+      applySuccessResponseMetadata: context.applySuccessResponseMetadata,
+    });
   });
 }

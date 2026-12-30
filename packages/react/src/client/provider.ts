@@ -10,11 +10,7 @@ import {
 
 import { ReactClientRouterContextError } from './errors.js';
 import { loadReactNavigationDestination } from './navigation-payload.js';
-import {
-  type ClientNavigationEnvironment,
-  type ClientNavigationStore,
-  createClientNavigationStore,
-} from './store.js';
+import { type ClientNavigationEnvironment, type ClientNavigationStore, createClientNavigationStore } from './store.js';
 import type { ReactClientRouterProviderProps } from './types.js';
 
 const clientRouterContextKey = Symbol.for('fluo.react.client-router-context.v1');
@@ -25,17 +21,21 @@ type SharedClientRouterContext = {
 };
 
 function isClientRouterContext(value: unknown): value is Context<ClientNavigationStore | null> {
-  return typeof value === 'object'
-    && value !== null
-    && typeof Reflect.get(value, 'Provider') === 'object'
-    && typeof Reflect.get(value, 'Consumer') === 'object';
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    typeof Reflect.get(value, 'Provider') === 'object' &&
+    typeof Reflect.get(value, 'Consumer') === 'object'
+  );
 }
 
 function isSharedClientRouterContext(value: unknown): value is SharedClientRouterContext {
-  return typeof value === 'object'
-    && value !== null
-    && Reflect.get(value, 'version') === 1
-    && isClientRouterContext(Reflect.get(value, 'context'));
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    Reflect.get(value, 'version') === 1 &&
+    isClientRouterContext(Reflect.get(value, 'context'))
+  );
 }
 
 function getClientRouterContext(): Context<ClientNavigationStore | null> {
@@ -88,26 +88,34 @@ function createBrowserEnvironment(
       return typeof index === 'number' ? index : null;
     },
     go: (delta) => browser.history.go(delta),
-    ...(modules === undefined || buildId === undefined ? {} : {
-      load: (href: string, signal: AbortSignal) => loadReactNavigationDestination(href, modules, {
-        signal, buildId, ...(contracts === undefined ? {} : { contracts }),
-      }),
-      ...(prefetchScope === undefined ? {} : {
-        prefetchScope,
-        prefetch: (href: string, signal: AbortSignal) =>
-          loadReactNavigationDestination(href, modules, {
-            signal, prefetch: true, buildId, ...(contracts === undefined ? {} : { contracts }),
-          }),
-      }),
-    }),
-    pushState: (href, index) => browser.history.pushState(
-      index === undefined ? null : { __fluoReactNavigationIndex: index }, '', href,
-    ),
+    ...(modules === undefined || buildId === undefined
+      ? {}
+      : {
+          load: (href: string, signal: AbortSignal) =>
+            loadReactNavigationDestination(href, modules, {
+              signal,
+              buildId,
+              ...(contracts === undefined ? {} : { contracts }),
+            }),
+          ...(prefetchScope === undefined
+            ? {}
+            : {
+                prefetchScope,
+                prefetch: (href: string, signal: AbortSignal) =>
+                  loadReactNavigationDestination(href, modules, {
+                    signal,
+                    prefetch: true,
+                    buildId,
+                    ...(contracts === undefined ? {} : { contracts }),
+                  }),
+              }),
+        }),
+    pushState: (href, index) =>
+      browser.history.pushState(index === undefined ? null : { __fluoReactNavigationIndex: index }, '', href),
     reload: () => browser.location.reload(),
     replace: (href) => browser.location.replace(href),
-    replaceState: (href, index) => browser.history.replaceState(
-      index === undefined ? null : { __fluoReactNavigationIndex: index }, '', href,
-    ),
+    replaceState: (href, index) =>
+      browser.history.replaceState(index === undefined ? null : { __fluoReactNavigationIndex: index }, '', href),
     subscribe(listener) {
       const handleHashChange = () => listener('hashchange');
       const handlePopState = () => listener('popstate');
@@ -144,7 +152,16 @@ export function ReactClientRouterProvider({
     if (typeof window === 'undefined') {
       return undefined;
     }
-    return store.connect(createBrowserEnvironment(window, navigationModules, navigationBuildId, prefetchScope, failurePolicy, navigationContracts));
+    return store.connect(
+      createBrowserEnvironment(
+        window,
+        navigationModules,
+        navigationBuildId,
+        prefetchScope,
+        failurePolicy,
+        navigationContracts,
+      ),
+    );
   }, [store, navigationModules, navigationContracts, navigationBuildId, prefetchScope, failurePolicy]);
 
   return createElement(

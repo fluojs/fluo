@@ -1,10 +1,5 @@
 export type { ReactPathMetadata, ReactPathOptions, ReactRouterMetadata } from './decorators.js';
-export {
-  getReactPathMetadata,
-  getReactRouterMetadata,
-  Path,
-  Router,
-} from './decorators.js';
+export { getReactPathMetadata, getReactRouterMetadata, Path, Router } from './decorators.js';
 export type {
   ReactSsrDiagnostic,
   ReactSsrDiagnosticCode,
@@ -18,10 +13,7 @@ export {
   ReactSsrDiagnosticError,
   isReactSsrDiagnosticError,
 } from './diagnostics.js';
-export type {
-  ReactErrorDocumentRenderer,
-  ReactErrorRepresentationProviderOptions,
-} from './error-representation.js';
+export type { ReactErrorDocumentRenderer, ReactErrorRepresentationProviderOptions } from './error-representation.js';
 export { createReactErrorRepresentationProvider } from './error-representation.js';
 export type { ReactFormResult, ReactFormResultOptions, ReactSessionChange } from './form-result.js';
 export type { ReactModuleOptions } from './module.js';
@@ -43,11 +35,7 @@ export type {
   ReactPageMetadataContext,
   ReactPageMetadataFactory,
 } from './page-metadata.js';
-export {
-  createReactPageMetadataElements,
-  PageMetadata,
-  resolveReactPageMetadata,
-} from './page-metadata.js';
+export { createReactPageMetadataElements, PageMetadata, resolveReactPageMetadata } from './page-metadata.js';
 export type { ReactPageRenderer } from './page-renderer.js';
 export { REACT_PAGE_RENDERER } from './page-renderer.js';
 export type {

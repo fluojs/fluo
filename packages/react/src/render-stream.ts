@@ -48,11 +48,12 @@ function createResponseCloseObserver(target: FrameworkResponseStream): ResponseC
     ? Promise.resolve<'closed'>('closed')
     : target.onClose
       ? new Promise<'closed'>((resolve) => {
-        removeListener = target.onClose?.(() => {
-          closeObserved = true;
-          resolve('closed');
-        }) ?? undefined;
-      })
+          removeListener =
+            target.onClose?.(() => {
+              closeObserved = true;
+              resolve('closed');
+            }) ?? undefined;
+        })
       : undefined;
 
   return {

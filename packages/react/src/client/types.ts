@@ -1,6 +1,10 @@
 import type { ReactNode } from 'react';
 import type { ReactPageMetadata } from '../page-metadata.js';
-import type { ReactNavigationContracts, ReactNavigationFailureReason, ReactNavigationModules } from './navigation-payload.js';
+import type {
+  ReactNavigationContracts,
+  ReactNavigationFailureReason,
+  ReactNavigationModules,
+} from './navigation-payload.js';
 import type { ReactSessionChange } from '../form-result.js';
 
 /** Provider-local approval state; epoch labels are not credentials or identities. */
@@ -21,8 +25,10 @@ export type ReactSessionContext = {
 export type ReactSessionDecision = 'refresh' | 'signed-out' | 'forbidden' | { readonly document: string };
 
 /** Session policy runs only after old approval and operation ownership are revoked. */
-export type ReactSessionPolicy = (context: ReactSessionContext, signal: AbortSignal) =>
-  ReactSessionDecision | Promise<ReactSessionDecision>;
+export type ReactSessionPolicy = (
+  context: ReactSessionContext,
+  signal: AbortSignal,
+) => ReactSessionDecision | Promise<ReactSessionDecision>;
 
 /** Initial nonsecret application epoch and optional authentication UI policy. */
 export type ReactSessionOptions = {
@@ -34,13 +40,7 @@ export type ReactSessionOptions = {
 export type ReactNavigationType = 'push' | 'replace' | 'back' | 'refresh';
 
 /** Observable lifecycle states for HTTP-first client navigation. */
-export type ReactNavigationStatus =
-  | 'idle'
-  | 'navigating'
-  | 'refreshing'
-  | 'complete'
-  | 'error'
-  | 'skipped';
+export type ReactNavigationStatus = 'idle' | 'navigating' | 'refreshing' | 'complete' | 'error' | 'skipped';
 
 /** Immutable navigation lifecycle information exposed to hydrated components. */
 export type ReactNavigationSnapshot = {
@@ -65,8 +65,9 @@ export type ReactRevalidationResult =
   | { readonly status: 'document' };
 
 /** An opt-in decision made before a rejected soft load starts document navigation. */
-export type ReactNavigationFailurePolicy = (failure: ReactNavigationFailure) =>
-  'preserve' | 'document' | Promise<'preserve' | 'document'>;
+export type ReactNavigationFailurePolicy = (
+  failure: ReactNavigationFailure,
+) => 'preserve' | 'document' | Promise<'preserve' | 'document'>;
 
 /** Read-only URL search parameter surface returned by `useSearchParams()`. */
 export interface ReactReadonlySearchParams extends Iterable<[string, string]> {

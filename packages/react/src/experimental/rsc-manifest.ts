@@ -9,9 +9,7 @@ import {
   type ReactRscServerClientModuleMap,
 } from './rsc-types.js';
 
-function cloneClientReferences(
-  clientReferences: ReactRscClientReferenceManifest,
-): ReactRscClientReferenceManifest {
+function cloneClientReferences(clientReferences: ReactRscClientReferenceManifest): ReactRscClientReferenceManifest {
   const snapshot: Record<string, ReactRscClientReference> = {};
   Object.setPrototypeOf(snapshot, null);
 

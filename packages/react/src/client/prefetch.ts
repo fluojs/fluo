@@ -35,8 +35,11 @@ export function createClientPrefetchStore(
       return undefined;
     }
     const current = new URL(environment.currentHref());
-    if ((destination.protocol !== 'http:' && destination.protocol !== 'https:') || destination.origin !== current.origin
-      || destination.pathname === current.pathname && destination.search === current.search) {
+    if (
+      (destination.protocol !== 'http:' && destination.protocol !== 'https:') ||
+      destination.origin !== current.origin ||
+      (destination.pathname === current.pathname && destination.search === current.search)
+    ) {
       return undefined;
     }
     return `${getSessionGeneration()}:${environment.prefetchScope}\0${destination.origin}${destination.pathname}${destination.search}\0v2`;
@@ -96,7 +99,10 @@ export function createClientPrefetchStore(
       const ongoing = prefetched.get(key);
       if (ongoing !== undefined) {
         ongoing.owners.add(owner);
-        return ongoing.promise.then(() => {}, () => {});
+        return ongoing.promise.then(
+          () => {},
+          () => {},
+        );
       }
       if (prefetched.size >= 4) {
         return Promise.resolve();
@@ -112,24 +118,32 @@ export function createClientPrefetchStore(
         adopted: false,
       };
       prefetched.set(key, entry);
-      return entry.promise.then((result) => {
-        if (prefetched.get(key) !== entry) {
-          return;
-        }
-        prefetched.delete(key);
-        if (!entry.adopted && !controller.signal.aborted && result.ok
-          && result.prefetchExpiresAt !== undefined && Date.now() < result.prefetchExpiresAt) {
-          cached.delete(key);
-          cached.set(key, { result, expiresAt: result.prefetchExpiresAt });
-          if (cached.size > 32) {
-            cached.delete(cached.keys().next().value ?? '');
+      return entry.promise.then(
+        (result) => {
+          if (prefetched.get(key) !== entry) {
+            return;
           }
-        }
-      }, () => {
-        if (prefetched.get(key) === entry) {
           prefetched.delete(key);
-        }
-      });
+          if (
+            !entry.adopted &&
+            !controller.signal.aborted &&
+            result.ok &&
+            result.prefetchExpiresAt !== undefined &&
+            Date.now() < result.prefetchExpiresAt
+          ) {
+            cached.delete(key);
+            cached.set(key, { result, expiresAt: result.prefetchExpiresAt });
+            if (cached.size > 32) {
+              cached.delete(cached.keys().next().value ?? '');
+            }
+          }
+        },
+        () => {
+          if (prefetched.get(key) === entry) {
+            prefetched.delete(key);
+          }
+        },
+      );
     },
     cancel(destination: URL, owner: object): void {
       const key = keyFor(destination);

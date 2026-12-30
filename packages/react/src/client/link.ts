@@ -1,11 +1,4 @@
-import {
-  type AnchorHTMLAttributes,
-  createElement,
-  type MouseEvent,
-  type ReactElement,
-  useEffect,
-  useRef,
-} from 'react';
+import { type AnchorHTMLAttributes, createElement, type MouseEvent, type ReactElement, useEffect, useRef } from 'react';
 
 import { useClientNavigationStore } from './provider.js';
 
@@ -42,15 +35,16 @@ export function Link({
   const hoverOwner = useRef<object>({});
   const viewportOwner = useRef<object>({});
   const eligible = (): boolean =>
-    anchorProps.download === undefined && (target === undefined || target === '_self')
-    && store.canHandleLink(href);
+    anchorProps.download === undefined && (target === undefined || target === '_self') && store.canHandleLink(href);
 
   useEffect(() => {
-    if (prefetch !== 'viewport'
-      || anchorProps.download !== undefined
-      || target !== undefined && target !== '_self'
-      || anchor.current === null
-      || typeof IntersectionObserver === 'undefined') {
+    if (
+      prefetch !== 'viewport' ||
+      anchorProps.download !== undefined ||
+      (target !== undefined && target !== '_self') ||
+      anchor.current === null ||
+      typeof IntersectionObserver === 'undefined'
+    ) {
       return undefined;
     }
     const element = anchor.current;
@@ -88,12 +82,7 @@ export function Link({
 
   const handleClick = (event: MouseEvent<HTMLAnchorElement>): void => {
     onClick?.(event);
-    if (
-      event.defaultPrevented ||
-      event.button !== 0 ||
-      hasNavigationModifier(event) ||
-      !eligible()
-    ) {
+    if (event.defaultPrevented || event.button !== 0 || hasNavigationModifier(event) || !eligible()) {
       return;
     }
 
@@ -105,23 +94,27 @@ export function Link({
     }
   };
 
-  return createElement('a', {
-    ...anchorProps,
-    href: hrefValue,
-    onClick: handleClick,
-    onPointerEnter: (event) => {
-      onPointerEnter?.(event);
-      if (!event.defaultPrevented && prefetch === 'hover' && eligible()) {
-        store.prefetch(href, hoverOwner.current);
-      }
+  return createElement(
+    'a',
+    {
+      ...anchorProps,
+      href: hrefValue,
+      onClick: handleClick,
+      onPointerEnter: (event) => {
+        onPointerEnter?.(event);
+        if (!event.defaultPrevented && prefetch === 'hover' && eligible()) {
+          store.prefetch(href, hoverOwner.current);
+        }
+      },
+      onPointerLeave: (event) => {
+        onPointerLeave?.(event);
+        if (prefetch === 'hover') {
+          store.cancelPrefetch(href, hoverOwner.current);
+        }
+      },
+      ref: anchor,
+      target,
     },
-    onPointerLeave: (event) => {
-      onPointerLeave?.(event);
-      if (prefetch === 'hover') {
-        store.cancelPrefetch(href, hoverOwner.current);
-      }
-    },
-    ref: anchor,
-    target,
-  }, children);
+    children,
+  );
 }

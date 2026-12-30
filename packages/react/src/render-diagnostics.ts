@@ -85,23 +85,16 @@ export function createReactRenderDiagnostics(
 
   return {
     preservePreCommitShellError(error) {
-      if (
-        isRequestAbortedError(error)
-        || isReactSsrDiagnosticError(error)
-        || requestContext.response.committed
-      ) {
+      if (isRequestAbortedError(error) || isReactSsrDiagnosticError(error) || requestContext.response.committed) {
         return error;
       }
 
       if (!isDiagnosticMarkerKey(error)) {
-        return new ReactSsrDiagnosticError(
-          'React SSR failed before the response shell committed.',
-          {
-            cause: error,
-            code: REACT_SSR_DIAGNOSTIC_CODES.preCommitShellFailure,
-            phase: REACT_SSR_DIAGNOSTIC_PHASES.preCommitShell,
-          },
-        );
+        return new ReactSsrDiagnosticError('React SSR failed before the response shell committed.', {
+          cause: error,
+          code: REACT_SSR_DIAGNOSTIC_CODES.preCommitShellFailure,
+          phase: REACT_SSR_DIAGNOSTIC_PHASES.preCommitShell,
+        });
       }
 
       markReactSsrDiagnostic(requestContext, error, {
@@ -112,10 +105,7 @@ export function createReactRenderDiagnostics(
       return error;
     },
     reportRequestAbort() {
-      if (
-        requestContext.request.signal?.aborted !== true
-        && requestContext.request.isAborted?.() !== true
-      ) {
+      if (requestContext.request.signal?.aborted !== true && requestContext.request.isAborted?.() !== true) {
         return;
       }
 

@@ -1,12 +1,4 @@
-import {
-  Component,
-  createElement,
-  isValidElement,
-  type ErrorInfo,
-  type ReactNode,
-  useEffect,
-  useRef,
-} from 'react';
+import { Component, createElement, isValidElement, type ErrorInfo, type ReactNode, useEffect, useRef } from 'react';
 
 import { createReactPageMetadataElements } from '../page-metadata.js';
 import { useNavigation, useRouterState } from './hooks.js';
@@ -32,10 +24,13 @@ export type ReactNavigationExperienceProps = {
 
 type BoundaryState = { readonly error: Error | null; readonly reset: number };
 
-class PageRenderBoundary extends Component<{
-  readonly children?: ReactNode;
-  readonly renderError?: ReactNavigationExperienceProps['renderError'];
-}, BoundaryState> {
+class PageRenderBoundary extends Component<
+  {
+    readonly children?: ReactNode;
+    readonly renderError?: ReactNavigationExperienceProps['renderError'];
+  },
+  BoundaryState
+> {
   state: BoundaryState = { error: null, reset: 0 };
 
   static getDerivedStateFromError(error: Error): Pick<BoundaryState, 'error'> {
@@ -49,15 +44,22 @@ class PageRenderBoundary extends Component<{
   override render(): ReactNode {
     if (this.state.error !== null) {
       if (this.props.renderError !== undefined) {
-        return this.props.renderError(this.state.error,
-          () => this.setState(({ reset }) => ({ error: null, reset: reset + 1 })));
+        return this.props.renderError(this.state.error, () =>
+          this.setState(({ reset }) => ({ error: null, reset: reset + 1 })),
+        );
       }
-      return createElement('section', { role: 'alert', 'aria-label': 'Page rendering failed' },
+      return createElement(
+        'section',
+        { role: 'alert', 'aria-label': 'Page rendering failed' },
         createElement('h2', null, 'This page could not be displayed.'),
-        createElement('button', {
-          onClick: () => this.setState(({ reset }) => ({ error: null, reset: reset + 1 })),
-          type: 'button',
-        }, 'Try rendering this page again'),
+        createElement(
+          'button',
+          {
+            onClick: () => this.setState(({ reset }) => ({ error: null, reset: reset + 1 })),
+            type: 'button',
+          },
+          'Try rendering this page again',
+        ),
       );
     }
     return createElement('div', { key: this.state.reset }, this.props.children);
@@ -77,11 +79,16 @@ class SafePageBoundary extends Component<{ readonly children?: ReactNode }, { re
 
   override render(): ReactNode {
     return this.state.error
-      ? createElement('section', { role: 'alert', 'aria-label': 'Page error view failed' },
-        createElement('h2', null, 'The page error view could not be displayed.'),
-        createElement('a', { href: typeof window === 'undefined' ? '/' : window.location.href },
-          'Open this page as a document'),
-      )
+      ? createElement(
+          'section',
+          { role: 'alert', 'aria-label': 'Page error view failed' },
+          createElement('h2', null, 'The page error view could not be displayed.'),
+          createElement(
+            'a',
+            { href: typeof window === 'undefined' ? '/' : window.location.href },
+            'Open this page as a document',
+          ),
+        )
       : this.props.children;
   }
 }
@@ -92,9 +99,13 @@ function defaultApprovedNavigation(
   previousScrollY: number,
   activatedFragment: boolean,
 ): void {
-  if (activatedFragment && route.hash !== '' && route.hash !== previous.hash
-    && route.pathname === previous.pathname
-    && route.searchParams.toString() === previous.searchParams.toString()) {
+  if (
+    activatedFragment &&
+    route.hash !== '' &&
+    route.hash !== previous.hash &&
+    route.pathname === previous.pathname &&
+    route.searchParams.toString() === previous.searchParams.toString()
+  ) {
     let fragment: string;
     try {
       fragment = decodeURIComponent(route.hash.slice(1));
@@ -103,8 +114,7 @@ function defaultApprovedNavigation(
       throw error;
     }
     const target = document.getElementById(fragment);
-    if (target instanceof HTMLElement
-      && target.matches('a[href],button,input,select,textarea,[tabindex]')) {
+    if (target instanceof HTMLElement && target.matches('a[href],button,input,select,textarea,[tabindex]')) {
       target.focus({ preventScroll: true });
     }
     return;
@@ -140,22 +150,30 @@ export function ReactNavigationExperience({
   const previous = useRef(route);
   const previousScrollY = useRef(0);
   const fragmentIntent = useRef<string | undefined>(undefined);
-  useEffect(() => store.subscribe(() => {
-    const active = store.getSnapshot();
-    if (active.navigation.status === 'navigating') {
-      previousScrollY.current = window.scrollY;
-      if (active.navigation.type === 'push' || active.navigation.type === 'replace') {
-        fragmentIntent.current = active.navigation.destination;
-      }
-    } else if (active.navigation.status === 'complete' && active.url !== previous.current.url) {
-      previousScrollY.current = window.scrollY;
-    }
-  }), [store]);
+  useEffect(
+    () =>
+      store.subscribe(() => {
+        const active = store.getSnapshot();
+        if (active.navigation.status === 'navigating') {
+          previousScrollY.current = window.scrollY;
+          if (active.navigation.type === 'push' || active.navigation.type === 'replace') {
+            fragmentIntent.current = active.navigation.destination;
+          }
+        } else if (active.navigation.status === 'complete' && active.url !== previous.current.url) {
+          previousScrollY.current = window.scrollY;
+        }
+      }),
+    [store],
+  );
   useEffect(() => {
     if (route.url !== previous.current.url && navigation.status === 'complete') {
       if (onApprovedNavigation === undefined) {
-        defaultApprovedNavigation(route, previous.current, previousScrollY.current,
-          fragmentIntent.current === route.url);
+        defaultApprovedNavigation(
+          route,
+          previous.current,
+          previousScrollY.current,
+          fragmentIntent.current === route.url,
+        );
       } else {
         onApprovedNavigation(route, previous.current, previousScrollY.current);
       }
@@ -166,28 +184,44 @@ export function ReactNavigationExperience({
     }
   }, [navigation.status, onApprovedNavigation, route]);
 
-  const message = navigation.status === 'refreshing'
-    ? 'Refreshing page'
-    : navigation.status === 'navigating'
-    ? 'Loading page'
-    : navigation.status === 'error'
-      ? 'Navigation failed'
-      : navigation.status === 'complete' ? 'Page ready' : '';
+  const message =
+    navigation.status === 'refreshing'
+      ? 'Refreshing page'
+      : navigation.status === 'navigating'
+        ? 'Loading page'
+        : navigation.status === 'error'
+          ? 'Navigation failed'
+          : navigation.status === 'complete'
+            ? 'Page ready'
+            : '';
   const pageKey = route.url.slice(0, route.url.length - route.hash.length);
-  const activationKey = isValidElement(destination) && destination.key !== null
-    ? `${pageKey}:${destination.key}` : pageKey;
+  const activationKey =
+    isValidElement(destination) && destination.key !== null ? `${pageKey}:${destination.key}` : pageKey;
   const revoked = route.session !== undefined && route.session.status !== 'approved';
 
-  return createElement('div', null,
+  return createElement(
+    'div',
+    null,
     ...(revoked || route.metadata === undefined ? [] : createReactPageMetadataElements(route.metadata)),
     createElement('p', { 'aria-live': 'polite', role: 'status' }, message || '\u00a0'),
-    createElement('div', { id: 'page-slot' },
-      revoked ? createElement('section', { role: 'status', 'data-session': route.session?.status },
-        route.session?.status === 'forbidden' ? 'Access forbidden'
-          : route.session?.status === 'signed-out' ? 'Signed out' : 'Checking session',
-      ) : createElement(SafePageBoundary, { key: activationKey },
-        createElement(PageRenderBoundary, { renderError }, destination ?? page),
-      ),
+    createElement(
+      'div',
+      { id: 'page-slot' },
+      revoked
+        ? createElement(
+            'section',
+            { role: 'status', 'data-session': route.session?.status },
+            route.session?.status === 'forbidden'
+              ? 'Access forbidden'
+              : route.session?.status === 'signed-out'
+                ? 'Signed out'
+                : 'Checking session',
+          )
+        : createElement(
+            SafePageBoundary,
+            { key: activationKey },
+            createElement(PageRenderBoundary, { renderError }, destination ?? page),
+          ),
     ),
   );
 }

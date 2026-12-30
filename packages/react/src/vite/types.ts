@@ -132,8 +132,7 @@ export type ReactViteManifestOptions = {
 };
 
 /** Diagnostic code emitted while parsing React Vite assets. */
-export type ReactViteManifestDiagnosticCode =
-  (typeof DIAGNOSTIC_CODES)[keyof typeof DIAGNOSTIC_CODES];
+export type ReactViteManifestDiagnosticCode = (typeof DIAGNOSTIC_CODES)[keyof typeof DIAGNOSTIC_CODES];
 
 /** Diagnostic emitted instead of throwing for expected manifest problems. */
 export type ReactViteManifestDiagnostic = {
@@ -168,12 +167,7 @@ export type ReactViteBootstrapData = {
 /** Hydration options that can be passed directly to `createReactServerEntry(...)`. */
 export type ReactViteHydrationOptions = Pick<
   ReactServerEntryOptions,
-  | 'assetMap'
-  | 'bootstrapModules'
-  | 'bootstrapScriptContent'
-  | 'bootstrapScripts'
-  | 'identifierPrefix'
-  | 'nonce'
+  'assetMap' | 'bootstrapModules' | 'bootstrapScriptContent' | 'bootstrapScripts' | 'identifierPrefix' | 'nonce'
 >;
 
 /** Resolved Vite entry metadata with public URLs for assets owned by that entry. */

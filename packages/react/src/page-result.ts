@@ -45,11 +45,7 @@ function isRequestAborted(context: RequestContext): boolean {
   return context.request.signal?.aborted === true || context.request.isAborted?.() === true;
 }
 
-function reportReactPageFailure(
-  runtime: ReactPageResultRuntime,
-  error: unknown,
-  context: RequestContext,
-): void {
+function reportReactPageFailure(runtime: ReactPageResultRuntime, error: unknown, context: RequestContext): void {
   const marker = readReactSsrDiagnosticMarker(context, error);
   if (marker !== undefined) {
     reportReactSsrDiagnostic(
@@ -118,8 +114,8 @@ function finalizeReactPageResult(
   if (isReactNavigationPage(context.value)) {
     if (runtime.renderPage === undefined) {
       throw new ReactSsrDiagnosticError(
-        'A @Path handler returned a React page, but ReactModule.forRoot(...) has no renderPage callback. '
-        + 'Configure renderPage or return createReactServerEntry(...) explicitly.',
+        'A @Path handler returned a React page, but ReactModule.forRoot(...) has no renderPage callback. ' +
+          'Configure renderPage or return createReactServerEntry(...) explicitly.',
         {
           code: REACT_SSR_DIAGNOSTIC_CODES.missingPageRenderer,
           phase: REACT_SSR_DIAGNOSTIC_PHASES.httpPipeline,
@@ -141,28 +137,25 @@ function finalizeReactPageResult(
       }
       return bounded;
     };
-    const page = registerFrameworkResponseWriter(
-      { node, destination },
-      async (writerContext) => {
-        const initialPage = buildId === undefined ? undefined : createReactInitialNavigationPage(createReactNavigationPayload(
-          writerContext.requestContext.request.url,
-          writerContext.requestContext.request.params,
-          destination,
-          buildId,
-          pageMetadata(writerContext.requestContext),
-        ));
-        const entry = renderPage(
-          node,
-          writerContext.requestContext,
-          policies,
-          initialPage,
-        );
-        const { renderReactResponse } = await import('./render.js');
-        await renderReactResponse(entry, writerContext.requestContext, {
-          applySuccessResponseMetadata: writerContext.applySuccessResponseMetadata,
-        });
-      },
-    );
+    const page = registerFrameworkResponseWriter({ node, destination }, async (writerContext) => {
+      const initialPage =
+        buildId === undefined
+          ? undefined
+          : createReactInitialNavigationPage(
+              createReactNavigationPayload(
+                writerContext.requestContext.request.url,
+                writerContext.requestContext.request.params,
+                destination,
+                buildId,
+                pageMetadata(writerContext.requestContext),
+              ),
+            );
+      const entry = renderPage(node, writerContext.requestContext, policies, initialPage);
+      const { renderReactResponse } = await import('./render.js');
+      await renderReactResponse(entry, writerContext.requestContext, {
+        applySuccessResponseMetadata: writerContext.applySuccessResponseMetadata,
+      });
+    });
     Object.defineProperty(page, Symbol.for('fluo.http.responseRepresentation'), {
       enumerable: false,
       value: {
@@ -172,12 +165,14 @@ function finalizeReactPageResult(
           if (buildId === undefined || buildId.length === 0) {
             throw new Error('React navigation requires ReactModule.forRoot({ navigationBuildId }).');
           }
-          const entry = renderPage(
-            node,
-            requestContext,
-            policies,
+          const entry = renderPage(node, requestContext, policies);
+          const payload = createReactNavigationPayload(
+            request.url,
+            request.params,
+            destination,
+            buildId,
+            pageMetadata(requestContext),
           );
-          const payload = createReactNavigationPayload(request.url, request.params, destination, buildId, pageMetadata(requestContext));
           applySuccessResponseMetadata();
           if (entry.status !== undefined) {
             response.setStatus(entry.status);
@@ -202,8 +197,8 @@ function finalizeReactPageResult(
 
   if (runtime.renderPage === undefined) {
     throw new ReactSsrDiagnosticError(
-      'A @Path handler returned a ReactElement, but ReactModule.forRoot(...) has no renderPage callback. '
-      + 'Configure renderPage or return createReactServerEntry(...) explicitly.',
+      'A @Path handler returned a ReactElement, but ReactModule.forRoot(...) has no renderPage callback. ' +
+        'Configure renderPage or return createReactServerEntry(...) explicitly.',
       {
         code: REACT_SSR_DIAGNOSTIC_CODES.missingPageRenderer,
         phase: REACT_SSR_DIAGNOSTIC_PHASES.httpPipeline,
@@ -211,10 +206,7 @@ function finalizeReactPageResult(
     );
   }
 
-  const policies = getReactRenderPolicies(
-    context.handler.controllerToken,
-    context.handler.methodName,
-  );
+  const policies = getReactRenderPolicies(context.handler.controllerToken, context.handler.methodName);
   const entry = runtime.renderPage(context.value, context.requestContext, policies);
   return entry;
 }
@@ -229,9 +221,8 @@ export function createReactPageResultMiddleware(runtime: ReactPageResultRuntime)
   return {
     async handle(context: MiddlewareContext, next: Next): Promise<void> {
       bindReactSsrDiagnosticHandler(context.requestContext, runtime.onDiagnostic);
-      registerFrameworkResponseValueFinalizer(
-        context.requestContext,
-        (finalizerContext): unknown => finalizeReactPageResult(runtime, finalizerContext),
+      registerFrameworkResponseValueFinalizer(context.requestContext, (finalizerContext): unknown =>
+        finalizeReactPageResult(runtime, finalizerContext),
       );
       try {
         await next();
