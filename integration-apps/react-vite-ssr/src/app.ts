@@ -25,14 +25,7 @@ import {
   UseGuards,
   UseInterceptors,
 } from '@fluojs/http';
-import {
-  Path,
-  PageMetadata,
-  ReactModule,
-  ReactNavigationPage,
-  Router,
-  type ReactPageRenderer,
-} from '@fluojs/react';
+import { Path, PageMetadata, ReactModule, ReactNavigationPage, Router, type ReactPageRenderer } from '@fluojs/react';
 import { IsIn, IsString, MinLength } from '@fluojs/validation';
 import { cloneElement, createElement, isValidElement } from 'react';
 
@@ -149,17 +142,29 @@ export function createReactViteExampleModule(options: ReactViteExampleModuleOpti
   };
   const catalog = createCatalogRouter((props, context) => {
     const { assets, document: ProductDocument } = presentation();
-    return ReactNavigationPage.create(createElement(ProductDocument, {
-      catalog: props, navigationBuildId: assets.buildId, preview: false, productName: '',
-      routeParams: context.request.params, routeUrl: context.request.url, saved: false, sku: '', stylesheets: assets.css,
-    }), { module: './navigation-catalog.ts', props: { ...props } },
-      props.sessionDemo || props.authenticatedCrud ? undefined : { prefetch: 'public' });
+    return ReactNavigationPage.create(
+      createElement(ProductDocument, {
+        catalog: props,
+        navigationBuildId: assets.buildId,
+        preview: false,
+        productName: '',
+        routeParams: context.request.params,
+        routeUrl: context.request.url,
+        saved: false,
+        sku: '',
+        stylesheets: assets.css,
+      }),
+      { module: './navigation-catalog.ts', props: { ...props } },
+      props.sessionDemo || props.authenticatedCrud ? undefined : { prefetch: 'public' },
+    );
   }, options.catalogControl);
-  const renderPage: ReactPageRenderer = (page, ...args) => presentation().renderPage(
-    options.deliveryProbe && isValidElement<ProductDocumentProps>(page)
-      ? cloneElement(page, { recommendationsGate: options.deliveryProbe.pending }) : page,
-    ...args,
-  );
+  const renderPage: ReactPageRenderer = (page, ...args) =>
+    presentation().renderPage(
+      options.deliveryProbe && isValidElement<ProductDocumentProps>(page)
+        ? cloneElement(page, { recommendationsGate: options.deliveryProbe.pending })
+        : page,
+      ...args,
+    );
 
   @Inject(ProductCatalog)
   @Router('/products')
@@ -182,19 +187,22 @@ export function createReactViteExampleModule(options: ReactViteExampleModuleOpti
       const { assets, document: ProductDocument } = presentation();
       const productName = this.catalog.findName(input.sku);
       const preview = input.preview === 'true';
-      return ReactNavigationPage.create(createElement(ProductDocument, {
-        preview,
-        productName,
-        navigationBuildId: assets.buildId,
-        routeParams: context.request.params,
-        routeUrl: context.request.url,
-        saved: input.updated === 'true',
-        sku: input.sku,
-        stylesheets: assets.css,
-      }), {
-        module: './navigation-product.ts',
-        props: { preview, productName, sku: input.sku },
-      });
+      return ReactNavigationPage.create(
+        createElement(ProductDocument, {
+          preview,
+          productName,
+          navigationBuildId: assets.buildId,
+          routeParams: context.request.params,
+          routeUrl: context.request.url,
+          saved: input.updated === 'true',
+          sku: input.sku,
+          stylesheets: assets.css,
+        }),
+        {
+          module: './navigation-product.ts',
+          props: { preview, productName, sku: input.sku },
+        },
+      );
     }
 
     @Post('/:sku')
@@ -211,20 +219,23 @@ export function createReactViteExampleModule(options: ReactViteExampleModuleOpti
   class AdminPageRouter {
     private page(page: 'qr' | 'songs', context: RequestContext) {
       const { assets, document: ProductDocument } = presentation();
-      return ReactNavigationPage.create(createElement(ProductDocument, {
-        adminPage: page,
-        preview: false,
-        productName: '',
-        navigationBuildId: assets.buildId,
-        routeParams: context.request.params,
-        routeUrl: context.request.url,
-        saved: false,
-        sku: '',
-        stylesheets: assets.css,
-      }), {
-        module: './navigation-admin.ts',
-        props: { page },
-      });
+      return ReactNavigationPage.create(
+        createElement(ProductDocument, {
+          adminPage: page,
+          preview: false,
+          productName: '',
+          navigationBuildId: assets.buildId,
+          routeParams: context.request.params,
+          routeUrl: context.request.url,
+          saved: false,
+          sku: '',
+          stylesheets: assets.css,
+        }),
+        {
+          module: './navigation-admin.ts',
+          props: { page },
+        },
+      );
     }
 
     @PageMetadata(() => ({
@@ -266,19 +277,22 @@ export function createReactViteExampleModule(options: ReactViteExampleModuleOpti
       if (assets.assetMap['src/navigation-b-only.ts'] === undefined) {
         throw new NotFoundException('This destination is absent from the selected build.');
       }
-      return ReactNavigationPage.create(createElement(ProductDocument, {
-        navigationBuildId: assets.buildId,
-        preview: false,
-        productName: 'B-only destination',
-        routeParams: context.request.params,
-        routeUrl: context.request.url,
-        saved: false,
-        sku: '',
-        stylesheets: assets.css,
-      }), {
-        module: './navigation-b-only.ts',
-        props: {},
-      });
+      return ReactNavigationPage.create(
+        createElement(ProductDocument, {
+          navigationBuildId: assets.buildId,
+          preview: false,
+          productName: 'B-only destination',
+          routeParams: context.request.params,
+          routeUrl: context.request.url,
+          saved: false,
+          sku: '',
+          stylesheets: assets.css,
+        }),
+        {
+          module: './navigation-b-only.ts',
+          props: {},
+        },
+      );
     }
   }
 
@@ -306,13 +320,19 @@ export function createReactViteExampleModule(options: ReactViteExampleModuleOpti
           this.#assets.set(input.file, asset);
         }
         const body = await asset;
-        context.response.setHeader('Cache-Control', /-[a-zA-Z0-9_-]{6,}\.(?:js|css|svg)$/u.test(input.file)
-          ? 'public, max-age=31536000, immutable'
-          : 'public, max-age=300');
+        context.response.setHeader(
+          'Cache-Control',
+          /-[a-zA-Z0-9_-]{6,}\.(?:js|css|svg)$/u.test(input.file)
+            ? 'public, max-age=31536000, immutable'
+            : 'public, max-age=300',
+        );
         context.response.setHeader(
           'Content-Type',
-          input.file.endsWith('.svg') ? 'image/svg+xml'
-            : input.file.endsWith('.css') ? 'text/css; charset=utf-8' : 'text/javascript; charset=utf-8',
+          input.file.endsWith('.svg')
+            ? 'image/svg+xml'
+            : input.file.endsWith('.css')
+              ? 'text/css; charset=utf-8'
+              : 'text/javascript; charset=utf-8',
         );
         return body;
       } catch (error) {

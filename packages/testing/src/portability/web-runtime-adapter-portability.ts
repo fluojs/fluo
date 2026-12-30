@@ -19,10 +19,7 @@ import {
   assertWebHttpErrorRepresentationPortability,
   type WebHttpErrorRepresentationBootstrapOptions,
 } from './error-representation-portability.js';
-import {
-  assertPortableResponseCookies,
-  createResponseCookiePortabilityModule,
-} from './response-cookie-portability.js';
+import { assertPortableResponseCookies, createResponseCookiePortabilityModule } from './response-cookie-portability.js';
 
 export type { WebHttpErrorRepresentationBootstrapOptions } from './error-representation-portability.js';
 
@@ -44,13 +41,11 @@ export interface WebRuntimeHttpAdapterPortabilityHarnessOptions<
     options: WebHttpErrorRepresentationBootstrapOptions,
   ) => TBootstrapOptions;
   /** Adapts shared conditional-request policy options to one web runtime bootstrap API. */
-  createConditionalRequestBootstrapOptions?: (
-    options: {
-      readonly conditionalRequest: ConditionalRequestOptions;
-      readonly contentNegotiation: ContentNegotiationOptions;
-      readonly cors: false;
-    },
-  ) => TBootstrapOptions;
+  createConditionalRequestBootstrapOptions?: (options: {
+    readonly conditionalRequest: ConditionalRequestOptions;
+    readonly contentNegotiation: ContentNegotiationOptions;
+    readonly cors: false;
+  }) => TBootstrapOptions;
   name: string;
 }
 
@@ -117,7 +112,9 @@ export class WebRuntimeHttpAdapterPortabilityHarness<
   async assertSupportsHttpErrorRepresentations(): Promise<void> {
     const createBootstrapOptions = this.options.createErrorRepresentationBootstrapOptions;
     if (createBootstrapOptions === undefined) {
-      throw new Error(`${this.options.name} adapter portability harness requires createErrorRepresentationBootstrapOptions.`);
+      throw new Error(
+        `${this.options.name} adapter portability harness requires createErrorRepresentationBootstrapOptions.`,
+      );
     }
 
     await assertWebHttpErrorRepresentationPortability({
@@ -131,7 +128,9 @@ export class WebRuntimeHttpAdapterPortabilityHarness<
   async assertDoesNotCommitAbortedHttpErrorRepresentations(): Promise<void> {
     const createBootstrapOptions = this.options.createErrorRepresentationBootstrapOptions;
     if (createBootstrapOptions === undefined) {
-      throw new Error(`${this.options.name} adapter portability harness requires createErrorRepresentationBootstrapOptions.`);
+      throw new Error(
+        `${this.options.name} adapter portability harness requires createErrorRepresentationBootstrapOptions.`,
+      );
     }
 
     await assertWebHttpErrorRepresentationAbortPortability({
@@ -159,7 +158,9 @@ export class WebRuntimeHttpAdapterPortabilityHarness<
   async assertSupportsConditionalRequests(): Promise<void> {
     const createBootstrapOptions = this.options.createConditionalRequestBootstrapOptions;
     if (createBootstrapOptions === undefined) {
-      throw new Error(`${this.options.name} adapter portability harness requires createConditionalRequestBootstrapOptions.`);
+      throw new Error(
+        `${this.options.name} adapter portability harness requires createConditionalRequestBootstrapOptions.`,
+      );
     }
 
     @Controller('/validators')
@@ -185,59 +186,70 @@ export class WebRuntimeHttpAdapterPortabilityHarness<
     class AppModule {}
     defineModule(AppModule, { controllers: [ValidatorsController] });
 
-    const app = await this.options.bootstrap(AppModule, createBootstrapOptions({
-      conditionalRequest: {
-        resolve() {
-          return {
-            exists: true,
-            validators: {
-              etag: { opaqueValue: 'resource-v1', strength: 'strong' },
-              lastModified: new Date('2026-01-01T00:00:00.750Z'),
-            },
-          };
-        },
-      },
-      contentNegotiation: {
-        formatters: [{
-          format(body) {
-            return JSON.stringify(body);
+    const app = await this.options.bootstrap(
+      AppModule,
+      createBootstrapOptions({
+        conditionalRequest: {
+          resolve() {
+            return {
+              exists: true,
+              validators: {
+                etag: { opaqueValue: 'resource-v1', strength: 'strong' },
+                lastModified: new Date('2026-01-01T00:00:00.750Z'),
+              },
+            };
           },
-          mediaType: 'application/json',
-        }],
-      },
-      cors: false,
-    }));
+        },
+        contentNegotiation: {
+          formatters: [
+            {
+              format(body) {
+                return JSON.stringify(body);
+              },
+              mediaType: 'application/json',
+            },
+          ],
+        },
+        cors: false,
+      }),
+    );
 
     await runWithCleanup(app, this.options.name, async () => {
       const [notModified, preconditionFailed, head] = await Promise.all([
-        app.dispatch(new Request('https://runtime.test/validators/resource', {
-          headers: { 'if-none-match': '"resource-v1"' },
-        })),
-        app.dispatch(new Request('https://runtime.test/validators/resource', {
-          headers: { 'if-match': '"different-resource"' },
-          method: 'POST',
-        })),
-        app.dispatch(new Request('https://runtime.test/validators/resource', {
-          headers: { 'if-none-match': '"resource-v1"' },
-          method: 'HEAD',
-        })),
+        app.dispatch(
+          new Request('https://runtime.test/validators/resource', {
+            headers: { 'if-none-match': '"resource-v1"' },
+          }),
+        ),
+        app.dispatch(
+          new Request('https://runtime.test/validators/resource', {
+            headers: { 'if-match': '"different-resource"' },
+            method: 'POST',
+          }),
+        ),
+        app.dispatch(
+          new Request('https://runtime.test/validators/resource', {
+            headers: { 'if-none-match': '"resource-v1"' },
+            method: 'HEAD',
+          }),
+        ),
       ]);
 
       if (
-        notModified.status !== 304
-        || preconditionFailed.status !== 412
-        || await notModified.text() !== ''
-        || await preconditionFailed.text() !== ''
-        || await head.text() !== ''
-        || notModified.headers.get('etag') !== '"resource-v1"'
-        || notModified.headers.get('last-modified') !== 'Thu, 01 Jan 2026 00:00:00 GMT'
-        || notModified.headers.get('vary') !== 'Accept'
-        || preconditionFailed.headers.get('etag') !== '"resource-v1"'
-        || preconditionFailed.headers.get('last-modified') !== 'Thu, 01 Jan 2026 00:00:00 GMT'
-        || head.status !== 304
-        || head.headers.get('etag') !== '"resource-v1"'
-        || head.headers.get('last-modified') !== 'Thu, 01 Jan 2026 00:00:00 GMT'
-        || head.headers.get('vary') !== 'Accept'
+        notModified.status !== 304 ||
+        preconditionFailed.status !== 412 ||
+        (await notModified.text()) !== '' ||
+        (await preconditionFailed.text()) !== '' ||
+        (await head.text()) !== '' ||
+        notModified.headers.get('etag') !== '"resource-v1"' ||
+        notModified.headers.get('last-modified') !== 'Thu, 01 Jan 2026 00:00:00 GMT' ||
+        notModified.headers.get('vary') !== 'Accept' ||
+        preconditionFailed.headers.get('etag') !== '"resource-v1"' ||
+        preconditionFailed.headers.get('last-modified') !== 'Thu, 01 Jan 2026 00:00:00 GMT' ||
+        head.status !== 304 ||
+        head.headers.get('etag') !== '"resource-v1"' ||
+        head.headers.get('last-modified') !== 'Thu, 01 Jan 2026 00:00:00 GMT' ||
+        head.headers.get('vary') !== 'Accept'
       ) {
         throw new Error(`${this.options.name} adapter changed conditional request response semantics.`);
       }
@@ -252,7 +264,9 @@ export class WebRuntimeHttpAdapterPortabilityHarness<
   async assertSupportsSingleByteRanges(): Promise<void> {
     const createBootstrapOptions = this.options.createConditionalRequestBootstrapOptions;
     if (createBootstrapOptions === undefined) {
-      throw new Error(`${this.options.name} adapter portability harness requires createConditionalRequestBootstrapOptions.`);
+      throw new Error(
+        `${this.options.name} adapter portability harness requires createConditionalRequestBootstrapOptions.`,
+      );
     }
 
     @Controller('/assets')
@@ -282,9 +296,12 @@ export class WebRuntimeHttpAdapterPortabilityHarness<
 
       @Head('/stream')
       headStream() {
-        return createByteRangeResponse(() => {
-          throw new Error('HEAD must not open a byte stream.');
-        }, { size: 6 });
+        return createByteRangeResponse(
+          () => {
+            throw new Error('HEAD must not open a byte stream.');
+          },
+          { size: 6 },
+        );
       }
 
       @HttpCode(403)
@@ -328,68 +345,112 @@ export class WebRuntimeHttpAdapterPortabilityHarness<
     class AppModule {}
     defineModule(AppModule, { controllers: [AssetController] });
 
-    const app = await this.options.bootstrap(AppModule, createBootstrapOptions({
-      conditionalRequest: {
-        resolve() {
-          return {
-            exists: true,
-            validators: {
-              etag: { opaqueValue: 'asset-v1', strength: 'strong' },
-              lastModified: new Date('2026-01-01T00:00:00.750Z'),
-            },
-          };
+    const app = await this.options.bootstrap(
+      AppModule,
+      createBootstrapOptions({
+        conditionalRequest: {
+          resolve() {
+            return {
+              exists: true,
+              validators: {
+                etag: { opaqueValue: 'asset-v1', strength: 'strong' },
+                lastModified: new Date('2026-01-01T00:00:00.750Z'),
+              },
+            };
+          },
         },
-      },
-      contentNegotiation: {
-        formatters: [{
-          format(body) {
-            return JSON.stringify(body);
-          },
-          mediaType: 'application/json',
-        }, {
-          format(body) {
-            if (!(body instanceof Uint8Array)) {
-              throw new Error('Expected byte-range formatter to receive a Uint8Array.');
-            }
+        contentNegotiation: {
+          formatters: [
+            {
+              format(body) {
+                return JSON.stringify(body);
+              },
+              mediaType: 'application/json',
+            },
+            {
+              format(body) {
+                if (!(body instanceof Uint8Array)) {
+                  throw new Error('Expected byte-range formatter to receive a Uint8Array.');
+                }
 
-            return body;
-          },
-          mediaType: 'application/octet-stream',
-        }],
-      },
-      cors: false,
-    }));
+                return body;
+              },
+              mediaType: 'application/octet-stream',
+            },
+          ],
+        },
+        cors: false,
+      }),
+    );
 
     await runWithCleanup(app, this.options.name, async () => {
-      const [bounded, suffix, openEnded, malformed, multiple, unsatisfiable, head, post, matchingEtag, nonmatchingEtag, matchingDate, nonmatchingDate] = await Promise.all([
+      const [
+        bounded,
+        suffix,
+        openEnded,
+        malformed,
+        multiple,
+        unsatisfiable,
+        head,
+        post,
+        matchingEtag,
+        nonmatchingEtag,
+        matchingDate,
+        nonmatchingDate,
+      ] = await Promise.all([
         app.dispatch(new Request('https://runtime.test/assets/logo', { headers: { range: 'bytes=2-4' } })),
         app.dispatch(new Request('https://runtime.test/assets/logo', { headers: { range: 'bytes=-2' } })),
         app.dispatch(new Request('https://runtime.test/assets/logo', { headers: { range: 'bytes=3-' } })),
         app.dispatch(new Request('https://runtime.test/assets/logo', { headers: { range: 'items=2-4' } })),
         app.dispatch(new Request('https://runtime.test/assets/logo', { headers: { range: 'bytes=0-1,3-4' } })),
         app.dispatch(new Request('https://runtime.test/assets/logo', { headers: { range: 'bytes=9-' } })),
-        app.dispatch(new Request('https://runtime.test/assets/logo', {
-          headers: { range: 'bytes=2-4' },
-          method: 'HEAD',
-        })),
-        app.dispatch(new Request('https://runtime.test/assets/logo', {
-          headers: { range: 'bytes=2-4' },
-          method: 'POST',
-        })),
-        app.dispatch(new Request('https://runtime.test/assets/logo', {
-          headers: { 'if-range': '"asset-v1"', range: 'bytes=2-4' },
-        })),
-        app.dispatch(new Request('https://runtime.test/assets/logo', {
-          headers: { 'if-range': '"different-asset"', range: 'bytes=2-4' },
-        })),
-        app.dispatch(new Request('https://runtime.test/assets/logo', {
-          headers: { 'if-range': 'Thu, 01 Jan 2026 00:00:00 GMT', range: 'bytes=2-4' },
-        })),
-        app.dispatch(new Request('https://runtime.test/assets/logo', {
-          headers: { 'if-range': 'Wed, 31 Dec 2025 23:59:59 GMT', range: 'bytes=2-4' },
-        })),
+        app.dispatch(
+          new Request('https://runtime.test/assets/logo', {
+            headers: { range: 'bytes=2-4' },
+            method: 'HEAD',
+          }),
+        ),
+        app.dispatch(
+          new Request('https://runtime.test/assets/logo', {
+            headers: { range: 'bytes=2-4' },
+            method: 'POST',
+          }),
+        ),
+        app.dispatch(
+          new Request('https://runtime.test/assets/logo', {
+            headers: { 'if-range': '"asset-v1"', range: 'bytes=2-4' },
+          }),
+        ),
+        app.dispatch(
+          new Request('https://runtime.test/assets/logo', {
+            headers: { 'if-range': '"different-asset"', range: 'bytes=2-4' },
+          }),
+        ),
+        app.dispatch(
+          new Request('https://runtime.test/assets/logo', {
+            headers: { 'if-range': 'Thu, 01 Jan 2026 00:00:00 GMT', range: 'bytes=2-4' },
+          }),
+        ),
+        app.dispatch(
+          new Request('https://runtime.test/assets/logo', {
+            headers: { 'if-range': 'Wed, 31 Dec 2025 23:59:59 GMT', range: 'bytes=2-4' },
+          }),
+        ),
       ]);
-      const [boundedBytes, suffixBytes, openEndedBytes, malformedBytes, multipleBytes, unsatisfiableBody, headBody, postBytes, matchingEtagBytes, nonmatchingEtagBytes, matchingDateBytes, nonmatchingDateBytes] = await Promise.all([
+      const [
+        boundedBytes,
+        suffixBytes,
+        openEndedBytes,
+        malformedBytes,
+        multipleBytes,
+        unsatisfiableBody,
+        headBody,
+        postBytes,
+        matchingEtagBytes,
+        nonmatchingEtagBytes,
+        matchingDateBytes,
+        nonmatchingDateBytes,
+      ] = await Promise.all([
         bounded.bytes(),
         suffix.bytes(),
         openEnded.bytes(),
@@ -405,78 +466,105 @@ export class WebRuntimeHttpAdapterPortabilityHarness<
       ]);
 
       if (
-        bounded.status !== 206
-        || suffix.status !== 206
-        || openEnded.status !== 206
-        || malformed.status !== 200
-        || multiple.status !== 200
-        || unsatisfiable.status !== 416
-        || head.status !== 200
-        || post.status !== 201
-        || matchingEtag.status !== 206
-        || nonmatchingEtag.status !== 200
-        || matchingDate.status !== 206
-        || nonmatchingDate.status !== 200
-        || bounded.headers.get('accept-ranges') !== 'bytes'
-        || bounded.headers.get('content-range') !== 'bytes 2-4/6'
-        || bounded.headers.get('content-length') !== '3'
-        || suffix.headers.get('content-range') !== 'bytes 4-5/6'
-        || openEnded.headers.get('content-range') !== 'bytes 3-5/6'
-        || openEnded.headers.get('content-length') !== '3'
-        || unsatisfiable.headers.get('accept-ranges') !== 'bytes'
-        || unsatisfiable.headers.get('content-range') !== 'bytes */6'
-        || unsatisfiable.headers.get('content-length') !== '0'
-        || unsatisfiableBody !== ''
-        || head.headers.get('content-range') !== null
-        || head.headers.get('content-length') !== '6'
-        || headBody !== ''
-        || matchingEtag.headers.get('content-range') !== 'bytes 2-4/6'
-        || matchingEtag.headers.get('etag') !== '"asset-v1"'
-        || matchingDate.headers.get('content-range') !== 'bytes 2-4/6'
-        || matchingDate.headers.get('last-modified') !== 'Thu, 01 Jan 2026 00:00:00 GMT'
-        || !sameBytes(boundedBytes, Uint8Array.from([2, 3, 4]))
-        || !sameBytes(suffixBytes, Uint8Array.from([4, 5]))
-        || !sameBytes(openEndedBytes, Uint8Array.from([3, 4, 5]))
-        || !sameBytes(malformedBytes, Uint8Array.from([0, 1, 2, 3, 4, 5]))
-        || !sameBytes(multipleBytes, Uint8Array.from([0, 1, 2, 3, 4, 5]))
-        || !sameBytes(postBytes, Uint8Array.from([0, 1, 2, 3, 4, 5]))
-        || !sameBytes(matchingEtagBytes, Uint8Array.from([2, 3, 4]))
-        || !sameBytes(nonmatchingEtagBytes, Uint8Array.from([0, 1, 2, 3, 4, 5]))
-        || !sameBytes(matchingDateBytes, Uint8Array.from([2, 3, 4]))
-        || !sameBytes(nonmatchingDateBytes, Uint8Array.from([0, 1, 2, 3, 4, 5]))
+        bounded.status !== 206 ||
+        suffix.status !== 206 ||
+        openEnded.status !== 206 ||
+        malformed.status !== 200 ||
+        multiple.status !== 200 ||
+        unsatisfiable.status !== 416 ||
+        head.status !== 200 ||
+        post.status !== 201 ||
+        matchingEtag.status !== 206 ||
+        nonmatchingEtag.status !== 200 ||
+        matchingDate.status !== 206 ||
+        nonmatchingDate.status !== 200 ||
+        bounded.headers.get('accept-ranges') !== 'bytes' ||
+        bounded.headers.get('content-range') !== 'bytes 2-4/6' ||
+        bounded.headers.get('content-length') !== '3' ||
+        suffix.headers.get('content-range') !== 'bytes 4-5/6' ||
+        openEnded.headers.get('content-range') !== 'bytes 3-5/6' ||
+        openEnded.headers.get('content-length') !== '3' ||
+        unsatisfiable.headers.get('accept-ranges') !== 'bytes' ||
+        unsatisfiable.headers.get('content-range') !== 'bytes */6' ||
+        unsatisfiable.headers.get('content-length') !== '0' ||
+        unsatisfiableBody !== '' ||
+        head.headers.get('content-range') !== null ||
+        head.headers.get('content-length') !== '6' ||
+        headBody !== '' ||
+        matchingEtag.headers.get('content-range') !== 'bytes 2-4/6' ||
+        matchingEtag.headers.get('etag') !== '"asset-v1"' ||
+        matchingDate.headers.get('content-range') !== 'bytes 2-4/6' ||
+        matchingDate.headers.get('last-modified') !== 'Thu, 01 Jan 2026 00:00:00 GMT' ||
+        !sameBytes(boundedBytes, Uint8Array.from([2, 3, 4])) ||
+        !sameBytes(suffixBytes, Uint8Array.from([4, 5])) ||
+        !sameBytes(openEndedBytes, Uint8Array.from([3, 4, 5])) ||
+        !sameBytes(malformedBytes, Uint8Array.from([0, 1, 2, 3, 4, 5])) ||
+        !sameBytes(multipleBytes, Uint8Array.from([0, 1, 2, 3, 4, 5])) ||
+        !sameBytes(postBytes, Uint8Array.from([0, 1, 2, 3, 4, 5])) ||
+        !sameBytes(matchingEtagBytes, Uint8Array.from([2, 3, 4])) ||
+        !sameBytes(nonmatchingEtagBytes, Uint8Array.from([0, 1, 2, 3, 4, 5])) ||
+        !sameBytes(matchingDateBytes, Uint8Array.from([2, 3, 4])) ||
+        !sameBytes(nonmatchingDateBytes, Uint8Array.from([0, 1, 2, 3, 4, 5]))
       ) {
         throw new Error(`${this.options.name} adapter changed single byte-range or If-Range response semantics.`);
       }
 
       for (const range of ['bytes=2-4', 'bytes=9-', 'items=2-4', 'bytes=0-999999999999999999999']) {
         for (const path of ['logo', 'stream']) {
-          const response = await app.dispatch(new Request(`https://runtime.test/assets/${path}`, {
-            method: 'HEAD', headers: { range },
-          }));
-          if (response.status !== 200 || response.headers.get('content-length') !== '6'
-            || response.headers.has('content-range') || await response.text() !== '') {
+          const response = await app.dispatch(
+            new Request(`https://runtime.test/assets/${path}`, {
+              method: 'HEAD',
+              headers: { range },
+            }),
+          );
+          if (
+            response.status !== 200 ||
+            response.headers.get('content-length') !== '6' ||
+            response.headers.has('content-range') ||
+            (await response.text()) !== ''
+          ) {
             throw new Error(`${this.options.name} adapter changed full HEAD framing for ${range}.`);
           }
         }
       }
-      for (const path of ['logo', 'writer', 'buffer', 'stream', 'denied', 'handler-status', 'buffer-denied', 'stream-denied']) {
-        for (const range of ['bytes=2-4', 'bytes=0-999999999999999999999', 'bytes=-999999999999999999999', 'bytes=9-']) {
-          const response = await app.dispatch(new Request(`https://runtime.test/assets/${path}`, { headers: { range } }));
+      for (const path of [
+        'logo',
+        'writer',
+        'buffer',
+        'stream',
+        'denied',
+        'handler-status',
+        'buffer-denied',
+        'stream-denied',
+      ]) {
+        for (const range of [
+          'bytes=2-4',
+          'bytes=0-999999999999999999999',
+          'bytes=-999999999999999999999',
+          'bytes=9-',
+        ]) {
+          const response = await app.dispatch(
+            new Request(`https://runtime.test/assets/${path}`, { headers: { range } }),
+          );
           const denied = path === 'denied' || path === 'handler-status' || path.endsWith('-denied');
           const unsatisfiable = !denied && range === 'bytes=9-';
           const bounded = !denied && range === 'bytes=2-4';
           const expectedBody = unsatisfiable
             ? new Uint8Array()
-            : bounded ? Uint8Array.from([2, 3, 4]) : Uint8Array.from([0, 1, 2, 3, 4, 5]);
-          const expectedRange = denied
-            ? null
-            : unsatisfiable ? 'bytes */6' : bounded ? 'bytes 2-4/6' : 'bytes 0-5/6';
+            : bounded
+              ? Uint8Array.from([2, 3, 4])
+              : Uint8Array.from([0, 1, 2, 3, 4, 5]);
+          const expectedRange = denied ? null : unsatisfiable ? 'bytes */6' : bounded ? 'bytes 2-4/6' : 'bytes 0-5/6';
           const body = await response.bytes();
-          if (response.status !== (denied ? 403 : unsatisfiable ? 416 : 206)
-            || response.headers.get('content-range') !== expectedRange
-            || response.headers.get('content-length') !== String(expectedBody.byteLength)
-            || !sameBytes(body, expectedBody)) {
-            throw new Error(`${this.options.name} adapter changed effective status or range semantics for ${path} with ${range}.`);
+          if (
+            response.status !== (denied ? 403 : unsatisfiable ? 416 : 206) ||
+            response.headers.get('content-range') !== expectedRange ||
+            response.headers.get('content-length') !== String(expectedBody.byteLength) ||
+            !sameBytes(body, expectedBody)
+          ) {
+            throw new Error(
+              `${this.options.name} adapter changed effective status or range semantics for ${path} with ${range}.`,
+            );
           }
         }
       }
@@ -550,14 +638,13 @@ export class WebRuntimeHttpAdapterPortabilityHarness<
 
     await runWithCleanup(app, this.options.name, async () => {
       for (const method of ['QUERY', 'PURGE']) {
-        const response = await app.dispatch(new Request(
-          `https://runtime.test/custom-methods/${method.toLowerCase()}`,
-          {
+        const response = await app.dispatch(
+          new Request(`https://runtime.test/custom-methods/${method.toLowerCase()}`, {
             body: JSON.stringify({ value: method.toLowerCase() }),
             headers: { 'content-type': 'application/json' },
             method,
-          },
-        ));
+          }),
+        );
 
         if (response.status !== 200) {
           throw new Error(
@@ -566,10 +653,13 @@ export class WebRuntimeHttpAdapterPortabilityHarness<
         }
 
         const body = await response.json();
-        if (JSON.stringify(body) !== JSON.stringify({
-          body: { value: method.toLowerCase() },
-          method,
-        })) {
+        if (
+          JSON.stringify(body) !==
+          JSON.stringify({
+            body: { value: method.toLowerCase() },
+            method,
+          })
+        ) {
           throw new Error(`${this.options.name} adapter changed ${method} method or body semantics.`);
         }
       }
@@ -862,6 +952,5 @@ function createChunkedLogoStream(): ReadableStream<Uint8Array> {
 }
 
 function sameBytes(left: Uint8Array, right: Uint8Array): boolean {
-  return left.byteLength === right.byteLength
-    && left.every((value, index) => value === right[index]);
+  return left.byteLength === right.byteLength && left.every((value, index) => value === right[index]);
 }

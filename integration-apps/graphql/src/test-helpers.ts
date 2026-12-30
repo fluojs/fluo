@@ -27,9 +27,7 @@ export function parseSubscriptionFrame(frame: string): unknown {
   return JSON.parse(parseSubscriptionData(frame));
 }
 
-export async function readSubscriptionPayload(
-  reader: ReadableStreamDefaultReader<Uint8Array>,
-): Promise<unknown> {
+export async function readSubscriptionPayload(reader: ReadableStreamDefaultReader<Uint8Array>): Promise<unknown> {
   const timeout = AbortSignal.timeout(TEST_DEADLINE_MS);
   const timedOut = new Promise<never>((_, reject) => {
     timeout.addEventListener(
@@ -48,11 +46,7 @@ export async function readSubscriptionPayload(
       const frame = buffer.slice(0, boundary.index);
       buffer = buffer.slice(boundary.index + boundary[0].length);
 
-      if (
-        frame
-          .split(/\r\n|\n/)
-          .some((line) => line === 'data' || line.startsWith('data:'))
-      ) {
+      if (frame.split(/\r\n|\n/).some((line) => line === 'data' || line.startsWith('data:'))) {
         return parseSubscriptionFrame(frame);
       }
       continue;

@@ -2,13 +2,7 @@ import * as FixtureRuntime from '@fluojs/runtime';
 import * as FixtureExpressPlatform from '@fluojs/platform-express';
 import * as FixtureNodePlatform from '@fluojs/platform-nodejs';
 import * as FixtureFastifyPlatform from '@fluojs/platform-fastify';
-import {
-  appendVaryHeader,
-  Controller,
-  Get,
-  getRequestHeader,
-  type RequestContext,
-} from '@fluojs/http';
+import { appendVaryHeader, Controller, Get, getRequestHeader, type RequestContext } from '@fluojs/http';
 
 import type { FastifyHttpApplicationAdapter } from '@fluojs/platform-fastify';
 
@@ -114,10 +108,7 @@ function resolveListeningUrl(app: CleanupTrackedApp): string {
   return target.url;
 }
 
-function registerHeaderHelperPortabilitySuite(
-  name: string,
-  bootstrap: BootstrapHttpAdapter,
-): void {
+function registerHeaderHelperPortabilitySuite(name: string, bootstrap: BootstrapHttpAdapter): void {
   describe(`${name} request header helper portability`, () => {
     it('reads mixed-case request headers and preserves wildcard Vary responses', async () => {
       @Controller('/headers')
@@ -561,9 +552,10 @@ registerPortabilitySuite('fastify', fastifyPortabilityHarness, {
 registerHeaderHelperPortabilitySuite('fastify', createFastifyTestApplication);
 
 // Test-local setup uses only public APIs and remains outside shipped artifacts.
-type ExpressTestApplicationOptions = Omit<FixtureRuntime.CreateApplicationOptions, 'adapter'> & FixtureExpressPlatform.ExpressAdapterOptions & {
-  shutdownSignals?: false | readonly FixtureNodePlatform.NodeShutdownSignal[];
-};
+type ExpressTestApplicationOptions = Omit<FixtureRuntime.CreateApplicationOptions, 'adapter'> &
+  FixtureExpressPlatform.ExpressAdapterOptions & {
+    shutdownSignals?: false | readonly FixtureNodePlatform.NodeShutdownSignal[];
+  };
 
 function createExpressTestApplication(
   rootModule: FixtureRuntime.ModuleType,
@@ -582,17 +574,19 @@ async function startExpressTestApplication(
 ) {
   const app = await createExpressTestApplication(rootModule, {
     ...options,
-    shutdownRegistration: options.shutdownSignals === false
-      ? undefined
-      : FixtureNodePlatform.createNodeShutdownSignalRegistration(options.shutdownSignals),
+    shutdownRegistration:
+      options.shutdownSignals === false
+        ? undefined
+        : FixtureNodePlatform.createNodeShutdownSignalRegistration(options.shutdownSignals),
   });
   await app.listen();
   return app;
 }
 
-type FastifyTestApplicationOptions = Omit<FixtureRuntime.CreateApplicationOptions, 'adapter'> & FixtureFastifyPlatform.FastifyAdapterOptions & {
-  shutdownSignals?: false | readonly FixtureNodePlatform.NodeShutdownSignal[];
-};
+type FastifyTestApplicationOptions = Omit<FixtureRuntime.CreateApplicationOptions, 'adapter'> &
+  FixtureFastifyPlatform.FastifyAdapterOptions & {
+    shutdownSignals?: false | readonly FixtureNodePlatform.NodeShutdownSignal[];
+  };
 
 function createFastifyTestApplication(
   rootModule: FixtureRuntime.ModuleType,
@@ -611,22 +605,21 @@ async function startFastifyTestApplication(
 ) {
   const app = await createFastifyTestApplication(rootModule, {
     ...options,
-    shutdownRegistration: options.shutdownSignals === false
-      ? undefined
-      : FixtureNodePlatform.createNodeShutdownSignalRegistration(options.shutdownSignals),
+    shutdownRegistration:
+      options.shutdownSignals === false
+        ? undefined
+        : FixtureNodePlatform.createNodeShutdownSignalRegistration(options.shutdownSignals),
   });
   await app.listen();
   return app;
 }
 
-type NodeTestApplicationOptions = Omit<FixtureRuntime.CreateApplicationOptions, 'adapter'> & FixtureNodePlatform.NodeHttpAdapterOptions & {
-  shutdownSignals?: false | readonly FixtureNodePlatform.NodeShutdownSignal[];
-};
+type NodeTestApplicationOptions = Omit<FixtureRuntime.CreateApplicationOptions, 'adapter'> &
+  FixtureNodePlatform.NodeHttpAdapterOptions & {
+    shutdownSignals?: false | readonly FixtureNodePlatform.NodeShutdownSignal[];
+  };
 
-function createNodeTestApplication(
-  rootModule: FixtureRuntime.ModuleType,
-  options: NodeTestApplicationOptions = {},
-) {
+function createNodeTestApplication(rootModule: FixtureRuntime.ModuleType, options: NodeTestApplicationOptions = {}) {
   return FixtureRuntime.FluoFactory.create(rootModule, {
     ...options,
     adapter: FixtureNodePlatform.NodeHttpApplicationAdapter.create(options),
@@ -640,9 +633,10 @@ async function startNodeTestApplication(
 ) {
   const app = await createNodeTestApplication(rootModule, {
     ...options,
-    shutdownRegistration: options.shutdownSignals === false
-      ? undefined
-      : FixtureNodePlatform.createNodeShutdownSignalRegistration(options.shutdownSignals),
+    shutdownRegistration:
+      options.shutdownSignals === false
+        ? undefined
+        : FixtureNodePlatform.createNodeShutdownSignalRegistration(options.shutdownSignals),
   });
   await app.listen();
   return app;

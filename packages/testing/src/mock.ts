@@ -85,7 +85,10 @@ export class PrototypeMock {
         const descriptor = Object.getOwnPropertyDescriptor(proto, key);
         if (descriptor && typeof descriptor.value === 'function') {
           Object.defineProperty(spies, key, {
-            value: vi.fn(), enumerable: true, configurable: true, writable: true,
+            value: vi.fn(),
+            enumerable: true,
+            configurable: true,
+            writable: true,
           });
         }
       }

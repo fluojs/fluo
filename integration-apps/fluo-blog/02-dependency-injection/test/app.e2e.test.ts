@@ -32,9 +32,7 @@ describe('FluoBlog module and DI checkpoint', () => {
 
       // Then
       expect(response.status).toBe(200);
-      expect(response.body).toEqual([
-        { id: '1', title: 'Hello, Fluo!', content: 'My first post.' },
-      ]);
+      expect(response.body).toEqual([{ id: '1', title: 'Hello, Fluo!', content: 'My first post.' }]);
     });
   });
 
@@ -49,7 +47,9 @@ describe('FluoBlog module and DI checkpoint', () => {
       // Then
       expect(response.status).toBe(200);
       expect(response.body).toEqual({
-        id: '1', title: 'Hello, Fluo!', content: 'My first post.',
+        id: '1',
+        title: 'Hello, Fluo!',
+        content: 'My first post.',
       });
     });
   });

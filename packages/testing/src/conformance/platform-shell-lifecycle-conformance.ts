@@ -128,9 +128,7 @@ export interface PlatformShellLifecycleConformanceHarnessOptions {
  */
 export class PlatformShellLifecycleConformanceHarness {
   /** Creates a PlatformShell lifecycle conformance harness with the provided options. */
-  static create(
-    options: PlatformShellLifecycleConformanceHarnessOptions,
-  ): PlatformShellLifecycleConformanceHarness {
+  static create(options: PlatformShellLifecycleConformanceHarnessOptions): PlatformShellLifecycleConformanceHarness {
     return new PlatformShellLifecycleConformanceHarness(options);
   }
 
@@ -306,7 +304,10 @@ async function assertLifecycleConflict(
   }
 }
 
-async function expectTransitionFailure(transition: Promise<void>, operation: PlatformLifecycleOperation): Promise<void> {
+async function expectTransitionFailure(
+  transition: Promise<void>,
+  operation: PlatformLifecycleOperation,
+): Promise<void> {
   try {
     await transition;
   } catch {

@@ -58,7 +58,10 @@ describe('blog input materialization through the application boundary', () => {
   it('projects class DTOs without installing a schema binder and validates only projected aliases', async () => {
     const validated: unknown[] = [];
     @InputPolicy({ unknownFields: 'strip' })
-    @ValidateClass((value: unknown) => { validated.push(value); return true; })
+    @ValidateClass((value: unknown) => {
+      validated.push(value);
+      return true;
+    })
     class Input {
       @FromBody('post_title')
       title = '';
@@ -76,8 +79,7 @@ describe('blog input materialization through the application boundary', () => {
     const app = await Test.createApp({ rootModule: App });
     await withCleanup(async (defer) => {
       defer(() => app.close());
-      const response = await app.request('POST', '/posts')
-        .body({ post_title: 'Draft', authorId: 'untrusted' }).send();
+      const response = await app.request('POST', '/posts').body({ post_title: 'Draft', authorId: 'untrusted' }).send();
       expect(response.status).toBe(201);
       expect(response.body).toEqual({ title: 'Draft' });
       expect(validated).toEqual([{ title: 'Draft' }]);
@@ -91,7 +93,9 @@ describe('blog input materialization through the application boundary', () => {
     let release: () => void = () => {
       throw new Error('Schema gate was not initialized');
     };
-    const gate = new Promise<void>((resolve) => { release = resolve; });
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
     type Command = { title: string; count: number; id: number; tags: string[] };
     const schema: StandardSchemaV1Like<unknown, Command> = {
       '~standard': {
@@ -186,7 +190,10 @@ describe('blog input materialization through the application boundary', () => {
     @Module({
       controllers: [Posts],
       providers: [
-        PostsService, TwiceConverter, Auth, Around,
+        PostsService,
+        TwiceConverter,
+        Auth,
+        Around,
         { provide: postsToken, useExisting: PostsService },
         { provide: converterToken, useExisting: TwiceConverter },
       ],
@@ -209,10 +216,12 @@ describe('blog input materialization through the application boundary', () => {
       defer(() => release());
       defer(() => entry.cancel());
       const body = Object.freeze({ post_title: '  Draft  ', authorId: 'untrusted' });
-      pending = app.request('POST', '/posts/7')
+      pending = app
+        .request('POST', '/posts/7')
         .header('authorization', 'Bearer test')
         .query('tag', ['a', 'b'])
-        .body(body).send();
+        .body(body)
+        .send();
       await entry.promise;
       expect(events).toEqual(['guard', 'interceptor:before', 'schema']);
       expect(originalBodies).toEqual([body]);
@@ -221,22 +230,28 @@ describe('blog input materialization through the application boundary', () => {
       const response = await pending;
       expect(response.status).toBe(201);
       expect(response.body).toEqual({
-        title: 'Draft', count: 1, id: 7, tags: ['a', 'b'], authorId: 'server-owned',
+        title: 'Draft',
+        count: 1,
+        id: 7,
+        tags: ['a', 'b'],
+        authorId: 'server-owned',
       });
-      expect(events).toEqual([
-        'guard', 'interceptor:before', 'schema', 'handler', 'service', 'interceptor:after',
-      ]);
+      expect(events).toEqual(['guard', 'interceptor:before', 'schema', 'handler', 'service', 'interceptor:after']);
 
       events.length = 0;
-      const unauthorized = await app.request('POST', '/posts/7')
-        .body({ ['constructor']: 'blocked' }).send();
+      const unauthorized = await app
+        .request('POST', '/posts/7')
+        .body({ ['constructor']: 'blocked' })
+        .send();
       expect(unauthorized.status).toBe(401);
       expect(events).toEqual(['guard']);
 
       events.length = 0;
-      const dangerous = await app.request('POST', '/posts/7')
+      const dangerous = await app
+        .request('POST', '/posts/7')
         .header('authorization', 'Bearer test')
-        .body({ post_title: 'Draft', ['__proto__']: 'blocked' }).send();
+        .body({ post_title: 'Draft', ['__proto__']: 'blocked' })
+        .send();
       expect(dangerous.status).toBe(400);
       expect(dangerous.body).toMatchObject({
         error: { details: [expect.objectContaining({ code: 'DANGEROUS_KEY', field: '__proto__' })] },
@@ -244,20 +259,25 @@ describe('blog input materialization through the application boundary', () => {
       expect(events).toEqual(['guard', 'interceptor:before']);
 
       events.length = 0;
-      const invalid = await app.request('POST', '/posts/7')
-        .header('authorization', 'Bearer test').body({}).send();
+      const invalid = await app.request('POST', '/posts/7').header('authorization', 'Bearer test').body({}).send();
       expect(invalid.status).toBe(400);
       expect(invalid.body).toMatchObject({
         error: { details: [expect.objectContaining({ code: 'INVALID_FIELD', field: 'title' })] },
       });
       expect(events).toEqual(['guard', 'interceptor:before', 'schema']);
 
-      const coerced = await app.request('POST', '/posts/8')
+      const coerced = await app
+        .request('POST', '/posts/8')
         .header('authorization', 'Bearer test')
-        .body({ post_title: '  Next  ', count: '2' }).send();
+        .body({ post_title: '  Next  ', count: '2' })
+        .send();
       expect(coerced.status).toBe(201);
       expect(coerced.body).toEqual({
-        title: 'Next', count: 2, id: 8, tags: [], authorId: 'server-owned',
+        title: 'Next',
+        count: 2,
+        id: 8,
+        tags: [],
+        authorId: 'server-owned',
       });
 
       const legacy = await app.request('GET', '/posts/legacy').query('page', '3').send();

@@ -1,6 +1,21 @@
-import { FromBody, FromPath, FromQuery, Post, RequestDto, UseGuards, UseInterceptors, ForbiddenException, Optional,
-  UnauthorizedException, NotFoundException, type GuardContext, type InterceptorContext, type CallHandler,
-  type HttpErrorRepresentationOptions, type RequestContext } from '@fluojs/http';
+import {
+  FromBody,
+  FromPath,
+  FromQuery,
+  Post,
+  RequestDto,
+  UseGuards,
+  UseInterceptors,
+  ForbiddenException,
+  Optional,
+  UnauthorizedException,
+  NotFoundException,
+  type GuardContext,
+  type InterceptorContext,
+  type CallHandler,
+  type HttpErrorRepresentationOptions,
+  type RequestContext,
+} from '@fluojs/http';
 import type { MiddlewareContext, Next } from '@fluojs/http';
 import { PageMetadata, Path, Router, ReactModule } from '@fluojs/react';
 import { IsIn, IsString, Matches, MinLength } from '@fluojs/validation';
@@ -99,18 +114,30 @@ export function createCatalogRouter<Result>(
   control?: CatalogControl,
 ) {
   const products = new Map([['sku-42', 'Seeded product']]);
-  const songs = new Map([['blue', 'Blue song'], ['green', 'Green song'], ['gold', 'Gold song']]);
+  const songs = new Map([
+    ['blue', 'Blue song'],
+    ['green', 'Green song'],
+    ['gold', 'Gold song'],
+  ]);
   const queue = new Set<string>();
   let queueRevision = 0;
   let sequence = 0;
   const sessionProducts = new Map<string, string>([['sku-42', 'Seeded product']]);
   let sessionSequence = 0;
   const matchedKey = Symbol('catalog.matched-handler');
-  const event = (context: RequestContext, phase: CatalogObservation['phase'], scope: string,
-    extra: Pick<CatalogObservation, 'name' | 'intent' | 'tag' | 'dto'> = {}): CatalogObservation => ({
-    phase, scope, requestId: context.requestId ?? scope, method: context.request.method,
-    path: context.request.path, matched: typeof context.metadata[matchedKey] === 'string'
-      ? String(context.metadata[matchedKey]) : '', ...extra,
+  const event = (
+    context: RequestContext,
+    phase: CatalogObservation['phase'],
+    scope: string,
+    extra: Pick<CatalogObservation, 'name' | 'intent' | 'tag' | 'dto'> = {},
+  ): CatalogObservation => ({
+    phase,
+    scope,
+    requestId: context.requestId ?? scope,
+    method: context.request.method,
+    path: context.request.path,
+    matched: typeof context.metadata[matchedKey] === 'string' ? String(context.metadata[matchedKey]) : '',
+    ...extra,
   });
   class CatalogProbe {
     readonly id = crypto.randomUUID();
@@ -119,8 +146,11 @@ export function createCatalogRouter<Result>(
       if (this.context !== undefined) await control?.(event(this.context, 'cleanup', this.id), this.context);
     }
   }
-  const observe = async (context: RequestContext, phase: CatalogObservation['phase'],
-    extra: Pick<CatalogObservation, 'name' | 'intent' | 'tag' | 'dto'> = {}): Promise<string> => {
+  const observe = async (
+    context: RequestContext,
+    phase: CatalogObservation['phase'],
+    extra: Pick<CatalogObservation, 'name' | 'intent' | 'tag' | 'dto'> = {},
+  ): Promise<string> => {
     const probe = await context.container.resolve(CatalogProbe);
     probe.context = context;
     await control?.(event(context, phase, probe.id, extra), context);
@@ -140,10 +170,16 @@ export function createCatalogRouter<Result>(
       const { request } = requestContext;
       if (request.cookies.editor !== 'yes') throw new UnauthorizedException('An editor session is required.');
       const host = request.headers.host;
-      if (typeof host !== 'string' || request.headers.origin !== `http://${host}`) throw new ForbiddenException('Origin rejected.');
+      if (typeof host !== 'string' || request.headers.origin !== `http://${host}`)
+        throw new ForbiddenException('Origin rejected.');
       const body = request.body;
-      if (typeof body !== 'object' || body === null || Reflect.get(body, 'csrf') !== request.cookies.csrf
-        || request.cookies.csrf !== 'catalog-demo-token') throw new ForbiddenException('CSRF rejected.');
+      if (
+        typeof body !== 'object' ||
+        body === null ||
+        Reflect.get(body, 'csrf') !== request.cookies.csrf ||
+        request.cookies.csrf !== 'catalog-demo-token'
+      )
+        throw new ForbiddenException('CSRF rejected.');
       return true;
     }
   }
@@ -153,10 +189,14 @@ export function createCatalogRouter<Result>(
       await observe(requestContext, 'guard');
       const { request } = requestContext;
       const body: unknown = request.body;
-      if (request.headers.origin !== `http://${request.headers.host}`
-        || request.cookies.csrf !== 'catalog-demo-token'
-        || typeof body !== 'object' || body === null
-        || Reflect.get(body, 'csrf') !== request.cookies.csrf) throw new ForbiddenException('Session origin/CSRF rejected.');
+      if (
+        request.headers.origin !== `http://${request.headers.host}` ||
+        request.cookies.csrf !== 'catalog-demo-token' ||
+        typeof body !== 'object' ||
+        body === null ||
+        Reflect.get(body, 'csrf') !== request.cookies.csrf
+      )
+        throw new ForbiddenException('Session origin/CSRF rejected.');
       return true;
     }
   }
@@ -166,7 +206,8 @@ export function createCatalogRouter<Result>(
       await observe(requestContext, 'guard');
       const identity = requestContext.request.cookies.catalogSession;
       if (identity !== 'a' && identity !== 'b') throw new UnauthorizedException('Session expired.');
-      if (requestContext.request.cookies.catalogAccess === 'forbidden') throw new ForbiddenException('Permission denied.');
+      if (requestContext.request.cookies.catalogAccess === 'forbidden')
+        throw new ForbiddenException('Permission denied.');
       return true;
     }
   }
@@ -180,8 +221,13 @@ export function createCatalogRouter<Result>(
       return next.handle();
     }
   }
-  const escape = (value: string): string => value.replaceAll('&', '&amp;').replaceAll('<', '&lt;')
-    .replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&#39;');
+  const escape = (value: string): string =>
+    value
+      .replaceAll('&', '&amp;')
+      .replaceAll('<', '&lt;')
+      .replaceAll('>', '&gt;')
+      .replaceAll('"', '&quot;')
+      .replaceAll("'", '&#39;');
   @Router('/catalog')
   class CatalogRouter {
     @PageMetadata(() => ({ title: 'Authenticated product catalog' }))
@@ -192,11 +238,19 @@ export function createCatalogRouter<Result>(
     async authenticatedList(input: CatalogSearch, context: RequestContext) {
       await observe(context, 'dto', { name: input.q ?? '', dto: input instanceof CatalogSearch });
       await observe(context, 'handler');
-      return render({ products: Array.from(sessionProducts, ([sku, name]) => ({ sku, name }))
-        .filter((product) => product.name.toLowerCase().includes((input.q ?? '').toLowerCase())),
-        authenticatedCrud: true,
-        ...(context.request.cookies.catalogSession === undefined ? {} : { sessionIdentity: context.request.cookies.catalogSession }),
-        ...(input.q ? { searchQuery: input.q } : {}) }, context);
+      return render(
+        {
+          products: Array.from(sessionProducts, ([sku, name]) => ({ sku, name })).filter((product) =>
+            product.name.toLowerCase().includes((input.q ?? '').toLowerCase()),
+          ),
+          authenticatedCrud: true,
+          ...(context.request.cookies.catalogSession === undefined
+            ? {}
+            : { sessionIdentity: context.request.cookies.catalogSession }),
+          ...(input.q ? { searchQuery: input.q } : {}),
+        },
+        context,
+      );
     }
     @PageMetadata(({ request }) => ({ title: `Private product ${request.params.sku ?? ''}` }))
     @Path('/session/products/:sku')
@@ -209,8 +263,17 @@ export function createCatalogRouter<Result>(
       const sku = input.sku;
       const name = sessionProducts.get(sku);
       if (name === undefined) throw new NotFoundException('Product not found.');
-      return render({ products: [{ sku, name }], selected: sku, authenticatedCrud: true,
-        ...(context.request.cookies.catalogSession === undefined ? {} : { sessionIdentity: context.request.cookies.catalogSession }) }, context);
+      return render(
+        {
+          products: [{ sku, name }],
+          selected: sku,
+          authenticatedCrud: true,
+          ...(context.request.cookies.catalogSession === undefined
+            ? {}
+            : { sessionIdentity: context.request.cookies.catalogSession }),
+        },
+        context,
+      );
     }
     @Post('/session/products/create')
     @RequestDto(CatalogWrite)
@@ -223,8 +286,11 @@ export function createCatalogRouter<Result>(
       const sku = `item-${++sessionSequence}`;
       sessionProducts.set(sku, input.name);
       await control?.(event(context, 'commit', scope, extra), context);
-      return ReactModule.formResult({ destination: `/catalog/session/products/${sku}`, followUp: 'navigate',
-        data: { sku, name: input.name } });
+      return ReactModule.formResult({
+        destination: `/catalog/session/products/${sku}`,
+        followUp: 'navigate',
+        data: { sku, name: input.name },
+      });
     }
     @Post('/session/products/:sku/update')
     @RequestDto(CatalogUpdate)
@@ -237,8 +303,11 @@ export function createCatalogRouter<Result>(
       if (!sessionProducts.has(input.sku)) throw new NotFoundException('Product not found.');
       sessionProducts.set(input.sku, input.name);
       await control?.(event(context, 'commit', scope, extra), context);
-      return ReactModule.formResult({ destination: `/catalog/session/products/${input.sku}`, followUp: 'refresh',
-        data: { sku: input.sku, name: input.name } });
+      return ReactModule.formResult({
+        destination: `/catalog/session/products/${input.sku}`,
+        followUp: 'refresh',
+        data: { sku: input.sku, name: input.name },
+      });
     }
     @Post('/session/products/:sku/delete')
     @RequestDto(CatalogDelete)
@@ -250,16 +319,27 @@ export function createCatalogRouter<Result>(
       await observe(context, 'handler', extra);
       if (!sessionProducts.delete(input.sku)) throw new NotFoundException('Product not found.');
       await control?.(event(context, 'commit', scope, extra), context);
-      return ReactModule.formResult({ destination: '/catalog/session/products', followUp: 'navigate',
-        data: { sku: input.sku } });
+      return ReactModule.formResult({
+        destination: '/catalog/session/products',
+        followUp: 'navigate',
+        data: { sku: input.sku },
+      });
     }
     @PageMetadata(() => ({ title: 'Background catalog and jukebox' }))
     @Path('/background')
     @RequestDto(CatalogSearch)
     async background(input: CatalogSearch, context: RequestContext) {
       await observe(context, 'handler', { name: input.q ?? '' });
-      return render({ products: Array.from(songs, ([sku, name]) => ({ sku, name })),
-        backgroundDemo: true, queued: [...queue], searchQuery: input.q ?? '', revision: queueRevision }, context);
+      return render(
+        {
+          products: Array.from(songs, ([sku, name]) => ({ sku, name })),
+          backgroundDemo: true,
+          queued: [...queue],
+          searchQuery: input.q ?? '',
+          revision: queueRevision,
+        },
+        context,
+      );
     }
     @Path('/background/search')
     @RequestDto(CatalogSearch)
@@ -267,11 +347,20 @@ export function createCatalogRouter<Result>(
     async backgroundSearch(input: CatalogSearch, context: RequestContext) {
       await observe(context, 'dto', { name: input.q ?? '', dto: input instanceof CatalogSearch });
       await observe(context, 'handler', { name: input.q ?? '' });
-      const rows = Array.from(songs, ([sku, name]) => ({ sku, name }))
-        .filter((song) => song.name.toLowerCase().includes((input.q ?? '').toLowerCase()));
+      const rows = Array.from(songs, ([sku, name]) => ({ sku, name })).filter((song) =>
+        song.name.toLowerCase().includes((input.q ?? '').toLowerCase()),
+      );
       if (context.request.headers.accept === 'application/json') return { rows, query: input.q ?? '' };
-      return render({ products: rows, backgroundDemo: true, queued: [...queue],
-        searchQuery: input.q ?? '', revision: queueRevision }, context);
+      return render(
+        {
+          products: rows,
+          backgroundDemo: true,
+          queued: [...queue],
+          searchQuery: input.q ?? '',
+          revision: queueRevision,
+        },
+        context,
+      );
     }
     @Post('/background/queue/:sku')
     @RequestDto(QueueWrite)
@@ -286,8 +375,11 @@ export function createCatalogRouter<Result>(
       else queue.delete(input.sku);
       const revision = ++queueRevision;
       await control?.(event(context, 'commit', scope, extra), context);
-      return ReactModule.formResult({ destination: '/catalog/background', followUp: 'refresh',
-        data: { sku: input.sku, queued: input.intent === 'add', revision } });
+      return ReactModule.formResult({
+        destination: '/catalog/background',
+        followUp: 'refresh',
+        data: { sku: input.sku, queued: input.intent === 'add', revision },
+      });
     }
     @Path('/session')
     sessionEntry(_input: undefined, context: RequestContext) {
@@ -304,8 +396,14 @@ export function createCatalogRouter<Result>(
       await observe(context, 'handler');
       if (identity !== 'a' && identity !== 'b') throw new UnauthorizedException('Session expired.');
       if (context.request.cookies.catalogAccess === 'forbidden') throw new ForbiddenException('Permission denied.');
-      return render({ products: [{ sku: `private-${identity}`, name: `Protected content ${identity}` }],
-        sessionDemo: true, sessionIdentity: identity }, context);
+      return render(
+        {
+          products: [{ sku: `private-${identity}`, name: `Protected content ${identity}` }],
+          sessionDemo: true,
+          sessionIdentity: identity,
+        },
+        context,
+      );
     }
     @Post('/session/login')
     @RequestDto(SessionLogin)
@@ -318,8 +416,11 @@ export function createCatalogRouter<Result>(
         'catalogAccess=allowed; Path=/; HttpOnly; SameSite=Lax',
       ]);
       await control?.(event(context, 'commit', scope), context);
-      return ReactModule.formResult({ destination: '/catalog/session/protected', followUp: 'navigate',
-        session: { epoch: `demo:${input.identity}`, reason: 'login' } });
+      return ReactModule.formResult({
+        destination: '/catalog/session/protected',
+        followUp: 'navigate',
+        session: { epoch: `demo:${input.identity}`, reason: 'login' },
+      });
     }
     @Post('/session/logout')
     @UseGuards(SessionWriteGuard)
@@ -328,8 +429,11 @@ export function createCatalogRouter<Result>(
       const scope = await observe(context, 'handler');
       context.response.setHeader('Set-Cookie', 'catalogSession=; Max-Age=0; Path=/; HttpOnly; SameSite=Lax');
       await control?.(event(context, 'commit', scope), context);
-      return ReactModule.formResult({ destination: '/catalog/session', followUp: 'navigate',
-        session: { epoch: 'demo:signed-out', reason: 'logout' } });
+      return ReactModule.formResult({
+        destination: '/catalog/session',
+        followUp: 'navigate',
+        session: { epoch: 'demo:signed-out', reason: 'logout' },
+      });
     }
     @Post('/session/permissions')
     @UseGuards(SessionWriteGuard)
@@ -339,8 +443,11 @@ export function createCatalogRouter<Result>(
       if (context.request.cookies.catalogSession === undefined) throw new UnauthorizedException('Session expired.');
       context.response.setHeader('Set-Cookie', 'catalogAccess=forbidden; Path=/; HttpOnly; SameSite=Lax');
       await control?.(event(context, 'commit', scope), context);
-      return ReactModule.formResult({ destination: '/catalog/session/protected', followUp: 'refresh',
-        session: { epoch: `demo:${context.request.cookies.catalogSession}`, reason: 'permissions' } });
+      return ReactModule.formResult({
+        destination: '/catalog/session/protected',
+        followUp: 'refresh',
+        session: { epoch: `demo:${context.request.cookies.catalogSession}`, reason: 'permissions' },
+      });
     }
     @Path('/login')
     login(_input: undefined, context: RequestContext): void {
@@ -357,9 +464,15 @@ export function createCatalogRouter<Result>(
     @Path('/search')
     @RequestDto(CatalogNavigationSearch)
     search(input: CatalogNavigationSearch, context: RequestContext) {
-      return render({ products: Array.from(products, ([sku, name]) => ({ sku, name }))
-        .filter((product) => product.name.toLowerCase().includes(input.query.toLowerCase())),
-        searchQuery: input.query }, context);
+      return render(
+        {
+          products: Array.from(products, ([sku, name]) => ({ sku, name })).filter((product) =>
+            product.name.toLowerCase().includes(input.query.toLowerCase()),
+          ),
+          searchQuery: input.query,
+        },
+        context,
+      );
     }
     @PageMetadata(({ request }) => ({
       title: `Catalog: ${products.get(request.params.sku ?? '') ?? 'Product'}`,
@@ -416,23 +529,35 @@ export function createCatalogRouter<Result>(
       canRender: ({ handler }) => handler?.controllerToken === CatalogRouter,
       render: ({ validationOrigin, request, error }) => {
         const authenticated = request.path.startsWith('/catalog/session/products');
-        const name: unknown = typeof request.body === 'object' && request.body !== null
-          ? Reflect.get(request.body, 'display_name') : undefined;
+        const name: unknown =
+          typeof request.body === 'object' && request.body !== null
+            ? Reflect.get(request.body, 'display_name')
+            : undefined;
         const value = typeof name === 'string' ? escape(name.slice(0, 256)) : '';
         // Only the authored display name is retained; tokens and exceptions are not reflected.
-        return '<!doctype html><html lang="en"><head><title>Catalog submission</title></head><body><main>'
-          + (validationOrigin === undefined
+        return (
+          '<!doctype html><html lang="en"><head><title>Catalog submission</title></head><body><main>' +
+          (validationOrigin === undefined
             ? `<h1>Submission refused (${error.status})</h1><a href="${authenticated ? '/catalog/session' : '/catalog/login'}">${authenticated ? 'Sign in to demo session' : 'Sign in as demo editor'}</a>`
-            : `<h1>Correct product input</h1><form method="post" action="${escape(request.path)}" enctype="application/x-www-form-urlencoded">`
-              + `<label for="correct-name">Product name</label><input id="correct-name" name="display_name" value="${value}" minlength="3" required aria-invalid="true" aria-describedby="name-errors">`
-              + '<p id="name-errors">Use at least three characters.</p><input type="hidden" name="csrf" value="catalog-demo-token"><button>Save product</button></form>')
-          + `<a href="${authenticated ? '/catalog/session/products' : '/catalog'}">Catalog</a></main></body></html>`;
+            : `<h1>Correct product input</h1><form method="post" action="${escape(request.path)}" enctype="application/x-www-form-urlencoded">` +
+              `<label for="correct-name">Product name</label><input id="correct-name" name="display_name" value="${value}" minlength="3" required aria-invalid="true" aria-describedby="name-errors">` +
+              '<p id="name-errors">Use at least three characters.</p><input type="hidden" name="csrf" value="catalog-demo-token"><button>Save product</button></form>') +
+          `<a href="${authenticated ? '/catalog/session/products' : '/catalog'}">Catalog</a></main></body></html>`
+        );
       },
     },
   };
-  return { router: CatalogRouter, middleware: [CatalogMiddleware], providers: [
-    CatalogGuard, CatalogMiddleware, SessionWriteGuard, ProductSessionGuard,
-    { provide: CatalogProbe, useClass: CatalogProbe, scope: 'request' as const },
-    { provide: CatalogInterceptor, useClass: CatalogInterceptor, scope: 'request' as const },
-  ], errorRepresentation };
+  return {
+    router: CatalogRouter,
+    middleware: [CatalogMiddleware],
+    providers: [
+      CatalogGuard,
+      CatalogMiddleware,
+      SessionWriteGuard,
+      ProductSessionGuard,
+      { provide: CatalogProbe, useClass: CatalogProbe, scope: 'request' as const },
+      { provide: CatalogInterceptor, useClass: CatalogInterceptor, scope: 'request' as const },
+    ],
+    errorRepresentation,
+  };
 }

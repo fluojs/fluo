@@ -1,16 +1,21 @@
 import { getModuleMetadata, Inject, Module, Scope as ScopeDecorator } from '@fluojs/core';
 import type { Converter, Dispatcher, Interceptor, Middleware, RequestObserver } from '@fluojs/http';
-import { Controller, FromCookie, FromQuery, Get, Post, type RequestContext, RequestDto, Version, VersioningType } from '@fluojs/http';
+import {
+  Controller,
+  FromCookie,
+  FromQuery,
+  Get,
+  Post,
+  type RequestContext,
+  RequestDto,
+  Version,
+  VersioningType,
+} from '@fluojs/http';
 import type { ExceptionFilterHandler } from '@fluojs/runtime';
 import { describe, expect, it, vi } from 'vitest';
 import { withCleanup } from '../../../tooling/testing/with-cleanup.js';
 import { makeRequest } from './http.js';
-import {
-  extractModuleControllers,
-  extractModuleImports,
-  extractModuleProviders,
-  Test,
-} from './index.js';
+import { extractModuleControllers, extractModuleImports, extractModuleProviders, Test } from './index.js';
 import { asMock, PrototypeMock, ShallowMock, mockToken } from './mock.js';
 
 describe('Test static factory', () => {
@@ -124,7 +129,10 @@ describe('@fluojs/testing', () => {
 
   it('get: multi alias resolves an empty-string target token (#4017)', async () => {
     @Module({
-      providers: [{ provide: '', useValue: 42 }, { provide: 'plugins', useExisting: '', multi: true }],
+      providers: [
+        { provide: '', useValue: 42 },
+        { provide: 'plugins', useExisting: '', multi: true },
+      ],
     })
     class PluginModule {}
     const testingModule = await Test.createTestingModule({ rootModule: PluginModule }).compile();
@@ -372,7 +380,7 @@ describe('@fluojs/testing', () => {
     await withCleanup(async (defer) => {
       defer(() => testingModule.container.dispose());
 
-      expect(await testingModule.resolve<typeof plugin[]>(PLUGINS)).toEqual([plugin]);
+      expect(await testingModule.resolve<(typeof plugin)[]>(PLUGINS)).toEqual([plugin]);
       expect(events).toEqual(['factory:init', 'factory:bootstrap']);
     });
   });
@@ -939,7 +947,9 @@ describe('@fluojs/testing', () => {
       const resolved = await testingModule.resolve<AliasAsyncConsumer>(AliasAsyncConsumer);
 
       expect(resolved.value).toBe('async-aliased-value');
-      expect(() => testingModule.get<AliasAsyncConsumer>(AliasAsyncConsumer)).toThrow(/already resolved asynchronously/);
+      expect(() => testingModule.get<AliasAsyncConsumer>(AliasAsyncConsumer)).toThrow(
+        /already resolved asynchronously/,
+      );
     });
   });
 
@@ -1281,21 +1291,16 @@ describe('makeRequest', () => {
     const result = await makeRequest(dispatcher, { path: '/cookies' });
 
     expect(result.headers).toEqual({
-      'Set-Cookie': [
-        'session=alpha; Path=/; HttpOnly',
-        'theme=dark; Path=/',
-        'locale=en-US; Path=/',
-      ],
+      'Set-Cookie': ['session=alpha; Path=/; HttpOnly', 'theme=dark; Path=/', 'locale=en-US; Path=/'],
     });
   });
 });
 
 describe('Test.createApp', () => {
   it('retries only failed lifecycle cleanup through the test app wrapper', async () => {
-    const failedOnDestroy = vi.fn()
-      .mockImplementationOnce(() => {
-        throw new Error('application container destroy failed');
-      });
+    const failedOnDestroy = vi.fn().mockImplementationOnce(() => {
+      throw new Error('application container destroy failed');
+    });
     const siblingOnDestroy = vi.fn();
 
     class FailingResource {
@@ -1374,10 +1379,7 @@ describe('Test.createApp', () => {
 
     @Module({
       controllers: [OverriddenLifecycleController],
-      providers: [
-        LifecycleProvider,
-        { provide: MESSAGE, useValue: 'original' },
-      ],
+      providers: [LifecycleProvider, { provide: MESSAGE, useValue: 'original' }],
     })
     class OverriddenLifecycleModule {}
 
@@ -1399,7 +1401,9 @@ describe('Test.createApp', () => {
     const app = await Test.createApp({ rootModule: AppModule });
 
     await withCleanup(async (defer) => {
-      defer(async () => { await expect(app.close()).resolves.toBeUndefined(); });
+      defer(async () => {
+        await expect(app.close()).resolves.toBeUndefined();
+      });
       const response = await app
         .request('POST', '/users')
         .header('x-test-id', 'k1')
@@ -1438,10 +1442,12 @@ describe('Test.createApp', () => {
     const app = await Test.createApp({ rootModule: CookieModule });
     await withCleanup(async (defer) => {
       defer(() => app.close());
-      const response = await app.request({
-        path: '/cookies',
-        cookies: { session: 'object-request-cookie' },
-      }).send();
+      const response = await app
+        .request({
+          path: '/cookies',
+          cookies: { session: 'object-request-cookie' },
+        })
+        .send();
 
       expect(response.status).toBe(200);
       expect(response.body).toEqual({ session: 'object-request-cookie' });
@@ -1640,15 +1646,17 @@ describe('Test.createApp', () => {
 
     await withCleanup(async (defer) => {
       defer(() => app.close());
-    const response = await app.request({
-      method: 'GET',
-      path: '/users/me',
-      principal: {
-        subject: 'dispatch-subject',
-        roles: ['ops'],
-        claims: { tenant: 'edge' },
-      },
-    }).send();
+      const response = await app
+        .request({
+          method: 'GET',
+          path: '/users/me',
+          principal: {
+            subject: 'dispatch-subject',
+            roles: ['ops'],
+            claims: { tenant: 'edge' },
+          },
+        })
+        .send();
 
       expect(response.status).toBe(200);
       expect(response.body).toEqual({
@@ -1864,9 +1872,7 @@ describe('overrideModule', () => {
     const beforeFeatureMetadata = getModuleMetadata(FeatureModule);
 
     await expect(
-      Test.createTestingModule({ rootModule: RootModule })
-        .overrideModule(RealModule, InvalidFakeModule)
-        .compile(),
+      Test.createTestingModule({ rootModule: RootModule }).overrideModule(RealModule, InvalidFakeModule).compile(),
     ).rejects.toThrow(/cannot export token/);
 
     expect(extractModuleImports(FeatureModule)).toEqual([RealModule]);
@@ -1897,9 +1903,7 @@ describe('overrideModule', () => {
     const beforeFeatureMetadata = getModuleMetadata(FeatureModule);
 
     await expect(
-      Test.createTestingModule({ rootModule: RootModule })
-        .overrideModule(RealModule, FakeModule)
-        .compile(),
+      Test.createTestingModule({ rootModule: RootModule }).overrideModule(RealModule, FakeModule).compile(),
     ).rejects.toThrow(/Circular module import detected for FeatureModule/);
 
     expect(extractModuleImports(FeatureModule)).toEqual([RealModule]);

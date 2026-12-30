@@ -4,9 +4,7 @@ import type { Post } from './post';
 
 export class PostsService {
   // This mutable collection belongs to one application instance, not a database.
-  private readonly posts: Post[] = [
-    { id: '1', title: 'Hello, Fluo!', content: 'My first post.' },
-  ];
+  private readonly posts: Post[] = [{ id: '1', title: 'Hello, Fluo!', content: 'My first post.' }];
 
   list(): readonly Post[] {
     return [...this.posts];

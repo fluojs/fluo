@@ -9,10 +9,7 @@ export class AuthService {
   ) {}
 
   async issueToken(username: string): Promise<{ accessToken: string; refreshToken: string }> {
-    const accessToken = await this.jwt.sign(
-      { roles: ['user'], scopes: ['profile:read'] },
-      { subject: username },
-    );
+    const accessToken = await this.jwt.sign({ roles: ['user'], scopes: ['profile:read'] }, { subject: username });
     const refreshToken = await this.refreshTokens.issueRefreshToken(username);
 
     return { accessToken, refreshToken };

@@ -75,8 +75,8 @@ class TestPlatformComponent implements PlatformComponent {
         this.currentState === 'failed'
           ? { critical: true, reason: 'failed', status: 'not-ready' }
           : this.currentState === 'degraded'
-          ? { critical: true, reason: 'degraded', status: 'degraded' }
-          : { critical: true, status: 'ready' },
+            ? { critical: true, reason: 'degraded', status: 'degraded' }
+            : { critical: true, status: 'ready' },
       state: this.currentState,
       telemetry: {
         namespace: `fluo.${this.kind}`,
@@ -170,7 +170,9 @@ describe('platform conformance harness', () => {
       },
     });
 
-    await expect(harness.assertValidationHasNoLongLivedSideEffects()).rejects.toThrow('must not transition component state');
+    await expect(harness.assertValidationHasNoLongLivedSideEffects()).rejects.toThrow(
+      'must not transition component state',
+    );
   });
 
   it('cleans up components created for validation, diagnostics, and snapshot assertions', async () => {

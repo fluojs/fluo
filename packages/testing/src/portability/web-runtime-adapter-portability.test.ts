@@ -134,10 +134,7 @@ type WebRuntimePortabilityApp = {
   dispatch(request: Request): Promise<Response>;
 };
 
-type WebRuntimeBootstrap = (
-  rootModule: ModuleType,
-  options: { cors: false },
-) => Promise<WebRuntimePortabilityApp>;
+type WebRuntimeBootstrap = (rootModule: ModuleType, options: { cors: false }) => Promise<WebRuntimePortabilityApp>;
 
 type WebRuntimeStaticAssetsBootstrap = (
   rootModule: ModuleType,
@@ -312,10 +309,7 @@ function registerWebRuntimePortabilitySuite(
   });
 }
 
-function registerWebRuntimeHeaderHelperPortabilitySuite(
-  name: string,
-  bootstrap: WebRuntimeBootstrap,
-): void {
+function registerWebRuntimeHeaderHelperPortabilitySuite(name: string, bootstrap: WebRuntimeBootstrap): void {
   describe(`${name} request header helper portability`, () => {
     it('reads mixed-case request headers and preserves wildcard Vary responses', async () => {
       @Controller('/headers')
@@ -339,11 +333,13 @@ function registerWebRuntimeHeaderHelperPortabilitySuite(
       const app = await bootstrap(AppModule, { cors: false });
 
       try {
-        const response = await app.dispatch(new Request('https://runtime.test/headers', {
-          headers: {
-            'X-REQUEST-ID': 'req-portability',
-          },
-        }));
+        const response = await app.dispatch(
+          new Request('https://runtime.test/headers', {
+            headers: {
+              'X-REQUEST-ID': 'req-portability',
+            },
+          }),
+        );
 
         expect(response.status).toBe(200);
         expect(response.headers.get('vary')).toBe('*');
@@ -390,23 +386,31 @@ function registerWebRuntimeStaticAssetsPortabilitySuite(
       defineModule(StaticAssetsModule, {});
       const app = await bootstrap(StaticAssetsModule, {
         cors: false,
-        middleware: [createStaticAssetsMiddleware({
-          source,
-        })],
+        middleware: [
+          createStaticAssetsMiddleware({
+            source,
+          }),
+        ],
       });
 
       try {
         const [full, head, notModified, ranged, missing] = await Promise.all([
-          app.dispatch(new Request('https://runtime.test/app.js', {
-            headers: { 'accept-encoding': 'br' },
-          })),
+          app.dispatch(
+            new Request('https://runtime.test/app.js', {
+              headers: { 'accept-encoding': 'br' },
+            }),
+          ),
           app.dispatch(new Request('https://runtime.test/app.js', { method: 'HEAD' })),
-          app.dispatch(new Request('https://runtime.test/app.js', {
-            headers: { 'if-none-match': '"identity-v1"' },
-          })),
-          app.dispatch(new Request('https://runtime.test/app.js', {
-            headers: { range: 'bytes=1-2' },
-          })),
+          app.dispatch(
+            new Request('https://runtime.test/app.js', {
+              headers: { 'if-none-match': '"identity-v1"' },
+            }),
+          ),
+          app.dispatch(
+            new Request('https://runtime.test/app.js', {
+              headers: { range: 'bytes=1-2' },
+            }),
+          ),
           app.dispatch(new Request('https://runtime.test/missing.js')),
         ]);
 
@@ -441,10 +445,14 @@ registerWebRuntimePortabilitySuite(
     name: 'bun',
   }),
 );
-registerWebRuntimeHeaderHelperPortabilitySuite('bun', async (rootModule, options) =>
-  await createBunPortabilityApp(rootModule, options));
-registerWebRuntimeStaticAssetsPortabilitySuite('bun', async (rootModule, options) =>
-  await createBunPortabilityApp(rootModule, options));
+registerWebRuntimeHeaderHelperPortabilitySuite(
+  'bun',
+  async (rootModule, options) => await createBunPortabilityApp(rootModule, options),
+);
+registerWebRuntimeStaticAssetsPortabilitySuite(
+  'bun',
+  async (rootModule, options) => await createBunPortabilityApp(rootModule, options),
+);
 
 describe('bun web runtime adapter cleanup', () => {
   it('restores mocked Bun when bootstrap throws before listen', async () => {
@@ -540,14 +548,12 @@ registerWebRuntimeStaticAssetsPortabilitySuite('cloudflare-workers', async (root
 });
 
 // Test-local setup uses only public APIs and remains outside shipped artifacts.
-type BunTestApplicationOptions = Omit<FixtureRuntime.CreateApplicationOptions, 'adapter'> & FixtureBunPlatform.BunAdapterOptions & {
-  shutdownSignals?: false | readonly FixtureBunPlatform.BunShutdownSignal[];
-};
+type BunTestApplicationOptions = Omit<FixtureRuntime.CreateApplicationOptions, 'adapter'> &
+  FixtureBunPlatform.BunAdapterOptions & {
+    shutdownSignals?: false | readonly FixtureBunPlatform.BunShutdownSignal[];
+  };
 
-function createBunTestApplication(
-  rootModule: FixtureRuntime.ModuleType,
-  options: BunTestApplicationOptions = {},
-) {
+function createBunTestApplication(rootModule: FixtureRuntime.ModuleType, options: BunTestApplicationOptions = {}) {
   return FixtureRuntime.FluoFactory.create(rootModule, {
     ...options,
     adapter: FixtureBunPlatform.BunHttpApplicationAdapter.create(options),

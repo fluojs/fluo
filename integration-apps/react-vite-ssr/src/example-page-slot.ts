@@ -5,13 +5,20 @@ import { createElement, type ReactNode } from 'react';
 export function ExamplePageSlot({
   destination,
   page,
-}: { readonly destination: ReactNode | null; readonly page: ReactNode }) {
+}: {
+  readonly destination: ReactNode | null;
+  readonly page: ReactNode;
+}) {
   const route = useRouterState();
   return createElement(ReactNavigationExperience, {
     destination,
     page,
     ...(route.searchParams.get('throwFallback') === 'true'
-      ? { renderError: () => { throw new Error('Example page error view failed'); } }
+      ? {
+          renderError: () => {
+            throw new Error('Example page error view failed');
+          },
+        }
       : {}),
   });
 }

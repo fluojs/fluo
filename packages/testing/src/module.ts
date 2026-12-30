@@ -11,11 +11,7 @@ import {
   type Provider,
 } from '@fluojs/di';
 import { resolveMultiContribution } from '@fluojs/di/internal';
-import type {
-  BootstrapModuleOptions,
-  BootstrapResult,
-  ModuleType,
-} from '@fluojs/runtime';
+import type { BootstrapModuleOptions, BootstrapResult, ModuleType } from '@fluojs/runtime';
 import { bootstrapModule, FluoFactory } from '@fluojs/runtime';
 import {
   createRequestBuilder,
@@ -137,7 +133,10 @@ interface SyncResolver {
 
 type LifecycleHookName = 'onModuleInit' | 'onApplicationBootstrap';
 
-function hasLifecycleHook(value: unknown, hookName: LifecycleHookName): value is Record<LifecycleHookName, () => MaybePromise<void>> {
+function hasLifecycleHook(
+  value: unknown,
+  hookName: LifecycleHookName,
+): value is Record<LifecycleHookName, () => MaybePromise<void>> {
   return (
     (typeof value === 'object' || typeof value === 'function') &&
     value !== null &&
@@ -170,12 +169,17 @@ function isSingletonLifecycleProvider(provider: NormalizedProvider): boolean {
     return false;
   }
 
-  return provider.type === 'class'
-    || provider.type === 'factory'
-    || (provider.type === 'value' && hasAnyBootstrapLifecycleHook(provider.useValue));
+  return (
+    provider.type === 'class' ||
+    provider.type === 'factory' ||
+    (provider.type === 'value' && hasAnyBootstrapLifecycleHook(provider.useValue))
+  );
 }
 
-async function resolveTestingLifecycleInstances(bootstrapped: BootstrapResult, overrides: readonly Provider[] = []): Promise<unknown[]> {
+async function resolveTestingLifecycleInstances(
+  bootstrapped: BootstrapResult,
+  overrides: readonly Provider[] = [],
+): Promise<unknown[]> {
   const lifecycleProviders = [
     ...bootstrapped.effectiveProviders.runtimeProviders,
     ...bootstrapped.effectiveProviders.moduleProviders,
@@ -224,7 +228,10 @@ async function resolveTestingLifecycleInstances(bootstrapped: BootstrapResult, o
   return instances;
 }
 
-async function runTestingBootstrapLifecycle(bootstrapped: BootstrapResult, overrides: readonly Provider[] = []): Promise<void> {
+async function runTestingBootstrapLifecycle(
+  bootstrapped: BootstrapResult,
+  overrides: readonly Provider[] = [],
+): Promise<void> {
   const instances = await resolveTestingLifecycleInstances(bootstrapped, overrides);
 
   for (const instance of instances) {
@@ -298,7 +305,9 @@ function providerGraphIsSyncResolvable(state: SyncResolverState, token: Token, v
       }
 
       if (candidate.type === 'existing') {
-        return candidate.useExisting !== undefined && providerGraphIsSyncResolvable(state, candidate.useExisting, visited);
+        return (
+          candidate.useExisting !== undefined && providerGraphIsSyncResolvable(state, candidate.useExisting, visited)
+        );
       }
 
       return candidate.inject.every((entry) => {
@@ -342,7 +351,10 @@ function providerGraphForProviderIsSyncResolvable(
   });
 }
 
-function resolveSyncDependency(entry: Token | ForwardRefToken | OptionalInjectToken, state: SyncResolverState): unknown {
+function resolveSyncDependency(
+  entry: Token | ForwardRefToken | OptionalInjectToken,
+  state: SyncResolverState,
+): unknown {
   if (isOptionalToken(entry)) {
     if (!hasToken(state, entry.token)) {
       return undefined;
@@ -688,7 +700,9 @@ class DefaultTestingModuleBuilder implements TestingModuleBuilder {
 
         if (errors.length > 0) {
           const summary = errors
-            .map(({ token, error }) => `  - ${String(token)}: ${error instanceof Error ? error.message : String(error)}`)
+            .map(
+              ({ token, error }) => `  - ${String(token)}: ${error instanceof Error ? error.message : String(error)}`,
+            )
             .join('\n');
 
           throw new Error(`Failed to resolve ${errors.length} of ${tokens.length} tokens:\n${summary}`);
@@ -733,7 +747,7 @@ class DefaultTestingModuleBuilder implements TestingModuleBuilder {
 export class Test {
   /**
    * Creates a builder for an isolated testing module graph.
- *
+   *
    * @param options Testing module bootstrap options.
    * @returns A builder that compiles the requested module graph.
    */

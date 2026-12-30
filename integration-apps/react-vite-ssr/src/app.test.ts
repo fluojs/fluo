@@ -6,7 +6,14 @@ import { Inject, Module, Scope } from '@fluojs/core';
 import { Controller, Get, type RequestContext } from '@fluojs/http';
 import { FastifyHttpApplicationAdapter } from '@fluojs/platform-fastify';
 import { FluoFactory } from '@fluojs/runtime';
-import { Path, ReactModule, Router, createReactPageCatalog, createReactServerEntry, renderReactResponse } from '@fluojs/react';
+import {
+  Path,
+  ReactModule,
+  Router,
+  createReactPageCatalog,
+  createReactServerEntry,
+  renderReactResponse,
+} from '@fluojs/react';
 import { Test } from '@fluojs/testing';
 import { Suspense, createElement, use } from 'react';
 import { describe, expect, it } from 'vitest';
@@ -105,22 +112,32 @@ describe('react-vite-ssr example', () => {
             presentation: createReactViteExamplePresentation({
               ...VITE_MANIFEST,
               'src/navigation-catalog.ts': {
-                file: 'navigation-catalog-hash.js', isDynamicEntry: true, src: 'src/navigation-catalog.ts',
+                file: 'navigation-catalog-hash.js',
+                isDynamicEntry: true,
+                src: 'src/navigation-catalog.ts',
               },
             }),
-            catalogControl: (event) => { events.push(event); },
+            catalogControl: (event) => {
+              events.push(event);
+            },
           });
           const adapter = FastifyHttpApplicationAdapter.create({
-            host: '127.0.0.1', port: 0,
+            host: '127.0.0.1',
+            port: 0,
             configureFastify(server) {
-              server.addContentTypeParser('application/x-www-form-urlencoded', { parseAs: 'string' }, (_request, body, done) => {
-                const fields: Record<string, string | string[]> = Object.create(null);
-                for (const [name, value] of new URLSearchParams(String(body))) {
-                  const prior = fields[name];
-                  fields[name] = prior === undefined ? value : Array.isArray(prior) ? [...prior, value] : [prior, value];
-                }
-                done(null, fields);
-              });
+              server.addContentTypeParser(
+                'application/x-www-form-urlencoded',
+                { parseAs: 'string' },
+                (_request, body, done) => {
+                  const fields: Record<string, string | string[]> = Object.create(null);
+                  for (const [name, value] of new URLSearchParams(String(body))) {
+                    const prior = fields[name];
+                    fields[name] =
+                      prior === undefined ? value : Array.isArray(prior) ? [...prior, value] : [prior, value];
+                  }
+                  done(null, fields);
+                },
+              );
             },
           });
           const app = await FluoFactory.create(AppModule, { ...AppModule.applicationOptions, adapter });
@@ -128,7 +145,8 @@ describe('react-vite-ssr example', () => {
             defer(() => app.close());
             await app.listen();
             const address = (adapter.getServer() as { address: () => AddressInfo | string | null }).address();
-            if (typeof address !== 'object' || address === null) throw new TypeError('Expected a bound Fastify listener.');
+            if (typeof address !== 'object' || address === null)
+              throw new TypeError('Expected a bound Fastify listener.');
             const origin = `http://127.0.0.1:${address.port}`;
             const cookie = 'catalogSession=a; catalogAccess=allowed; csrf=catalog-demo-token';
             const read = async () => {
@@ -139,12 +157,17 @@ describe('react-vite-ssr example', () => {
               return response.json();
             };
             const before = await read();
-            const path = operation === 'create' ? '/catalog/session/products/create'
-              : `/catalog/session/products/sku-42/${operation}`;
+            const path =
+              operation === 'create'
+                ? '/catalog/session/products/create'
+                : `/catalog/session/products/sku-42/${operation}`;
             const body = new URLSearchParams(operation === 'delete' ? {} : { display_name: 'CSRF protected product' });
             if (token === 'tampered') body.set('csrf', 'tampered-token');
-            const headers = { cookie, origin, Accept: transport === 'negotiated'
-              ? 'application/vnd.fluo.form+json;v=1' : 'text/html' };
+            const headers = {
+              cookie,
+              origin,
+              Accept: transport === 'negotiated' ? 'application/vnd.fluo.form+json;v=1' : 'text/html',
+            };
             const start = events.length;
 
             const rejected = await fetch(`${origin}${path}`, { method: 'POST', headers, body, redirect: 'manual' });
@@ -182,25 +205,32 @@ describe('react-vite-ssr example', () => {
     const AppModule = createReactViteExampleModule({
       clientDirectory: new URL('../dist/client/', import.meta.url),
       presentation: createReactViteExamplePresentation(VITE_MANIFEST),
-      catalogControl: (event) => { events.push(event); },
+      catalogControl: (event) => {
+        events.push(event);
+      },
     });
     const app = await Test.createApp({ rootModule: AppModule, ...AppModule.applicationOptions });
     await withCleanup(async (defer) => {
       defer(() => app.close());
 
       // When: the test adapter passes a blank path segment to the real dispatcher.
-      const response = await app.request('GET', '/catalog/session/products/ ', {
-        cookies: { catalogSession: 'a', catalogAccess: 'allowed' },
-      }).send();
+      const response = await app
+        .request('GET', '/catalog/session/products/ ', {
+          cookies: { catalogSession: 'a', catalogAccess: 'allowed' },
+        })
+        .send();
 
       // Then: a field-level validation failure is distinct from a route or product miss.
       const guard = events.find((event) => event.phase === 'guard');
       expect(guard).toMatchObject({ matched: 'authenticatedDetail' });
       expect(response.status).toBe(400);
-      expect(response.body).toMatchObject({ error: {
-        code: 'BAD_REQUEST', status: 400,
-        details: [expect.objectContaining({ field: 'sku', source: 'path' })],
-      } });
+      expect(response.body).toMatchObject({
+        error: {
+          code: 'BAD_REQUEST',
+          status: 400,
+          details: [expect.objectContaining({ field: 'sku', source: 'path' })],
+        },
+      });
       expect(events.some((event) => event.phase === 'handler' || event.phase === 'commit')).toBe(false);
       expect(events.filter((event) => event.phase === 'cleanup')).toEqual([
         expect.objectContaining({ scope: guard?.scope, matched: 'authenticatedDetail' }),
@@ -221,40 +251,66 @@ describe('react-vite-ssr example', () => {
       presentation: createReactViteExamplePresentation({
         ...VITE_MANIFEST,
         'src/navigation-catalog.ts': {
-          file: 'navigation-catalog-hash.js', isDynamicEntry: true, src: 'src/navigation-catalog.ts',
+          file: 'navigation-catalog-hash.js',
+          isDynamicEntry: true,
+          src: 'src/navigation-catalog.ts',
         },
       }),
-      catalogControl: (event) => { events.push(event); },
+      catalogControl: (event) => {
+        events.push(event);
+      },
     });
     const app = await Test.createApp({ rootModule: AppModule, ...AppModule.applicationOptions });
     await withCleanup(async (defer) => {
       defer(() => app.close());
       const cookies = { catalogSession: 'a', catalogAccess: 'allowed', csrf: 'catalog-demo-token' };
       if (create) {
-        const created = await app.request('POST', '/catalog/session/products/create', { cookies })
-          .header('host', 'localhost:3000').header('origin', 'http://localhost:3000')
+        const created = await app
+          .request('POST', '/catalog/session/products/create', { cookies })
+          .header('host', 'localhost:3000')
+          .header('origin', 'http://localhost:3000')
           .header('Accept', 'application/vnd.fluo.form+json;v=1')
-          .body({ display_name: name, csrf: 'catalog-demo-token' }).send();
+          .body({ display_name: name, csrf: 'catalog-demo-token' })
+          .send();
         expect(created.status).toBe(200);
       }
       events.length = 0;
 
       // When: the detail request traverses ordinary DTO binding, guards and interceptors.
-      const response = await app.request('GET', `/catalog/session/products/${sku}`, { cookies })
-        .header('Accept', 'application/vnd.fluo.react-navigation+json;v=2').send();
+      const response = await app
+        .request('GET', `/catalog/session/products/${sku}`, { cookies })
+        .header('Accept', 'application/vnd.fluo.react-navigation+json;v=2')
+        .send();
 
       // Then: existing product data or domain NotFound remains distinct from validation.
       expect(response.status).toBe(status);
       if (status === 200) {
-        expect(response.body).toMatchObject({ destination: { props: {
-          products: [{ sku, name }], selected: sku, authenticatedCrud: true, sessionIdentity: 'a',
-        } } });
+        expect(response.body).toMatchObject({
+          destination: {
+            props: {
+              products: [{ sku, name }],
+              selected: sku,
+              authenticatedCrud: true,
+              sessionIdentity: 'a',
+            },
+          },
+        });
       } else {
         expect(response.body).toMatchObject({ error: { code: 'NOT_FOUND', status: 404 } });
       }
       expect(response.headers['X-Catalog-Interceptor']).toBe('approved');
-      expect(events.map((event) => event.phase)).toEqual(['middleware', 'guard', 'interceptor', 'dto', 'handler', 'cleanup']);
-      expect(events.find((event) => event.phase === 'dto')).toMatchObject({ dto: true, matched: 'authenticatedDetail' });
+      expect(events.map((event) => event.phase)).toEqual([
+        'middleware',
+        'guard',
+        'interceptor',
+        'dto',
+        'handler',
+        'cleanup',
+      ]);
+      expect(events.find((event) => event.phase === 'dto')).toMatchObject({
+        dto: true,
+        matched: 'authenticatedDetail',
+      });
       expect(new Set(events.map((event) => event.scope)).size).toBe(1);
     });
   });
@@ -268,7 +324,9 @@ describe('react-vite-ssr example', () => {
     const AppModule = createReactViteExampleModule({
       clientDirectory: new URL('../dist/client/', import.meta.url),
       presentation: createReactViteExamplePresentation(VITE_MANIFEST),
-      catalogControl: (event) => { events.push(event); },
+      catalogControl: (event) => {
+        events.push(event);
+      },
     });
     const app = await Test.createApp({ rootModule: AppModule, ...AppModule.applicationOptions });
     await withCleanup(async (defer) => {
@@ -292,24 +350,34 @@ describe('react-vite-ssr example', () => {
       presentation: createReactViteExamplePresentation({
         ...VITE_MANIFEST,
         'src/navigation-catalog.ts': {
-          file: 'navigation-catalog-hash.js', isDynamicEntry: true, src: 'src/navigation-catalog.ts',
+          file: 'navigation-catalog-hash.js',
+          isDynamicEntry: true,
+          src: 'src/navigation-catalog.ts',
         },
       }),
-      catalogControl: (event) => { events.push(event); },
+      catalogControl: (event) => {
+        events.push(event);
+      },
     });
     const app = await Test.createApp({ rootModule: AppModule, ...AppModule.applicationOptions });
     await withCleanup(async (defer) => {
       defer(() => app.close());
       const cookies = { catalogSession: 'a', catalogAccess: 'allowed', csrf: 'catalog-demo-token' };
-      const write = (path: string, name: string) => app.request('POST', path, { cookies })
-        .header('host', 'localhost:3000').header('origin', 'http://localhost:3000')
-        .header('Accept', 'application/vnd.fluo.form+json;v=1')
-        .body({ display_name: name, csrf: 'catalog-demo-token' }).send();
+      const write = (path: string, name: string) =>
+        app
+          .request('POST', path, { cookies })
+          .header('host', 'localhost:3000')
+          .header('origin', 'http://localhost:3000')
+          .header('Accept', 'application/vnd.fluo.form+json;v=1')
+          .body({ display_name: name, csrf: 'catalog-demo-token' })
+          .send();
 
       const anonymous = await app.request('GET', '/catalog/session/products').send();
-      const forbidden = await app.request('GET', '/catalog/session/products', {
-        cookies: { ...cookies, catalogAccess: 'forbidden' },
-      }).send();
+      const forbidden = await app
+        .request('GET', '/catalog/session/products', {
+          cookies: { ...cookies, catalogAccess: 'forbidden' },
+        })
+        .send();
       const invalid = await write('/catalog/session/products/create', 'x');
       const created = await write('/catalog/session/products/create', 'Private product');
 
@@ -317,25 +385,46 @@ describe('react-vite-ssr example', () => {
       expect(forbidden.status).toBe(403);
       expect(invalid.status).toBe(400);
       expect(created.status).toBe(200);
-      expect(created.body).toMatchObject({ outcome: 'saved', destination: '/catalog/session/products/item-1',
-        data: { sku: 'item-1', name: 'Private product' } });
+      expect(created.body).toMatchObject({
+        outcome: 'saved',
+        destination: '/catalog/session/products/item-1',
+        data: { sku: 'item-1', name: 'Private product' },
+      });
       expect((await app.request('GET', '/catalog/item-1').send()).status).toBe(404);
-      const publicList = await app.request('GET', '/catalog')
-        .header('Accept', 'application/vnd.fluo.react-navigation+json;v=2').send();
-      expect(publicList.body).toMatchObject({ destination: { props: {
-        products: [{ sku: 'sku-42', name: 'Seeded product' }],
-      } } });
+      const publicList = await app
+        .request('GET', '/catalog')
+        .header('Accept', 'application/vnd.fluo.react-navigation+json;v=2')
+        .send();
+      expect(publicList.body).toMatchObject({
+        destination: {
+          props: {
+            products: [{ sku: 'sku-42', name: 'Seeded product' }],
+          },
+        },
+      });
       const updated = await write('/catalog/session/products/item-1/update', 'Corrected product');
       expect(updated.body).toMatchObject({ outcome: 'saved', followUp: 'refresh' });
-      const read = await app.request('GET', '/catalog/session/products', { cookies })
-        .query('q', 'Corrected').header('Accept', 'application/vnd.fluo.react-navigation+json;v=2').send();
-      expect(read.body).toMatchObject({ destination: { props: {
-        authenticatedCrud: true, sessionIdentity: 'a', products: [{ sku: 'item-1', name: 'Corrected product' }],
-      } } });
-      const removed = await app.request('POST', '/catalog/session/products/item-1/delete', { cookies })
-        .header('host', 'localhost:3000').header('origin', 'http://localhost:3000')
+      const read = await app
+        .request('GET', '/catalog/session/products', { cookies })
+        .query('q', 'Corrected')
+        .header('Accept', 'application/vnd.fluo.react-navigation+json;v=2')
+        .send();
+      expect(read.body).toMatchObject({
+        destination: {
+          props: {
+            authenticatedCrud: true,
+            sessionIdentity: 'a',
+            products: [{ sku: 'item-1', name: 'Corrected product' }],
+          },
+        },
+      });
+      const removed = await app
+        .request('POST', '/catalog/session/products/item-1/delete', { cookies })
+        .header('host', 'localhost:3000')
+        .header('origin', 'http://localhost:3000')
         .header('Accept', 'application/vnd.fluo.form+json;v=1')
-        .body({ csrf: 'catalog-demo-token' }).send();
+        .body({ csrf: 'catalog-demo-token' })
+        .send();
       expect(removed.body).toMatchObject({ outcome: 'saved', destination: '/catalog/session/products' });
       expect((await app.request('GET', '/catalog/session/products/item-1', { cookies }).send()).status).toBe(404);
       const commits = events.filter((event) => event.phase === 'commit');
@@ -361,11 +450,22 @@ describe('react-vite-ssr example', () => {
     class ShellRouter {
       @Path('/')
       show() {
-        return createReactServerEntry(createElement('html', null,
-          createElement('body', null,
-            createElement('h1', null, 'Shell received'),
-            createElement(Suspense, { fallback: createElement('p', null, 'Descendant pending') },
-              createElement(Descendant)))));
+        return createReactServerEntry(
+          createElement(
+            'html',
+            null,
+            createElement(
+              'body',
+              null,
+              createElement('h1', null, 'Shell received'),
+              createElement(
+                Suspense,
+                { fallback: createElement('p', null, 'Descendant pending') },
+                createElement(Descendant),
+              ),
+            ),
+          ),
+        );
       }
     }
 
@@ -448,10 +548,22 @@ describe('react-vite-ssr example', () => {
     class ProxyRouter {
       @Path('/')
       show() {
-        return createReactServerEntry(createElement('html', null,
-          createElement('body', null, createElement('h1', null, 'Early proxy shell'),
-            createElement(Suspense, { fallback: createElement('p', null, 'Pending proxy descendant') },
-              createElement(Descendant)))));
+        return createReactServerEntry(
+          createElement(
+            'html',
+            null,
+            createElement(
+              'body',
+              null,
+              createElement('h1', null, 'Early proxy shell'),
+              createElement(
+                Suspense,
+                { fallback: createElement('p', null, 'Pending proxy descendant') },
+                createElement(Descendant),
+              ),
+            ),
+          ),
+        );
       }
     }
     @Module({ imports: [ReactModule.forRoot({ controllers: [ProxyRouter] })] })
@@ -460,7 +572,8 @@ describe('react-vite-ssr example', () => {
     const app = await FluoFactory.create(ProxyModule, { adapter });
     await app.listen();
     const upstreamAddress = (adapter.getServer() as { address: () => AddressInfo | string | null }).address();
-    if (typeof upstreamAddress !== 'object' || upstreamAddress === null) throw new TypeError('Expected an upstream listener.');
+    if (typeof upstreamAddress !== 'object' || upstreamAddress === null)
+      throw new TypeError('Expected an upstream listener.');
     const streamingUpstreamData = deferred<void>();
     const bufferedUpstreamData = deferred<void>();
     const streaming = createServer((_request, downstream) => {
@@ -490,12 +603,19 @@ describe('react-vite-ssr example', () => {
       });
       upstream.end();
     });
-    await Promise.all([new Promise<void>((resolve) => streaming.listen(0, '127.0.0.1', resolve)),
-      new Promise<void>((resolve) => buffered.listen(0, '127.0.0.1', resolve))]);
+    await Promise.all([
+      new Promise<void>((resolve) => streaming.listen(0, '127.0.0.1', resolve)),
+      new Promise<void>((resolve) => buffered.listen(0, '127.0.0.1', resolve)),
+    ]);
     const streamingAddress = streaming.address();
     const bufferedAddress = buffered.address();
-    if (typeof streamingAddress !== 'object' || streamingAddress === null
-      || typeof bufferedAddress !== 'object' || bufferedAddress === null) throw new TypeError('Expected proxy listeners.');
+    if (
+      typeof streamingAddress !== 'object' ||
+      streamingAddress === null ||
+      typeof bufferedAddress !== 'object' ||
+      bufferedAddress === null
+    )
+      throw new TypeError('Expected proxy listeners.');
     const streamedFirstHtml = deferred<string>();
     const streamedComplete = deferred<string>();
     const streamedClient = requestHttp({ host: '127.0.0.1', port: streamingAddress.port, path: '/' });
@@ -529,7 +649,10 @@ describe('react-vite-ssr example', () => {
       // When: the streaming client receives compressed bytes before releasing the descendant.
       const first = await bounded(streamedFirstHtml.promise, 'streaming proxy first decoded shell byte');
       expect(first).toContain('Early proxy shell');
-      await bounded(Promise.all([streamingUpstreamData.promise, bufferedUpstreamData.promise]), 'both proxy upstream bytes');
+      await bounded(
+        Promise.all([streamingUpstreamData.promise, bufferedUpstreamData.promise]),
+        'both proxy upstream bytes',
+      );
       expect(gateReleased).toBe(false);
       expect(bufferedArrivedBeforeRelease).toBe(false);
       gateReleased = true;
@@ -543,8 +666,10 @@ describe('react-vite-ssr example', () => {
       gate.resolve();
       streamedClient.destroy();
       bufferedClient.destroy();
-      await Promise.all([new Promise<void>((resolve, reject) => streaming.close((error) => error ? reject(error) : resolve())),
-        new Promise<void>((resolve, reject) => buffered.close((error) => error ? reject(error) : resolve()))]);
+      await Promise.all([
+        new Promise<void>((resolve, reject) => streaming.close((error) => (error ? reject(error) : resolve()))),
+        new Promise<void>((resolve, reject) => buffered.close((error) => (error ? reject(error) : resolve()))),
+      ]);
       await app.close();
     }
   });
@@ -590,7 +715,9 @@ describe('react-vite-ssr example', () => {
           const native: unknown = Reflect.get(reply, 'raw');
           if (!(native instanceof ServerResponse)) throw new TypeError('Expected a Node Fastify response.');
           native.once('close', () => responseClosed.resolve());
-          native.on('drain', () => { drains++; });
+          native.on('drain', () => {
+            drains++;
+          });
           const sink = context.response.stream;
           if (!sink) throw new TypeError('Expected a Fastify streaming response.');
           const write = sink.write.bind(sink);
@@ -605,27 +732,30 @@ describe('react-vite-ssr example', () => {
             }
             return accepted;
           };
-          const readable = new ReadableStream<Uint8Array>({
-            cancel() {
-              cancellations++;
-              releaseRead.resolve();
-              canceled.resolve();
+          const readable = new ReadableStream<Uint8Array>(
+            {
+              cancel() {
+                cancellations++;
+                releaseRead.resolve();
+                canceled.resolve();
+              },
+              async pull(controller) {
+                pulls++;
+                sourceDesiredSize = controller.desiredSize;
+                if (blockedAt === 'socket-drain') {
+                  controller.enqueue(new Uint8Array(4 * 1024 * 1024).fill(65));
+                  return;
+                }
+                if (pulls === 1) {
+                  controller.enqueue(new TextEncoder().encode('<main>first shell byte</main>'));
+                  return;
+                }
+                sourceRead.resolve();
+                await releaseRead.promise;
+              },
             },
-            async pull(controller) {
-              pulls++;
-              sourceDesiredSize = controller.desiredSize;
-              if (blockedAt === 'socket-drain') {
-                controller.enqueue(new Uint8Array(4 * 1024 * 1024).fill(65));
-                return;
-              }
-              if (pulls === 1) {
-                controller.enqueue(new TextEncoder().encode('<main>first shell byte</main>'));
-                return;
-              }
-              sourceRead.resolve();
-              await releaseRead.promise;
-            },
-          }, { highWaterMark: 0 });
+            { highWaterMark: 0 },
+          );
           const getReader = readable.getReader.bind(readable);
           Object.defineProperty(readable, 'getReader', {
             value: () => {
@@ -693,14 +823,26 @@ describe('react-vite-ssr example', () => {
           expect(pulls).toBe(1);
           expect(readCalls).toBe(readCallsAtWriteFalse);
         }
-        console.info('SLOW_SOCKET_EVIDENCE', JSON.stringify({
-          blockedAt, highWaterMark: blockedSize?.highWaterMark ?? null,
-          writableLengthAtFalse: blockedSize?.writableLength ?? null,
-          sourceChunkBytes: blockedAt === 'socket-drain' ? 4 * 1024 * 1024 : 29,
-          pulls, drains, cancellations, disposals, readerLocked: source?.locked,
-          readCalls, readCallsAtWriteFalse, maximumReadsInFlight, readsInFlight,
-          sourceHighWaterMark: 0, sourceDesiredSize,
-        }));
+        console.info(
+          'SLOW_SOCKET_EVIDENCE',
+          JSON.stringify({
+            blockedAt,
+            highWaterMark: blockedSize?.highWaterMark ?? null,
+            writableLengthAtFalse: blockedSize?.writableLength ?? null,
+            sourceChunkBytes: blockedAt === 'socket-drain' ? 4 * 1024 * 1024 : 29,
+            pulls,
+            drains,
+            cancellations,
+            disposals,
+            readerLocked: source?.locked,
+            readCalls,
+            readCallsAtWriteFalse,
+            maximumReadsInFlight,
+            readsInFlight,
+            sourceHighWaterMark: 0,
+            sourceDesiredSize,
+          }),
+        );
       } finally {
         socket.destroy();
         await app.close();
@@ -715,7 +857,9 @@ describe('react-vite-ssr example', () => {
       presentation: createReactViteExamplePresentation({
         ...VITE_MANIFEST,
         'src/navigation-catalog.ts': {
-          file: 'navigation-catalog-hash.js', isDynamicEntry: true, src: 'src/navigation-catalog.ts',
+          file: 'navigation-catalog-hash.js',
+          isDynamicEntry: true,
+          src: 'src/navigation-catalog.ts',
         },
       }),
     });
@@ -723,15 +867,23 @@ describe('react-vite-ssr example', () => {
     await withCleanup(async (defer) => {
       defer(() => app.close());
       // When: permission's destination reaches the ordinary negotiated HTTP read.
-      const response = await app.request('GET', '/catalog/search').query('q', 'Seeded product')
-        .header('Accept', 'application/vnd.fluo.react-navigation+json;v=2').send();
+      const response = await app
+        .request('GET', '/catalog/search')
+        .query('q', 'Seeded product')
+        .header('Accept', 'application/vnd.fluo.react-navigation+json;v=2')
+        .send();
       // Then: query materialization and page props belong to HTTP, not the guard.
       expect(response.status).toBe(200);
       expect(response.body).toMatchObject({
-        version: 2, params: {},
-        destination: { module: './navigation-catalog.ts', props: {
-          products: [{ sku: 'sku-42', name: 'Seeded product' }], searchQuery: 'Seeded product',
-        } },
+        version: 2,
+        params: {},
+        destination: {
+          module: './navigation-catalog.ts',
+          props: {
+            products: [{ sku: 'sku-42', name: 'Seeded product' }],
+            searchQuery: 'Seeded product',
+          },
+        },
       });
     });
   });
@@ -741,29 +893,43 @@ describe('react-vite-ssr example', () => {
     const AppModule = createReactViteExampleModule({
       clientDirectory: new URL('../dist/client/', import.meta.url),
       presentation: createReactViteExamplePresentation(VITE_MANIFEST),
-      catalogControl: (event) => { events.push(event); },
+      catalogControl: (event) => {
+        events.push(event);
+      },
     });
     const app = await Test.createApp({ rootModule: AppModule });
     await withCleanup(async (defer) => {
       defer(() => app.close());
       // When: an ordinary JSON GET and negotiated POST use the same actual datasource.
-      const read = await app.request('GET', '/catalog/background/search').query('q', 'Blue')
-        .header('accept', 'application/json').send();
-      const saved = await app.request('POST', '/catalog/background/queue/blue', {
-        cookies: { editor: 'yes', csrf: 'catalog-demo-token' },
-      })
-        .header('host', 'localhost:3000').header('origin', 'http://localhost:3000')
+      const read = await app
+        .request('GET', '/catalog/background/search')
+        .query('q', 'Blue')
+        .header('accept', 'application/json')
+        .send();
+      const saved = await app
+        .request('POST', '/catalog/background/queue/blue', {
+          cookies: { editor: 'yes', csrf: 'catalog-demo-token' },
+        })
+        .header('host', 'localhost:3000')
+        .header('origin', 'http://localhost:3000')
         .header('Accept', 'application/vnd.fluo.form+json;v=1')
-        .body({ intent: 'add', csrf: 'catalog-demo-token' }).send();
-      const unauthorized = await app.request('POST', '/catalog/background/queue/green')
+        .body({ intent: 'add', csrf: 'catalog-demo-token' })
+        .send();
+      const unauthorized = await app
+        .request('POST', '/catalog/background/queue/green')
         .header('Accept', 'application/vnd.fluo.form+json;v=1')
-        .body({ intent: 'add', csrf: 'catalog-demo-token' }).send();
+        .body({ intent: 'add', csrf: 'catalog-demo-token' })
+        .send();
       // Then: only HTTP-confirmed success exposes acknowledgement; cleanup covers the matching scopes.
       expect(read.status).toBe(200);
       expect(read.body).toEqual({ rows: [{ sku: 'blue', name: 'Blue song' }], query: 'Blue' });
       expect(saved.status).toBe(200);
-      expect(saved.body).toMatchObject({ version: 1, outcome: 'saved',
-        destination: '/catalog/background', data: { sku: 'blue', queued: true, revision: 1 } });
+      expect(saved.body).toMatchObject({
+        version: 1,
+        outcome: 'saved',
+        destination: '/catalog/background',
+        data: { sku: 'blue', queued: true, revision: 1 },
+      });
       expect(unauthorized.status).toBe(401);
       const dto = events.filter((event) => event.phase === 'dto');
       expect(dto.map((event) => event.dto)).toEqual([true, true]);
@@ -809,12 +975,14 @@ describe('react-vite-ssr example', () => {
     }
 
     @Module({
-      imports: [ReactModule.forRoot({
-        controllers: [MissingRendererRouter],
-        onDiagnostic(diagnostic) {
-          diagnostics.push(diagnostic.code);
-        },
-      })],
+      imports: [
+        ReactModule.forRoot({
+          controllers: [MissingRendererRouter],
+          onDiagnostic(diagnostic) {
+            diagnostics.push(diagnostic.code);
+          },
+        }),
+      ],
     })
     class MissingRendererModule {}
 
@@ -872,7 +1040,8 @@ describe('react-vite-ssr example', () => {
     await withCleanup(async (defer) => {
       defer(() => app.close());
       // When: the client explicitly asks for the navigation representation.
-      const response = await app.request('GET', '/products/sku-42')
+      const response = await app
+        .request('GET', '/products/sku-42')
         .query('preview', 'true')
         .header('Accept', 'application/vnd.fluo.react-navigation+json;v=2')
         .send();
@@ -913,13 +1082,19 @@ describe('react-vite-ssr example', () => {
     await withCleanup(async (defer) => {
       defer(() => app.close());
       // When: the browser negotiates an explicitly public page and restricted pages.
-      const publicResponse = await app.request('GET', '/prefetch/public-84')
-        .header('Accept', 'application/vnd.fluo.react-navigation+json;v=2').send();
-      const cookieResponse = await app.request('GET', '/prefetch/public-84')
+      const publicResponse = await app
+        .request('GET', '/prefetch/public-84')
         .header('Accept', 'application/vnd.fluo.react-navigation+json;v=2')
-        .header('cookie', 'session=alice').send();
-      const privateResponse = await app.request('GET', '/prefetch/private')
-        .header('Accept', 'application/vnd.fluo.react-navigation+json;v=2').send();
+        .send();
+      const cookieResponse = await app
+        .request('GET', '/prefetch/public-84')
+        .header('Accept', 'application/vnd.fluo.react-navigation+json;v=2')
+        .header('cookie', 'session=alice')
+        .send();
+      const privateResponse = await app
+        .request('GET', '/prefetch/private')
+        .header('Accept', 'application/vnd.fluo.react-navigation+json;v=2')
+        .send();
 
       // Then: only an anonymous, server-declared identity-independent page is reusable.
       expect(publicResponse.status).toBe(200);
@@ -948,8 +1123,8 @@ describe('react-vite-ssr example', () => {
     const app = await Test.createApp({ rootModule: AppModule });
     await withCleanup(async (defer) => {
       defer(() => app.close());
-      const navigation = (scenario: string) => app.request('GET', `/prefetch/${scenario}`)
-        .header('Accept', 'application/vnd.fluo.react-navigation+json;v=2');
+      const navigation = (scenario: string) =>
+        app.request('GET', `/prefetch/${scenario}`).header('Accept', 'application/vnd.fluo.react-navigation+json;v=2');
 
       // When: the same negotiated route runs under each policy.
       const noStore = await navigation('no-store').send();
@@ -985,10 +1160,15 @@ describe('react-vite-ssr example', () => {
       defer(() => app.close());
 
       // When: each route receives a direct GET and a negotiated browser request.
-      for (const [path, heading] of [['/admin/qr', 'Admin QR'], ['/admin/songs', 'Admin songs']]) {
+      for (const [path, heading] of [
+        ['/admin/qr', 'Admin QR'],
+        ['/admin/songs', 'Admin songs'],
+      ]) {
         const document = await app.request('GET', path).send();
-        const navigation = await app.request('GET', path)
-          .header('Accept', 'application/vnd.fluo.react-navigation+json;v=2').send();
+        const navigation = await app
+          .request('GET', path)
+          .header('Accept', 'application/vnd.fluo.react-navigation+json;v=2')
+          .send();
 
         // Then: only HTTP chooses a page and produces the confirmed URL and module.
         expect(document.status, JSON.stringify(document.body)).toBe(200);
@@ -999,16 +1179,17 @@ describe('react-vite-ssr example', () => {
           url: path,
           params: {},
           destination: { module: './navigation-admin.ts', props: { page: path.split('/').at(-1) } },
-          metadata: path === '/admin/qr'
-            ? {
-              title: 'Admin QR',
-              meta: [{ name: 'description', content: 'QR access' }],
-              links: [{ rel: 'canonical', href: '/admin/qr' }],
-            }
-            : {
-              title: 'Admin songs',
-              meta: [{ name: 'description', content: 'Songs catalog' }],
-            },
+          metadata:
+            path === '/admin/qr'
+              ? {
+                  title: 'Admin QR',
+                  meta: [{ name: 'description', content: 'QR access' }],
+                  links: [{ rel: 'canonical', href: '/admin/qr' }],
+                }
+              : {
+                  title: 'Admin songs',
+                  meta: [{ name: 'description', content: 'Songs catalog' }],
+                },
         });
       }
     });
@@ -1025,7 +1206,8 @@ describe('react-vite-ssr example', () => {
     await withCleanup(async (defer) => {
       defer(() => app.close());
       // When: navigation reaches the server with invalid path and query values.
-      const response = await app.request('GET', '/products/x')
+      const response = await app
+        .request('GET', '/products/x')
         .query('preview', 'maybe')
         .header('Accept', 'application/vnd.fluo.react-navigation+json;v=2')
         .send();
@@ -1128,16 +1310,24 @@ describe('react-vite-ssr example', () => {
     await withCleanup(async (defer) => {
       defer(() => app.close());
       const accept = 'application/vnd.fluo.react-navigation+json;v=2';
-      const before = await app.request('GET', '/products/sku-42').query('preview', 'true')
-        .header('Accept', accept).send();
+      const before = await app
+        .request('GET', '/products/sku-42')
+        .query('preview', 'true')
+        .header('Accept', accept)
+        .send();
 
       // When: a native POST updates the backing name, then the same negotiated GET runs again.
-      const mutation = await app.request('POST', '/products/sku-42')
-        .header('x-example-user', 'catalog-editor').body({ name: 'Fresh catalog name' }).send();
-      const after = await app.request('GET', '/products/sku-42').query('preview', 'true')
-        .header('Accept', accept).send();
-      const invalid = await app.request('GET', '/products/x').query('preview', 'true')
-        .header('Accept', accept).send();
+      const mutation = await app
+        .request('POST', '/products/sku-42')
+        .header('x-example-user', 'catalog-editor')
+        .body({ name: 'Fresh catalog name' })
+        .send();
+      const after = await app
+        .request('GET', '/products/sku-42')
+        .query('preview', 'true')
+        .header('Accept', accept)
+        .send();
+      const invalid = await app.request('GET', '/products/x').query('preview', 'true').header('Accept', accept).send();
       const document = await app.request('GET', '/products/sku-42').query('preview', 'true').send();
 
       // Then: each request passes HTTP DTO, guard, interceptor and a new request scope.

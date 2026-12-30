@@ -43,21 +43,27 @@ export function createPrefetchPageRouter(presentation: () => ReactViteExamplePre
       const visit = (this.visits.get(scenario) ?? 0) + 1;
       this.visits.set(scenario, visit);
       const productName = `Prefetch ${scenario} visit ${visit}`;
-      return ReactNavigationPage.create(createElement(ProductDocument, {
-        preview: false,
-        productName,
-        routeParams: context.request.params,
-        routeUrl: context.request.url,
-        saved: false,
-        sku: scenario,
-        stylesheets,
-      }), {
-        module: './navigation-product.ts',
-        props: { preview: false, productName, sku: scenario },
-      }, scenario.startsWith('public-') || scenario === 'no-store'
-        || scenario === 'set-cookie' || scenario === 'vary-cookie'
-        ? { prefetch: 'public' }
-        : undefined);
+      return ReactNavigationPage.create(
+        createElement(ProductDocument, {
+          preview: false,
+          productName,
+          routeParams: context.request.params,
+          routeUrl: context.request.url,
+          saved: false,
+          sku: scenario,
+          stylesheets,
+        }),
+        {
+          module: './navigation-product.ts',
+          props: { preview: false, productName, sku: scenario },
+        },
+        scenario.startsWith('public-') ||
+          scenario === 'no-store' ||
+          scenario === 'set-cookie' ||
+          scenario === 'vary-cookie'
+          ? { prefetch: 'public' }
+          : undefined,
+      );
     }
   }
 

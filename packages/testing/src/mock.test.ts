@@ -65,17 +65,33 @@ describe('mock factory contracts', () => {
     const getter = vi.fn();
     const symbol = Symbol('method');
     class Base {
-      inherited() { return 'base'; }
-      toString() { return 'base'; }
-      [symbol]() { return 1; }
+      inherited() {
+        return 'base';
+      }
+      toString() {
+        return 'base';
+      }
+      [symbol]() {
+        return 1;
+      }
     }
     class Service extends Base {
       nested = { read: () => 'real' };
       arrow = () => 'real';
-      constructor(_required: string) { super(); constructor(); }
-      get accessor() { getter(); return 'real'; }
-      method(_id: string) { return 'real'; }
-      override inherited() { return 'child'; }
+      constructor(_required: string) {
+        super();
+        constructor();
+      }
+      get accessor() {
+        getter();
+        return 'real';
+      }
+      method(_id: string) {
+        return 'real';
+      }
+      override inherited() {
+        return 'child';
+      }
     }
     const mock = PrototypeMock.create(Service);
     expect(constructor).not.toHaveBeenCalled();
@@ -97,9 +113,17 @@ describe('mock factory contracts', () => {
   });
 
   it('does not resurrect base methods shadowed by a non-method descriptor', () => {
-    class Base { method() { return 'real'; } }
+    class Base {
+      method() {
+        return 'real';
+      }
+    }
     class Child extends Base {}
-    Object.defineProperty(Child.prototype, 'method', { get: () => { throw new Error('not executed'); } });
+    Object.defineProperty(Child.prototype, 'method', {
+      get: () => {
+        throw new Error('not executed');
+      },
+    });
     expect(Object.hasOwn(PrototypeMock.create(Child), 'method')).toBe(false);
   });
 

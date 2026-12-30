@@ -16,7 +16,8 @@ it('shares the singleton when the controller creates a post', async () => {
 
     // When
     const post = controller.create({
-      title: 'Module integration', content: 'One registered provider.',
+      title: 'Module integration',
+      content: 'One registered provider.',
     });
 
     // Then

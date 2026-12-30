@@ -31,14 +31,11 @@ import { AuthService } from './auth.service';
       secret: 'fluo-auth-example-secret',
     }),
     RefreshTokenModule.forRoot(),
-    HttpAuthModule.forRoot(
-      { defaultStrategy: BEARER_JWT_STRATEGY_NAME },
-      [createBearerJwtStrategyRegistration(), createRefreshTokenStrategyRegistration()],
-    ),
+    HttpAuthModule.forRoot({ defaultStrategy: BEARER_JWT_STRATEGY_NAME }, [
+      createBearerJwtStrategyRegistration(),
+      createRefreshTokenStrategyRegistration(),
+    ]),
   ],
-  providers: [
-    AuthService,
-    BearerJwtStrategy,
-  ],
+  providers: [AuthService, BearerJwtStrategy],
 })
 export class AuthModule {}

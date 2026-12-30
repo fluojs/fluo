@@ -27,13 +27,17 @@ describe('AppModule e2e', () => {
       const forbiddenHealthResult = await app.request('GET', '/health').send();
       expect(forbiddenHealthResult.status).toBe(403);
 
-      await expect(app.request('GET', '/health').header('x-health-token', 'secret-token').send()).resolves.toMatchObject({
+      await expect(
+        app.request('GET', '/health').header('x-health-token', 'secret-token').send(),
+      ).resolves.toMatchObject({
         status: 200,
       });
 
-      await expect(app.request('GET', '/ready').header('x-health-token', 'secret-token').send()).resolves.toMatchObject({
-        status: 200,
-      });
+      await expect(app.request('GET', '/ready').header('x-health-token', 'secret-token').send()).resolves.toMatchObject(
+        {
+          status: 200,
+        },
+      );
 
       const triggerResult = await app.request('GET', '/ops/jobs/trigger').send();
       expect(triggerResult.status).toBe(200);
@@ -62,7 +66,10 @@ describe('AppModule e2e', () => {
         status: 200,
       });
 
-      const firstMetricsResult = await firstApp.request('GET', '/metrics').header('x-metrics-token', 'secret-token').send();
+      const firstMetricsResult = await firstApp
+        .request('GET', '/metrics')
+        .header('x-metrics-token', 'secret-token')
+        .send();
       const firstCounterMatch = String(firstMetricsResult.body).match(/example_ops_jobs_triggered_total (\d+)/);
       expect(firstMetricsResult.status).toBe(200);
       expect(firstCounterMatch).not.toBeNull();

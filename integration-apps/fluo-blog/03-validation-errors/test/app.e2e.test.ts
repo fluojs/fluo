@@ -32,9 +32,7 @@ describe('FluoBlog request pipeline', () => {
 
       // Then
       expect(response.status).toBe(200);
-      expect(response.body).toEqual([
-        { id: '1', title: 'Hello, Fluo!', content: 'My first post.' },
-      ]);
+      expect(response.body).toEqual([{ id: '1', title: 'Hello, Fluo!', content: 'My first post.' }]);
     });
   });
 
@@ -44,7 +42,8 @@ describe('FluoBlog request pipeline', () => {
     await withCleanup(async (defer) => {
       defer(() => app.close());
       // When
-      const response = await app.request('POST', '/posts')
+      const response = await app
+        .request('POST', '/posts')
         .body({ title: 'Learning Fluo', content: 'Explicit modules and DI.' })
         .send();
 
@@ -120,9 +119,7 @@ describe('FluoBlog request pipeline', () => {
 
       // Then
       expect(response.status).toBe(200);
-      expect(response.body).toEqual([
-        { id: '1', title: 'Hello, Fluo!', content: 'My first post.' },
-      ]);
+      expect(response.body).toEqual([{ id: '1', title: 'Hello, Fluo!', content: 'My first post.' }]);
     });
   });
 
@@ -131,9 +128,7 @@ describe('FluoBlog request pipeline', () => {
     const app = await Test.createApp({ rootModule: AppModule });
     await withCleanup(async (defer) => {
       defer(() => app.close());
-      await app.request('POST', '/posts')
-        .body({ title: 'Learning Fluo', content: 'Explicit modules and DI.' })
-        .send();
+      await app.request('POST', '/posts').body({ title: 'Learning Fluo', content: 'Explicit modules and DI.' }).send();
 
       // When
       const response = await app.request('GET', '/posts/2').send();
@@ -141,7 +136,9 @@ describe('FluoBlog request pipeline', () => {
       // Then
       expect(response.status).toBe(200);
       expect(response.body).toEqual({
-        id: '2', title: 'Learning Fluo', content: 'Explicit modules and DI.',
+        id: '2',
+        title: 'Learning Fluo',
+        content: 'Explicit modules and DI.',
       });
     });
   });
@@ -151,9 +148,7 @@ describe('FluoBlog request pipeline', () => {
     const app = await Test.createApp({ rootModule: AppModule });
     await withCleanup(async (defer) => {
       defer(() => app.close());
-      await app.request('POST', '/posts')
-        .body({ title: 'Learning Fluo', content: 'Explicit modules and DI.' })
-        .send();
+      await app.request('POST', '/posts').body({ title: 'Learning Fluo', content: 'Explicit modules and DI.' }).send();
 
       // When
       const response = await app.request('GET', '/posts').send();
@@ -189,7 +184,8 @@ describe('FluoBlog request pipeline', () => {
     await withCleanup(async (defer) => {
       defer(() => app.close());
       // When
-      const response = await app.request('POST', '/posts')
+      const response = await app
+        .request('POST', '/posts')
         .body({ id: '999', title: 'Learning Fluo', content: 'Explicit fields.', admin: true })
         .send();
 
@@ -213,9 +209,7 @@ describe('FluoBlog request pipeline', () => {
     const first = await Test.createApp({ rootModule: AppModule });
     await withCleanup(async (defer) => {
       defer(() => first.close());
-      await first.request('POST', '/posts')
-        .body({ title: 'First application', content: 'Not persisted.' })
-        .send();
+      await first.request('POST', '/posts').body({ title: 'First application', content: 'Not persisted.' }).send();
     });
     const second = await Test.createApp({ rootModule: AppModule });
     await withCleanup(async (defer) => {
@@ -224,9 +218,7 @@ describe('FluoBlog request pipeline', () => {
       const response = await second.request('GET', '/posts').send();
 
       // Then
-      expect(response.body).toEqual([
-        { id: '1', title: 'Hello, Fluo!', content: 'My first post.' },
-      ]);
+      expect(response.body).toEqual([{ id: '1', title: 'Hello, Fluo!', content: 'My first post.' }]);
     });
   });
 });

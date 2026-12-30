@@ -53,10 +53,16 @@ type _ShallowMockedMockContextPreservesCallTuples = Assert<
   IsAssignable<ShallowMocked<ShallowMockedConsumerService>['findById']['mock']['calls'], [id: string][]>
 >;
 type _RootShallowMockedPreservesVitestMockCompatibility = Assert<
-  IsAssignable<RootShallowMocked<ShallowMockedConsumerService>['findById'], Mock<(id: string) => Promise<{ id: string }>>>
+  IsAssignable<
+    RootShallowMocked<ShallowMockedConsumerService>['findById'],
+    Mock<(id: string) => Promise<{ id: string }>>
+  >
 >;
 type _MockShallowMockedPreservesVitestMockCompatibility = Assert<
-  IsAssignable<MockShallowMocked<ShallowMockedConsumerService>['findById'], Mock<(id: string) => Promise<{ id: string }>>>
+  IsAssignable<
+    MockShallowMocked<ShallowMockedConsumerService>['findById'],
+    Mock<(id: string) => Promise<{ id: string }>>
+  >
 >;
 type _NetworkErrorRepresentationOptionsArePublic = Assert<
   IsAssignable<
@@ -406,70 +412,72 @@ describe('@fluojs/testing surface', () => {
     expect(destroyed).toEqual(['stdin', 'stdout', 'stderr']);
   });
 
-  it('terminates descendant processes before reporting a child timeout', async () => {
-    let resolveDescendantReady: () => void = () => {};
-    let rejectDescendantReady: (error: Error) => void = () => {};
-    const descendantReadySignal = new Promise<void>((resolvePromise, rejectPromise) => {
-      resolveDescendantReady = resolvePromise;
-      rejectDescendantReady = rejectPromise;
-    });
-    let resolveDescendantExit: () => void = () => {};
-    let rejectDescendantExit: (error: Error) => void = () => {};
-    const descendantExitSignal = new Promise<void>((resolvePromise, rejectPromise) => {
-      resolveDescendantExit = resolvePromise;
-      rejectDescendantExit = rejectPromise;
-    });
-    const descendantExitServer = createServer((socket) => {
-      let readinessMessage = '';
+  it(
+    'terminates descendant processes before reporting a child timeout',
+    async () => {
+      let resolveDescendantReady: () => void = () => {};
+      let rejectDescendantReady: (error: Error) => void = () => {};
+      const descendantReadySignal = new Promise<void>((resolvePromise, rejectPromise) => {
+        resolveDescendantReady = resolvePromise;
+        rejectDescendantReady = rejectPromise;
+      });
+      let resolveDescendantExit: () => void = () => {};
+      let rejectDescendantExit: (error: Error) => void = () => {};
+      const descendantExitSignal = new Promise<void>((resolvePromise, rejectPromise) => {
+        resolveDescendantExit = resolvePromise;
+        rejectDescendantExit = rejectPromise;
+      });
+      const descendantExitServer = createServer((socket) => {
+        let readinessMessage = '';
 
-      socket.once('error', rejectDescendantReady);
-      const onReadinessData = (message: Buffer): void => {
-        readinessMessage += message.toString();
+        socket.once('error', rejectDescendantReady);
+        const onReadinessData = (message: Buffer): void => {
+          readinessMessage += message.toString();
 
-        if (!'ready\n'.startsWith(readinessMessage)) {
-          rejectDescendantReady(new Error(`Unexpected descendant readiness message: ${readinessMessage}`));
-          socket.destroy();
-          return;
+          if (!'ready\n'.startsWith(readinessMessage)) {
+            rejectDescendantReady(new Error(`Unexpected descendant readiness message: ${readinessMessage}`));
+            socket.destroy();
+            return;
+          }
+
+          if (readinessMessage === 'rea') {
+            socket.write('con');
+            return;
+          }
+
+          if (readinessMessage !== 'ready\n') {
+            return;
+          }
+
+          socket.off('data', onReadinessData);
+          socket.off('error', rejectDescendantReady);
+          socket.once('error', rejectDescendantExit);
+          socket.once('close', resolveDescendantExit);
+          socket.write('tinue\n');
+          resolveDescendantReady();
+        };
+        socket.on('data', onReadinessData);
+      });
+      descendantExitServer.once('error', rejectDescendantReady);
+      let readinessObservedBeforeTimeout = false;
+      let spawnedParent: ChildProcessWithoutNullStreams | undefined;
+      let primaryError: unknown;
+
+      try {
+        const listeningSignal = once(descendantExitServer, 'listening').then(() => undefined);
+        descendantExitServer.listen(0, '127.0.0.1');
+        await waitForSignal(
+          listeningSignal,
+          PROCESS_TERMINATION_CONFIRM_TIMEOUT_MS,
+          'Descendant readiness server did not start listening on loopback TCP.',
+        );
+        const address = descendantExitServer.address();
+
+        if (address === null || typeof address === 'string') {
+          throw new Error('Descendant readiness server did not bind to a loopback TCP port.');
         }
 
-        if (readinessMessage === 'rea') {
-          socket.write('con');
-          return;
-        }
-
-        if (readinessMessage !== 'ready\n') {
-          return;
-        }
-
-        socket.off('data', onReadinessData);
-        socket.off('error', rejectDescendantReady);
-        socket.once('error', rejectDescendantExit);
-        socket.once('close', resolveDescendantExit);
-        socket.write('tinue\n');
-        resolveDescendantReady();
-      };
-      socket.on('data', onReadinessData);
-    });
-    descendantExitServer.once('error', rejectDescendantReady);
-    let readinessObservedBeforeTimeout = false;
-    let spawnedParent: ChildProcessWithoutNullStreams | undefined;
-    let primaryError: unknown;
-
-    try {
-      const listeningSignal = once(descendantExitServer, 'listening').then(() => undefined);
-      descendantExitServer.listen(0, '127.0.0.1');
-      await waitForSignal(
-        listeningSignal,
-        PROCESS_TERMINATION_CONFIRM_TIMEOUT_MS,
-        'Descendant readiness server did not start listening on loopback TCP.',
-      );
-      const address = descendantExitServer.address();
-
-      if (address === null || typeof address === 'string') {
-        throw new Error('Descendant readiness server did not bind to a loopback TCP port.');
-      }
-
-      const descendantScript = `
+        const descendantScript = `
         const { connect } = await import('node:net');
         const socket = connect({ host: '127.0.0.1', port: ${address.port} });
         let controlMessage = '';
@@ -496,7 +504,7 @@ describe('@fluojs/testing surface', () => {
         socket.on('error', () => process.exitCode = 1);
         setInterval(() => {}, 1_000);
       `;
-      const parentScript = `
+        const parentScript = `
         const { spawn } = await import('node:child_process');
         spawn(process.execPath, ['--eval', ${JSON.stringify(descendantScript)}], {
           stdio: ['ignore', 'inherit', 'inherit'],
@@ -504,78 +512,80 @@ describe('@fluojs/testing surface', () => {
         setInterval(() => {}, 1_000);
       `;
 
-      await expect(
-        runNodeProcess(
-          ['--input-type=module', '--eval', parentScript],
-          packageRootPath,
-          DESCENDANT_PROCESS_TIMEOUT_MS,
-          async (child) => {
-            spawnedParent = child;
-            await waitForSignal(
-              descendantReadySignal,
-              PROCESS_TERMINATION_CONFIRM_TIMEOUT_MS,
-              'Descendant did not complete its loopback TCP readiness handshake.',
-            );
-            readinessObservedBeforeTimeout = true;
-          },
-        ),
-      ).rejects.toThrow('Child process timed out after 1000ms');
-      expect(readinessObservedBeforeTimeout).toBe(true);
-      await waitForSignal(
-        descendantExitSignal,
-        PROCESS_TERMINATION_CONFIRM_TIMEOUT_MS,
-        'Descendant did not close its loopback TCP connection after process-tree termination.',
-      );
-    } catch (error) {
-      primaryError = error;
-    }
-
-    const cleanupErrors: unknown[] = [];
-
-    if (spawnedParent !== undefined) {
-      try {
-        await terminateOwnedProcessTree(spawnedParent);
-      } catch (error) {
-        cleanupErrors.push(error);
-      }
-    }
-
-    if (descendantExitServer.listening) {
-      try {
+        await expect(
+          runNodeProcess(
+            ['--input-type=module', '--eval', parentScript],
+            packageRootPath,
+            DESCENDANT_PROCESS_TIMEOUT_MS,
+            async (child) => {
+              spawnedParent = child;
+              await waitForSignal(
+                descendantReadySignal,
+                PROCESS_TERMINATION_CONFIRM_TIMEOUT_MS,
+                'Descendant did not complete its loopback TCP readiness handshake.',
+              );
+              readinessObservedBeforeTimeout = true;
+            },
+          ),
+        ).rejects.toThrow('Child process timed out after 1000ms');
+        expect(readinessObservedBeforeTimeout).toBe(true);
         await waitForSignal(
-          new Promise<void>((resolvePromise, rejectPromise) => {
-            descendantExitServer.close((error) => {
-              if (error === undefined) {
-                resolvePromise();
-                return;
-              }
-
-              rejectPromise(error);
-            });
-          }),
+          descendantExitSignal,
           PROCESS_TERMINATION_CONFIRM_TIMEOUT_MS,
-          'Descendant readiness server did not close after process-tree termination.',
+          'Descendant did not close its loopback TCP connection after process-tree termination.',
         );
       } catch (error) {
-        cleanupErrors.push(error);
+        primaryError = error;
       }
-    }
 
-    if (primaryError !== undefined) {
+      const cleanupErrors: unknown[] = [];
+
+      if (spawnedParent !== undefined) {
+        try {
+          await terminateOwnedProcessTree(spawnedParent);
+        } catch (error) {
+          cleanupErrors.push(error);
+        }
+      }
+
+      if (descendantExitServer.listening) {
+        try {
+          await waitForSignal(
+            new Promise<void>((resolvePromise, rejectPromise) => {
+              descendantExitServer.close((error) => {
+                if (error === undefined) {
+                  resolvePromise();
+                  return;
+                }
+
+                rejectPromise(error);
+              });
+            }),
+            PROCESS_TERMINATION_CONFIRM_TIMEOUT_MS,
+            'Descendant readiness server did not close after process-tree termination.',
+          );
+        } catch (error) {
+          cleanupErrors.push(error);
+        }
+      }
+
+      if (primaryError !== undefined) {
+        if (cleanupErrors.length > 0) {
+          throw new AggregateError(
+            [primaryError, ...cleanupErrors],
+            'Descendant timeout regression test and fallback cleanup both failed.',
+          );
+        }
+
+        throw primaryError;
+      }
+
       if (cleanupErrors.length > 0) {
-        throw new AggregateError(
-          [primaryError, ...cleanupErrors],
-          'Descendant timeout regression test and fallback cleanup both failed.',
-        );
+        throw new AggregateError(cleanupErrors, 'Descendant timeout regression test cleanup failed.');
       }
-
-      throw primaryError;
-    }
-
-    if (cleanupErrors.length > 0) {
-      throw new AggregateError(cleanupErrors, 'Descendant timeout regression test cleanup failed.');
-    }
-  }, DESCENDANT_TIMEOUT_TEST_TIMEOUT_MS);
+    },
+    DESCENDANT_TIMEOUT_TEST_TIMEOUT_MS,
+  );
 
   it('builds published harness declarations and imports every public subpath', async () => {
     const packageJson = JSON.parse(readFileSync(packageJsonPath, 'utf8')) as {
@@ -596,10 +606,12 @@ describe('@fluojs/testing surface', () => {
     expect(readFileSync(resolve(packageRootPath, 'dist/types.d.ts'), 'utf8')).toContain('type ShallowMocked<T>');
     expect(readFileSync(resolve(packageRootPath, 'dist/mock.d.ts'), 'utf8')).toContain('./mock-types.js');
     expect(readFileSync(resolve(packageRootPath, 'dist/index.d.ts'), 'utf8')).not.toContain('TestingMockFunction');
-    expect(readFileSync(resolve(packageRootPath, 'dist/portability/http-adapter-portability.d.ts'), 'utf8'))
-      .toContain('NetworkHttpErrorRepresentationBootstrapOptions');
-    expect(readFileSync(resolve(packageRootPath, 'dist/portability/web-runtime-adapter-portability.d.ts'), 'utf8'))
-      .toContain('WebHttpErrorRepresentationBootstrapOptions');
+    expect(readFileSync(resolve(packageRootPath, 'dist/portability/http-adapter-portability.d.ts'), 'utf8')).toContain(
+      'NetworkHttpErrorRepresentationBootstrapOptions',
+    );
+    expect(
+      readFileSync(resolve(packageRootPath, 'dist/portability/web-runtime-adapter-portability.d.ts'), 'utf8'),
+    ).toContain('WebHttpErrorRepresentationBootstrapOptions');
 
     await runNodeProcess(['./base-helpers.test-fixture.mjs'], packageRootPath);
 

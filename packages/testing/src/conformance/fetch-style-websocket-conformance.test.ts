@@ -22,7 +22,9 @@ describe('fetch-style websocket conformance harness', () => {
       name: 'test-double',
     });
 
-    expect(() => harness.assertExposesRawWebSocketExpansionContract()).toThrow('must expose a fetch-style realtime capability');
+    expect(() => harness.assertExposesRawWebSocketExpansionContract()).toThrow(
+      'must expose a fetch-style realtime capability',
+    );
   });
 });
 

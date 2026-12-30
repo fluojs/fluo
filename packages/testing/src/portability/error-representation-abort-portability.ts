@@ -1,8 +1,4 @@
-import type {
-  HtmlErrorRepresentationProvider,
-  Middleware,
-  RequestObserver,
-} from '@fluojs/http';
+import type { HtmlErrorRepresentationProvider, Middleware, RequestObserver } from '@fluojs/http';
 import { defineModule, type ModuleType } from '@fluojs/runtime';
 
 import type {
@@ -22,17 +18,13 @@ type WebApp = {
 
 type NetworkHarnessOptions<TBootstrapOptions extends object, TApp extends NetworkApp> = {
   readonly bootstrap: (rootModule: ModuleType, options: TBootstrapOptions) => Promise<TApp>;
-  readonly createBootstrapOptions: (
-    options: NetworkHttpErrorRepresentationBootstrapOptions,
-  ) => TBootstrapOptions;
+  readonly createBootstrapOptions: (options: NetworkHttpErrorRepresentationBootstrapOptions) => TBootstrapOptions;
   readonly name: string;
 };
 
 type WebHarnessOptions<TBootstrapOptions extends object, TApp extends WebApp> = {
   readonly bootstrap: (rootModule: ModuleType, options: TBootstrapOptions) => Promise<TApp>;
-  readonly createBootstrapOptions: (
-    options: WebHttpErrorRepresentationBootstrapOptions,
-  ) => TBootstrapOptions;
+  readonly createBootstrapOptions: (options: WebHttpErrorRepresentationBootstrapOptions) => TBootstrapOptions;
   readonly name: string;
 };
 
@@ -136,10 +128,12 @@ function createAbortProbe(): AbortProbe {
 }
 
 function hasListenTarget(value: unknown): value is AdapterWithListenTarget {
-  return typeof value === 'object'
-    && value !== null
-    && 'getListenTarget' in value
-    && typeof value.getListenTarget === 'function';
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    'getListenTarget' in value &&
+    typeof value.getListenTarget === 'function'
+  );
 }
 
 function resolveListeningUrl(app: NetworkApp, name: string): string {
@@ -250,17 +244,16 @@ export async function assertWebHttpErrorRepresentationAbortPortability<
   TApp extends WebApp,
 >(options: WebHarnessOptions<TBootstrapOptions, TApp>): Promise<void> {
   const probe = createAbortProbe();
-  const app = await options.bootstrap(
-    createEmptyModule(),
-    options.createBootstrapOptions(probe.bootstrapOptions),
-  );
+  const app = await options.bootstrap(createEmptyModule(), options.createBootstrapOptions(probe.bootstrapOptions));
 
   await closeAfterAbortAssertion(app, options.name, async () => {
     const abortController = new AbortController();
-    const dispatch = app.dispatch(new Request('https://runtime.test/abort-error-representation', {
-      headers: { accept: 'text/html' },
-      signal: abortController.signal,
-    }));
+    const dispatch = app.dispatch(
+      new Request('https://runtime.test/abort-error-representation', {
+        headers: { accept: 'text/html' },
+        signal: abortController.signal,
+      }),
+    );
 
     await withTimeout(probe.providerStarted, options.name, 'the HTML error provider to start');
     abortController.abort();
