@@ -80,16 +80,8 @@ export interface WebRequestDispatch {
   readonly response: Promise<Response>;
 }
 
-export type {
-  MultipartFieldPart,
-  MultipartFilePart,
-  MultipartPart,
-} from './multipart.js';
-export {
-  MultipartBodyConsumedError,
-  parseMultipart,
-  parseMultipartStream,
-} from './multipart.js';
+export type { MultipartFieldPart, MultipartFilePart, MultipartPart } from './multipart.js';
+export { MultipartBodyConsumedError, parseMultipart, parseMultipartStream } from './multipart.js';
 
 interface WebFrameworkResponseStream {
   readonly closed: boolean;
@@ -282,7 +274,7 @@ class MutableWebFrameworkResponse implements WebFrameworkResponse {
         ? undefined
         : this.responseBody === undefined
           ? ''
-          : this.responseBody as unknown as BodyInit;
+          : (this.responseBody as unknown as BodyInit);
 
       this.finalizedResponse = this.streamActive
         ? new Response(this.getOrCreateResponseStream().readable, init)
@@ -397,10 +389,7 @@ export function startWebRequestDispatch({
   return {
     completion: dispatch.completion.then(() => undefined),
     response: responseReady
-      ? Promise.race([
-          responseReady,
-          dispatch.completion.then((frameworkResponse) => frameworkResponse.toResponse()),
-        ])
+      ? Promise.race([responseReady, dispatch.completion.then((frameworkResponse) => frameworkResponse.toResponse())])
       : dispatch.completion.then((frameworkResponse) => frameworkResponse.toResponse()),
   };
 }
@@ -467,62 +456,77 @@ function createDeferredWebFrameworkRequest(
   const contentType = requestHeaders.get('content-type') ?? undefined;
   const isMultipart = readPrimaryMediaType(contentType) === 'multipart/form-data';
   const hasRequestBody = request.body !== null;
-  const materializeBody = hasRequestBody || isMultipart ? createMemoizedAsyncValue(async () => {
-    if (isMultipart) {
-      const resolvedMultipartOptions = {
-        ...multipartOptions,
-        maxTotalSize: multipartOptions?.maxTotalSize ?? maxBodySize,
-      };
+  const materializeBody =
+    hasRequestBody || isMultipart
+      ? createMemoizedAsyncValue(async () => {
+          if (isMultipart) {
+            const resolvedMultipartOptions = {
+              ...multipartOptions,
+              maxTotalSize: multipartOptions?.maxTotalSize ?? maxBodySize,
+            };
 
-      if (multipartOptions?.strategy === 'stream') {
-        frameworkRequest.body = parseMultipartStream({
-          body: request.body,
-          headers: requestHeaders,
-          method,
-          signal,
-          url: request.url,
-        }, resolvedMultipartOptions);
-        return;
-      }
+            if (multipartOptions?.strategy === 'stream') {
+              frameworkRequest.body = parseMultipartStream(
+                {
+                  body: request.body,
+                  headers: requestHeaders,
+                  method,
+                  signal,
+                  url: request.url,
+                },
+                resolvedMultipartOptions,
+              );
+              return;
+            }
 
-      const materializedRequest = request.clone();
-      markMultipartBodyConsumed(request);
-      const result = await parseMultipart(createRequestWithSnapshotMetadata(
-        materializedRequest,
-        request.url,
-        method,
-        requestHeaders,
-      ), resolvedMultipartOptions);
-      frameworkRequest.body = result.fields;
-      frameworkRequest.files = result.files;
-      return;
-    }
+            const materializedRequest = request.clone();
+            markMultipartBodyConsumed(request);
+            const result = await parseMultipart(
+              createRequestWithSnapshotMetadata(materializedRequest, request.url, method, requestHeaders),
+              resolvedMultipartOptions,
+            );
+            frameworkRequest.body = result.fields;
+            frameworkRequest.files = result.files;
+            return;
+          }
 
-    validateWebRequestContentLength(bodyParser === 'default' ? request : { headers: requestHeaders }, maxBodySize);
-    if (bodyParser !== 'default') {
-      signal.throwIfAborted();
-    }
+          validateWebRequestContentLength(
+            bodyParser === 'default' ? request : { headers: requestHeaders },
+            maxBodySize,
+          );
+          if (bodyParser !== 'default') {
+            signal.throwIfAborted();
+          }
 
-    if (!request.body) {
-      frameworkRequest.body = undefined;
-      return;
-    }
+          if (!request.body) {
+            frameworkRequest.body = undefined;
+            return;
+          }
 
-    const requestToRead = consumeOriginalBody ? request : request.clone();
-    const bodyResult = await readWebRequestBody(
-      requestToRead,
-      contentType,
-      maxBodySize,
-      preserveRawBody,
-      bodyParser,
-      { contentType, get headers() { return headers(); }, method, path: url.pathname, signal },
-    );
-    frameworkRequest.body = bodyResult.body;
+          const requestToRead = consumeOriginalBody ? request : request.clone();
+          const bodyResult = await readWebRequestBody(
+            requestToRead,
+            contentType,
+            maxBodySize,
+            preserveRawBody,
+            bodyParser,
+            {
+              contentType,
+              get headers() {
+                return headers();
+              },
+              method,
+              path: url.pathname,
+              signal,
+            },
+          );
+          frameworkRequest.body = bodyResult.body;
 
-    if (bodyResult.rawBody) {
-      frameworkRequest.rawBody = bodyResult.rawBody;
-    }
-  }) : undefined;
+          if (bodyResult.rawBody) {
+            frameworkRequest.rawBody = bodyResult.rawBody;
+          }
+        })
+      : undefined;
 
   const frameworkRequest: WebFrameworkRequest = {
     get cookies() {
@@ -555,12 +559,7 @@ function createDeferredWebFrameworkRequest(
     : frameworkRequest;
 }
 
-function createRequestWithSnapshotMetadata(
-  request: Request,
-  url: string,
-  method: string,
-  headers: Headers,
-): Request {
+function createRequestWithSnapshotMetadata(request: Request, url: string, method: string, headers: Headers): Request {
   const init: RequestInit & { duplex?: 'half' } = {
     headers: new Headers(headers),
     method,
@@ -761,20 +760,27 @@ async function readWebRequestBody(
   }
 
   const rawBody = await readByteLimitedStream(
-    request.body, maxBodySize, bodyParser === 'default' ? undefined : context.signal,
+    request.body,
+    maxBodySize,
+    bodyParser === 'default' ? undefined : context.signal,
   );
   if (bodyParser === 'default') {
     return parseWebRequestRawBody(rawBody, contentType, preserveRawBody);
   }
   const text = TEXT_DECODER.decode(rawBody);
-  const body = bodyParser === 'text' ? text : await bodyParser(text, {
-    contentType: context.contentType,
-    get headers() { return context.headers; },
-    method: context.method,
-    path: context.path,
-    signal: context.signal,
-    parseDefault: () => parseWebRequestRawBody(rawBody, contentType, false).body,
-  });
+  const body =
+    bodyParser === 'text'
+      ? text
+      : await bodyParser(text, {
+          contentType: context.contentType,
+          get headers() {
+            return context.headers;
+          },
+          method: context.method,
+          path: context.path,
+          signal: context.signal,
+          parseDefault: () => parseWebRequestRawBody(rawBody, contentType, false).body,
+        });
   context.signal.throwIfAborted();
   return { body, rawBody: preserveRawBody ? rawBody : undefined };
 }
@@ -867,10 +873,7 @@ function concatUint8Arrays(chunks: Uint8Array[], totalSize: number): Uint8Array 
   return rawBody;
 }
 
-function mergeSetCookieHeader(
-  current: string | string[] | undefined,
-  incoming: string | string[],
-): string | string[] {
+function mergeSetCookieHeader(current: string | string[] | undefined, incoming: string | string[]): string | string[] {
   const nextValues = Array.isArray(incoming) ? incoming : [incoming];
 
   if (current === undefined) {

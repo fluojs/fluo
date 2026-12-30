@@ -1,7 +1,12 @@
 import type { HandlerDescriptor, RequestObserver } from '@fluojs/http/portable';
 
 import type { BootstrapTimingDiagnostics } from '../health/diagnostics.js';
-import type { BootstrapApplicationOptions, CompiledModule, CreateApplicationContextOptions, ModuleType } from '../types.js';
+import type {
+  BootstrapApplicationOptions,
+  CompiledModule,
+  CreateApplicationContextOptions,
+  ModuleType,
+} from '../types.js';
 import type { StudioLiveEvent, StudioLiveEventSource, StudioLiveSnapshot } from './contracts.js';
 import { createStudioLiveSnapshot } from './snapshot.js';
 import { StudioRequestObserver } from './studio-request-observer.js';
@@ -149,7 +154,9 @@ export class StudioDevtoolsRuntime {
  * @param config Explicit Studio config injected by the application boundary.
  * @returns Studio runtime bridge, or `undefined` when Studio is disabled or incomplete.
  */
-export function createStudioDevtoolsRuntimeFromConfig(config?: StudioDevtoolsConfig): StudioDevtoolsRuntime | undefined {
+export function createStudioDevtoolsRuntimeFromConfig(
+  config?: StudioDevtoolsConfig,
+): StudioDevtoolsRuntime | undefined {
   const snapshot = captureStudioDevtoolsConfig(config);
   if (!snapshot || typeof globalThis.fetch !== 'function') {
     return undefined;

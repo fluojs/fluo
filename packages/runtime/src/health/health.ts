@@ -38,10 +38,9 @@ export interface HealthModuleOptions {
   readinessCheckTimeoutMs?: number;
   /** Class-based middleware applied only to the generated `/health` and `/ready` endpoints. */
   endpointMiddleware?: readonly Constructor<Middleware>[];
-  healthCheck?: (ctx: import('@fluojs/http/portable').RequestContext) =>
-    | HealthStatus
-    | HealthCheckResponse
-    | Promise<HealthStatus | HealthCheckResponse>;
+  healthCheck?: (
+    ctx: import('@fluojs/http/portable').RequestContext,
+  ) => HealthStatus | HealthCheckResponse | Promise<HealthStatus | HealthCheckResponse>;
   path?: string;
 }
 
@@ -72,86 +71,86 @@ export class HealthModule {
    * @returns A module class that can be imported into an application module.
    */
   static forRoot(options: HealthModuleOptions = {}): RuntimeHealthModule {
-  const basePath = options.path ?? '';
-  const readinessChecks: ReadinessCheck[] = [];
-  const readinessCheckTimeoutMs = normalizeProbeTimeout(options.readinessCheckTimeoutMs);
-  let ready = false;
+    const basePath = options.path ?? '';
+    const readinessChecks: ReadinessCheck[] = [];
+    const readinessCheckTimeoutMs = normalizeProbeTimeout(options.readinessCheckTimeoutMs);
+    let ready = false;
 
-  const resolveHealthResponse = async (
-    ctx: import('@fluojs/http/portable').RequestContext,
-  ): Promise<HealthStatus | HealthCheckResponse> => {
-    if (!options.healthCheck) {
-      return { status: 'ok' };
-    }
+    const resolveHealthResponse = async (
+      ctx: import('@fluojs/http/portable').RequestContext,
+    ): Promise<HealthStatus | HealthCheckResponse> => {
+      if (!options.healthCheck) {
+        return { status: 'ok' };
+      }
 
-    return options.healthCheck(ctx);
-  };
+      return options.healthCheck(ctx);
+    };
 
-  const isHealthCheckResponse = (value: HealthStatus | HealthCheckResponse): value is HealthCheckResponse =>
-    typeof value === 'object' && value !== null && 'body' in value;
+    const isHealthCheckResponse = (value: HealthStatus | HealthCheckResponse): value is HealthCheckResponse =>
+      typeof value === 'object' && value !== null && 'body' in value;
 
-  @Controller(basePath)
-  class HealthController {
-    @Get('/health')
-    async health(_input: undefined, ctx: import('@fluojs/http/portable').RequestContext): Promise<unknown> {
-      const result = await resolveHealthResponse(ctx);
+    @Controller(basePath)
+    class HealthController {
+      @Get('/health')
+      async health(_input: undefined, ctx: import('@fluojs/http/portable').RequestContext): Promise<unknown> {
+        const result = await resolveHealthResponse(ctx);
 
-      if (isHealthCheckResponse(result)) {
-        if (result.statusCode !== undefined) {
-          ctx.response.setStatus(result.statusCode);
+        if (isHealthCheckResponse(result)) {
+          if (result.statusCode !== undefined) {
+            ctx.response.setStatus(result.statusCode);
+          }
+
+          return result.body;
         }
 
-        return result.body;
+        return result;
       }
 
-      return result;
-    }
-
-    @Get('/ready')
-    async ready(_input: undefined, ctx: import('@fluojs/http/portable').RequestContext): Promise<ReadinessStatus> {
-      if (!ready) {
-        ctx.response.setStatus(503);
-        return { status: 'starting' };
-      }
-
-      for (const check of readinessChecks) {
-        const result = await runProbeWithTimeout(() => check(ctx), readinessCheckTimeoutMs);
-
-        if (result.timedOut || !result.value) {
+      @Get('/ready')
+      async ready(_input: undefined, ctx: import('@fluojs/http/portable').RequestContext): Promise<ReadinessStatus> {
+        if (!ready) {
           ctx.response.setStatus(503);
-          return { status: 'unavailable' };
+          return { status: 'starting' };
         }
+
+        for (const check of readinessChecks) {
+          const result = await runProbeWithTimeout(() => check(ctx), readinessCheckTimeoutMs);
+
+          if (result.timedOut || !result.value) {
+            ctx.response.setStatus(503);
+            return { status: 'unavailable' };
+          }
+        }
+
+        return { status: 'ready' };
+      }
+    }
+
+    class RuntimeHealthModuleImplementation {
+      static addReadinessCheck(fn: ReadinessCheck): void {
+        readinessChecks.push(fn);
       }
 
-      return { status: 'ready' };
-    }
-  }
+      static markReady(): void {
+        ready = true;
+      }
 
-  class RuntimeHealthModuleImplementation {
-    static addReadinessCheck(fn: ReadinessCheck): void {
-      readinessChecks.push(fn);
-    }
-
-    static markReady(): void {
-      ready = true;
+      static markStarting(): void {
+        ready = false;
+      }
     }
 
-    static markStarting(): void {
-      ready = false;
-    }
-  }
+    Object.defineProperty(RuntimeHealthModuleImplementation, 'name', {
+      value: 'HealthModule',
+    });
 
-  Object.defineProperty(RuntimeHealthModuleImplementation, 'name', {
-    value: 'HealthModule',
-  });
+    defineModule(RuntimeHealthModuleImplementation, {
+      controllers: [HealthController],
+      middleware: (options.endpointMiddleware ?? []).map((middlewareClass) =>
+        forRoutes(middlewareClass, `${basePath}/health`, `${basePath}/ready`),
+      ),
+    });
 
-  defineModule(RuntimeHealthModuleImplementation, {
-    controllers: [HealthController],
-    middleware: (options.endpointMiddleware ?? []).map((middlewareClass) =>
-      forRoutes(middlewareClass, `${basePath}/health`, `${basePath}/ready`),
-    ),
-  });
-
-  return RuntimeHealthModuleImplementation;
+    return RuntimeHealthModuleImplementation;
   }
 }

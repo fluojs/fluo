@@ -136,11 +136,9 @@ describe('runtime route inspection', () => {
     class LegacyMarkerController {
       show(): void {}
     }
-    metadataA.defineLegacyRuntimeRouteInspectionMetadata(
-      LegacyMarkerController.prototype,
-      'show',
-      { kind: 'legacy-page' },
-    );
+    metadataA.defineLegacyRuntimeRouteInspectionMetadata(LegacyMarkerController.prototype, 'show', {
+      kind: 'legacy-page',
+    });
 
     // When: a separately evaluated runtime copy creates the immutable inspection projection.
     vi.resetModules();
@@ -174,13 +172,7 @@ describe('runtime route inspection', () => {
 
   it('carries route kind and effective params into live Studio descriptors', () => {
     // Given
-    const descriptor = createDescriptor(
-      CatalogController,
-      'show',
-      '/v2/products/:productId',
-      ['productId'],
-      '2',
-    );
+    const descriptor = createDescriptor(CatalogController, 'show', '/v2/products/:productId', ['productId'], '2');
 
     // When
     const route = handlerToStudioRouteDescriptor(descriptor);

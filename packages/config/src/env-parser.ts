@@ -27,7 +27,12 @@ function findClosingEnvQuote(value: string, quote: string): number {
   return -1;
 }
 
-function collectQuotedEnvValue(lines: readonly string[], startIndex: number, valueStart: string, quote: string): { nextIndex: number; value: string } {
+function collectQuotedEnvValue(
+  lines: readonly string[],
+  startIndex: number,
+  valueStart: string,
+  quote: string,
+): { nextIndex: number; value: string } {
   let value = valueStart;
   let currentIndex = startIndex;
 
@@ -76,7 +81,9 @@ export function parseDotenvContent(content: string): Record<string, string> {
 
     const quote = rawValue[0];
     const quotedValue = quote === '"' || quote === "'" || quote === '`';
-    const collected = quotedValue ? collectQuotedEnvValue(lines, index, rawValue, quote) : { nextIndex: index, value: stripInlineEnvComment(rawValue).trim() };
+    const collected = quotedValue
+      ? collectQuotedEnvValue(lines, index, rawValue, quote)
+      : { nextIndex: index, value: stripInlineEnvComment(rawValue).trim() };
 
     index = collected.nextIndex;
     parsed[key] = unquoteEnvValue(collected.value);

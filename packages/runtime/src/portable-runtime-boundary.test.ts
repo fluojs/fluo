@@ -20,9 +20,7 @@ function collectProductionTypeScript(directory: string): string[] {
       return collectProductionTypeScript(path);
     }
 
-    return extname(path) === '.ts' && !path.endsWith('.test.ts') && !path.endsWith('.test-fixture.ts')
-      ? [path]
-      : [];
+    return extname(path) === '.ts' && !path.endsWith('.test.ts') && !path.endsWith('.test-fixture.ts') ? [path] : [];
   });
 }
 
@@ -45,9 +43,7 @@ describe('@fluojs/runtime portable package boundary', () => {
   });
 
   it('publishes no Node engine or Node-only entrypoint', () => {
-    const manifest = JSON.parse(
-      readFileSync(new URL('../package.json', import.meta.url), 'utf8'),
-    ) as {
+    const manifest = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as {
       devDependencies?: Record<string, string>;
       engines?: { node?: string };
       exports: Record<string, unknown>;
@@ -60,13 +56,7 @@ describe('@fluojs/runtime portable package boundary', () => {
   });
 
   it('preserves every intentional runtime-neutral engine omission', () => {
-    for (const packageName of [
-      'email',
-      'i18n',
-      'platform-bun',
-      'platform-cloudflare-workers',
-      'react',
-    ]) {
+    for (const packageName of ['email', 'i18n', 'platform-bun', 'platform-cloudflare-workers', 'react']) {
       const manifest = JSON.parse(
         readFileSync(new URL(`../../${packageName}/package.json`, import.meta.url), 'utf8'),
       ) as { engines?: { node?: string } };

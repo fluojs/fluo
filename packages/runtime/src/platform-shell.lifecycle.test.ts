@@ -151,35 +151,38 @@ describe('RuntimePlatformShell exclusive lifecycle transitions', () => {
     await expect(assertion).resolves.toBeUndefined();
   });
 
-  it.each(overlapPairs)('rejects %s -> %s overlap immediately with typed conflict metadata', async (active, requested) => {
-    // Given
-    const gate = new Deferred();
-    const component = new ControlledPlatformComponent(
-      active === 'start' ? { startGate: gate.promise } : { stopGate: gate.promise },
-    );
-    const shell: PlatformShell = RuntimePlatformShell.fromInputs([component]);
-    if (active === 'stop') await shell.start();
-    const activeTransition = shell[active]();
-    await component.entered[active].promise;
+  it.each(overlapPairs)(
+    'rejects %s -> %s overlap immediately with typed conflict metadata',
+    async (active, requested) => {
+      // Given
+      const gate = new Deferred();
+      const component = new ControlledPlatformComponent(
+        active === 'start' ? { startGate: gate.promise } : { stopGate: gate.promise },
+      );
+      const shell: PlatformShell = RuntimePlatformShell.fromInputs([component]);
+      if (active === 'stop') await shell.start();
+      const activeTransition = shell[active]();
+      await component.entered[active].promise;
 
-    // When
-    const requestedTransition = shell[requested]();
-    const immediateResult = await observeImmediate(requestedTransition);
-    gate.resolve();
-    await activeTransition;
+      // When
+      const requestedTransition = shell[requested]();
+      const immediateResult = await observeImmediate(requestedTransition);
+      gate.resolve();
+      await activeTransition;
 
-    // Then
-    expect(immediateResult).toMatchObject({
-      error: {
-        activeOperation: active,
-        code: 'PLATFORM_LIFECYCLE_CONFLICT',
-        meta: { activeOperation: active, requestedOperation: requested },
-        name: 'PlatformLifecycleConflictError',
-        requestedOperation: requested,
-      },
-      status: 'rejected',
-    });
-  });
+      // Then
+      expect(immediateResult).toMatchObject({
+        error: {
+          activeOperation: active,
+          code: 'PLATFORM_LIFECYCLE_CONFLICT',
+          meta: { activeOperation: active, requestedOperation: requested },
+          name: 'PlatformLifecycleConflictError',
+          requestedOperation: requested,
+        },
+        status: 'rejected',
+      });
+    },
+  );
 
   it('rejects synchronous callback reentry instead of deadlocking startup', async () => {
     // Given
@@ -238,24 +241,27 @@ describe('RuntimePlatformShell exclusive lifecycle transitions', () => {
     });
   });
 
-  it.each(['start', 'stop'] as const)('clears a failed %s transition for an explicit retry after settlement', async (operation) => {
-    // Given
-    const component = new ControlledPlatformComponent(
-      operation === 'start' ? { failStartTimes: 1 } : { failStopTimes: 1 },
-    );
-    const shell: PlatformShell = RuntimePlatformShell.fromInputs([component]);
-    if (operation === 'stop') await shell.start();
+  it.each(['start', 'stop'] as const)(
+    'clears a failed %s transition for an explicit retry after settlement',
+    async (operation) => {
+      // Given
+      const component = new ControlledPlatformComponent(
+        operation === 'start' ? { failStartTimes: 1 } : { failStopTimes: 1 },
+      );
+      const shell: PlatformShell = RuntimePlatformShell.fromInputs([component]);
+      if (operation === 'stop') await shell.start();
 
-    // When
-    await expect(shell[operation]()).rejects.toThrow(
-      operation === 'start' ? 'controlled start failure' : 'One or more platform components failed to stop cleanly.',
-    );
-    const retry = shell[operation]();
+      // When
+      await expect(shell[operation]()).rejects.toThrow(
+        operation === 'start' ? 'controlled start failure' : 'One or more platform components failed to stop cleanly.',
+      );
+      const retry = shell[operation]();
 
-    // Then
-    await expect(retry).resolves.toBeUndefined();
-    expect(operation === 'start' ? component.startCalls : component.stopCalls).toBe(2);
-  });
+      // Then
+      await expect(retry).resolves.toBeUndefined();
+      expect(operation === 'start' ? component.startCalls : component.stopCalls).toBe(2);
+    },
+  );
 
   it('keeps settled sequential start and stop calls idempotent', async () => {
     // Given

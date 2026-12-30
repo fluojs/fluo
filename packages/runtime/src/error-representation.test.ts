@@ -1,9 +1,5 @@
 import { Module } from '@fluojs/core';
-import type {
-  FrameworkRequest,
-  FrameworkResponse,
-  HttpErrorRepresentationOptions,
-} from '@fluojs/http';
+import type { FrameworkRequest, FrameworkResponse, HttpErrorRepresentationOptions } from '@fluojs/http';
 import { describe, expect, it, vi } from 'vitest';
 
 import { FluoFactory } from './bootstrap.js';

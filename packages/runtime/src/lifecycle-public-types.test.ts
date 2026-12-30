@@ -31,10 +31,14 @@ function compile(source: string, consumer = 'runtime') {
       : getSourceFile(path, languageVersion, onError, shouldCreateNewSourceFile);
   const program = ts.createProgram([fixture], options, host);
   const packageFiles = program.getSourceFiles().filter((file) => file.fileName.includes('/@fluojs/'));
-  expect(packageFiles.some((file) => file.fileName === join(directory, 'node_modules/@fluojs/core/dist/index.d.ts'))).toBe(true);
-  expect(packageFiles.every((file) =>
-    file.isDeclarationFile && file.fileName.startsWith(join(directory, 'node_modules/@fluojs/')),
-  )).toBe(true);
+  expect(
+    packageFiles.some((file) => file.fileName === join(directory, 'node_modules/@fluojs/core/dist/index.d.ts')),
+  ).toBe(true);
+  expect(
+    packageFiles.every(
+      (file) => file.isDeclarationFile && file.fileName.startsWith(join(directory, 'node_modules/@fluojs/')),
+    ),
+  ).toBe(true);
   return {
     diagnostics: ts.getPreEmitDiagnostics(program).map((entry) => ({
       code: entry.code,
@@ -42,9 +46,9 @@ function compile(source: string, consumer = 'runtime') {
       message: ts.flattenDiagnosticMessageText(entry.messageText, '\n'),
       span: entry.file?.text.slice(entry.start, (entry.start ?? 0) + (entry.length ?? 0)),
     })),
-    packageNames: [...new Set(packageFiles.map((file) =>
-      file.fileName.split('/node_modules/@fluojs/')[1]?.split('/')[0],
-    ))].sort(),
+    packageNames: [
+      ...new Set(packageFiles.map((file) => file.fileName.split('/node_modules/@fluojs/')[1]?.split('/')[0])),
+    ].sort(),
   };
 }
 
@@ -151,12 +155,14 @@ shutdown.onApplicationShutdown('SIGTERM');
 
       const result = compile(source, owner);
 
-      expect(result.diagnostics).toEqual([{
-        code,
-        file: join(fixtureRoot, owner, 'consumer.mts'),
-        message: expect.any(String),
-        span,
-      }]);
+      expect(result.diagnostics).toEqual([
+        {
+          code,
+          file: join(fixtureRoot, owner, 'consumer.mts'),
+          message: expect.any(String),
+          span,
+        },
+      ]);
     });
   }
 });

@@ -6,10 +6,7 @@ import { type BootstrapTimingDiagnostics, createRuntimeDiagnosticsGraph } from '
 import { getRuntimeClassDiMetadata, type RuntimeInjectionToken } from '../internal/core-metadata.js';
 import { providerScope, providerShape } from '../internal/provider-policy.js';
 import { providerToken } from '../module-graph.js';
-import {
-  createRuntimeRouteInspection,
-  createRuntimeRouteInspectionId,
-} from '../route-inspection.js';
+import { createRuntimeRouteInspection, createRuntimeRouteInspectionId } from '../route-inspection.js';
 import type { CompiledModule, ModuleType } from '../types.js';
 import type {
   StudioGraphEdge,
@@ -73,7 +70,6 @@ function labelModule(moduleType: ModuleType): string {
   return moduleType.name || '<anonymous-module>';
 }
 
-
 function providerDependencies(provider: Provider): RuntimeInjectionToken[] {
   if (typeof provider === 'function') {
     return [...(getRuntimeClassDiMetadata(provider)?.inject ?? [])];
@@ -84,7 +80,9 @@ function providerDependencies(provider: Provider): RuntimeInjectionToken[] {
   }
 
   if ('useClass' in provider) {
-    return [...(provider.inject ?? getRuntimeClassDiMetadata(provider.useClass)?.inject ?? [])] as RuntimeInjectionToken[];
+    return [
+      ...(provider.inject ?? getRuntimeClassDiMetadata(provider.useClass)?.inject ?? []),
+    ] as RuntimeInjectionToken[];
   }
 
   if ('useExisting' in provider) {
@@ -309,7 +307,13 @@ export function createStudioLiveSnapshot(input: StudioLiveSnapshotInput): Studio
 
       for (const dependency of providerDependencies(provider)) {
         const tokenLabel = labelToken(resolveInjectionToken(dependency));
-        const to = createDependencyEdgeTarget(tokenLabel, moduleName, providerByModuleAndToken, firstProviderByToken, nodes);
+        const to = createDependencyEdgeTarget(
+          tokenLabel,
+          moduleName,
+          providerByModuleAndToken,
+          firstProviderByToken,
+          nodes,
+        );
         addEdge(edges, {
           from,
           id: edgeId('depends_on', from, to),
@@ -329,7 +333,13 @@ export function createStudioLiveSnapshot(input: StudioLiveSnapshotInput): Studio
 
       for (const dependency of controllerDependencies(controller)) {
         const tokenLabel = labelToken(resolveInjectionToken(dependency));
-        const to = createDependencyEdgeTarget(tokenLabel, moduleName, providerByModuleAndToken, firstProviderByToken, nodes);
+        const to = createDependencyEdgeTarget(
+          tokenLabel,
+          moduleName,
+          providerByModuleAndToken,
+          firstProviderByToken,
+          nodes,
+        );
         addEdge(edges, {
           from,
           id: edgeId('depends_on', from, to),
@@ -343,7 +353,13 @@ export function createStudioLiveSnapshot(input: StudioLiveSnapshotInput): Studio
     for (const token of compiledModule.exportedTokens) {
       const tokenLabel = labelToken(token);
       const from = moduleNodeId(moduleName);
-      const to = createDependencyEdgeTarget(tokenLabel, moduleName, providerByModuleAndToken, firstProviderByToken, nodes);
+      const to = createDependencyEdgeTarget(
+        tokenLabel,
+        moduleName,
+        providerByModuleAndToken,
+        firstProviderByToken,
+        nodes,
+      );
       addEdge(edges, {
         from,
         id: edgeId('exports', from, to),

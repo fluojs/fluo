@@ -181,8 +181,8 @@ export function markMultipartBodyConsumed(request: Request | MultipartRequestLik
   }
 
   if (
-    (request instanceof Request && request.bodyUsed)
-    || inputs.some((input) => CONSUMED_MULTIPART_INPUTS.has(input))
+    (request instanceof Request && request.bodyUsed) ||
+    inputs.some((input) => CONSUMED_MULTIPART_INPUTS.has(input))
   ) {
     throw new MultipartBodyConsumedError();
   }
@@ -249,25 +249,18 @@ class MultipartStreamParser {
   private fileCount = 0;
   private partEnded = false;
 
-  constructor(
-    request: Request | MultipartRequestLike,
-    options: MultipartOptions,
-    useStreamingDefaults: boolean,
-  ) {
+  constructor(request: Request | MultipartRequestLike, options: MultipartOptions, useStreamingDefaults: boolean) {
     const headers = normalizeRequestHeaders(request.headers);
     const boundary = extractMultipartBoundary(headers.get('content-type'));
 
     this.initialDelimiter = TEXT_ENCODER.encode(`--${boundary}`);
     this.fileDelimiter = TEXT_ENCODER.encode(`\r\n--${boundary}`);
     this.maxTotalSize = options.maxTotalSize ?? DEFAULT_MAX_TOTAL_SIZE;
-    this.maxFieldSize = options.maxFieldSize
-      ?? (useStreamingDefaults ? DEFAULT_MAX_FIELD_SIZE : this.maxTotalSize);
-    this.maxFields = options.maxFields
-      ?? (useStreamingDefaults ? DEFAULT_MAX_FIELDS : Number.MAX_SAFE_INTEGER);
+    this.maxFieldSize = options.maxFieldSize ?? (useStreamingDefaults ? DEFAULT_MAX_FIELD_SIZE : this.maxTotalSize);
+    this.maxFields = options.maxFields ?? (useStreamingDefaults ? DEFAULT_MAX_FIELDS : Number.MAX_SAFE_INTEGER);
     this.maxFileSize = options.maxFileSize ?? DEFAULT_MAX_FILE_SIZE;
     this.maxFiles = options.maxFiles ?? DEFAULT_MAX_FILES;
-    this.maxHeaderSize = options.maxHeaderSize
-      ?? (useStreamingDefaults ? DEFAULT_MAX_HEADER_SIZE : this.maxTotalSize);
+    this.maxHeaderSize = options.maxHeaderSize ?? (useStreamingDefaults ? DEFAULT_MAX_HEADER_SIZE : this.maxTotalSize);
     this.signal = request instanceof Request ? request.signal : request.signal;
     this.reader = resolveMultipartStreamBody(request).getReader();
     this.signal?.addEventListener('abort', this.handleAbort, { once: true });
@@ -361,43 +354,46 @@ class MultipartStreamParser {
   private createFileStream(name: string): ReadableStream<Uint8Array> {
     let size = 0;
 
-    return new ReadableStream<Uint8Array>({
-      cancel: async (reason) => {
-        this.fail(reason);
-      },
-      pull: async (controller) => {
-        this.fileController = controller;
+    return new ReadableStream<Uint8Array>(
+      {
+        cancel: async (reason) => {
+          this.fail(reason);
+        },
+        pull: async (controller) => {
+          this.fileController = controller;
 
-        try {
-          const chunk = await this.readPartChunk();
+          try {
+            const chunk = await this.readPartChunk();
 
-          if (chunk === undefined) {
+            if (chunk === undefined) {
+              this.activeFile = false;
+              this.fileController = undefined;
+              controller.close();
+              return;
+            }
+
+            size += chunk.byteLength;
+
+            if (size > this.maxFileSize) {
+              const error = new PayloadTooLargeException(
+                `File "${name}" exceeds the maximum size of ${String(this.maxFileSize)} bytes.`,
+              );
+              this.fail(error);
+              throw error;
+            }
+
+            controller.enqueue(chunk);
+          } catch (error: unknown) {
+            const parserError = toError(error);
             this.activeFile = false;
             this.fileController = undefined;
-            controller.close();
-            return;
+            controller.error(parserError);
+            throw parserError;
           }
-
-          size += chunk.byteLength;
-
-          if (size > this.maxFileSize) {
-            const error = new PayloadTooLargeException(
-              `File "${name}" exceeds the maximum size of ${String(this.maxFileSize)} bytes.`,
-            );
-            this.fail(error);
-            throw error;
-          }
-
-          controller.enqueue(chunk);
-        } catch (error: unknown) {
-          const parserError = toError(error);
-          this.activeFile = false;
-          this.fileController = undefined;
-          controller.error(parserError);
-          throw parserError;
-        }
+        },
       },
-    }, { highWaterMark: 0 });
+      { highWaterMark: 0 },
+    );
   }
 
   private async consumeInitialDelimiter(): Promise<void> {
@@ -423,9 +419,11 @@ class MultipartStreamParser {
   }
 
   private async readHeaders(): Promise<Readonly<Record<string, string>>> {
-    const headerBytes = await this.readUntil(TEXT_ENCODER.encode('\r\n\r\n'), this.maxHeaderSize, (
-      `Multipart part headers exceed the maximum size of ${String(this.maxHeaderSize)} bytes.`
-    ));
+    const headerBytes = await this.readUntil(
+      TEXT_ENCODER.encode('\r\n\r\n'),
+      this.maxHeaderSize,
+      `Multipart part headers exceed the maximum size of ${String(this.maxHeaderSize)} bytes.`,
+    );
     const headers: Record<string, string> = {};
 
     for (const line of TEXT_DECODER.decode(headerBytes).split('\r\n')) {
@@ -464,9 +462,9 @@ class MultipartStreamParser {
       size += chunk.byteLength;
 
       if (size > this.maxFieldSize) {
-        this.fail(new PayloadTooLargeException(
-          `Field exceeds the maximum size of ${String(this.maxFieldSize)} bytes.`,
-        ));
+        this.fail(
+          new PayloadTooLargeException(`Field exceeds the maximum size of ${String(this.maxFieldSize)} bytes.`),
+        );
         this.throwIfFailed();
       }
 
@@ -603,9 +601,7 @@ class MultipartStreamParser {
     this.totalSize += chunk.byteLength;
 
     if (this.totalSize > this.maxTotalSize) {
-      this.fail(new PayloadTooLargeException(
-        `${MULTIPART_BODY_LIMIT_MESSAGE} ${String(this.maxTotalSize)} bytes.`,
-      ));
+      this.fail(new PayloadTooLargeException(`${MULTIPART_BODY_LIMIT_MESSAGE} ${String(this.maxTotalSize)} bytes.`));
       this.throwIfFailed();
     }
 
@@ -627,7 +623,7 @@ class MultipartStreamParser {
     while (true) {
       this.buffer = new Uint8Array();
 
-      if (!await this.readMore(true)) {
+      if (!(await this.readMore(true))) {
         this.terminalDrained = true;
         this.release();
         return;
@@ -727,9 +723,7 @@ function parseContentDisposition(value: string | undefined): { filename?: string
     }
 
     index = skipWhitespace(value, index + 1);
-    const parameterValue = value[index] === '"'
-      ? readQuotedString(value, index)
-      : readToken(value, index);
+    const parameterValue = value[index] === '"' ? readQuotedString(value, index) : readToken(value, index);
 
     if (!parameterValue) {
       throw new BadRequestException('Multipart Content-Disposition parameters require token or quoted-string values.');
@@ -822,9 +816,9 @@ function resolveMultipartStreamBody(request: Request | MultipartRequestLike): Re
     return request.body;
   }
 
-  const body = request.body ?? (
-    typeof request[Symbol.asyncIterator] === 'function' ? request as AsyncIterable<Uint8Array> : undefined
-  );
+  const body =
+    request.body ??
+    (typeof request[Symbol.asyncIterator] === 'function' ? (request as AsyncIterable<Uint8Array>) : undefined);
 
   if (body instanceof ReadableStream) {
     return body;
@@ -902,10 +896,7 @@ function equalsBytes(left: Uint8Array, right: Uint8Array): boolean {
   return left.byteLength === right.byteLength && matchesAt(left, right, 0);
 }
 
-function concatBytes(
-  chunks: readonly Uint8Array<ArrayBufferLike>[],
-  size: number,
-): Uint8Array<ArrayBufferLike> {
+function concatBytes(chunks: readonly Uint8Array<ArrayBufferLike>[], size: number): Uint8Array<ArrayBufferLike> {
   const result = new Uint8Array(size);
   let offset = 0;
 
@@ -965,26 +956,27 @@ function isAsyncIterableBody(body: AsyncIterable<Uint8Array> | BodyInit | null):
 function createReadableStreamFromAsyncIterable(source: AsyncIterable<Uint8Array>): ReadableStream<Uint8Array> {
   const iterator = source[Symbol.asyncIterator]();
 
-  return new ReadableStream<Uint8Array>({
-    async cancel() {
-      await iterator.return?.();
-    },
-    async pull(controller) {
-      const { done, value } = await iterator.next();
+  return new ReadableStream<Uint8Array>(
+    {
+      async cancel() {
+        await iterator.return?.();
+      },
+      async pull(controller) {
+        const { done, value } = await iterator.next();
 
-      if (done) {
-        controller.close();
-        return;
-      }
+        if (done) {
+          controller.close();
+          return;
+        }
 
-      controller.enqueue(value);
+        controller.enqueue(value);
+      },
     },
-  }, { highWaterMark: 0 });
+    { highWaterMark: 0 },
+  );
 }
 
-function normalizeRequestHeaders(
-  headers: Headers | Readonly<Record<string, string | string[] | undefined>>,
-): Headers {
+function normalizeRequestHeaders(headers: Headers | Readonly<Record<string, string | string[] | undefined>>): Headers {
   if (headers instanceof Headers) {
     return new Headers(headers);
   }

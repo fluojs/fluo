@@ -67,12 +67,14 @@ async function runMiddlewareChain(
     cors: ['https://client.test'],
     globalPrefix: '/api',
     globalPrefixExclude: ['/health'],
-    middleware: [{
-      async handle(innerContext: unknown, next: () => Promise<void>) {
-        await onTerminal(innerContext as TestContext);
-        await next();
+    middleware: [
+      {
+        async handle(innerContext: unknown, next: () => Promise<void>) {
+          await onTerminal(innerContext as TestContext);
+          await next();
+        },
       },
-    }],
+    ],
   });
 
   const dispatch = async (index: number): Promise<void> => {
@@ -179,29 +181,26 @@ describe('runHttpAdapterApplication', () => {
       },
     };
 
-    const app = await runHttpAdapterApplication(AppModule, {
-      forceExitTimeoutMs: 123,
-      shutdownRegistration(application, _logger, forceExitTimeoutMs) {
-        events.push(`register:${application.state}:${String(forceExitTimeoutMs)}`);
-        return () => {
-          events.push('unregister');
-        };
+    const app = await runHttpAdapterApplication(
+      AppModule,
+      {
+        forceExitTimeoutMs: 123,
+        shutdownRegistration(application, _logger, forceExitTimeoutMs) {
+          events.push(`register:${application.state}:${String(forceExitTimeoutMs)}`);
+          return () => {
+            events.push('unregister');
+          };
+        },
       },
-    }, adapter, logger);
+      adapter,
+      logger,
+    );
 
-    expect(events).toEqual([
-      'adapter:listen',
-      'register:ready:123',
-    ]);
+    expect(events).toEqual(['adapter:listen', 'register:ready:123']);
 
     await app.close('SIGTERM');
 
-    expect(events).toEqual([
-      'adapter:listen',
-      'register:ready:123',
-      'unregister',
-      'adapter:close',
-    ]);
+    expect(events).toEqual(['adapter:listen', 'register:ready:123', 'unregister', 'adapter:close']);
   });
 
   it('closes the application when custom shutdown registration throws', async () => {
@@ -233,11 +232,18 @@ describe('runHttpAdapterApplication', () => {
       },
     };
 
-    await expect(runHttpAdapterApplication(AppModule, {
-      shutdownRegistration() {
-        throw registrationFailure;
-      },
-    }, adapter, logger)).rejects.toBe(registrationFailure);
+    await expect(
+      runHttpAdapterApplication(
+        AppModule,
+        {
+          shutdownRegistration() {
+            throw registrationFailure;
+          },
+        },
+        adapter,
+        logger,
+      ),
+    ).rejects.toBe(registrationFailure);
 
     expect(events).toEqual([
       'adapter:listen',
@@ -273,23 +279,24 @@ describe('runHttpAdapterApplication', () => {
       },
     };
 
-    const app = await runHttpAdapterApplication(AppModule, {
-      shutdownRegistration() {
-        return () => {
-          events.push('unregister');
-          throw unregisterFailure;
-        };
+    const app = await runHttpAdapterApplication(
+      AppModule,
+      {
+        shutdownRegistration() {
+          return () => {
+            events.push('unregister');
+            throw unregisterFailure;
+          };
+        },
       },
-    }, adapter, logger);
+      adapter,
+      logger,
+    );
 
     await expect(app.close('SIGTERM')).rejects.toBe(unregisterFailure);
 
     expect(app.state).toBe('closed');
-    expect(events).toEqual([
-      'adapter:listen',
-      'unregister',
-      'adapter:close:SIGTERM',
-    ]);
+    expect(events).toEqual(['adapter:listen', 'unregister', 'adapter:close:SIGTERM']);
   });
 
   it('aggregates custom shutdown unregistration and application close failures', async () => {
@@ -321,14 +328,19 @@ describe('runHttpAdapterApplication', () => {
       },
     };
 
-    const app = await runHttpAdapterApplication(AppModule, {
-      shutdownRegistration() {
-        return () => {
-          events.push('unregister');
-          throw unregisterFailure;
-        };
+    const app = await runHttpAdapterApplication(
+      AppModule,
+      {
+        shutdownRegistration() {
+          return () => {
+            events.push('unregister');
+            throw unregisterFailure;
+          };
+        },
       },
-    }, adapter, logger);
+      adapter,
+      logger,
+    );
 
     try {
       await app.close('SIGTERM');
@@ -340,10 +352,6 @@ describe('runHttpAdapterApplication', () => {
       }
     }
 
-    expect(events).toEqual([
-      'adapter:listen',
-      'unregister',
-      'adapter:close:SIGTERM',
-    ]);
+    expect(events).toEqual(['adapter:listen', 'unregister', 'adapter:close:SIGTERM']);
   });
 });

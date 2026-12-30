@@ -121,9 +121,7 @@ export class PlatformShellProbeCollector {
     };
   }
 
-  private async collectSnapshotProbe(
-    registration: RegisteredPlatformComponent,
-  ): Promise<PlatformSnapshotProbeResult> {
+  private async collectSnapshotProbe(registration: RegisteredPlatformComponent): Promise<PlatformSnapshotProbeResult> {
     const [snapshot, readiness, health] = await Promise.all([
       this.collectComponentSnapshot(registration),
       this.collectComponentReadiness(registration),
@@ -154,16 +152,16 @@ export class PlatformShellProbeCollector {
     }
   }
 
-  private async collectComponentReadiness(
-    registration: RegisteredPlatformComponent,
-  ): Promise<PlatformReadinessResult> {
+  private async collectComponentReadiness(registration: RegisteredPlatformComponent): Promise<PlatformReadinessResult> {
     let timedOut = false;
     try {
       const timeoutMs = registration.readiness?.timeoutMs ?? normalizeProbeTimeout(undefined);
       const result = await runProbeWithTimeout(() => registration.component.ready(), timeoutMs);
       if (result.timedOut) {
         timedOut = true;
-        throw new Error(`Platform component "${registration.component.id}" ready probe timed out after ${timeoutMs} ms.`);
+        throw new Error(
+          `Platform component "${registration.component.id}" ready probe timed out after ${timeoutMs} ms.`,
+        );
       }
       return {
         diagnostics: [],
@@ -187,7 +185,9 @@ export class PlatformShellProbeCollector {
       const timeoutMs = registration.readiness?.timeoutMs ?? normalizeProbeTimeout(undefined);
       const result = await runProbeWithTimeout(() => registration.component.health(), timeoutMs);
       if (result.timedOut) {
-        throw new Error(`Platform component "${registration.component.id}" health probe timed out after ${timeoutMs} ms.`);
+        throw new Error(
+          `Platform component "${registration.component.id}" health probe timed out after ${timeoutMs} ms.`,
+        );
       }
       return {
         diagnostics: [],

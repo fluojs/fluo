@@ -214,9 +214,23 @@ export type HttpAdapterShutdownRegistration = (
 ) => void | (() => void);
 
 /** Options accepted by `FluoFactory.createApplicationContext(...)`. */
-export interface CreateApplicationContextOptions
-  extends Omit<BootstrapApplicationOptions, 'adapter' | 'binder' | 'converters' | 'cors' | 'filters' | 'forceExitTimeoutMs' | 'globalPrefix' | 'globalPrefixExclude' | 'logger' | 'middleware' | 'observers' | 'rootModule' | 'securityHeaders' | 'shutdownRegistration'> {
-}
+export interface CreateApplicationContextOptions extends Omit<
+  BootstrapApplicationOptions,
+  | 'adapter'
+  | 'binder'
+  | 'converters'
+  | 'cors'
+  | 'filters'
+  | 'forceExitTimeoutMs'
+  | 'globalPrefix'
+  | 'globalPrefixExclude'
+  | 'logger'
+  | 'middleware'
+  | 'observers'
+  | 'rootModule'
+  | 'securityHeaders'
+  | 'shutdownRegistration'
+> {}
 
 /** Runtime transport contract used by microservice application shells. */
 export interface MicroserviceRuntime {

@@ -22,7 +22,7 @@ function collectCleanConsumerDiagnostics(example = ''): readonly ts.Diagnostic[]
   const consumerEntrySource = [
     "import { ConfigModule, ConfigReloadManager, ConfigService, type ConfigModuleOptions } from './index.js';",
     '',
-    'export const processEnv: ConfigModuleOptions[\'processEnv\'] = { PORT: \'3000\', UNSET: undefined };',
+    "export const processEnv: ConfigModuleOptions['processEnv'] = { PORT: '3000', UNSET: undefined };",
     'export const snapshot = ConfigModule.load({ processEnv });',
     'export const reloader = ConfigReloadManager.create({ envFilePaths: [], processEnv });',
     'declare const service: ConfigService<{ db?: { port: number } }>;',
@@ -139,19 +139,28 @@ describe('@fluojs/config published declaration consumer surface', () => {
   it.each([
     ['docs/guides/environment.md', 'Upgrading: Keeping Env Files Disabled'],
     ['docs/guides/environment.ko.md', '업그레이드: Env 파일 로드 해제 유지'],
-  ])('typechecks the %s env-file opt-out migration example against published declarations', (filename, heading) => {
-    const markdown = readFileSync(resolve(packageRootPath, filename), 'utf8');
-    const section = markdown.split(`\n## ${heading}\n`)[1]?.split('\n## ')[0];
-    const example = section?.match(/```(?:typescript|ts)\n([\s\S]+?)\n```/)?.[1];
-    expect(example).toBeDefined();
-    expect(formatDiagnostics(collectCleanConsumerDiagnostics(example))).toBe('');
-  }, 60_000);
+  ])(
+    'typechecks the %s env-file opt-out migration example against published declarations',
+    (filename, heading) => {
+      const markdown = readFileSync(resolve(packageRootPath, filename), 'utf8');
+      const section = markdown.split(`\n## ${heading}\n`)[1]?.split('\n## ')[0];
+      const example = section?.match(/```(?:typescript|ts)\n([\s\S]+?)\n```/)?.[1];
+      expect(example).toBeDefined();
+      expect(formatDiagnostics(collectCleanConsumerDiagnostics(example))).toBe('');
+    },
+    60_000,
+  );
 
   it('rejects async validation synchronously on every load path without unhandled rejections', async () => {
     const directory = mkdtempSync(join(tmpdir(), 'fluo-config-async-schema-'));
     try {
-      const { stderr } = await execFileAsync(process.execPath, [
-        '--unhandled-rejections=strict', '--input-type=module', '-e', `
+      const { stderr } = await execFileAsync(
+        process.execPath,
+        [
+          '--unhandled-rejections=strict',
+          '--input-type=module',
+          '-e',
+          `
           import assert from 'node:assert/strict';
           import fs from 'node:fs';
           import { join } from 'node:path';
@@ -210,8 +219,11 @@ describe('@fluojs/config published declaration consumer surface', () => {
               reloader.close();
             }
           }
-        `, directory,
-      ], { cwd: packageRootPath, timeout: 10_000 });
+        `,
+          directory,
+        ],
+        { cwd: packageRootPath, timeout: 10_000 },
+      );
       expect(stderr).toBe('');
     } finally {
       rmSync(directory, { recursive: true, force: true });
@@ -229,10 +241,14 @@ describe('@fluojs/config published declaration consumer surface', () => {
     expect(formattedDiagnostics).toContain('createConfigReloader');
     expect(formattedDiagnostics).toContain('loadConfig');
     for (const property of ['envFile', 'envFilePath']) {
-      expect(diagnostics.some((diagnostic) =>
-        (diagnostic.code === 2353 || diagnostic.code === 2561)
-        && ts.flattenDiagnosticMessageText(diagnostic.messageText, '\n').includes(`'${property}'`),
-      ), formattedDiagnostics).toBe(true);
+      expect(
+        diagnostics.some(
+          (diagnostic) =>
+            (diagnostic.code === 2353 || diagnostic.code === 2561) &&
+            ts.flattenDiagnosticMessageText(diagnostic.messageText, '\n').includes(`'${property}'`),
+        ),
+        formattedDiagnostics,
+      ).toBe(true);
     }
   });
 

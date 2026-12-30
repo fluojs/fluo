@@ -54,9 +54,11 @@ export function createHttpAdapterMiddleware(options: HttpAdapterMiddlewareOption
   const middleware = [...(options.middleware ?? [])];
 
   if (options.securityHeaders !== false) {
-    middleware.unshift(createSecurityHeadersMiddleware(
-      typeof options.securityHeaders === 'object' ? options.securityHeaders : undefined,
-    ));
+    middleware.unshift(
+      createSecurityHeadersMiddleware(
+        typeof options.securityHeaders === 'object' ? options.securityHeaders : undefined,
+      ),
+    );
   }
 
   if (options.globalPrefix) {

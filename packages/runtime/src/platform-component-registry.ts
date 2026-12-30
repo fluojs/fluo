@@ -1,11 +1,7 @@
 import { InvariantError } from '@fluojs/core';
 import { normalizeProbeTimeout } from './probe-timeout.js';
 
-import type {
-  PlatformComponent,
-  PlatformComponentInput,
-  PlatformComponentRegistration,
-} from './platform-contract.js';
+import type { PlatformComponent, PlatformComponentInput, PlatformComponentRegistration } from './platform-contract.js';
 
 /** Component and dependency metadata retained by the runtime shell. */
 export interface RegisteredPlatformComponent {

@@ -29,9 +29,10 @@ function getMetadataMap(metadata: unknown): Map<MetadataPropertyKey, RuntimeRout
   }
 
   const inherited = Reflect.get(metadataBag, runtimeRouteInspectionMetadataKey);
-  const created = inherited instanceof Map
-    ? new Map<MetadataPropertyKey, RuntimeRouteInspectionMetadata>(inherited)
-    : new Map<MetadataPropertyKey, RuntimeRouteInspectionMetadata>();
+  const created =
+    inherited instanceof Map
+      ? new Map<MetadataPropertyKey, RuntimeRouteInspectionMetadata>(inherited)
+      : new Map<MetadataPropertyKey, RuntimeRouteInspectionMetadata>();
   Reflect.set(metadataBag, runtimeRouteInspectionMetadataKey, created);
   return created;
 }
@@ -76,10 +77,7 @@ export function defineLegacyRuntimeRouteInspectionMetadata(
 function isRuntimeRouteInspectionMetadata(value: unknown): value is RuntimeRouteInspectionMetadata {
   const kind = typeof value === 'object' && value !== null ? Reflect.get(value, 'kind') : undefined;
 
-  return typeof value === 'object'
-    && value !== null
-    && typeof kind === 'string'
-    && kind.length > 0;
+  return typeof value === 'object' && value !== null && typeof kind === 'string' && kind.length > 0;
 }
 
 /**

@@ -6,11 +6,16 @@
  * @param safeProcessEnv Sanitized process snapshot with higher lookup precedence.
  * @returns Expanded env-file values without mutating the input dictionaries.
  */
-export function expandEnvVariables(parsed: Record<string, string>, safeProcessEnv: Record<string, string>): Record<string, string> {
+export function expandEnvVariables(
+  parsed: Record<string, string>,
+  safeProcessEnv: Record<string, string>,
+): Record<string, string> {
   const expanded: Record<string, string> = {};
   const source = { ...parsed, ...safeProcessEnv };
 
-  const parseBracedExpansion = (expression: string): { defaultOperator?: string; defaultValue?: string; variableName: string } => {
+  const parseBracedExpansion = (
+    expression: string,
+  ): { defaultOperator?: string; defaultValue?: string; variableName: string } => {
     if (Object.hasOwn(source, expression)) {
       return { variableName: expression };
     }
@@ -37,34 +42,41 @@ export function expandEnvVariables(parsed: Record<string, string>, safeProcessEn
   };
 
   const expandValue = (value: string, visiting: ReadonlySet<string>): string =>
-    value.replace(/(?<!\\)\$(?:\{([^}]*)\}|([\w.-]+))/g, (match: string, bracedExpression: string | undefined, bareVariableName: string | undefined) => {
-      const expansion = bracedExpression === undefined
-        ? { variableName: bareVariableName ?? '' }
-        : parseBracedExpansion(bracedExpression);
-      const { defaultOperator, defaultValue, variableName } = expansion;
+    value
+      .replace(
+        /(?<!\\)\$(?:\{([^}]*)\}|([\w.-]+))/g,
+        (match: string, bracedExpression: string | undefined, bareVariableName: string | undefined) => {
+          const expansion =
+            bracedExpression === undefined
+              ? { variableName: bareVariableName ?? '' }
+              : parseBracedExpansion(bracedExpression);
+          const { defaultOperator, defaultValue, variableName } = expansion;
 
-      if (!variableName) {
-        return match;
-      }
+          if (!variableName) {
+            return match;
+          }
 
-      const hasSourceValue = Object.hasOwn(source, variableName);
-      const sourceValue = hasSourceValue ? source[variableName] ?? '' : undefined;
-      const shouldUseDefaultValue = defaultValue !== undefined && (!hasSourceValue || (defaultOperator === ':-' && sourceValue === ''));
+          const hasSourceValue = Object.hasOwn(source, variableName);
+          const sourceValue = hasSourceValue ? (source[variableName] ?? '') : undefined;
+          const shouldUseDefaultValue =
+            defaultValue !== undefined && (!hasSourceValue || (defaultOperator === ':-' && sourceValue === ''));
 
-      if (shouldUseDefaultValue) {
-        return expandValue(defaultValue, visiting);
-      }
+          if (shouldUseDefaultValue) {
+            return expandValue(defaultValue, visiting);
+          }
 
-      if (!hasSourceValue || visiting.has(variableName)) {
-        return '';
-      }
+          if (!hasSourceValue || visiting.has(variableName)) {
+            return '';
+          }
 
-      return Object.hasOwn(safeProcessEnv, variableName)
-        ? safeProcessEnv[variableName]
-        : Object.hasOwn(expanded, variableName)
-          ? expanded[variableName]
-          : expandValue(sourceValue ?? '', new Set([...visiting, variableName]));
-    }).replace(/\\\$/g, '$');
+          return Object.hasOwn(safeProcessEnv, variableName)
+            ? safeProcessEnv[variableName]
+            : Object.hasOwn(expanded, variableName)
+              ? expanded[variableName]
+              : expandValue(sourceValue ?? '', new Set([...visiting, variableName]));
+        },
+      )
+      .replace(/\\\$/g, '$');
 
   for (const [key, value] of Object.entries(parsed)) {
     expanded[key] = expandValue(value, new Set([key]));

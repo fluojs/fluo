@@ -71,9 +71,12 @@ describe('dispatchWebRequest', () => {
 
   it('keeps metadata and lazy query snapshots independent when the same raw Request is wrapped again', async () => {
     const factory = createWebRequestResponseFactory();
-    const raw = new Request('https://runtime.test/items/a%2Fb?tag=one&tag=two&empty=&flag&plus=hello+world&bad=%E0%A4%A', {
-      headers: { 'x-snapshot': 'first', cookie: 'session=first' },
-    });
+    const raw = new Request(
+      'https://runtime.test/items/a%2Fb?tag=one&tag=two&empty=&flag&plus=hello+world&bad=%E0%A4%A',
+      {
+        headers: { 'x-snapshot': 'first', cookie: 'session=first' },
+      },
+    );
     const first = await factory.createRequest(raw, raw.signal);
     raw.headers.set('x-snapshot', 'second');
     raw.headers.set('cookie', 'session=second');
@@ -95,7 +98,11 @@ describe('dispatchWebRequest', () => {
     expect(second.path).toBe('/items/a%2Fb');
     expect(second.params).toEqual({});
     expect(second.query).toEqual({
-      tag: ['one', 'two'], empty: '', flag: '', plus: 'hello world', bad: '\uFFFD%A',
+      tag: ['one', 'two'],
+      empty: '',
+      flag: '',
+      plus: 'hello world',
+      bad: '\uFFFD%A',
     });
   });
 
@@ -164,9 +171,7 @@ describe('dispatchWebRequest', () => {
     expect(nativeResponse.headers.get('x-custom')).toBe('replaced-map');
     expect(nativeResponse.headers.get('x-inherited')).toBe('own');
     expect(nativeResponse.headers.get('x-hidden')).toBe('enumerable');
-    expect(nativeResponse.headers.getSetCookie()).toEqual([
-      'one=1; Path=/', 'two=2; Path=/', 'three=3; Path=/',
-    ]);
+    expect(nativeResponse.headers.getSetCookie()).toEqual(['one=1; Path=/', 'two=2; Path=/', 'three=3; Path=/']);
     expect(nativeResponse.headers.get('vary')).toBe('Accept, Origin');
     expect(nativeResponse.headers.get('content-type')).toBe('application/custom');
     expect(response.toResponse()).toBe(nativeResponse);
@@ -284,13 +289,15 @@ describe('dispatchWebRequest', () => {
     const dispatcher = createDispatcher({
       appMiddleware: [createCorrelationMiddleware()],
       handlerMapping: createHandlerMapping([{ controllerToken: WebAccessLogController }]),
-      observers: [createAccessLogObserver({
-        sink: {
-          emit(record) {
-            records.push(record);
+      observers: [
+        createAccessLogObserver({
+          sink: {
+            emit(record) {
+              records.push(record);
+            },
           },
-        },
-      })],
+        }),
+      ],
       rootContainer: new Container().register(WebAccessLogController),
     });
 
@@ -304,12 +311,14 @@ describe('dispatchWebRequest', () => {
 
     // Then
     expect(response.status).toBe(200);
-    expect(records).toContainEqual(expect.objectContaining({
-      event: 'http.access.finish',
-      outcome: 'success',
-      requestId: 'web-correlation-42',
-      status: 200,
-    }));
+    expect(records).toContainEqual(
+      expect.objectContaining({
+        event: 'http.access.finish',
+        outcome: 'success',
+        requestId: 'web-correlation-42',
+        status: 200,
+      }),
+    );
   });
 
   it('supports custom response factories without responseReady', async () => {
@@ -379,40 +388,41 @@ describe('dispatchWebRequest', () => {
   });
 
   it('serializes simple JSON responses while preserving non-JSON response semantics', async () => {
-    const responseFor = (path: string) => dispatchWebRequest({
-      dispatcher: {
-        async dispatch(_request: FrameworkRequest, frameworkResponse: FrameworkResponse) {
-          switch (path) {
-            case '/object':
-              await frameworkResponse.send({ ok: true });
-              return;
-            case '/array':
-              await frameworkResponse.send([{ ok: true }]);
-              return;
-            case '/string':
-              await frameworkResponse.send('plain');
-              return;
-            case '/bytes':
-              await frameworkResponse.send(Uint8Array.from([65, 66]));
-              return;
-            case '/buffer':
-              await frameworkResponse.send(Uint8Array.from([67, 68]).buffer);
-              return;
-            case '/headers':
-              frameworkResponse.setStatus(202);
-              frameworkResponse.setHeader('x-contract', 'preserved');
-              await frameworkResponse.send({ ok: true });
-              return;
-            case '/redirect':
-              frameworkResponse.redirect(302, '/next');
-              return;
-            default:
-              throw new Error(`Unhandled path ${path}`);
-          }
+    const responseFor = (path: string) =>
+      dispatchWebRequest({
+        dispatcher: {
+          async dispatch(_request: FrameworkRequest, frameworkResponse: FrameworkResponse) {
+            switch (path) {
+              case '/object':
+                await frameworkResponse.send({ ok: true });
+                return;
+              case '/array':
+                await frameworkResponse.send([{ ok: true }]);
+                return;
+              case '/string':
+                await frameworkResponse.send('plain');
+                return;
+              case '/bytes':
+                await frameworkResponse.send(Uint8Array.from([65, 66]));
+                return;
+              case '/buffer':
+                await frameworkResponse.send(Uint8Array.from([67, 68]).buffer);
+                return;
+              case '/headers':
+                frameworkResponse.setStatus(202);
+                frameworkResponse.setHeader('x-contract', 'preserved');
+                await frameworkResponse.send({ ok: true });
+                return;
+              case '/redirect':
+                frameworkResponse.redirect(302, '/next');
+                return;
+              default:
+                throw new Error(`Unhandled path ${path}`);
+            }
+          },
         },
-      },
-      request: new Request(`https://runtime.test${path}`),
-    });
+        request: new Request(`https://runtime.test${path}`),
+      });
 
     const objectResponse = await responseFor('/object');
     const arrayResponse = await responseFor('/array');
@@ -576,29 +586,31 @@ describe('dispatchWebRequest', () => {
       resolveDispatchFinished = resolve;
     });
 
-    const response = await waitForSettlement(dispatchWebRequest({
-      dispatcher: {
-        async dispatch(request: FrameworkRequest, frameworkResponse: FrameworkResponse) {
-          const sse = new SseResponse({
-            container: {} as never,
-            metadata: {},
-            request,
-            requestId: 'req-web-open-sse',
-            response: frameworkResponse,
-          });
+    const response = await waitForSettlement(
+      dispatchWebRequest({
+        dispatcher: {
+          async dispatch(request: FrameworkRequest, frameworkResponse: FrameworkResponse) {
+            const sse = new SseResponse({
+              container: {} as never,
+              metadata: {},
+              request,
+              requestId: 'req-web-open-sse',
+              response: frameworkResponse,
+            });
 
-          sse.send('connected', { event: 'ready' });
-          resolveSse(sse);
-          await sse.completion;
-          resolveDispatchFinished();
+            sse.send('connected', { event: 'ready' });
+            resolveSse(sse);
+            await sse.completion;
+            resolveDispatchFinished();
+          },
         },
-      },
-      request: new Request('https://runtime.test/open-events', {
-        headers: {
-          accept: 'text/event-stream',
-        },
+        request: new Request('https://runtime.test/open-events', {
+          headers: {
+            accept: 'text/event-stream',
+          },
+        }),
       }),
-    }));
+    );
     const sse = await sseCreated;
 
     expect(response.status).toBe(200);
@@ -628,33 +640,30 @@ describe('dispatchWebRequest', () => {
         },
       },
       maxBodySize: 1_000_000,
-      request: new Request(
-        'https://runtime.test/upload',
-        {
-          body: new ReadableStream<Uint8Array>({
-            pull(controller) {
-              producedChunks += 1;
+      request: new Request('https://runtime.test/upload', {
+        body: new ReadableStream<Uint8Array>({
+          pull(controller) {
+            producedChunks += 1;
 
-              if (producedChunks === 1) {
-                controller.enqueue(new Uint8Array(600_000));
-                return;
-              }
+            if (producedChunks === 1) {
+              controller.enqueue(new Uint8Array(600_000));
+              return;
+            }
 
-              if (producedChunks === 2) {
-                controller.enqueue(new Uint8Array(600_000));
-                return;
-              }
+            if (producedChunks === 2) {
+              controller.enqueue(new Uint8Array(600_000));
+              return;
+            }
 
-              controller.close();
-            },
-          }),
-          duplex: 'half',
-          headers: {
-            'content-type': 'text/plain',
+            controller.close();
           },
-          method: 'POST',
-        } as RequestInit & { duplex: 'half' },
-      ),
+        }),
+        duplex: 'half',
+        headers: {
+          'content-type': 'text/plain',
+        },
+        method: 'POST',
+      } as RequestInit & { duplex: 'half' }),
     });
 
     expect(response.status).toBe(413);
@@ -704,23 +713,24 @@ describe('dispatchWebRequest', () => {
     const seenBodies: unknown[] = [];
     const seenRawBodies: string[] = [];
 
-    const dispatch = (name: string) => dispatchWebRequest({
-      dispatcher: {
-        async dispatch(request: FrameworkRequest, frameworkResponse: FrameworkResponse) {
-          seenBodies.push(request.body);
-          seenRawBodies.push(Buffer.from(request.rawBody ?? new Uint8Array()).toString('utf8'));
-          await frameworkResponse.send({ name });
+    const dispatch = (name: string) =>
+      dispatchWebRequest({
+        dispatcher: {
+          async dispatch(request: FrameworkRequest, frameworkResponse: FrameworkResponse) {
+            seenBodies.push(request.body);
+            seenRawBodies.push(Buffer.from(request.rawBody ?? new Uint8Array()).toString('utf8'));
+            await frameworkResponse.send({ name });
+          },
         },
-      },
-      factory,
-      request: new Request('https://runtime.test/reused-factory', {
-        body: JSON.stringify({ name }),
-        headers: {
-          'content-type': 'application/json',
-        },
-        method: 'POST',
-      }),
-    });
+        factory,
+        request: new Request('https://runtime.test/reused-factory', {
+          body: JSON.stringify({ name }),
+          headers: {
+            'content-type': 'application/json',
+          },
+          method: 'POST',
+        }),
+      });
 
     const firstResponse = await dispatch('first');
     const secondResponse = await dispatch('second');
@@ -978,18 +988,14 @@ describe('Web multipart consumption boundary', () => {
         value: 'portable',
       },
     });
-    await expect(parseMultipart(streamingFirst)).rejects.toThrow(
-      'Multipart request body has already been consumed.',
-    );
+    await expect(parseMultipart(streamingFirst)).rejects.toThrow('Multipart request body has already been consumed.');
 
     const bufferedFirst = createRequest();
 
     await expect(parseMultipart(bufferedFirst)).resolves.toMatchObject({
       fields: { title: 'portable' },
     });
-    expect(() => parseMultipartStream(bufferedFirst)).toThrow(
-      'Multipart request body has already been consumed.',
-    );
+    expect(() => parseMultipartStream(bufferedFirst)).toThrow('Multipart request body has already been consumed.');
   });
 
   it('marks the public raw request consumed after framework buffered materialization', async () => {

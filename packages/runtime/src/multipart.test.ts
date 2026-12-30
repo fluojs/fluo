@@ -2,19 +2,12 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { BadRequestException, PayloadTooLargeException } from '@fluojs/http';
 
-import {
-  MultipartBodyConsumedError,
-  parseMultipart,
-  parseMultipartStream,
-} from './multipart.js';
+import { MultipartBodyConsumedError, parseMultipart, parseMultipartStream } from './multipart.js';
 
 const TEXT_DECODER = new TextDecoder();
 const TEXT_ENCODER = new TextEncoder();
 
-function createMultipartBody(
-  boundary: string,
-  parts: Array<{ headers: string[]; value: string }>,
-): string {
+function createMultipartBody(boundary: string, parts: Array<{ headers: string[]; value: string }>): string {
   return parts
     .map((part) => `--${boundary}\r\n${part.headers.join('\r\n')}\r\n\r\n${part.value}\r\n`)
     .join('')
@@ -72,17 +65,21 @@ function createChunkedMultipartRequest(
 
 describe('parseMultipart', () => {
   describe.each(['web', 'request-like'])('%s reserved fields', (inputKind) => {
-    it.each(Object.getOwnPropertyNames(Object.prototype).flatMap((name) => [
-      { name, values: ['first'] },
-      { name, values: ['first', '', '홍길동'] },
-    ]))('preserves $name with $values as own field data', async ({ name, values }) => {
+    it.each(
+      Object.getOwnPropertyNames(Object.prototype).flatMap((name) => [
+        { name, values: ['first'] },
+        { name, values: ['first', '', '홍길동'] },
+      ]),
+    )('preserves $name with $values as own field data', async ({ name, values }) => {
       const prototypeDescriptors = Object.getOwnPropertyDescriptors(Object.prototype);
       const otherForm = new FormData();
       otherForm.append('ordinary', 'independent');
-      const other = await parseMultipart(new Request('http://localhost/uploads', {
-        body: otherForm,
-        method: 'POST',
-      }));
+      const other = await parseMultipart(
+        new Request('http://localhost/uploads', {
+          body: otherForm,
+          method: 'POST',
+        }),
+      );
       const prototype = Object.getPrototypeOf(other.fields);
       const form = new FormData();
       form.append('ordinary', 'before');
@@ -93,11 +90,15 @@ describe('parseMultipart', () => {
       form.append('ordinary', 'after');
       const request = new Request('http://localhost/uploads', { body: form, method: 'POST' });
 
-      const result = await parseMultipart(inputKind === 'web' ? request : {
-        body: request.body,
-        headers: request.headers,
-        method: request.method,
-      });
+      const result = await parseMultipart(
+        inputKind === 'web'
+          ? request
+          : {
+              body: request.body,
+              headers: request.headers,
+              method: request.method,
+            },
+      );
 
       const expected = values.length === 1 ? values[0] : values;
       expect(Object.hasOwn(result.fields, name)).toBe(true);
@@ -110,13 +111,15 @@ describe('parseMultipart', () => {
       expect(Object.keys(result.fields)).toEqual(['ordinary', name]);
       expect(result.fields[name]).toEqual(expected);
       expect(result.fields.ordinary).toEqual(['before', 'after']);
-      expect(result.files).toEqual([{
-        buffer: TEXT_ENCODER.encode('hello'),
-        fieldname: 'payload',
-        mimetype: 'text/plain',
-        originalname: 'payload.txt',
-        size: 5,
-      }]);
+      expect(result.files).toEqual([
+        {
+          buffer: TEXT_ENCODER.encode('hello'),
+          fieldname: 'payload',
+          mimetype: 'text/plain',
+          originalname: 'payload.txt',
+          size: 5,
+        },
+      ]);
       expect(Object.getPrototypeOf(result.fields)).toBe(prototype);
       expect(Object.getOwnPropertyDescriptors(Object.prototype)).toEqual(prototypeDescriptors);
       expect(Object.hasOwn(other.fields, name)).toBe(false);
@@ -135,10 +138,7 @@ describe('parseMultipart', () => {
           value: 'Portable upload',
         },
         {
-          headers: [
-            'content-disposition: form-data; name=payload; filename=note.txt',
-            'content-type: text/plain',
-          ],
+          headers: ['content-disposition: form-data; name=payload; filename=note.txt', 'content-type: text/plain'],
           value: 'hello',
         },
       ]),
@@ -153,26 +153,30 @@ describe('parseMultipart', () => {
 
     // Then
     expect(result.fields).toEqual({ title: 'Portable upload' });
-    expect(result.files).toEqual([{
-      buffer: TEXT_ENCODER.encode('hello'),
-      fieldname: 'payload',
-      mimetype: 'text/plain',
-      originalname: 'note.txt',
-      size: 5,
-    }]);
+    expect(result.files).toEqual([
+      {
+        buffer: TEXT_ENCODER.encode('hello'),
+        fieldname: 'payload',
+        mimetype: 'text/plain',
+        originalname: 'note.txt',
+        size: 5,
+      },
+    ]);
   });
 
   it('keeps escaped quoted Content-Disposition parameters compatible', async () => {
     // Given
     const boundary = 'fluo-escaped-disposition';
     const request = new Request('http://localhost/uploads', {
-      body: createMultipartBody(boundary, [{
-        headers: [
-          'content-disposition: form-data; name="payload"; filename="notes\\\"final.txt"',
-          'content-type: text/plain',
-        ],
-        value: 'hello',
-      }]),
+      body: createMultipartBody(boundary, [
+        {
+          headers: [
+            'content-disposition: form-data; name="payload"; filename="notes\\\"final.txt"',
+            'content-type: text/plain',
+          ],
+          value: 'hello',
+        },
+      ]),
       headers: {
         'content-type': `multipart/form-data; boundary=${boundary}`,
       },
@@ -199,10 +203,12 @@ describe('parseMultipart', () => {
     // Given
     const boundary = 'fluo-invalid-disposition';
     const request = new Request('http://localhost/uploads', {
-      body: createMultipartBody(boundary, [{
-        headers: [`content-disposition: ${contentDisposition}`],
-        value: 'ignored',
-      }]),
+      body: createMultipartBody(boundary, [
+        {
+          headers: [`content-disposition: ${contentDisposition}`],
+          value: 'ignored',
+        },
+      ]),
       headers: {
         'content-type': `multipart/form-data; boundary=${boundary}`,
       },
@@ -218,34 +224,46 @@ describe('parseMultipart', () => {
 
   it.each([
     {
-      body: (boundary: string) => createMultipartBody(boundary, [{
-        headers: ['content-disposition: form-data; name="title"'],
-        value: 'ignored',
-      }]),
+      body: (boundary: string) =>
+        createMultipartBody(boundary, [
+          {
+            headers: ['content-disposition: form-data; name="title"'],
+            value: 'ignored',
+          },
+        ]),
       contentType: () => 'multipart/form-data',
       label: 'missing boundary parameter',
     },
     {
-      body: (boundary: string) => createMultipartBody(boundary, [{
-        headers: ['content-disposition form-data; name="title"'],
-        value: 'ignored',
-      }]),
+      body: (boundary: string) =>
+        createMultipartBody(boundary, [
+          {
+            headers: ['content-disposition form-data; name="title"'],
+            value: 'ignored',
+          },
+        ]),
       contentType: (boundary: string) => `multipart/form-data; boundary=${boundary}`,
       label: 'malformed part header',
     },
     {
-      body: (boundary: string) => createMultipartBody(boundary, [{
-        headers: ['content-type: text/plain'],
-        value: 'ignored',
-      }]),
+      body: (boundary: string) =>
+        createMultipartBody(boundary, [
+          {
+            headers: ['content-type: text/plain'],
+            value: 'ignored',
+          },
+        ]),
       contentType: (boundary: string) => `multipart/form-data; boundary=${boundary}`,
       label: 'missing Content-Disposition header',
     },
     {
-      body: (boundary: string) => createMultipartBody(boundary, [{
-        headers: ['content-disposition: form-data; filename="a.txt"'],
-        value: 'ignored',
-      }]),
+      body: (boundary: string) =>
+        createMultipartBody(boundary, [
+          {
+            headers: ['content-disposition: form-data; filename="a.txt"'],
+            value: 'ignored',
+          },
+        ]),
       contentType: (boundary: string) => `multipart/form-data; boundary=${boundary}`,
       label: 'missing name parameter',
     },
@@ -396,9 +414,7 @@ describe('parseMultipart', () => {
     const result = parseMultipart(request, { maxFileSize: 4 });
 
     await expect(result).rejects.toBeInstanceOf(PayloadTooLargeException);
-    await expect(result).rejects.toThrow(
-      'File "payload" exceeds the maximum size of 4 bytes.',
-    );
+    await expect(result).rejects.toThrow('File "payload" exceeds the maximum size of 4 bytes.');
   });
 
   it('rejects more files than the configured limit', async () => {
@@ -406,17 +422,11 @@ describe('parseMultipart', () => {
     const request = new Request('http://localhost/uploads', {
       body: createMultipartBody(boundary, [
         {
-          headers: [
-            'content-disposition: form-data; name="first"; filename="first.txt"',
-            'content-type: text/plain',
-          ],
+          headers: ['content-disposition: form-data; name="first"; filename="first.txt"', 'content-type: text/plain'],
           value: 'a',
         },
         {
-          headers: [
-            'content-disposition: form-data; name="second"; filename="second.txt"',
-            'content-type: text/plain',
-          ],
+          headers: ['content-disposition: form-data; name="second"; filename="second.txt"', 'content-type: text/plain'],
           value: 'b',
         },
       ]),
@@ -476,8 +486,7 @@ describe('parseMultipart', () => {
         {
           body,
           headers: {
-            'content-type':
-              'multipart/form-data; boundary=fluo-never-drain',
+            'content-type': 'multipart/form-data; boundary=fluo-never-drain',
           },
           method: 'POST',
           url: 'http://localhost/uploads',
@@ -545,10 +554,7 @@ describe('parseMultipart', () => {
     const request = new Request('http://localhost/uploads', {
       body: createMultipartBody(boundary, [
         {
-          headers: [
-            'content-disposition: form-data; name="title"',
-            oversizedHeader,
-          ],
+          headers: ['content-disposition: form-data; name="title"', oversizedHeader],
           value: oversizedField,
         },
       ]),
@@ -597,21 +603,20 @@ describe('parseMultipartStream', () => {
   it('keeps valid token-form Content-Disposition parameters compatible with buffered parsing', async () => {
     // Given
     const boundary = 'fluo-stream-token-disposition';
-    const parts = parseMultipartStream(createChunkedMultipartRequest(boundary, [
-      createMultipartBody(boundary, [
-        {
-          headers: ['content-disposition: form-data; name=title'],
-          value: 'Portable upload',
-        },
-        {
-          headers: [
-            'content-disposition: form-data; name=payload; filename=note.txt',
-            'content-type: text/plain',
-          ],
-          value: 'hello',
-        },
-      ]),
-    ]).request);
+    const parts = parseMultipartStream(
+      createChunkedMultipartRequest(boundary, [
+        createMultipartBody(boundary, [
+          {
+            headers: ['content-disposition: form-data; name=title'],
+            value: 'Portable upload',
+          },
+          {
+            headers: ['content-disposition: form-data; name=payload; filename=note.txt', 'content-type: text/plain'],
+            value: 'hello',
+          },
+        ]),
+      ]).request,
+    );
 
     // When
     const field = await parts.next();
@@ -647,15 +652,19 @@ describe('parseMultipartStream', () => {
   it('keeps escaped quoted Content-Disposition parameters compatible with buffered parsing', async () => {
     // Given
     const boundary = 'fluo-stream-escaped-disposition';
-    const parts = parseMultipartStream(createChunkedMultipartRequest(boundary, [
-      createMultipartBody(boundary, [{
-        headers: [
-          'content-disposition: form-data; name="payload"; filename="notes\\\"final.txt"',
-          'content-type: text/plain',
-        ],
-        value: 'hello',
-      }]),
-    ]).request);
+    const parts = parseMultipartStream(
+      createChunkedMultipartRequest(boundary, [
+        createMultipartBody(boundary, [
+          {
+            headers: [
+              'content-disposition: form-data; name="payload"; filename="notes\\\"final.txt"',
+              'content-type: text/plain',
+            ],
+            value: 'hello',
+          },
+        ]),
+      ]).request,
+    );
 
     // When
     const file = await parts.next();
@@ -686,12 +695,16 @@ describe('parseMultipartStream', () => {
   ])('rejects malformed Content-Disposition grammar', async (contentDisposition) => {
     // Given
     const boundary = 'fluo-stream-invalid-disposition';
-    const parts = parseMultipartStream(createChunkedMultipartRequest(boundary, [
-      createMultipartBody(boundary, [{
-        headers: [`content-disposition: ${contentDisposition}`],
-        value: 'ignored',
-      }]),
-    ]).request);
+    const parts = parseMultipartStream(
+      createChunkedMultipartRequest(boundary, [
+        createMultipartBody(boundary, [
+          {
+            headers: [`content-disposition: ${contentDisposition}`],
+            value: 'ignored',
+          },
+        ]),
+      ]).request,
+    );
 
     // When
     const result = parts.next();
@@ -703,9 +716,11 @@ describe('parseMultipartStream', () => {
   it('classifies a missing closing boundary as a client syntax error while streaming', async () => {
     // Given
     const boundary = 'fluo-stream-unterminated';
-    const parts = parseMultipartStream(createChunkedMultipartRequest(boundary, [
-      `--${boundary}\r\ncontent-disposition: form-data; name="title"\r\n\r\nunterminated`,
-    ]).request);
+    const parts = parseMultipartStream(
+      createChunkedMultipartRequest(boundary, [
+        `--${boundary}\r\ncontent-disposition: form-data; name="title"\r\n\r\nunterminated`,
+      ]).request,
+    );
 
     // When
     const result = parts.next();
@@ -793,10 +808,7 @@ describe('parseMultipartStream', () => {
           value: 'Portable upload',
         },
         {
-          headers: [
-            'content-disposition: form-data; name="upload"; filename="note.txt"',
-            'content-type: text/plain',
-          ],
+          headers: ['content-disposition: form-data; name="upload"; filename="note.txt"', 'content-type: text/plain'],
           value: 'hello',
         },
       ]),
@@ -888,9 +900,9 @@ describe('parseMultipartStream', () => {
     await expect(fields.next()).resolves.toMatchObject({ done: false });
     await expect(fields.next()).rejects.toThrow('Exceeded maximum field count of 1.');
 
-    await expect(
-      parseMultipartStream(oversizedHeaders.request, { maxHeaderSize: 10 }).next(),
-    ).rejects.toThrow('Multipart part headers exceed the maximum size of 10 bytes.');
+    await expect(parseMultipartStream(oversizedHeaders.request, { maxHeaderSize: 10 }).next()).rejects.toThrow(
+      'Multipart part headers exceed the maximum size of 10 bytes.',
+    );
 
     const files = parseMultipartStream(file.request, { maxFileSize: 4 });
     const first = await files.next();
@@ -904,28 +916,30 @@ describe('parseMultipartStream', () => {
     );
 
     await expect(
-      parseMultipartStream(
-        createChunkedMultipartRequest(boundary, [createMultipartBody(boundary, [])]).request,
-        { maxTotalSize: 1 },
-      ).next(),
+      parseMultipartStream(createChunkedMultipartRequest(boundary, [createMultipartBody(boundary, [])]).request, {
+        maxTotalSize: 1,
+      }).next(),
     ).rejects.toBeInstanceOf(PayloadTooLargeException);
   });
 
   it('enforces maxFiles while streaming without buffering earlier files', async () => {
     // Given
     const boundary = 'fluo-streaming-file-count';
-    const parts = parseMultipartStream(createChunkedMultipartRequest(boundary, [
-      createMultipartBody(boundary, [
-        {
-          headers: ['content-disposition: form-data; name="first"; filename="first.txt"'],
-          value: 'first',
-        },
-        {
-          headers: ['content-disposition: form-data; name="second"; filename="second.txt"'],
-          value: 'second',
-        },
-      ]),
-    ]).request, { maxFiles: 1 });
+    const parts = parseMultipartStream(
+      createChunkedMultipartRequest(boundary, [
+        createMultipartBody(boundary, [
+          {
+            headers: ['content-disposition: form-data; name="first"; filename="first.txt"'],
+            value: 'first',
+          },
+          {
+            headers: ['content-disposition: form-data; name="second"; filename="second.txt"'],
+            value: 'second',
+          },
+        ]),
+      ]).request,
+      { maxFiles: 1 },
+    );
     const first = await parts.next();
 
     if (first.done || first.value.kind !== 'file') {
@@ -972,9 +986,7 @@ describe('parseMultipartStream', () => {
     ];
     const next = vi.fn<() => Promise<IteratorResult<Uint8Array>>>(async () => {
       const value = chunks.shift();
-      return value
-        ? { done: false as const, value }
-        : { done: true as const, value: undefined };
+      return value ? { done: false as const, value } : { done: true as const, value: undefined };
     });
     const parts = parseMultipartStream({
       headers: { 'content-type': `multipart/form-data; boundary=${boundary}` },
@@ -1010,9 +1022,11 @@ describe('parseMultipartStream', () => {
     const body = new ReadableStream<Uint8Array>({
       cancel,
       start(controller) {
-        controller.enqueue(TEXT_ENCODER.encode(
-          `--${boundary}\r\ncontent-disposition: form-data; name="upload"; filename="payload.txt"\r\n\r\nfinal bytes\r\n--${boundary}--\r\n`,
-        ));
+        controller.enqueue(
+          TEXT_ENCODER.encode(
+            `--${boundary}\r\ncontent-disposition: form-data; name="upload"; filename="payload.txt"\r\n\r\nfinal bytes\r\n--${boundary}--\r\n`,
+          ),
+        );
       },
     });
     const parts = parseMultipartStream({
@@ -1045,14 +1059,16 @@ describe('parseMultipartStream', () => {
     // Given
     const boundary = 'fluo-field-limit';
     let cancellationReason: unknown;
-    const source = createChunkedMultipartRequest(boundary, [
-      `--${boundary}\r\ncontent-disposition: form-data; name="title"\r\n\r\n${'x'.repeat(64)}`,
-    ], {
-      holdAfterChunks: true,
-      onCancel(reason) {
-        cancellationReason = reason;
+    const source = createChunkedMultipartRequest(
+      boundary,
+      [`--${boundary}\r\ncontent-disposition: form-data; name="title"\r\n\r\n${'x'.repeat(64)}`],
+      {
+        holdAfterChunks: true,
+        onCancel(reason) {
+          cancellationReason = reason;
+        },
       },
-    });
+    );
 
     // When
     const result = parseMultipartStream(source.request, { maxFieldSize: 4 }).next();
@@ -1104,14 +1120,18 @@ describe('parseMultipartStream', () => {
   it('cancels the parser and source when an active file stream is cancelled', async () => {
     const boundary = 'fluo-cancel-stream';
     let cancellationReason: unknown;
-    const source = createChunkedMultipartRequest(boundary, [
-      `--${boundary}\r\ncontent-disposition: form-data; name="upload"; filename="payload.txt"\r\ncontent-type: text/plain\r\n\r\nhello`,
-    ], {
-      holdAfterChunks: true,
-      onCancel(reason) {
-        cancellationReason = reason;
+    const source = createChunkedMultipartRequest(
+      boundary,
+      [
+        `--${boundary}\r\ncontent-disposition: form-data; name="upload"; filename="payload.txt"\r\ncontent-type: text/plain\r\n\r\nhello`,
+      ],
+      {
+        holdAfterChunks: true,
+        onCancel(reason) {
+          cancellationReason = reason;
+        },
       },
-    });
+    );
     const parts = parseMultipartStream(source.request);
     const first = await parts.next();
 
@@ -1135,9 +1155,11 @@ describe('parseMultipartStream', () => {
         controller.error(sourceFailure);
       },
       start(controller) {
-        controller.enqueue(TEXT_ENCODER.encode(
-          `--${boundary}\r\ncontent-disposition: form-data; name="upload"; filename="payload.txt"\r\n\r\n`,
-        ));
+        controller.enqueue(
+          TEXT_ENCODER.encode(
+            `--${boundary}\r\ncontent-disposition: form-data; name="upload"; filename="payload.txt"\r\n\r\n`,
+          ),
+        );
       },
     });
     const parts = parseMultipartStream({
@@ -1165,16 +1187,20 @@ describe('parseMultipartStream', () => {
     const boundary = 'fluo-abort-stream';
     const controller = new AbortController();
     let cancellationReason: unknown;
-    const source = createChunkedMultipartRequest(boundary, [
-      `--${boundary}\r\ncontent-disposition: form-data; name="upload"; filename="payload.txt"\r\n\r\nhello`,
-      `\r\n--${boundary}--\r\n`,
-    ], {
-      holdAfterChunks: true,
-      onCancel(reason) {
-        cancellationReason = reason;
+    const source = createChunkedMultipartRequest(
+      boundary,
+      [
+        `--${boundary}\r\ncontent-disposition: form-data; name="upload"; filename="payload.txt"\r\n\r\nhello`,
+        `\r\n--${boundary}--\r\n`,
+      ],
+      {
+        holdAfterChunks: true,
+        onCancel(reason) {
+          cancellationReason = reason;
+        },
+        signal: controller.signal,
       },
-      signal: controller.signal,
-    });
+    );
     const parts = parseMultipartStream(source.request);
     const first = await parts.next();
 
@@ -1190,25 +1216,25 @@ describe('parseMultipartStream', () => {
     expect(cancellationReason).toBeInstanceOf(Error);
     expect(source.body.locked).toBe(false);
 
-    expect(() => parseMultipartStream(source.request)).toThrow(
-      'Multipart request body has already been consumed.',
-    );
+    expect(() => parseMultipartStream(source.request)).toThrow('Multipart request body has already been consumed.');
   });
 
   it('continues with the following field after an empty nonfinal field', async () => {
     const boundary = 'fluo-empty-field';
-    const parts = parseMultipartStream(createChunkedMultipartRequest(boundary, [
-      createMultipartBody(boundary, [
-        {
-          headers: ['content-disposition: form-data; name="empty"'],
-          value: '',
-        },
-        {
-          headers: ['content-disposition: form-data; name="following"'],
-          value: 'parsed',
-        },
-      ]),
-    ]).request);
+    const parts = parseMultipartStream(
+      createChunkedMultipartRequest(boundary, [
+        createMultipartBody(boundary, [
+          {
+            headers: ['content-disposition: form-data; name="empty"'],
+            value: '',
+          },
+          {
+            headers: ['content-disposition: form-data; name="following"'],
+            value: 'parsed',
+          },
+        ]),
+      ]).request,
+    );
 
     await expect(parts.next()).resolves.toMatchObject({
       done: false,
@@ -1222,21 +1248,23 @@ describe('parseMultipartStream', () => {
 
   it('continues with the following field after an empty nonfinal file', async () => {
     const boundary = 'fluo-empty-file';
-    const parts = parseMultipartStream(createChunkedMultipartRequest(boundary, [
-      createMultipartBody(boundary, [
-        {
-          headers: [
-            'content-disposition: form-data; name="upload"; filename="empty.txt"',
-            'content-type: text/plain',
-          ],
-          value: '',
-        },
-        {
-          headers: ['content-disposition: form-data; name="following"'],
-          value: 'parsed',
-        },
-      ]),
-    ]).request);
+    const parts = parseMultipartStream(
+      createChunkedMultipartRequest(boundary, [
+        createMultipartBody(boundary, [
+          {
+            headers: [
+              'content-disposition: form-data; name="upload"; filename="empty.txt"',
+              'content-type: text/plain',
+            ],
+            value: '',
+          },
+          {
+            headers: ['content-disposition: form-data; name="following"'],
+            value: 'parsed',
+          },
+        ]),
+      ]).request,
+    );
     const first = await parts.next();
 
     if (first.done || first.value.kind !== 'file') {
@@ -1319,15 +1347,18 @@ describe('parseMultipartStream', () => {
         cancellationReason = reason;
       },
     });
-    const parts = parseMultipartStream({
-      body,
-      headers: {
-        'content-length': '1024',
-        'content-type': `multipart/form-data; boundary=${boundary}`,
+    const parts = parseMultipartStream(
+      {
+        body,
+        headers: {
+          'content-length': '1024',
+          'content-type': `multipart/form-data; boundary=${boundary}`,
+        },
+        method: 'POST',
+        url: 'http://localhost/uploads',
       },
-      method: 'POST',
-      url: 'http://localhost/uploads',
-    }, { maxTotalSize: 1 });
+      { maxTotalSize: 1 },
+    );
 
     await expect(parts.next()).rejects.toBeInstanceOf(PayloadTooLargeException);
     expect(cancellationReason).toBeInstanceOf(PayloadTooLargeException);
@@ -1358,18 +1389,20 @@ describe('parseMultipartStream', () => {
 
   it('rejects advancing before an active file stream settles', async () => {
     const boundary = 'fluo-active-file';
-    const parts = parseMultipartStream(createChunkedMultipartRequest(boundary, [
-      createMultipartBody(boundary, [
-        {
-          headers: ['content-disposition: form-data; name="first"; filename="first.txt"'],
-          value: 'one',
-        },
-        {
-          headers: ['content-disposition: form-data; name="second"; filename="second.txt"'],
-          value: 'two',
-        },
-      ]),
-    ]).request);
+    const parts = parseMultipartStream(
+      createChunkedMultipartRequest(boundary, [
+        createMultipartBody(boundary, [
+          {
+            headers: ['content-disposition: form-data; name="first"; filename="first.txt"'],
+            value: 'one',
+          },
+          {
+            headers: ['content-disposition: form-data; name="second"; filename="second.txt"'],
+            value: 'two',
+          },
+        ]),
+      ]).request,
+    );
     const first = await parts.next();
 
     if (first.done || first.value.kind !== 'file') {
@@ -1391,12 +1424,14 @@ describe('parseMultipartStream', () => {
           async next(): Promise<IteratorResult<Uint8Array>> {
             return {
               done: false,
-              value: TEXT_ENCODER.encode(createMultipartBody(boundary, [
-                {
-                  headers: ['content-disposition: form-data; name="title"'],
-                  value: 'Ada',
-                },
-              ])),
+              value: TEXT_ENCODER.encode(
+                createMultipartBody(boundary, [
+                  {
+                    headers: ['content-disposition: form-data; name="title"'],
+                    value: 'Ada',
+                  },
+                ]),
+              ),
             };
           },
           async return(): Promise<IteratorResult<Uint8Array>> {

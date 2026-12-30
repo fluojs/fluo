@@ -144,8 +144,8 @@ export class RuntimePlatformShell implements PlatformShell {
     const toStop = hasRollbackPending
       ? [...this.rollbackPendingComponents]
       : this.orderedComponents.length > 0
-      ? [...this.orderedComponents]
-      : [...this.registeredComponents];
+        ? [...this.orderedComponents]
+        : [...this.registeredComponents];
 
     this.started = false;
 
@@ -232,6 +232,8 @@ export class RuntimePlatformShell implements PlatformShell {
  * @param components - The platform component inputs to register in the shell.
  * @returns A new {@link RuntimePlatformShell} instance.
  */
-export function createRuntimePlatformShell(components: readonly PlatformComponentInput[] | undefined): RuntimePlatformShell {
+export function createRuntimePlatformShell(
+  components: readonly PlatformComponentInput[] | undefined,
+): RuntimePlatformShell {
   return RuntimePlatformShell.fromInputs(components);
 }

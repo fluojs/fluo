@@ -1,8 +1,4 @@
-export type {
-  StudioLiveEvent,
-  StudioLiveSnapshot,
-  StudioRouteDescriptor,
-} from './contracts.js';
+export type { StudioLiveEvent, StudioLiveSnapshot, StudioRouteDescriptor } from './contracts.js';
 export {
   StudioDevtoolsRuntime,
   type StudioDevtoolsRuntimeOptions,

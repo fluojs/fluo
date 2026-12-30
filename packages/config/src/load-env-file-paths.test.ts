@@ -1,5 +1,14 @@
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync as makeTempDirectory, readFileSync, renameSync, rmSync, watch, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync as makeTempDirectory,
+  readFileSync,
+  renameSync,
+  rmSync,
+  watch,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { getModuleMetadata } from '@fluojs/core/internal';
@@ -85,7 +94,11 @@ vi.mock('node:fs', async (importOriginal) => {
   };
 });
 
-type WatchMockImplementation = (filename: string, options: { persistent: boolean }, listener: WatchListener) => MockWatcher;
+type WatchMockImplementation = (
+  filename: string,
+  options: { persistent: boolean },
+  listener: WatchListener,
+) => MockWatcher;
 
 /**
  * Queues one-shot `fs.watch` behaviors for the next calls, in order, so a specific parent
@@ -101,7 +114,8 @@ function queueWatchImplementations(...implementations: readonly WatchMockImpleme
   }
 }
 
-const openMockWatcher: WatchMockImplementation = (filename, _options, listener) => watchHarness.open(filename, listener);
+const openMockWatcher: WatchMockImplementation = (filename, _options, listener) =>
+  watchHarness.open(filename, listener);
 
 function openWatcherCount(): number {
   return watchHarness.callbacks.size;
@@ -116,7 +130,10 @@ function spyOnGetBuiltinModule(implementation: typeof process.getBuiltinModule):
     });
   }
 
-  vi.spyOn(processWithGetBuiltinModule as typeof process & { getBuiltinModule: typeof process.getBuiltinModule }, 'getBuiltinModule').mockImplementation(implementation);
+  vi.spyOn(
+    processWithGetBuiltinModule as typeof process & { getBuiltinModule: typeof process.getBuiltinModule },
+    'getBuiltinModule',
+  ).mockImplementation(implementation);
 }
 
 function installNodeBuiltinMock(): void {
@@ -332,9 +349,7 @@ describe('loadConfig envFilePaths ordered multi-file loading', () => {
 
   it('propagates non-ENOENT filesystem errors for a listed entry', () => {
     const directory = mkdtempSync(join(tmpdir(), 'fluo-config-ordered-not-a-file-'));
-    expect(() => loadConfig({ envFilePaths: [directory] })).toThrowError(
-      expect.objectContaining({ code: 'EISDIR' }),
-    );
+    expect(() => loadConfig({ envFilePaths: [directory] })).toThrowError(expect.objectContaining({ code: 'EISDIR' }));
   });
 
   it('does not need crypto for initial and manual file loads with watch disabled', () => {
@@ -386,15 +401,24 @@ describe('loadConfig envFilePaths ordered multi-file loading', () => {
 
   it.each([
     ['ConfigModule.load', loadConfig],
-    ['injected snapshot factory', (options: Parameters<typeof loadConfig>[0]) => {
-      const provider = getModuleMetadata(ConfigModule.forRoot(options))?.providers?.find(
-        (entry) => entry !== null && typeof entry === 'object' && 'provide' in entry && entry.provide === ConfigService,
-      );
-      if (provider === null || typeof provider !== 'object' || !('useFactory' in provider) || typeof provider.useFactory !== 'function') {
-        throw new Error('Expected the ConfigService provider factory.');
-      }
-      return provider.useFactory();
-    }],
+    [
+      'injected snapshot factory',
+      (options: Parameters<typeof loadConfig>[0]) => {
+        const provider = getModuleMetadata(ConfigModule.forRoot(options))?.providers?.find(
+          (entry) =>
+            entry !== null && typeof entry === 'object' && 'provide' in entry && entry.provide === ConfigService,
+        );
+        if (
+          provider === null ||
+          typeof provider !== 'object' ||
+          !('useFactory' in provider) ||
+          typeof provider.useFactory !== 'function'
+        ) {
+          throw new Error('Expected the ConfigService provider factory.');
+        }
+        return provider.useFactory();
+      },
+    ],
     ['ConfigReloadManager.create', createConfigReloader],
   ] as const)('%s preserves the earlier parser error before a later read failure', (_name, load) => {
     const { first, later, failure, options } = orderedFailureFixture();
@@ -867,9 +891,9 @@ describe('ConfigModule envFilePaths', () => {
     const providers = getModuleMetadata(moduleRef)?.providers as
       | Array<{ provide?: unknown; useFactory?: () => unknown }>
       | undefined;
-    const service = providers
-      ?.find((provider) => provider.provide === ConfigService)
-      ?.useFactory?.() as ConfigService | undefined;
+    const service = providers?.find((provider) => provider.provide === ConfigService)?.useFactory?.() as
+      | ConfigService
+      | undefined;
 
     expect(service?.get('NAME')).toBe('from-overlay');
     expect(service?.get('PORT')).toBe('3000');

@@ -264,12 +264,14 @@ describe('RuntimePlatformShell diagnostic retention', () => {
           severity: 'error',
         })),
         ok: false,
-        warnings: [{
-          code: 'WARNING',
-          componentId: component.id,
-          message: `warning ${attempt}`,
-          severity: attempt === 1 ? 'info' : 'warning',
-        }],
+        warnings: [
+          {
+            code: 'WARNING',
+            componentId: component.id,
+            message: `warning ${attempt}`,
+            severity: attempt === 1 ? 'info' : 'warning',
+          },
+        ],
       });
     }
 
@@ -280,17 +282,19 @@ describe('RuntimePlatformShell diagnostic retention', () => {
     const snapshot = await shell.snapshot();
 
     // Then
-    expect(snapshot.diagnostics).toEqual(components.flatMap((component) => [
-      { code: 'WARNING', componentId: component.id, message: 'warning 1000', severity: 'warning' },
-      ...['ONE', 'TWO'].map((code) => ({
-        cause: 'cause 1000',
-        code,
-        componentId: component.id,
-        fixHint: 'fix 1000',
-        message: 'arbitrary message 1000',
-        severity: 'error',
-      })),
-    ]));
+    expect(snapshot.diagnostics).toEqual(
+      components.flatMap((component) => [
+        { code: 'WARNING', componentId: component.id, message: 'warning 1000', severity: 'warning' },
+        ...['ONE', 'TWO'].map((code) => ({
+          cause: 'cause 1000',
+          code,
+          componentId: component.id,
+          fixHint: 'fix 1000',
+          message: 'arbitrary message 1000',
+          severity: 'error',
+        })),
+      ]),
+    );
     expect(snapshot.diagnostics.every((issue) => !('phase' in issue))).toBe(true);
   });
 
@@ -330,14 +334,16 @@ describe('RuntimePlatformShell diagnostic retention', () => {
     component.validate = () => ({
       issues: [],
       ok: true,
-      warnings: [{
-        code: 'RUNTIME_PLATFORM_COMPONENT_FAILURE',
-        componentId: component.id,
-        message: `custom validation text ${attempt}`,
-        severity: 'warning',
-      }],
+      warnings: [
+        {
+          code: 'RUNTIME_PLATFORM_COMPONENT_FAILURE',
+          componentId: component.id,
+          message: `custom validation text ${attempt}`,
+          severity: 'warning',
+        },
+      ],
     });
-    component.start = () => failStart ? Promise.reject(new Error(`start ${attempt}`)) : Promise.resolve();
+    component.start = () => (failStart ? Promise.reject(new Error(`start ${attempt}`)) : Promise.resolve());
 
     // When
     for (attempt = 1; attempt <= 1_000; attempt += 1) {
@@ -364,18 +370,13 @@ describe('RuntimePlatformShell diagnostic retention', () => {
     // Given
     const dependency = new ProbeFailureComponent('runtime.dependency');
     const component = new ProbeFailureComponent();
-    const shell = RuntimePlatformShell.fromInputs([
-      dependency,
-      { component, dependencies: [dependency.id] },
-    ]);
+    const shell = RuntimePlatformShell.fromInputs([dependency, { component, dependencies: [dependency.id] }]);
     let attempt = 0;
     let stopCalls = 0;
     component.start = () => Promise.reject(new Error(`start ${attempt}`));
     dependency.stop = () => {
       stopCalls += 1;
-      return stopCalls % 2 === 1
-        ? Promise.reject(new Error(`rollback ${attempt}`))
-        : Promise.resolve();
+      return stopCalls % 2 === 1 ? Promise.reject(new Error(`rollback ${attempt}`)) : Promise.resolve();
     };
     component.failReadinessWith('probe before lifecycle');
     await shell.ready();
@@ -389,7 +390,11 @@ describe('RuntimePlatformShell diagnostic retention', () => {
 
     // Then
     expect(snapshot.diagnostics.map(({ componentId, cause, message }) => ({ componentId, cause, message }))).toEqual([
-      { componentId: component.id, cause: 'probe before lifecycle', message: 'Platform component failed during ready.' },
+      {
+        componentId: component.id,
+        cause: 'probe before lifecycle',
+        message: 'Platform component failed during ready.',
+      },
       { componentId: component.id, cause: 'start 1000', message: 'Platform component failed during start.' },
       { componentId: dependency.id, cause: 'rollback 1000', message: 'Platform component failed during stop.' },
       {

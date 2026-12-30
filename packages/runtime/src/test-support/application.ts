@@ -9,9 +9,10 @@ import { FluoFactory } from '../bootstrap.js';
 import type { CreateApplicationOptions, ModuleType } from '../types.js';
 
 /** Application and transport options used only by package-local tests. */
-export type RuntimeNodeTestApplicationOptions = Omit<CreateApplicationOptions, 'adapter'> & NodeHttpAdapterOptions & {
-  shutdownSignals?: false | readonly ('SIGINT' | 'SIGTERM')[];
-};
+export type RuntimeNodeTestApplicationOptions = Omit<CreateApplicationOptions, 'adapter'> &
+  NodeHttpAdapterOptions & {
+    shutdownSignals?: false | readonly ('SIGINT' | 'SIGTERM')[];
+  };
 
 /**
  * Creates a test application through the canonical Factory and concrete adapter.
@@ -19,10 +20,7 @@ export type RuntimeNodeTestApplicationOptions = Omit<CreateApplicationOptions, '
  * @param options Application and transport configuration.
  * @returns The initialized application without implicit listening.
  */
-export function createNodeTestApplication(
-  rootModule: ModuleType,
-  options: RuntimeNodeTestApplicationOptions = {},
-) {
+export function createNodeTestApplication(rootModule: ModuleType, options: RuntimeNodeTestApplicationOptions = {}) {
   return FluoFactory.create(rootModule, {
     ...options,
     adapter: NodeHttpApplicationAdapter.create(options),
@@ -41,9 +39,8 @@ export async function startNodeTestApplication(
 ) {
   const app = await createNodeTestApplication(rootModule, {
     ...options,
-    shutdownRegistration: options.shutdownSignals === false
-      ? undefined
-      : createNodeShutdownSignalRegistration(options.shutdownSignals),
+    shutdownRegistration:
+      options.shutdownSignals === false ? undefined : createNodeShutdownSignalRegistration(options.shutdownSignals),
   });
   await app.listen();
   return app;

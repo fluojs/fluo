@@ -66,7 +66,9 @@ type NodeBuiltinModuleHost = typeof globalThis & {
   };
 };
 
-type NodeBuiltinRequire = (id: 'node:crypto' | 'node:fs' | 'node:path') => NodeCryptoModule | NodeFsModule | NodePathModule;
+type NodeBuiltinRequire = (
+  id: 'node:crypto' | 'node:fs' | 'node:path',
+) => NodeCryptoModule | NodeFsModule | NodePathModule;
 
 interface NormalizedLoadOptions {
   /** Ordered env files merged from lowest to highest precedence. */
@@ -95,7 +97,8 @@ type ConfigSchemaSuccessResult = {
   readonly value: ConfigDictionary;
 };
 
-const nodeBuiltinRuntimeRequirement = 'Supported env-file loading and watch mode in @fluojs/config require Node.js >=24.0.0 <27.';
+const nodeBuiltinRuntimeRequirement =
+  'Supported env-file loading and watch mode in @fluojs/config require Node.js >=24.0.0 <27.';
 const watchEventDebounceMs = 100;
 let requireNodeBuiltin: NodeBuiltinRequire | undefined;
 
@@ -109,7 +112,9 @@ function resolveRequireNodeBuiltin(): NodeBuiltinRequire {
   if (!nodeModule?.createRequire) {
     throw new FluoError('Node.js configuration loading is unavailable in this runtime.', {
       code: 'CONFIG_RUNTIME_UNAVAILABLE',
-      cause: new Error(`${nodeBuiltinRuntimeRequirement} The host runtime did not expose a synchronous node:module loader. Use in-memory config options or run env-file loading on Node.js.`),
+      cause: new Error(
+        `${nodeBuiltinRuntimeRequirement} The host runtime did not expose a synchronous node:module loader. Use in-memory config options or run env-file loading on Node.js.`,
+      ),
     });
   }
 
@@ -127,7 +132,10 @@ function requireNodeBuiltinFallback<TModule>(id: 'node:crypto' | 'node:fs' | 'no
 
     throw new FluoError('Node.js configuration loading is unavailable in this runtime.', {
       code: 'CONFIG_RUNTIME_UNAVAILABLE',
-      cause: new Error(`${nodeBuiltinRuntimeRequirement} The host runtime could not load ${id}. Use in-memory config options or run env-file loading on Node.js.`, { cause: error }),
+      cause: new Error(
+        `${nodeBuiltinRuntimeRequirement} The host runtime could not load ${id}. Use in-memory config options or run env-file loading on Node.js.`,
+        { cause: error },
+      ),
     });
   }
 }
@@ -166,7 +174,9 @@ function resolveCurrentWorkingDirectory(): string {
   if (!cwd) {
     throw new FluoError('Node.js configuration loading is unavailable in this runtime.', {
       code: 'CONFIG_RUNTIME_UNAVAILABLE',
-      cause: new Error('The host runtime did not expose process.cwd(). Pass envFilePaths or avoid env-file loading outside Node.js.'),
+      cause: new Error(
+        'The host runtime did not expose process.cwd(). Pass envFilePaths or avoid env-file loading outside Node.js.',
+      ),
     });
   }
 
@@ -177,7 +187,11 @@ function isNodeFsError(error: unknown): error is NodeFsError {
   return typeof error === 'object' && error !== null && 'code' in error;
 }
 
-function parseEnvContent(content: string, safeProcessEnv: Record<string, string>, customParser?: (content: string) => Record<string, string>): Record<string, string> {
+function parseEnvContent(
+  content: string,
+  safeProcessEnv: Record<string, string>,
+  customParser?: (content: string) => Record<string, string>,
+): Record<string, string> {
   if (customParser) {
     return customParser(content);
   }
@@ -195,7 +209,9 @@ function rejectLegacyValidateOption(options: ConfigLoadOptions): void {
   if ('validate' in options) {
     throw new FluoError('Invalid configuration.', {
       code: 'INVALID_CONFIG',
-      cause: new Error('The legacy `validate` option was removed. Use `schema` with a synchronous Standard Schema validator instead.'),
+      cause: new Error(
+        'The legacy `validate` option was removed. Use `schema` with a synchronous Standard Schema validator instead.',
+      ),
     });
   }
 }
@@ -254,14 +270,18 @@ export function normalizeConfigLoadOptions(options: ConfigLoadOptions): Normaliz
   rejectLegacyValidateOption(options);
   rejectLegacyEnvFileOptions(options);
 
-  const hasExplicitInMemorySource = options.defaults !== undefined || options.processEnv !== undefined || options.runtimeOverrides !== undefined;
-  const shouldUseDefaultEnvFile = options.envFilePaths === undefined && (options.cwd !== undefined || options.watch === true || !hasExplicitInMemorySource);
-  const cwd = shouldUseDefaultEnvFile
-    ? options.cwd ?? resolveCurrentWorkingDirectory()
-    : options.cwd;
-  const envFiles = options.envFilePaths === undefined
-    ? (shouldUseDefaultEnvFile && cwd ? [nodePath().join(cwd, '.env')] : [])
-    : resolveEnvFilePaths(options.envFilePaths, options.cwd);
+  const hasExplicitInMemorySource =
+    options.defaults !== undefined || options.processEnv !== undefined || options.runtimeOverrides !== undefined;
+  const shouldUseDefaultEnvFile =
+    options.envFilePaths === undefined &&
+    (options.cwd !== undefined || options.watch === true || !hasExplicitInMemorySource);
+  const cwd = shouldUseDefaultEnvFile ? (options.cwd ?? resolveCurrentWorkingDirectory()) : options.cwd;
+  const envFiles =
+    options.envFilePaths === undefined
+      ? shouldUseDefaultEnvFile && cwd
+        ? [nodePath().join(cwd, '.env')]
+        : []
+      : resolveEnvFilePaths(options.envFilePaths, options.cwd);
   const defaults = options.defaults ?? {};
   const processEnv = options.processEnv ?? {};
   const safeProcessEnv = sanitizeProcessEnv(processEnv);
@@ -303,10 +323,7 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-function mergeConfigEntries(
-  target: Record<string, unknown>,
-  source: Record<string, unknown>,
-): Record<string, unknown> {
+function mergeConfigEntries(target: Record<string, unknown>, source: Record<string, unknown>): Record<string, unknown> {
   for (const [key, sourceValue] of Object.entries(source)) {
     const targetValue = target[key];
 
@@ -338,10 +355,10 @@ function mergeConfigSources(...sources: ConfigDictionary[]): ConfigDictionary {
 
 function isPromiseLike(value: unknown): value is PromiseLike<unknown> {
   return (
-    (typeof value === 'object' || typeof value === 'function')
-    && value !== null
-    && 'then' in value
-    && typeof value.then === 'function'
+    (typeof value === 'object' || typeof value === 'function') &&
+    value !== null &&
+    'then' in value &&
+    typeof value.then === 'function'
   );
 }
 
@@ -425,7 +442,9 @@ function validateConfig(options: NormalizedLoadOptions, merged: ConfigDictionary
     if (isPromiseLike(result)) {
       // Reject the async result synchronously while owning any later rejection.
       void Promise.resolve(result).catch(() => undefined);
-      throw new Error('Config schemas must validate synchronously. Async Standard Schema validation is not supported by the synchronous config API.');
+      throw new Error(
+        'Config schemas must validate synchronously. Async Standard Schema validation is not supported by the synchronous config API.',
+      );
     }
 
     return readConfigSchemaResult(result);
@@ -454,12 +473,7 @@ function buildMergedConfig(options: SnapshotInputs): ConfigDictionary {
       layers.push(parseEnvContent(input.bytes.toString('utf8'), options.safeProcessEnv, options.parse));
     }
   }
-  return mergeConfigSources(
-    options.defaults,
-    ...layers,
-    options.safeProcessEnv,
-    options.runtimeOverrides,
-  );
+  return mergeConfigSources(options.defaults, ...layers, options.safeProcessEnv, options.runtimeOverrides);
 }
 
 /**
@@ -550,9 +564,7 @@ function readWatchReloadCommit(state: ReloaderState): ReloadCommit | undefined {
 }
 
 function applyReloadNow(state: ReloaderState, reason: ConfigReloadReason): void {
-  const commit = reason === 'watch'
-    ? readWatchReloadCommit(state)
-    : readReloadCommit(state.normalized, state.watch);
+  const commit = reason === 'watch' ? readWatchReloadCommit(state) : readReloadCommit(state.normalized, state.watch);
   if (commit === undefined || state.closed) {
     return;
   }
@@ -681,13 +693,15 @@ function startReloaderWatcher(state: ReloaderState): ConfigFileWatcher[] {
         continue;
       }
 
-      watchers.push(fs.watch(directory, { persistent: false }, (_eventType, filename) => {
-        if (filename !== null && !watchedNames.has(filename.toString())) {
-          return;
-        }
+      watchers.push(
+        fs.watch(directory, { persistent: false }, (_eventType, filename) => {
+          if (filename !== null && !watchedNames.has(filename.toString())) {
+            return;
+          }
 
-        scheduleWatchReload();
-      }));
+          scheduleWatchReload();
+        }),
+      );
     }
   } catch (error: unknown) {
     clearWatchReloadTimer(state);
@@ -838,4 +852,3 @@ export class ConfigReloadCore {
     };
   }
 }
-

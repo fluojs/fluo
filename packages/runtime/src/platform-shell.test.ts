@@ -137,9 +137,7 @@ describe('RuntimePlatformShell', () => {
       { status: 'healthy' },
     );
 
-    const shell = RuntimePlatformShell.fromInputs([
-      { component: queue, dependencies: ['redis.default'] },
-    ]);
+    const shell = RuntimePlatformShell.fromInputs([{ component: queue, dependencies: ['redis.default'] }]);
 
     await expect(shell.start()).rejects.toThrow('depends on unknown component "redis.default"');
   });
@@ -172,7 +170,9 @@ describe('RuntimePlatformShell', () => {
     expect(snapshot.readiness.status).toBe('degraded');
     expect(snapshot.health.status).toBe('degraded');
     expect(snapshot.components.map((component) => component.id)).toEqual(['cache.default', 'search.default']);
-    expect(snapshot.components.find((component) => component.id === 'search.default')?.dependencies).toEqual(['cache.default']);
+    expect(snapshot.components.find((component) => component.id === 'search.default')?.dependencies).toEqual([
+      'cache.default',
+    ]);
     expect(snapshot.components.find((component) => component.id === 'search.default')?.ownership).toEqual({
       externallyManaged: false,
       ownsResources: true,
@@ -191,9 +191,7 @@ describe('RuntimePlatformShell', () => {
       { status: 'healthy' },
     );
 
-    const shell = RuntimePlatformShell.fromInputs([
-      { component, dependencies: [] },
-    ]);
+    const shell = RuntimePlatformShell.fromInputs([{ component, dependencies: [] }]);
     const shellReady = vi.spyOn(shell, 'ready');
     const shellHealth = vi.spyOn(shell, 'health');
     const componentReady = vi.spyOn(component, 'ready');
@@ -235,7 +233,9 @@ describe('RuntimePlatformShell', () => {
       { component: redis, dependencies: [] },
     ]);
 
-    await expect(shell.start()).rejects.toThrow('Platform component "queue.default" failed to start: start failed for queue.default');
+    await expect(shell.start()).rejects.toThrow(
+      'Platform component "queue.default" failed to start: start failed for queue.default',
+    );
 
     const failedSnapshot = await shell.snapshot();
     expect(failedSnapshot.diagnostics.map(({ cause, message }) => ({ cause, message }))).toEqual([

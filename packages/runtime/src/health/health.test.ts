@@ -242,12 +242,7 @@ describe('HealthModule', () => {
       expect(unrelatedResponse.statusCode).toBe(200);
       expect(unrelatedResponse.body).toEqual({ status: 'unrelated' });
 
-      expect(calls).toEqual([
-        'first:/health',
-        'second:/health',
-        'first:/ready',
-        'second:/ready',
-      ]);
+      expect(calls).toEqual(['first:/health', 'second:/health', 'first:/ready', 'second:/ready']);
     } finally {
       await app.close();
     }

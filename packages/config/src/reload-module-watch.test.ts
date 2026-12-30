@@ -49,7 +49,10 @@ function spyOnGetBuiltinModule(implementation: typeof process.getBuiltinModule):
     });
   }
 
-  vi.spyOn(processWithGetBuiltinModule as typeof process & { getBuiltinModule: typeof process.getBuiltinModule }, 'getBuiltinModule').mockImplementation(implementation);
+  vi.spyOn(
+    processWithGetBuiltinModule as typeof process & { getBuiltinModule: typeof process.getBuiltinModule },
+    'getBuiltinModule',
+  ).mockImplementation(implementation);
 }
 
 function installNodeBuiltinMock(): void {
@@ -89,15 +92,23 @@ function extractProviders(moduleRef: new () => unknown): Provider[] {
   return (getModuleMetadata(moduleRef)?.providers ?? []) as Provider[];
 }
 
-async function expectWatchReload(reloader: ConfigReloader, trigger: () => void, predicate: (snapshot: ConfigDictionary, reason: string) => boolean): Promise<void> {
+async function expectWatchReload(
+  reloader: ConfigReloader,
+  trigger: () => void,
+  predicate: (snapshot: ConfigDictionary, reason: string) => boolean,
+): Promise<void> {
   const signal = new Promise<void>((resolve) => {
-    const subscription = reloader.subscribe((snapshot, reason) => { if (predicate(snapshot, reason)) { subscription.unsubscribe(); resolve(); } });
+    const subscription = reloader.subscribe((snapshot, reason) => {
+      if (predicate(snapshot, reason)) {
+        subscription.unsubscribe();
+        resolve();
+      }
+    });
   });
   trigger();
   await vi.runOnlyPendingTimersAsync();
   await signal;
 }
-
 
 beforeEach(() => {
   cwd = mkdtempSync(join(tmpdir(), 'fluo-config-reload-module-watch-'));
@@ -125,11 +136,15 @@ describe('ConfigModule watch mode', () => {
     writeFileSync(envPath, 'PORT=4000\n');
 
     const container = new Container();
-    container.register(...extractProviders(ConfigModule.forRoot({
-      envFilePaths: [envPath],
-      processEnv: {},
-      watch: true,
-    })));
+    container.register(
+      ...extractProviders(
+        ConfigModule.forRoot({
+          envFilePaths: [envPath],
+          processEnv: {},
+          watch: true,
+        }),
+      ),
+    );
 
     const manager = await container.resolve(ConfigReloadManager);
     activeManager = manager;
@@ -156,7 +171,11 @@ describe('ConfigModule watch mode', () => {
 
       expect(watchCallbacks.size).toBe(1);
 
-      await expectWatchReload(manager, emitWatchChange, (snapshot, reason) => reason === 'watch' && snapshot['PORT'] === '4100');
+      await expectWatchReload(
+        manager,
+        emitWatchChange,
+        (snapshot, reason) => reason === 'watch' && snapshot['PORT'] === '4100',
+      );
 
       expect(reloader.current().PORT).toBe('4100');
       expect(service.get('PORT')).toBe('4100');
@@ -256,17 +275,21 @@ describe('ConfigModule watch mode', () => {
     const failure = new Error('deferred bootstrap parser failed');
     const onReloadError = vi.fn();
     const container = new Container();
-    container.register(...extractProviders(ConfigModule.forRoot({
-      envFilePaths: [envPath],
-      watch: true,
-      onReloadError,
-      parse(content) {
-        if (content === 'bad') {
-          throw failure;
-        }
-        return { PORT: content };
-      },
-    })));
+    container.register(
+      ...extractProviders(
+        ConfigModule.forRoot({
+          envFilePaths: [envPath],
+          watch: true,
+          onReloadError,
+          parse(content) {
+            if (content === 'bad') {
+              throw failure;
+            }
+            return { PORT: content };
+          },
+        }),
+      ),
+    );
     const manager = await container.resolve(ConfigReloadManager);
     activeManager = manager;
     const reloader = await container.resolve<ConfigReloader>(CONFIG_RELOADER);
@@ -281,7 +304,9 @@ describe('ConfigModule watch mode', () => {
     writeFileSync(envPath, '2500');
 
     let reloaded: ConfigDictionary | undefined;
-    expect(() => { reloaded = reloader.reload(); }).not.toThrow();
+    expect(() => {
+      reloaded = reloader.reload();
+    }).not.toThrow();
     subscription.unsubscribe();
     expect(reloaded?.PORT).toBe('2500');
     expect(reloader.current().PORT).toBe('2500');
@@ -365,17 +390,21 @@ describe('ConfigModule watch mode', () => {
     const envPath = join(cwd, '.env');
     writeFileSync(envPath, '1000');
     const container = new Container();
-    container.register(...extractProviders(ConfigModule.forRoot({
-      envFilePaths: [envPath],
-      watch: true,
-      parse(content) {
-        if (content === '2000') {
-          writeFileSync(envPath, '3000');
-          activeManager?.reload();
-        }
-        return { PORT: content };
-      },
-    })));
+    container.register(
+      ...extractProviders(
+        ConfigModule.forRoot({
+          envFilePaths: [envPath],
+          watch: true,
+          parse(content) {
+            if (content === '2000') {
+              writeFileSync(envPath, '3000');
+              activeManager?.reload();
+            }
+            return { PORT: content };
+          },
+        }),
+      ),
+    );
     const manager = await container.resolve(ConfigReloadManager);
     activeManager = manager;
     const service = await container.resolve(ConfigService);
@@ -409,7 +438,9 @@ describe('ConfigModule watch mode', () => {
     });
     const onReloadError = vi.fn();
     const container = new Container();
-    container.register(...extractProviders(ConfigModule.forRoot({ envFilePaths: [envPath], watch: true, parse, onReloadError })));
+    container.register(
+      ...extractProviders(ConfigModule.forRoot({ envFilePaths: [envPath], watch: true, parse, onReloadError })),
+    );
     const manager = await container.resolve(ConfigReloadManager);
     activeManager = manager;
     const service = await container.resolve(ConfigService);
@@ -448,24 +479,30 @@ describe('ConfigModule watch mode', () => {
     const envPath = join(cwd, '.env');
     writeFileSync(envPath, '1000');
     const container = new Container();
-    container.register(...extractProviders(ConfigModule.forRoot({
-      envFilePaths: [envPath],
-      watch: true,
-      parse(content) {
-        if (content === '2000') {
-          writeFileSync(envPath, '3000');
-          activeManager?.reload();
-        }
-        return { PORT: content };
-      },
-    })));
+    container.register(
+      ...extractProviders(
+        ConfigModule.forRoot({
+          envFilePaths: [envPath],
+          watch: true,
+          parse(content) {
+            if (content === '2000') {
+              writeFileSync(envPath, '3000');
+              activeManager?.reload();
+            }
+            return { PORT: content };
+          },
+        }),
+      ),
+    );
     const manager = await container.resolve(ConfigReloadManager);
     activeManager = manager;
     const service = await container.resolve(ConfigService);
     const observed = vi.fn();
     manager.subscribe(observed);
     const failure = new Error('watch acquisition failed');
-    vi.mocked(watch).mockImplementationOnce(() => { throw failure; });
+    vi.mocked(watch).mockImplementationOnce(() => {
+      throw failure;
+    });
 
     writeFileSync(envPath, '2000');
     expect(() => manager.onApplicationBootstrap()).toThrow(expect.toSatisfy((error: unknown) => error === failure));
@@ -480,29 +517,36 @@ describe('ConfigModule watch mode', () => {
     expect(observed).not.toHaveBeenCalled();
   });
 
-  it.each(['close', 'onModuleDestroy'] as const)('does not activate or publish when parse calls %s during bootstrap', async (shutdown) => {
-    const envPath = join(cwd, '.env');
-    writeFileSync(envPath, '4000');
-    const container = new Container();
-    container.register(...extractProviders(ConfigModule.forRoot({
-      envFilePaths: [envPath],
-      watch: true,
-      parse(content) {
-        activeManager?.[shutdown]();
-        return { PORT: content };
-      },
-    })));
+  it.each(['close', 'onModuleDestroy'] as const)(
+    'does not activate or publish when parse calls %s during bootstrap',
+    async (shutdown) => {
+      const envPath = join(cwd, '.env');
+      writeFileSync(envPath, '4000');
+      const container = new Container();
+      container.register(
+        ...extractProviders(
+          ConfigModule.forRoot({
+            envFilePaths: [envPath],
+            watch: true,
+            parse(content) {
+              activeManager?.[shutdown]();
+              return { PORT: content };
+            },
+          }),
+        ),
+      );
 
-    const manager = await container.resolve(ConfigReloadManager);
-    const service = await container.resolve(ConfigService);
-    activeManager = manager;
-    writeFileSync(envPath, '4100');
-    manager.onApplicationBootstrap();
-    manager.onApplicationBootstrap();
+      const manager = await container.resolve(ConfigReloadManager);
+      const service = await container.resolve(ConfigService);
+      activeManager = manager;
+      writeFileSync(envPath, '4100');
+      manager.onApplicationBootstrap();
+      manager.onApplicationBootstrap();
 
-    expect(watchCallbacks.size).toBe(0);
-    expect(manager.current().PORT).toBe('4000');
-    expect(service.get('PORT')).toBe('4000');
-    expect(() => manager.reload()).toThrowError(/after shutdown/);
-  });
+      expect(watchCallbacks.size).toBe(0);
+      expect(manager.current().PORT).toBe('4000');
+      expect(service.get('PORT')).toBe('4000');
+      expect(() => manager.reload()).toThrowError(/after shutdown/);
+    },
+  );
 });
