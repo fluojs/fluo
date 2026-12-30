@@ -1382,7 +1382,7 @@
         }
       ],
       "definitions": {
-        "packages/cli/scripts/generate-published-internal-dependencies.mjs": "699ce419512b8528a5e336bd6656bc8a4ed9b1eb1dacb0d96beb751134497bd9"
+        "packages/cli/scripts/generate-published-internal-dependencies.mjs": "c0ac165005b79e1635d142eb22866f09aeb6cd01a4b143c8d9417c776d32a7e8"
       }
     },
     {
@@ -1402,7 +1402,7 @@
         }
       ],
       "definitions": {
-        "packages/cli/src/new/scaffold.ts": "8efaa1e6938d293d39743588bcd98e7bb464531e36de5e311cb23ed9db9f0306"
+        "packages/cli/src/new/scaffold.ts": "370fcda8094cd1e4bd36907f98a3dcfa0e2f229f7c7849f1819526ab126327f3"
       }
     },
     {
