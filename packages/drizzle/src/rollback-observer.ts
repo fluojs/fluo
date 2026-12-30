@@ -18,7 +18,9 @@ type Attempt = { claimed: boolean; rolledBack: boolean; released: boolean; error
  * @param client Public node-postgres Pool or connected Client used to construct Drizzle.
  * @returns The type-preserving client proxy and paired rollback observer.
  */
-export function createDrizzleRollbackObserver<TClient extends object>(client: TClient): {
+export function createDrizzleRollbackObserver<TClient extends object>(
+  client: TClient,
+): {
   client: TClient;
   rollbackObserver: TransactionRollbackObserver;
 } {
@@ -35,7 +37,8 @@ export function createDrizzleRollbackObserver<TClient extends object>(client: TC
       return {
         confirmRollback() {
           if (attempt.errors.length === 1) throw attempt.errors[0];
-          if (attempt.errors.length > 1) throw new AggregateError(attempt.errors, 'Native rollback and release failed.');
+          if (attempt.errors.length > 1)
+            throw new AggregateError(attempt.errors, 'Native rollback and release failed.');
           if (!attempt.rolledBack || !attempt.released) throw new TransactionRollbackUnconfirmedError();
           return true;
         },
@@ -53,8 +56,9 @@ export function createDrizzleRollbackObserver<TClient extends object>(client: TC
           return (...args: unknown[]) => {
             const connected: unknown = Reflect.apply(value, object, args);
             if (!scopes.getStore() || !(connected instanceof Promise)) return connected;
-            return connected.then((connection: unknown) => typeof connection === 'object' && connection !== null
-              ? wrap(connection, true) : connection);
+            return connected.then((connection: unknown) =>
+              typeof connection === 'object' && connection !== null ? wrap(connection, true) : connection,
+            );
           };
         }
         if (key === 'release') {
@@ -75,8 +79,12 @@ export function createDrizzleRollbackObserver<TClient extends object>(client: TC
             const scope = scopes.getStore();
             if (!scope) return Reflect.apply(value, object, args);
             const query = args[0];
-            const text = typeof query === 'string' ? query : typeof query === 'object' && query !== null
-              ? String(Reflect.get(query, 'text')) : '';
+            const text =
+              typeof query === 'string'
+                ? query
+                : typeof query === 'object' && query !== null
+                  ? String(Reflect.get(query, 'text'))
+                  : '';
             const begin = /^\s*begin\b/i.test(text);
             if (begin) {
               if (activeScope && activeScope !== scope) throw new TransactionRollbackCapabilityError();
@@ -89,21 +97,24 @@ export function createDrizzleRollbackObserver<TClient extends object>(client: TC
             try {
               const result: unknown = Reflect.apply(value, object, args);
               if (!(result instanceof Promise)) throw new TransactionRollbackCapabilityError();
-              return result.then((outcome: unknown) => {
-                if (rollback && current) current.rolledBack = true;
-                if (!pooled && /^\s*(commit|rollback)\s*;?\s*$/i.test(text)) activeScope = undefined;
-                return outcome;
-              }, (error: unknown) => {
-                if (rollback) current?.errors.push(error);
-                // A rejected BEGIN leaves no open transaction on a directly connected
-                // client: release the observation claim so an independent scope can
-                // reuse the client, without counting the failure as rollback evidence.
-                if (begin && !pooled && activeScope === scope && attempt === current) {
-                  activeScope = undefined;
-                  attempt = undefined;
-                }
-                throw error;
-              });
+              return result.then(
+                (outcome: unknown) => {
+                  if (rollback && current) current.rolledBack = true;
+                  if (!pooled && /^\s*(commit|rollback)\s*;?\s*$/i.test(text)) activeScope = undefined;
+                  return outcome;
+                },
+                (error: unknown) => {
+                  if (rollback) current?.errors.push(error);
+                  // A rejected BEGIN leaves no open transaction on a directly connected
+                  // client: release the observation claim so an independent scope can
+                  // reuse the client, without counting the failure as rollback evidence.
+                  if (begin && !pooled && activeScope === scope && attempt === current) {
+                    activeScope = undefined;
+                    attempt = undefined;
+                  }
+                  throw error;
+                },
+              );
             } catch (error) {
               if (rollback) current?.errors.push(error);
               throw error;

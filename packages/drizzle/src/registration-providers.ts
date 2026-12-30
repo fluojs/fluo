@@ -47,9 +47,7 @@ const DRIZZLE_DEFAULT_REGISTRATION_IDENTITY = Symbol.for('fluo.drizzle.default-r
  * @returns The internal token that stores normalized module options.
  */
 export function getNormalizedOptionsToken(name?: string): symbol {
-  return name === undefined
-    ? DRIZZLE_NORMALIZED_OPTIONS
-    : Symbol.for(`fluo.drizzle.normalized-options:${name}`);
+  return name === undefined ? DRIZZLE_NORMALIZED_OPTIONS : Symbol.for(`fluo.drizzle.normalized-options:${name}`);
 }
 
 /**
@@ -60,9 +58,9 @@ export function getNormalizedOptionsToken(name?: string): symbol {
  * @returns The guard token shared by registrations using the same identity.
  */
 export function getRegistrationGuardToken(name?: string): symbol {
-  return Symbol.for(name === undefined
-    ? 'fluo.drizzle.unnamed-registration-guard'
-    : `fluo.drizzle.registration-guard:${name}`);
+  return Symbol.for(
+    name === undefined ? 'fluo.drizzle.unnamed-registration-guard' : `fluo.drizzle.registration-guard:${name}`,
+  );
 }
 
 function assertUniqueDrizzleRegistrationIdentities(identities: readonly (string | symbol)[]): void {
@@ -80,7 +78,10 @@ function assertUniqueDrizzleRegistrationIdentities(identities: readonly (string 
   }
 }
 
-function createRuntimeOptionsProviderValue(strictTransactions: boolean, rollbackObserver?: TransactionRollbackObserver): DrizzleRuntimeOptions {
+function createRuntimeOptionsProviderValue(
+  strictTransactions: boolean,
+  rollbackObserver?: TransactionRollbackObserver,
+): DrizzleRuntimeOptions {
   return { strictTransactions, ...(rollbackObserver && { rollbackObserver }) };
 }
 
@@ -96,10 +97,7 @@ export function createDrizzleRuntimeProviders<
   TDatabase extends DrizzleDatabaseLike<TTransactionDatabase, TTransactionOptions>,
   TTransactionDatabase,
   TTransactionOptions,
->(
-  normalizedOptionsProvider: Provider,
-  name?: string,
-): Provider[] {
+>(normalizedOptionsProvider: Provider, name?: string): Provider[] {
   const normalizedOptionsToken = getNormalizedOptionsToken(name);
   const databaseToken = getDrizzleDatabaseToken(name);
   const disposeToken = getDrizzleDisposeToken(name);
@@ -121,8 +119,7 @@ export function createDrizzleRuntimeProviders<
       },
     },
   ];
-  const withRegistrationGuard = (dependencies: readonly Token[]): Token[] =>
-    [registrationGuardToken, ...dependencies];
+  const withRegistrationGuard = (dependencies: readonly Token[]): Token[] => [registrationGuardToken, ...dependencies];
 
   return [
     ...registrationProviders,
@@ -168,38 +165,39 @@ export function createDrizzleRuntimeProviders<
     },
     ...(name === undefined
       ? [
-        {
-          inject: withRegistrationGuard([databaseToken, disposeToken, optionsToken]),
-          provide: DrizzleDatabase,
-          useFactory: (_guard: unknown, database: unknown, dispose: unknown, databaseOptions: unknown) => createDrizzleDatabaseFacade(
-            new DrizzleDatabase<TDatabase, TTransactionDatabase, TTransactionOptions>(
-              database as TDatabase,
-              dispose as ((database: TDatabase) => Promise<void> | void) | undefined,
-              databaseOptions as DrizzleRuntimeOptions,
-            ),
-          ),
-        },
-        {
-          provide: handleProviderToken,
-          useExisting: DrizzleDatabase,
-        },
-      ]
-      : [
-        {
-          inject: withRegistrationGuard([databaseToken, disposeToken, optionsToken]),
-          provide: handleProviderToken,
-          useFactory: (...dependencies: unknown[]) => {
-            const [database, dispose, databaseOptions] = dependencies.slice(-3);
-
-            return createDrizzleDatabaseFacade(
-              new DrizzleDatabase<TDatabase, TTransactionDatabase, TTransactionOptions>(
-                database as TDatabase,
-                dispose as ((database: TDatabase) => Promise<void> | void) | undefined,
-                databaseOptions as DrizzleRuntimeOptions,
+          {
+            inject: withRegistrationGuard([databaseToken, disposeToken, optionsToken]),
+            provide: DrizzleDatabase,
+            useFactory: (_guard: unknown, database: unknown, dispose: unknown, databaseOptions: unknown) =>
+              createDrizzleDatabaseFacade(
+                new DrizzleDatabase<TDatabase, TTransactionDatabase, TTransactionOptions>(
+                  database as TDatabase,
+                  dispose as ((database: TDatabase) => Promise<void> | void) | undefined,
+                  databaseOptions as DrizzleRuntimeOptions,
+                ),
               ),
-            );
           },
-        },
-      ]),
+          {
+            provide: handleProviderToken,
+            useExisting: DrizzleDatabase,
+          },
+        ]
+      : [
+          {
+            inject: withRegistrationGuard([databaseToken, disposeToken, optionsToken]),
+            provide: handleProviderToken,
+            useFactory: (...dependencies: unknown[]) => {
+              const [database, dispose, databaseOptions] = dependencies.slice(-3);
+
+              return createDrizzleDatabaseFacade(
+                new DrizzleDatabase<TDatabase, TTransactionDatabase, TTransactionOptions>(
+                  database as TDatabase,
+                  dispose as ((database: TDatabase) => Promise<void> | void) | undefined,
+                  databaseOptions as DrizzleRuntimeOptions,
+                ),
+              );
+            },
+          },
+        ]),
   ];
 }

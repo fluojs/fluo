@@ -21,7 +21,12 @@ import {
 } from './integration.js';
 
 import { markPrismaServiceHandle } from './prisma-service-brand.js';
-import { evaluateResult, ResultBoundary, type RollbackOwner, TransactionRollbackCapabilityError } from './result-rollback.js';
+import {
+  evaluateResult,
+  ResultBoundary,
+  type RollbackOwner,
+  TransactionRollbackCapabilityError,
+} from './result-rollback.js';
 import { createPrismaPlatformStatusSnapshot } from './status.js';
 import { PRISMA_CLIENT, PRISMA_OPTIONS } from './tokens.js';
 import type {
@@ -111,21 +116,25 @@ export function createPrismaServiceFacade<
 
   markPrismaServiceHandle(target);
 
-  return markPrismaServiceHandle(new Proxy(target, {
-    get(service, prop, receiver) {
-      if (prop in service) {
-        return Reflect.get(service, prop, receiver);
-      }
+  return markPrismaServiceHandle(
+    new Proxy(target, {
+      get(service, prop, receiver) {
+        if (prop in service) {
+          return Reflect.get(service, prop, receiver);
+        }
 
-      const currentClient = service.current() as Record<PropertyKey, unknown>;
-      const value = Reflect.get(currentClient, prop, currentClient);
+        const currentClient = service.current() as Record<PropertyKey, unknown>;
+        const value = Reflect.get(currentClient, prop, currentClient);
 
-      return typeof value === 'function' ? value.bind(currentClient) : value;
-    },
-  })) as PrismaServiceFacade<TClient, TTransactionClient, TTransactionOptions>;
+        return typeof value === 'function' ? value.bind(currentClient) : value;
+      },
+    }),
+  ) as PrismaServiceFacade<TClient, TTransactionClient, TTransactionOptions>;
 }
 
-class AsyncLocalStorageTransactionContextStore<TTransactionClient> implements TransactionContextStore<TTransactionClient> {
+class AsyncLocalStorageTransactionContextStore<
+  TTransactionClient,
+> implements TransactionContextStore<TTransactionClient> {
   readonly kind = 'als' as const;
 
   private readonly storage: AsyncContextStore<TransactionContext<TTransactionClient>>;
@@ -193,7 +202,10 @@ export class PrismaService<
   TTransactionClient = InferPrismaTransactionClient<TClient>,
   TTransactionOptions = InferPrismaTransactionOptions<TClient>,
 >
-  implements PrismaHandleProvider<TClient, TTransactionClient, TTransactionOptions>, OnModuleInit, OnApplicationShutdown
+  implements
+    PrismaHandleProvider<TClient, TTransactionClient, TTransactionOptions>,
+    OnModuleInit,
+    OnApplicationShutdown
 {
   private readonly transactions = createTransactionContextStore<TTransactionClient>();
   private readonly activeRequestTransactions = new Set<ActiveRequestTransaction>();
@@ -274,7 +286,11 @@ export class PrismaService<
   }
 
   private assertResultRollbackCapability(): void {
-    if (typeof this.client.$transaction !== 'function' || this.transactions.kind === 'unavailable' || !this[PRISMA_SERVICE_OPTIONS].rollbackObserver) {
+    if (
+      typeof this.client.$transaction !== 'function' ||
+      this.transactions.kind === 'unavailable' ||
+      !this[PRISMA_SERVICE_OPTIONS].rollbackObserver
+    ) {
       throw new TransactionRollbackCapabilityError();
     }
   }
@@ -291,10 +307,7 @@ export class PrismaService<
 
   private async runWithTransactionClient<T>(
     fn: () => Promise<T>,
-    run: (
-      callback: (transactionClient: TTransactionClient) => Promise<T>,
-      options?: TTransactionOptions,
-    ) => Promise<T>,
+    run: (callback: (transactionClient: TTransactionClient) => Promise<T>, options?: TTransactionOptions) => Promise<T>,
     options?: TTransactionOptions,
     boundary?: TransactionBoundaryOptions<T>,
   ): Promise<T> {
@@ -333,26 +346,28 @@ export class PrismaService<
       let policy: ResultBoundary<T> | undefined;
 
       try {
-        const result = await observeRollback(this[PRISMA_SERVICE_OPTIONS].rollbackObserver, () => run(
-          (transactionClient) => {
+        const result = await observeRollback(this[PRISMA_SERVICE_OPTIONS].rollbackObserver, () =>
+          run((transactionClient) => {
             if (owner) owner.hooks.length = 0;
             const attempt: TransactionContext<TTransactionClient>['owner'] = { closed: false, hooks: [] };
             attempt.observation = this[PRISMA_SERVICE_OPTIONS].rollbackObserver?.beginAttempt(transactionClient);
             const attemptPolicy = new ResultBoundary(attempt, boundary?.shouldRollback);
             owner = attempt;
             policy = attemptPolicy;
-            return this.transactions.run({ client: transactionClient, deferredRequestTransactionHandles, owner: attempt }, async () => {
-              try {
-                const value = attemptPolicy.evaluate(await fn());
-                attemptPolicy.assertCommittable();
-                return value;
-              } finally {
-                attempt.closed = true;
-              }
-            });
-          },
-          options,
-        ));
+            return this.transactions.run(
+              { client: transactionClient, deferredRequestTransactionHandles, owner: attempt },
+              async () => {
+                try {
+                  const value = attemptPolicy.evaluate(await fn());
+                  attemptPolicy.assertCommittable();
+                  return value;
+                } finally {
+                  attempt.closed = true;
+                }
+              },
+            );
+          }, options),
+        );
         if (owner) await this.drainAfterCommit(owner);
         return result;
       } catch (error) {
@@ -480,7 +495,11 @@ export class PrismaService<
    * @throws {Error} When nested transaction options are provided while already inside an active transaction.
    * @throws {Error} When strict transaction mode is enabled and the Prisma client does not implement `$transaction`.
    */
-  async transaction<T>(fn: () => Promise<T>, options?: TTransactionOptions, boundary?: TransactionBoundaryOptions<T>): Promise<T> {
+  async transaction<T>(
+    fn: () => Promise<T>,
+    options?: TTransactionOptions,
+    boundary?: TransactionBoundaryOptions<T>,
+  ): Promise<T> {
     return this.runWithTransactionClient(
       fn,
       (callback, transactionOptions) => this.client.$transaction!(callback, transactionOptions),
@@ -513,7 +532,12 @@ export class PrismaService<
    * @throws {Error} Propagates an abort-related error when `signal` aborts before the transaction callback settles; concrete
    * error type/message depends on the runtime abort implementation.
    */
-  async requestTransaction<T>(fn: () => Promise<T>, signal?: AbortSignal, options?: TTransactionOptions, boundary?: TransactionBoundaryOptions<T>): Promise<T> {
+  async requestTransaction<T>(
+    fn: () => Promise<T>,
+    signal?: AbortSignal,
+    options?: TTransactionOptions,
+    boundary?: TransactionBoundaryOptions<T>,
+  ): Promise<T> {
     if (boundary?.shouldRollback) {
       this.assertResultRollbackCapability();
     }
@@ -527,8 +551,11 @@ export class PrismaService<
         throw new Error(NESTED_TRANSACTION_OPTIONS_NOT_SUPPORTED_ERROR);
       }
 
-      return this.runNestedRequestTransaction(current, async () =>
-        evaluateResult(current.owner, await fn(), boundary?.shouldRollback), signal);
+      return this.runNestedRequestTransaction(
+        current,
+        async () => evaluateResult(current.owner, await fn(), boundary?.shouldRollback),
+        signal,
+      );
     }
 
     this.assertRequestTransactionsAvailable();
@@ -609,10 +636,7 @@ export class PrismaService<
 
   private async runWithRequestTransactionClient<T>(
     fn: () => Promise<T>,
-    run: (
-      callback: (transactionClient: TTransactionClient) => Promise<T>,
-      options?: TTransactionOptions,
-    ) => Promise<T>,
+    run: (callback: (transactionClient: TTransactionClient) => Promise<T>, options?: TTransactionOptions) => Promise<T>,
     options: TTransactionOptions | undefined,
     signal: AbortSignal,
     createAttempt: () => { owner: TransactionContext<TTransactionClient>['owner']; policy: ResultBoundary<T> },
@@ -627,8 +651,8 @@ export class PrismaService<
 
     this.assertTransactionContextAvailable();
 
-    return observeRollback(this[PRISMA_SERVICE_OPTIONS].rollbackObserver, () => run(
-      (transactionClient) => {
+    return observeRollback(this[PRISMA_SERVICE_OPTIONS].rollbackObserver, () =>
+      run((transactionClient) => {
         const { owner, policy } = createAttempt();
         owner.observation = this[PRISMA_SERVICE_OPTIONS].rollbackObserver?.beginAttempt(transactionClient);
         return this.transactions.run({ client: transactionClient, requestAbortSignal: signal, owner }, async () => {
@@ -640,9 +664,8 @@ export class PrismaService<
             owner.closed = true;
           }
         });
-      },
-      options,
-    ));
+      }, options),
+    );
   }
 
   private async runNestedRequestTransaction<T>(
@@ -665,9 +688,8 @@ export class PrismaService<
     current.deferredRequestTransactionHandles?.add(active);
 
     try {
-      const result = await this.transactions.run(
-        { ...current, requestAbortSignal: abortContext.signal },
-        () => raceWithAbort(fn, abortContext.signal),
+      const result = await this.transactions.run({ ...current, requestAbortSignal: abortContext.signal }, () =>
+        raceWithAbort(fn, abortContext.signal),
       );
 
       this.throwIfRequestAborted(abortContext.signal);
@@ -746,7 +768,10 @@ export class PrismaService<
     };
 
     try {
-      const result = await this.client.$transaction!<T>(wrappedCallback, this.withTransactionAbortSignal(options, signal));
+      const result = await this.client.$transaction!<T>(
+        wrappedCallback,
+        this.withTransactionAbortSignal(options, signal),
+      );
       this.transactionAbortSignalSupport = 'supported';
       return result;
     } catch (error) {
@@ -766,7 +791,10 @@ export class PrismaService<
 
     const message = this.toErrorMessage(error);
 
-    return /signal/i.test(message) && /(argument|field|option|unknown|invalid|unexpected|unsupported|not support)/i.test(message);
+    return (
+      /signal/i.test(message) &&
+      /(argument|field|option|unknown|invalid|unexpected|unsupported|not support)/i.test(message)
+    );
   }
 
   private toErrorMessage(error: unknown): string {
@@ -777,7 +805,10 @@ export class PrismaService<
     return String(error);
   }
 
-  private withTransactionAbortSignal(options: TTransactionOptions | undefined, signal: AbortSignal): TTransactionOptions {
+  private withTransactionAbortSignal(
+    options: TTransactionOptions | undefined,
+    signal: AbortSignal,
+  ): TTransactionOptions {
     if (options === undefined) {
       return { signal } as TTransactionOptions;
     }

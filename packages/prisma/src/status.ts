@@ -1,4 +1,8 @@
-import type { PersistencePlatformStatusSnapshot, PlatformHealthReport, PlatformReadinessReport } from '@fluojs/diagnostics';
+import type {
+  PersistencePlatformStatusSnapshot,
+  PlatformHealthReport,
+  PlatformReadinessReport,
+} from '@fluojs/diagnostics';
 
 type PrismaPlatformLifecycleState = 'created' | 'ready' | 'shutting-down' | 'stopped';
 

@@ -45,32 +45,31 @@ describe('@fluojs/drizzle native request abort propagation', () => {
       let intermediateError: Error | undefined;
       let descendantError: Error | undefined;
 
-      const requestTransaction = wrapper.requestTransaction(
-        async () => {
-          try {
-            await wrapper.requestTransaction(async () => {
-              nestedController.abort(new Error('nested native request aborted'));
-              await nestedContinuation.promise;
-              try {
-                await wrapper.requestTransaction(async () => {
-                  descendantCalls += 1;
-                  await (wrapper.current() as NativeTransactionHandle).run(sql`INSERT INTO entries (name) VALUES ('descendant')`);
-                  return 'descendant-unreachable';
-                });
-              } catch (error) {
-                descendantError = error as Error;
-              }
-              descendantObserved.resolve();
-              return 'nested-unreachable';
-            }, nestedController.signal);
-          } catch (error) {
-            intermediateError = error as Error;
-          }
-          nestedRejectionObserved.resolve();
-          return 'root-ok';
-        },
-        rootController.signal,
-      );
+      const requestTransaction = wrapper.requestTransaction(async () => {
+        try {
+          await wrapper.requestTransaction(async () => {
+            nestedController.abort(new Error('nested native request aborted'));
+            await nestedContinuation.promise;
+            try {
+              await wrapper.requestTransaction(async () => {
+                descendantCalls += 1;
+                await (wrapper.current() as NativeTransactionHandle).run(
+                  sql`INSERT INTO entries (name) VALUES ('descendant')`,
+                );
+                return 'descendant-unreachable';
+              });
+            } catch (error) {
+              descendantError = error as Error;
+            }
+            descendantObserved.resolve();
+            return 'nested-unreachable';
+          }, nestedController.signal);
+        } catch (error) {
+          intermediateError = error as Error;
+        }
+        nestedRejectionObserved.resolve();
+        return 'root-ok';
+      }, rootController.signal);
 
       try {
         await nestedRejectionObserved.promise;

@@ -46,9 +46,16 @@ it('settles FIFO hooks after a failure without stopping later work', async () =>
   const failure = new Error('hook failed');
 
   const results = await settleAfterCommitCallbacks([
-    async () => { events.push('first'); },
-    () => { events.push('second'); throw failure; },
-    async () => { events.push('third'); },
+    async () => {
+      events.push('first');
+    },
+    () => {
+      events.push('second');
+      throw failure;
+    },
+    async () => {
+      events.push('third');
+    },
   ]);
 
   expect(events).toEqual(['first', 'second', 'third']);

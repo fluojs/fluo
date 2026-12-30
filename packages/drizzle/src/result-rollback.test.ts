@@ -22,14 +22,19 @@ const observerDouble = {
 
 function deferred() {
   let release: (() => void) | undefined;
-  const promise = new Promise<void>((resolve) => { release = resolve; });
+  const promise = new Promise<void>((resolve) => {
+    release = resolve;
+  });
   if (!release) {
     throw new Error('Deferred resolver was not initialized.');
   }
   return { promise, resolve: release };
 }
 
-function nativeFixture(beforeRollback?: () => Promise<void>, rollbackObserver: TransactionRollbackObserver = observerDouble) {
+function nativeFixture(
+  beforeRollback?: () => Promise<void>,
+  rollbackObserver: TransactionRollbackObserver = observerDouble,
+) {
   const events: string[] = [];
   let sequence = 0;
   const database = {
@@ -49,11 +54,10 @@ function nativeFixture(beforeRollback?: () => Promise<void>, rollbackObserver: T
     },
   };
   const drizzle = createDrizzleDatabaseFacade(
-    new DrizzleDatabase<typeof database, { readonly id: number }>(
-      database,
-      undefined,
-      { strictTransactions: false, rollbackObserver },
-    ),
+    new DrizzleDatabase<typeof database, { readonly id: number }>(database, undefined, {
+      strictTransactions: false,
+      rollbackObserver,
+    }),
   );
   return { database, drizzle, events };
 }
@@ -63,19 +67,23 @@ describe('Drizzle opt-in Result rollback', { timeout: 2_000 }, () => {
     const copyA = await import(`${new URL('./database.ts', import.meta.url).href}?copy-a-owner`);
     const copyB = await import(`${new URL('./transaction.ts', import.meta.url).href}?copy-b-decorator`);
     const events: string[] = [];
-    const owner = new copyA.DrizzleDatabase({
-      async transaction<T>(callback: (handle: object) => Promise<T>): Promise<T> {
-        events.push('begin');
-        try {
-          const value = await callback({});
-          events.push('commit');
-          return value;
-        } catch (error) {
-          events.push('rollback');
-          throw error;
-        }
+    const owner = new copyA.DrizzleDatabase(
+      {
+        async transaction<T>(callback: (handle: object) => Promise<T>): Promise<T> {
+          events.push('begin');
+          try {
+            const value = await callback({});
+            events.push('commit');
+            return value;
+          } catch (error) {
+            events.push('rollback');
+            throw error;
+          }
+        },
       },
-    }, undefined, { strictTransactions: false, rollbackObserver: observerDouble });
+      undefined,
+      { strictTransactions: false, rollbackObserver: observerDouble },
+    );
     const boundary: TransactionBoundaryOptions<{ readonly rejected: boolean }> = {
       requireAfterCommit: true,
       shouldRollback: (value) => value.rejected,
@@ -87,13 +95,17 @@ describe('Drizzle opt-in Result rollback', { timeout: 2_000 }, () => {
 
       @copyB.Transaction((self: Service) => self.owner, undefined, boundary)
       async reject() {
-        this.owner.afterCommit(() => { events.push('rejected-hook'); });
+        this.owner.afterCommit(() => {
+          events.push('rejected-hook');
+        });
         return rejected;
       }
 
       @copyB.Transaction((self: Service) => self.owner, undefined, boundary)
       async accept() {
-        this.owner.afterCommit(() => { events.push('accepted-hook'); });
+        this.owner.afterCommit(() => {
+          events.push('accepted-hook');
+        });
         return accepted;
       }
     }
@@ -112,10 +124,19 @@ describe('Drizzle opt-in Result rollback', { timeout: 2_000 }, () => {
       let methodCalls = 0;
       const target = {
         afterCommit() {},
-        createPlatformStatusSnapshot() { return {}; },
-        current() { return {}; },
-        requestTransaction<T>(callback: () => Promise<T>) { return callback(); },
-        transaction<T>(callback: () => Promise<T>) { transactionCalls += 1; return callback(); },
+        createPlatformStatusSnapshot() {
+          return {};
+        },
+        current() {
+          return {};
+        },
+        requestTransaction<T>(callback: () => Promise<T>) {
+          return callback();
+        },
+        transaction<T>(callback: () => Promise<T>) {
+          transactionCalls += 1;
+          return callback();
+        },
       };
       if (kind === 'incomplete') {
         Object.defineProperty(target, Symbol.for('@fluojs/drizzle/DrizzleDatabase.owner'), { value: 1 });
@@ -126,7 +147,10 @@ describe('Drizzle opt-in Result rollback', { timeout: 2_000 }, () => {
           requireAfterCommit: true,
           shouldRollback: () => true,
         })
-        async run() { methodCalls += 1; return false; }
+        async run() {
+          methodCalls += 1;
+          return false;
+        }
       }
 
       await expect(new Service().run()).rejects.toBeInstanceOf(TransactionRollbackCapabilityError);
@@ -147,16 +171,21 @@ describe('Drizzle opt-in Result rollback', { timeout: 2_000 }, () => {
       const failure = { rejected: true };
       const boundary: TransactionBoundaryOptions<typeof failure> = { shouldRollback: (value) => value.rejected };
       const callback = async () => {
-        drizzle.afterCommit(() => { events.push('hook'); });
+        drizzle.afterCommit(() => {
+          events.push('hook');
+        });
         return failure;
       };
       let settled = false;
 
       // When: the application opts in to treating that exact value as a rollback outcome.
-      const run = entry === 'transaction'
-        ? drizzle.transaction(callback, undefined, boundary)
-        : drizzle.requestTransaction(callback, undefined, undefined, boundary);
-      const observed = run.finally(() => { settled = true; });
+      const run =
+        entry === 'transaction'
+          ? drizzle.transaction(callback, undefined, boundary)
+          : drizzle.requestTransaction(callback, undefined, undefined, boundary);
+      const observed = run.finally(() => {
+        settled = true;
+      });
       try {
         await rollbackEntered.promise;
         expect(settled).toBe(false);
@@ -183,7 +212,9 @@ describe('Drizzle opt-in Result rollback', { timeout: 2_000 }, () => {
 
       // When: the value crosses the ordinary boundary.
       const result = await drizzle.transaction(async () => {
-        drizzle.afterCommit(() => { events.push('hook'); });
+        drizzle.afterCommit(() => {
+          events.push('hook');
+        });
         return value;
       });
 
@@ -218,16 +249,23 @@ describe('Drizzle opt-in Result rollback', { timeout: 2_000 }, () => {
       let child: Promise<typeof failure> | undefined;
       let sibling: Promise<void> | undefined;
       const run = drizzle[ownerEntry](async () => {
-        drizzle.afterCommit(() => { events.push('root:hook'); });
+        drizzle.afterCommit(() => {
+          events.push('root:hook');
+        });
         const callback = async () => {
           await childRelease.promise;
-          drizzle.afterCommit(() => { events.push('child:hook'); });
+          drizzle.afterCommit(() => {
+            events.push('child:hook');
+          });
           return failure;
         };
-        child = childEntry === 'transaction'
-          ? drizzle.transaction(callback, undefined, boundary)
-          : drizzle.requestTransaction(callback, undefined, undefined, boundary);
-        sibling = drizzle.transaction(async () => { await siblingRelease.promise; });
+        child =
+          childEntry === 'transaction'
+            ? drizzle.transaction(callback, undefined, boundary)
+            : drizzle.requestTransaction(callback, undefined, undefined, boundary);
+        sibling = drizzle.transaction(async () => {
+          await siblingRelease.promise;
+        });
         return 'accepted root';
       });
       const observed = Promise.allSettled([run]);
@@ -270,12 +308,16 @@ describe('Drizzle opt-in Result rollback', { timeout: 2_000 }, () => {
     const boundary: TransactionBoundaryOptions<typeof first> = { shouldRollback: (value) => value.rejected };
 
     // When: two children reject their values, but a later child and the root accept theirs.
-    const run = drizzle.transaction(async () => {
-      expect(await drizzle.transaction(async () => first, undefined, boundary)).toBe(first);
-      expect(await drizzle.requestTransaction(async () => second, undefined, undefined, boundary)).toBe(second);
-      await drizzle.transaction(async () => 'accepted', undefined, { shouldRollback: () => false });
-      return 'accepted root';
-    }, undefined, { shouldRollback: () => false });
+    const run = drizzle.transaction(
+      async () => {
+        expect(await drizzle.transaction(async () => first, undefined, boundary)).toBe(first);
+        expect(await drizzle.requestTransaction(async () => second, undefined, undefined, boundary)).toBe(second);
+        await drizzle.transaction(async () => 'accepted', undefined, { shouldRollback: () => false });
+        return 'accepted root';
+      },
+      undefined,
+      { shouldRollback: () => false },
+    );
 
     // Then: no later evaluation clears or replaces the first sticky failure.
     await expect(run).rejects.toMatchObject({ result: first });
@@ -299,10 +341,13 @@ describe('Drizzle opt-in Result rollback', { timeout: 2_000 }, () => {
         }
         return true as const;
       };
-      const { drizzle, events } = nativeFixture(async () => {
-        rollbackEntered.resolve();
-        await rollbackRelease.promise;
-      }, { ...observerDouble, beginAttempt: () => ({ confirmRollback }) });
+      const { drizzle, events } = nativeFixture(
+        async () => {
+          rollbackEntered.resolve();
+          await rollbackRelease.promise;
+        },
+        { ...observerDouble, beginAttempt: () => ({ confirmRollback }) },
+      );
       const closeOwnerMethod = 'closeTransactionBoundaryOwner';
       const closeOwner = drizzle[closeOwnerMethod];
       drizzle[closeOwnerMethod] = (owner) => {
@@ -315,24 +360,37 @@ describe('Drizzle opt-in Result rollback', { timeout: 2_000 }, () => {
       const failure = new Error(`${mode} failure`);
       let child: Promise<void> | undefined;
       let settled = false;
-      const run = drizzle.requestTransaction(async () => {
-        await drizzle.transaction(async () => first, undefined, { shouldRollback: () => true });
-        await drizzle.transaction(async () => ({ source: 'second child' }), undefined, { shouldRollback: () => true });
-        drizzle.afterCommit(() => { events.push('unreachable hook'); });
-        child = drizzle.transaction(async () => { await childRelease.promise; });
-        if (mode === 'callback-error') {
-          throw failure;
-        }
-        return root;
-      }, controller.signal, undefined, {
-        shouldRollback: () => {
-          if (mode === 'predicate-error') {
+      const run = drizzle.requestTransaction(
+        async () => {
+          await drizzle.transaction(async () => first, undefined, { shouldRollback: () => true });
+          await drizzle.transaction(async () => ({ source: 'second child' }), undefined, {
+            shouldRollback: () => true,
+          });
+          drizzle.afterCommit(() => {
+            events.push('unreachable hook');
+          });
+          child = drizzle.transaction(async () => {
+            await childRelease.promise;
+          });
+          if (mode === 'callback-error') {
             throw failure;
           }
-          return mode === 'root' || mode === 'unconfirmed';
+          return root;
         },
+        controller.signal,
+        undefined,
+        {
+          shouldRollback: () => {
+            if (mode === 'predicate-error') {
+              throw failure;
+            }
+            return mode === 'root' || mode === 'unconfirmed';
+          },
+        },
+      );
+      const observed = Promise.allSettled([run]).finally(() => {
+        settled = true;
       });
-      const observed = Promise.allSettled([run]).finally(() => { settled = true; });
 
       try {
         await drainEntered.promise;
@@ -359,9 +417,11 @@ describe('Drizzle opt-in Result rollback', { timeout: 2_000 }, () => {
         } else {
           await expect(run).rejects.toBe(failure);
         }
-        expect(events).toEqual(mode === 'callback-error' || mode === 'predicate-error'
-          ? ['begin:1', 'rollback:1']
-          : ['begin:1', 'rollback:1', 'confirm:rollback']);
+        expect(events).toEqual(
+          mode === 'callback-error' || mode === 'predicate-error'
+            ? ['begin:1', 'rollback:1']
+            : ['begin:1', 'rollback:1', 'confirm:rollback'],
+        );
       } finally {
         childRelease.resolve();
         rollbackRelease.resolve();
@@ -385,9 +445,10 @@ describe('Drizzle opt-in Result rollback', { timeout: 2_000 }, () => {
       };
 
       // When: the root policy also explicitly rejects the returned root value.
-      const result = entry === 'transaction'
-        ? await drizzle.transaction(callback, undefined, boundary)
-        : await drizzle.requestTransaction(callback, undefined, undefined, boundary);
+      const result =
+        entry === 'transaction'
+          ? await drizzle.transaction(callback, undefined, boundary)
+          : await drizzle.requestTransaction(callback, undefined, undefined, boundary);
 
       // Then: rollback recovery returns the root value, not the nested signal payload.
       expect(result).toBe(rootFailure);
@@ -403,13 +464,21 @@ describe('Drizzle opt-in Result rollback', { timeout: 2_000 }, () => {
       const failure = new Error('ordinary callback failure');
 
       // When: the owner handles its child's exception and returns an accepted result.
-      const result = await drizzle.transaction(async () => {
-        await expect(drizzle[entry](async () => {
-          drizzle.afterCommit(() => { events.push('nested:hook'); });
-          throw failure;
-        })).rejects.toBe(failure);
-        return 42;
-      }, undefined, { shouldRollback: (value) => value < 0 });
+      const result = await drizzle.transaction(
+        async () => {
+          await expect(
+            drizzle[entry](async () => {
+              drizzle.afterCommit(() => {
+                events.push('nested:hook');
+              });
+              throw failure;
+            }),
+          ).rejects.toBe(failure);
+          return 42;
+        },
+        undefined,
+        { shouldRollback: (value) => value < 0 },
+      );
 
       // Then: a caught throw does not independently mark the shared owner rollback-only.
       expect(result).toBe(42);
@@ -443,13 +512,23 @@ describe('Drizzle opt-in Result rollback', { timeout: 2_000 }, () => {
           }
         },
       };
-      const drizzle = new DrizzleDatabase<typeof database, object>(database, undefined, { strictTransactions: false, rollbackObserver: observerDouble });
+      const drizzle = new DrizzleDatabase<typeof database, object>(database, undefined, {
+        strictTransactions: false,
+        rollbackObserver: observerDouble,
+      });
 
       // When: commit succeeds only as a policy decision, or rollback precedes native cleanup.
-      const run = drizzle.requestTransaction(async () => {
-        drizzle.afterCommit(() => { events.push('hook'); });
-        return { rejected: phase !== 'commit' };
-      }, controller.signal, undefined, { shouldRollback: (value) => value.rejected });
+      const run = drizzle.requestTransaction(
+        async () => {
+          drizzle.afterCommit(() => {
+            events.push('hook');
+          });
+          return { rejected: phase !== 'commit' };
+        },
+        controller.signal,
+        undefined,
+        { shouldRollback: (value) => value.rejected },
+      );
 
       // Then: only the exact root-owned signal is recoverable, never the native failure.
       await expect(run).rejects.toBe(nativeFailure);
@@ -463,10 +542,16 @@ describe('Drizzle opt-in Result rollback', { timeout: 2_000 }, () => {
     const hookFailure = new TransactionRollbackOnlyError('hook failure');
 
     // When: the native commit succeeds before the hook fails.
-    const run = drizzle.transaction(async () => {
-      drizzle.afterCommit(() => { throw hookFailure; });
-      return 42;
-    }, undefined, { shouldRollback: (value) => value < 0 });
+    const run = drizzle.transaction(
+      async () => {
+        drizzle.afterCommit(() => {
+          throw hookFailure;
+        });
+        return 42;
+      },
+      undefined,
+      { shouldRollback: (value) => value < 0 },
+    );
 
     // Then: post-commit failures stay post-commit failures and do not become Result values.
     await expect(run).rejects.toBeInstanceOf(AfterCommitError);
@@ -495,10 +580,15 @@ describe('Drizzle opt-in Result rollback', { timeout: 2_000 }, () => {
           return result;
         },
       };
-      const drizzle = new DrizzleDatabase<typeof database, { readonly id: number }>(database, undefined, { strictTransactions: false, rollbackObserver: observerDouble });
+      const drizzle = new DrizzleDatabase<typeof database, { readonly id: number }>(database, undefined, {
+        strictTransactions: false,
+        rollbackObserver: observerDouble,
+      });
       const callback = async () => {
         const id = drizzle.current().id;
-        drizzle.afterCommit(() => { events.push(`hook:${id}`); });
+        drizzle.afterCommit(() => {
+          events.push(`hook:${id}`);
+        });
         if (id === 1) {
           await drizzle.transaction(async () => 'failure', undefined, { shouldRollback: () => true });
         }
@@ -506,9 +596,10 @@ describe('Drizzle opt-in Result rollback', { timeout: 2_000 }, () => {
       };
 
       // When: the first callback attempt becomes rollback-only and the next accepts its result.
-      const result = entry === 'transaction'
-        ? await drizzle.transaction(callback, undefined, { shouldRollback: (value) => value < 0 })
-        : await drizzle.requestTransaction(callback, undefined, undefined, { shouldRollback: (value) => value < 0 });
+      const result =
+        entry === 'transaction'
+          ? await drizzle.transaction(callback, undefined, { shouldRollback: (value) => value < 0 })
+          : await drizzle.requestTransaction(callback, undefined, undefined, { shouldRollback: (value) => value < 0 });
 
       // Then: the second attempt owns fresh policy, callback scope, and hook state.
       expect(result).toBe(2);
@@ -531,9 +622,11 @@ describe('Drizzle opt-in Result rollback', { timeout: 2_000 }, () => {
       const boundary: TransactionBoundaryOptions<typeof failure> = { shouldRollback: (value) => value.rejected };
       let continuation: Promise<typeof failure> | undefined;
       await drizzle[ownerEntry](async () => {
-        continuation = release.promise.then(() => entry === 'transaction'
-          ? drizzle.transaction(async () => failure, undefined, boundary)
-          : drizzle.requestTransaction(async () => failure, undefined, undefined, boundary));
+        continuation = release.promise.then(() =>
+          entry === 'transaction'
+            ? drizzle.transaction(async () => failure, undefined, boundary)
+            : drizzle.requestTransaction(async () => failure, undefined, undefined, boundary),
+        );
       });
       if (!continuation) {
         throw new Error('Inherited continuation was not created.');
@@ -548,40 +641,62 @@ describe('Drizzle opt-in Result rollback', { timeout: 2_000 }, () => {
     },
   );
 
-  it.each([false, true])('preflights unsupported root boundaries with strictTransactions=%s', async (strictTransactions) => {
-    // Given: a database without native transaction support and an explicit rollback policy.
-    const drizzle = new DrizzleDatabase({}, undefined, { strictTransactions , rollbackObserver: observerDouble});
-    let calls = 0;
-    const callback = async () => { calls += 1; return 0; };
-    const boundary: TransactionBoundaryOptions<number> = { shouldRollback: () => true };
-    class Service {
-      readonly db = drizzle;
-      @Transaction(undefined, undefined, boundary)
-      async run() { return callback(); }
-    }
+  it.each([false, true])(
+    'preflights unsupported root boundaries with strictTransactions=%s',
+    async (strictTransactions) => {
+      // Given: a database without native transaction support and an explicit rollback policy.
+      const drizzle = new DrizzleDatabase({}, undefined, { strictTransactions, rollbackObserver: observerDouble });
+      let calls = 0;
+      const callback = async () => {
+        calls += 1;
+        return 0;
+      };
+      const boundary: TransactionBoundaryOptions<number> = { shouldRollback: () => true };
+      class Service {
+        readonly db = drizzle;
+        @Transaction(undefined, undefined, boundary)
+        async run() {
+          return callback();
+        }
+      }
 
-    // When: each public root entry point requests native Result rollback.
-    await expect(drizzle.transaction(callback, undefined, boundary)).rejects.toBeInstanceOf(TransactionRollbackCapabilityError);
-    await expect(drizzle.requestTransaction(callback, undefined, undefined, boundary)).rejects.toBeInstanceOf(TransactionRollbackCapabilityError);
-    await expect(new Service().run()).rejects.toBeInstanceOf(TransactionRollbackCapabilityError);
+      // When: each public root entry point requests native Result rollback.
+      await expect(drizzle.transaction(callback, undefined, boundary)).rejects.toBeInstanceOf(
+        TransactionRollbackCapabilityError,
+      );
+      await expect(drizzle.requestTransaction(callback, undefined, undefined, boundary)).rejects.toBeInstanceOf(
+        TransactionRollbackCapabilityError,
+      );
+      await expect(new Service().run()).rejects.toBeInstanceOf(TransactionRollbackCapabilityError);
 
-    // Then: capability failure precedes callbacks in both strict and fail-open configurations.
-    expect(calls).toBe(0);
-  });
+      // Then: capability failure precedes callbacks in both strict and fail-open configurations.
+      expect(calls).toBe(0);
+    },
+  );
 
   it.each(['transaction', 'requestTransaction'] as const)(
     'rejects opted-in children inside a %s fail-open owner before their work',
     async (entry) => {
       // Given: an ordinary fail-open owner, with no native rollback capability.
-      const drizzle = new DrizzleDatabase({}, undefined, { strictTransactions: false, rollbackObserver: observerDouble });
+      const drizzle = new DrizzleDatabase({}, undefined, {
+        strictTransactions: false,
+        rollbackObserver: observerDouble,
+      });
       let calls = 0;
-      const callback = async () => { calls += 1; return false; };
+      const callback = async () => {
+        calls += 1;
+        return false;
+      };
       const boundary: TransactionBoundaryOptions<boolean> = { shouldRollback: () => true };
 
       // When: nested manual and request boundaries independently opt in.
       await drizzle[entry](async () => {
-        await expect(drizzle.transaction(callback, undefined, boundary)).rejects.toBeInstanceOf(TransactionRollbackCapabilityError);
-        await expect(drizzle.requestTransaction(callback, undefined, undefined, boundary)).rejects.toBeInstanceOf(TransactionRollbackCapabilityError);
+        await expect(drizzle.transaction(callback, undefined, boundary)).rejects.toBeInstanceOf(
+          TransactionRollbackCapabilityError,
+        );
+        await expect(drizzle.requestTransaction(callback, undefined, undefined, boundary)).rejects.toBeInstanceOf(
+          TransactionRollbackCapabilityError,
+        );
       });
 
       // Then: fallback remains available to its owner without claiming rollback for children.
@@ -604,9 +719,15 @@ describe('Drizzle opt-in Result rollback', { timeout: 2_000 }, () => {
           },
         };
         @Transaction(undefined, undefined, { shouldRollback: (value: number) => value < 0 })
-        async implicit() { callbacks += 1; return -1; }
+        async implicit() {
+          callbacks += 1;
+          return -1;
+        }
         @Transaction((self: Service) => self.db, undefined, { shouldRollback: (value: number) => value < 0 })
-        async explicit() { callbacks += 1; return -1; }
+        async explicit() {
+          callbacks += 1;
+          return -1;
+        }
       }
 
       // When: the selected target cannot guarantee the new opt-in policy.
@@ -628,12 +749,22 @@ describe('Drizzle opt-in Result rollback', { timeout: 2_000 }, () => {
 
       // When: a child supplies native options together with a separate Fluo policy.
       await drizzle[entry](async () => {
-        await expect(drizzle.requestTransaction(
-          async () => { calls += 1; return 0; },
-          undefined,
-          { isolationLevel: 'serializable' },
-          { shouldRollback: () => { evaluations += 1; return true; } },
-        )).rejects.toThrow('Nested Drizzle transaction options are not supported');
+        await expect(
+          drizzle.requestTransaction(
+            async () => {
+              calls += 1;
+              return 0;
+            },
+            undefined,
+            { isolationLevel: 'serializable' },
+            {
+              shouldRollback: () => {
+                evaluations += 1;
+                return true;
+              },
+            },
+          ),
+        ).rejects.toThrow('Nested Drizzle transaction options are not supported');
       });
 
       // Then: the canonical options restriction wins before work or policy evaluation.
@@ -656,22 +787,27 @@ describe('Drizzle opt-in Result rollback', { timeout: 2_000 }, () => {
       },
     };
     const drizzle = createDrizzleDatabaseFacade(
-      new DrizzleDatabase<typeof database, object, Options>(
-        database,
-        undefined,
-        { strictTransactions: false, rollbackObserver: observerDouble },
-      ),
+      new DrizzleDatabase<typeof database, object, Options>(database, undefined, {
+        strictTransactions: false,
+        rollbackObserver: observerDouble,
+      }),
     );
     const provider: DrizzleHandleProvider<typeof database, object, Options> = drizzle;
     const boundary: TransactionBoundaryOptions<typeof failure> = { shouldRollback: (value) => value.rejected };
     class Service {
       readonly db = drizzle;
       @Transaction((self: Service) => self.db, options, boundary)
-      async accessor() { return failure; }
+      async accessor() {
+        return failure;
+      }
       @Transaction(options, undefined, boundary)
-      async nativeFirst() { return failure; }
+      async nativeFirst() {
+        return failure;
+      }
       @Transaction(undefined, options, boundary)
-      async ignoredSecondWithoutAccessor() { return failure; }
+      async ignoredSecondWithoutAccessor() {
+        return failure;
+      }
     }
     const service = new Service();
 

@@ -38,10 +38,7 @@ export interface OnApplicationShutdown {
  * @param moduleName Constructor name used by runtime diagnostics.
  * @returns A new module class carrying the supplied metadata.
  */
-export function definePrismaModule(
-  definition: Parameters<typeof Module>[0],
-  moduleName: string,
-): PrismaModuleType {
+export function definePrismaModule(definition: Parameters<typeof Module>[0], moduleName: string): PrismaModuleType {
   const moduleType = {
     [moduleName]: class {},
   }[moduleName];

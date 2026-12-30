@@ -39,10 +39,6 @@ describe('Transaction decorator target precedence', () => {
     await service.run();
 
     // Then: the later direct target still wins over every nested .db target.
-    expect(events).toEqual([
-      'direct:transaction:start',
-      'work',
-      'direct:transaction:end',
-    ]);
+    expect(events).toEqual(['direct:transaction:start', 'work', 'direct:transaction:end']);
   });
 });

@@ -27,8 +27,12 @@ console.log(`RECEIPTS ${receipts}`);
 async function command(binary, args, options = {}) {
   const child = spawn(binary, args, { cwd: fixture, ...options, stdio: ['ignore', 'pipe', 'pipe'] });
   let output = '';
-  child.stdout.on('data', (chunk) => { output += chunk; });
-  child.stderr.on('data', (chunk) => { output += chunk; });
+  child.stdout.on('data', (chunk) => {
+    output += chunk;
+  });
+  child.stderr.on('data', (chunk) => {
+    output += chunk;
+  });
   const code = await new Promise((resolve, reject) => {
     child.once('error', reject);
     child.once('close', resolve);
@@ -51,7 +55,9 @@ function attachAndStart(name) {
   };
   child.stdout.on('data', receive);
   child.stderr.on('data', receive);
-  child.once('error', (error) => { events.emit('failure', error); });
+  child.once('error', (error) => {
+    events.emit('failure', error);
+  });
   child.once('close', (code) => {
     stream.closed = true;
     events.emit('failure', new Error(`${name} exited ${code}`));
@@ -85,17 +91,37 @@ try {
     await command('docker', ['image', 'inspect', image, '--format', '{{json .RepoDigests}}']);
   }
   await command('docker', [
-    'create', '--name', postgres, '--publish', '127.0.0.1::5432',
-    '--tmpfs', '/var/lib/postgresql/data',
-    '--env', 'POSTGRES_PASSWORD=fixture', '--env', `POSTGRES_DB=${database}`,
+    'create',
+    '--name',
+    postgres,
+    '--publish',
+    '127.0.0.1::5432',
+    '--tmpfs',
+    '/var/lib/postgresql/data',
+    '--env',
+    'POSTGRES_PASSWORD=fixture',
+    '--env',
+    `POSTGRES_DB=${database}`,
     images.postgres,
   ]);
   created.push(postgres);
   await command('docker', [
-    'create', '--name', mongo, '--publish', '127.0.0.1::27017',
-    '--tmpfs', '/data/db', '--tmpfs', '/data/configdb',
-    images.mongo, 'mongod', '--replSet', 'rs0', '--bind_ip_all',
-    '--setParameter', 'enableTestCommands=1',
+    'create',
+    '--name',
+    mongo,
+    '--publish',
+    '127.0.0.1::27017',
+    '--tmpfs',
+    '/data/db',
+    '--tmpfs',
+    '/data/configdb',
+    images.mongo,
+    'mongod',
+    '--replSet',
+    'rs0',
+    '--bind_ip_all',
+    '--setParameter',
+    'enableTestCommands=1',
   ]);
   created.push(mongo);
   const pgLogs = attachAndStart(postgres);
@@ -109,7 +135,11 @@ try {
   await Promise.all([
     primary,
     command('docker', [
-      'exec', mongo, 'mongosh', '--quiet', '--eval',
+      'exec',
+      mongo,
+      'mongosh',
+      '--quiet',
+      '--eval',
       'const result = db.adminCommand({replSetInitiate:{_id:"rs0",members:[{_id:0,host:"127.0.0.1:27017"}]}}); if (result.ok !== 1) throw new Error(JSON.stringify(result));',
     ]),
   ]);
@@ -118,33 +148,46 @@ try {
   assert.match(pgPort, /^\d+$/);
   assert.match(mongoPort, /^\d+$/);
   console.log(`NATIVE_READY PostgreSQL=${pgPort} MongoDB=${mongoPort} database=${database}`);
-  const output = await command(process.execPath, [
-    '--test', '--test-concurrency=1', '--test-timeout=120000', '--test-reporter=tap', 'acceptance.ts',
-  ], {
-    env: {
-      ...process.env,
-      DATABASE_URL: `postgresql://postgres:fixture@127.0.0.1:${pgPort}/${database}`,
-      MONGO_URL: `mongodb://127.0.0.1:${mongoPort}/${database}?replicaSet=rs0&directConnection=true`,
+  const output = await command(
+    process.execPath,
+    ['--test', '--test-concurrency=1', '--test-timeout=120000', '--test-reporter=tap', 'acceptance.ts'],
+    {
+      env: {
+        ...process.env,
+        DATABASE_URL: `postgresql://postgres:fixture@127.0.0.1:${pgPort}/${database}`,
+        MONGO_URL: `mongodb://127.0.0.1:${mongoPort}/${database}?replicaSet=rs0&directConnection=true`,
+      },
     },
-  });
+  );
   console.log(output);
   console.log('NATIVE_ACCEPTANCE_PASS');
 } catch (error) {
   failure = error;
   console.error(error);
 } finally {
-  const cleanup = await Promise.allSettled(created.map((name) => command('docker', ['rm', '--force', '--volumes', name])));
+  const cleanup = await Promise.allSettled(
+    created.map((name) => command('docker', ['rm', '--force', '--volumes', name])),
+  );
   for (const stream of streams) {
     stream.child.kill('SIGTERM');
     await writeFile(join(receipts, `${stream.name}.log`), stream.output);
   }
   await writeFile(join(receipts, 'commands.json'), JSON.stringify(commands, null, 2));
-  await writeFile(join(receipts, 'result.json'), JSON.stringify({
-    success: !failure && cleanup.every((result) => result.status === 'fulfilled'),
-    images, created, database,
-    failure: failure instanceof Error ? failure.stack : failure,
-    cleanup: cleanup.map((result) => result.status),
-  }, null, 2));
+  await writeFile(
+    join(receipts, 'result.json'),
+    JSON.stringify(
+      {
+        success: !failure && cleanup.every((result) => result.status === 'fulfilled'),
+        images,
+        created,
+        database,
+        failure: failure instanceof Error ? failure.stack : failure,
+        cleanup: cleanup.map((result) => result.status),
+      },
+      null,
+      2,
+    ),
+  );
   if (cleanup.some((result) => result.status === 'rejected')) {
     console.error('NATIVE_CLEANUP_FAILED', cleanup);
     process.exitCode = 1;

@@ -12,12 +12,7 @@ import {
 import { FluoFactory, defineModule } from '@fluojs/runtime';
 import { describe, expect, it } from 'vitest';
 
-import {
-  DrizzleDatabase,
-  type DrizzleDatabaseFacade,
-  DrizzleModule,
-  Transaction,
-} from './index.js';
+import { DrizzleDatabase, type DrizzleDatabaseFacade, DrizzleModule, Transaction } from './index.js';
 
 function createResponse(events?: string[]): FrameworkResponse & { body?: unknown } {
   return {
@@ -264,16 +259,10 @@ describe('@fluojs/drizzle service boundary primary flow', () => {
       const service = await app.container.resolve(UserService);
       const failure = new Error('write failed after staging');
 
-      await expect(
-        service.createThenFail({ email: 'ada@example.com', name: 'Ada' }, failure),
-      ).rejects.toBe(failure);
+      await expect(service.createThenFail({ email: 'ada@example.com', name: 'Ada' }, failure)).rejects.toBe(failure);
 
       expect(users).toEqual(new Map<string, UserRecord>());
-      expect(events).toEqual([
-        'transaction:start',
-        'tx:stage:ada@example.com',
-        'transaction:rollback',
-      ]);
+      expect(events).toEqual(['transaction:start', 'tx:stage:ada@example.com', 'transaction:rollback']);
     } finally {
       await app.close();
     }
@@ -371,7 +360,12 @@ describe('@fluojs/drizzle service boundary primary flow', () => {
       );
 
       expect(response.body).toEqual({ email: 'grace@example.com', id: 'controller-tx-user', name: 'Grace' });
-      expect(events).toEqual(['transaction:start', 'tx:insert:grace@example.com', 'transaction:commit', 'response:send']);
+      expect(events).toEqual([
+        'transaction:start',
+        'tx:insert:grace@example.com',
+        'transaction:commit',
+        'response:send',
+      ]);
     } finally {
       await app.close();
     }
@@ -679,10 +673,14 @@ describe('@fluojs/drizzle service boundary primary flow', () => {
         return this.db.requestTransaction(async () => {
           const user = await this.users.create();
           await new Promise<void>((resolve) => {
-            signal.addEventListener('abort', () => {
-              events.push('handler:observed-abort');
-              resolve();
-            }, { once: true });
+            signal.addEventListener(
+              'abort',
+              () => {
+                events.push('handler:observed-abort');
+                resolve();
+              },
+              { once: true },
+            );
             notifyHandlerReady();
           });
 

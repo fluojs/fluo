@@ -30,12 +30,14 @@ export function markDrizzleDatabaseHandle<THandle extends object>(handle: THandl
  * @internal
  */
 export function isCompatibleDrizzleDatabaseHandle(value: unknown): value is object {
-  return typeof value === 'object'
-    && value !== null
-    && Reflect.get(value, DRIZZLE_DATABASE_OWNER) === DRIZZLE_DATABASE_OWNER_VERSION
-    && hasMethod(value, 'current')
-    && hasMethod(value, 'createPlatformStatusSnapshot')
-    && hasMethod(value, 'requestTransaction')
-    && hasMethod(value, 'transaction')
-    && hasMethod(value, 'afterCommit');
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    Reflect.get(value, DRIZZLE_DATABASE_OWNER) === DRIZZLE_DATABASE_OWNER_VERSION &&
+    hasMethod(value, 'current') &&
+    hasMethod(value, 'createPlatformStatusSnapshot') &&
+    hasMethod(value, 'requestTransaction') &&
+    hasMethod(value, 'transaction') &&
+    hasMethod(value, 'afterCommit')
+  );
 }

@@ -20,9 +20,7 @@ export const DRIZZLE_OPTIONS = Symbol.for('fluo.drizzle.options');
 export function getDrizzleDatabaseToken(name?: string): Token {
   const normalizedName = normalizeDrizzleRegistrationName(name);
 
-  return normalizedName === undefined
-    ? DRIZZLE_DATABASE
-    : Symbol.for(`fluo.drizzle.database:${normalizedName}`);
+  return normalizedName === undefined ? DRIZZLE_DATABASE : Symbol.for(`fluo.drizzle.database:${normalizedName}`);
 }
 
 /**
@@ -34,9 +32,7 @@ export function getDrizzleDatabaseToken(name?: string): Token {
 export function getDrizzleDisposeToken(name?: string): Token {
   const normalizedName = normalizeDrizzleRegistrationName(name);
 
-  return normalizedName === undefined
-    ? DRIZZLE_DISPOSE
-    : Symbol.for(`fluo.drizzle.dispose:${normalizedName}`);
+  return normalizedName === undefined ? DRIZZLE_DISPOSE : Symbol.for(`fluo.drizzle.dispose:${normalizedName}`);
 }
 
 /**
@@ -62,7 +58,5 @@ export function getDrizzleHandleProviderToken(name?: string): Token {
 export function getDrizzleOptionsToken(name?: string): Token {
   const normalizedName = normalizeDrizzleRegistrationName(name);
 
-  return normalizedName === undefined
-    ? DRIZZLE_OPTIONS
-    : Symbol.for(`fluo.drizzle.options:${normalizedName}`);
+  return normalizedName === undefined ? DRIZZLE_OPTIONS : Symbol.for(`fluo.drizzle.options:${normalizedName}`);
 }

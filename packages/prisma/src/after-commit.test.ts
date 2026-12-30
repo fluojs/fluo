@@ -12,7 +12,9 @@ import {
 
 function barrier() {
   let release = () => {};
-  const promise = new Promise<void>((resolve) => { release = resolve; });
+  const promise = new Promise<void>((resolve) => {
+    release = resolve;
+  });
   return { promise, release };
 }
 
@@ -33,7 +35,9 @@ describe('Prisma afterCommit', () => {
             readonly prisma = prisma;
 
             @Reflect.apply(Transaction, undefined, [nativeOptions, undefined, misplaced])
-            async save() { started = true; }
+            async save() {
+              started = true;
+            }
           }
           await new Service().save();
         }).rejects.toThrow(TypeError);
@@ -49,48 +53,68 @@ describe('Prisma afterCommit', () => {
         const events: string[] = [];
         let rolledBack = false;
         const nativeOptions = { timeout: 1000 };
-        const prisma = new PrismaService({
-          async $transaction<T>(callback: (client: object) => Promise<T>, options?: typeof nativeOptions): Promise<T> {
-            expect(options).toBe(form === 'options' || form === 'implicit-policy' || form === 'canonical-policy' ? nativeOptions : undefined);
-            try {
-              const result = await callback({});
-              events.push('commit');
-              return result;
-            } catch (error) {
-              rolledBack = true;
-              events.push('rollback');
-              throw error;
-            }
+        const prisma = new PrismaService(
+          {
+            async $transaction<T>(
+              callback: (client: object) => Promise<T>,
+              options?: typeof nativeOptions,
+            ): Promise<T> {
+              expect(options).toBe(
+                form === 'options' || form === 'implicit-policy' || form === 'canonical-policy'
+                  ? nativeOptions
+                  : undefined,
+              );
+              try {
+                const result = await callback({});
+                events.push('commit');
+                return result;
+              } catch (error) {
+                rolledBack = true;
+                events.push('rollback');
+                throw error;
+              }
+            },
           },
-        }, {
-          strictTransactions: false,
-          rollbackObserver: {
-            run: (callback) => callback(),
-            beginAttempt: () => ({
-              confirmRollback() {
-                if (!rolledBack) { throw new Error('Native rollback was not observed'); }
-                return true;
-              },
-            }),
+          {
+            strictTransactions: false,
+            rollbackObserver: {
+              run: (callback) => callback(),
+              beginAttempt: () => ({
+                confirmRollback() {
+                  if (!rolledBack) {
+                    throw new Error('Native rollback was not observed');
+                  }
+                  return true;
+                },
+              }),
+            },
           },
-        });
+        );
         const result = { ok: false };
         const boundary: TransactionBoundaryOptions<typeof result> = {
           requireAfterCommit: true,
           ...(shouldRollback === undefined ? {} : { shouldRollback: () => shouldRollback }),
         };
-        const decorator = form === 'empty' ? Transaction()
-          : form === 'options' ? Transaction(nativeOptions)
-          : form === 'accessor' ? Transaction(() => prisma)
-          : form === 'implicit-policy' ? Transaction(nativeOptions, boundary)
-          : form === 'canonical-policy' ? Transaction(() => prisma, nativeOptions, boundary)
-          : Transaction(() => prisma, boundary);
+        const decorator =
+          form === 'empty'
+            ? Transaction()
+            : form === 'options'
+              ? Transaction(nativeOptions)
+              : form === 'accessor'
+                ? Transaction(() => prisma)
+                : form === 'implicit-policy'
+                  ? Transaction(nativeOptions, boundary)
+                  : form === 'canonical-policy'
+                    ? Transaction(() => prisma, nativeOptions, boundary)
+                    : Transaction(() => prisma, boundary);
         class Service {
           readonly prisma = prisma;
 
           @decorator
           async save() {
-            prisma.afterCommit(() => { events.push('hook'); });
+            prisma.afterCommit(() => {
+              events.push('hook');
+            });
             return result;
           }
         }
@@ -130,7 +154,9 @@ describe('Prisma afterCommit', () => {
         events.push('first');
       });
       await prisma.transaction(async () => {
-        prisma.afterCommit(() => { events.push('nested'); });
+        prisma.afterCommit(() => {
+          events.push('nested');
+        });
       });
       expect(events).toEqual([]);
       return 42;
@@ -151,7 +177,9 @@ describe('Prisma afterCommit', () => {
     };
     const prisma: PrismaHandleProvider<typeof root> = new PrismaService(root);
     const boundary: TransactionBoundaryOptions = { requireAfterCommit: true };
-    const hook: AfterCommitCallback = async () => { events.push('hook'); };
+    const hook: AfterCommitCallback = async () => {
+      events.push('hook');
+    };
 
     class Service {
       @Transaction(() => prisma, boundary)
@@ -172,15 +200,21 @@ describe('Prisma afterCommit', () => {
   it('rejects capability requirements before fallback callbacks for every entry point', async () => {
     const prisma = new PrismaService({ $connect: async () => {} });
     let started = false;
-    const callback = async () => { started = true; };
+    const callback = async () => {
+      started = true;
+    };
     const boundary = { requireAfterCommit: true };
     class Service {
       @Transaction(() => prisma, boundary)
-      async save() { await callback(); }
+      async save() {
+        await callback();
+      }
     }
 
     await expect(prisma.transaction(callback, undefined, boundary)).rejects.toBeInstanceOf(AfterCommitCapabilityError);
-    await expect(prisma.requestTransaction(callback, undefined, undefined, boundary)).rejects.toBeInstanceOf(AfterCommitCapabilityError);
+    await expect(prisma.requestTransaction(callback, undefined, undefined, boundary)).rejects.toBeInstanceOf(
+      AfterCommitCapabilityError,
+    );
     await expect(new Service().save()).rejects.toBeInstanceOf(AfterCommitCapabilityError);
     expect(started).toBe(false);
     await prisma.transaction(async () => {
@@ -198,7 +232,9 @@ describe('Prisma afterCommit', () => {
     };
     class Service {
       @Transaction(() => legacy, { requireAfterCommit: true })
-      async save() { started = true; }
+      async save() {
+        started = true;
+      }
     }
 
     await expect(new Service().save()).rejects.toBeInstanceOf(AfterCommitCapabilityError);
@@ -228,15 +264,23 @@ describe('Prisma afterCommit', () => {
     const prisma = new PrismaService(root);
     const transaction = prisma.transaction(async () => {
       continuation = continuationReleased.promise.then(async () => {
-        expect(() => prisma.afterCommit(() => { events.push('late'); })).toThrow('active transaction callback');
+        expect(() =>
+          prisma.afterCommit(() => {
+            events.push('late');
+          }),
+        ).toThrow('active transaction callback');
         expect(prisma.current()).toBe(root);
       });
       freshContinuation = freshReleased.promise.then(async () => {
         await prisma.transaction(async () => {
-          prisma.afterCommit(() => { events.push('fresh'); });
+          prisma.afterCommit(() => {
+            events.push('fresh');
+          });
         });
       });
-      prisma.afterCommit(() => { events.push('first'); });
+      prisma.afterCommit(() => {
+        events.push('first');
+      });
     });
     try {
       await commitStarted.promise;
@@ -270,8 +314,12 @@ describe('Prisma afterCommit', () => {
     let lastHookRan = false;
 
     const operation = prisma.requestTransaction(async () => {
-      prisma.afterCommit(() => { throw hookError; });
-      prisma.afterCommit(async () => { lastHookRan = true; });
+      prisma.afterCommit(() => {
+        throw hookError;
+      });
+      prisma.afterCommit(async () => {
+        lastHookRan = true;
+      });
     });
     await expect(operation).rejects.toMatchObject({
       name: 'AfterCommitError',
@@ -303,11 +351,23 @@ describe('Prisma @Transaction requireAfterCommit owner preflight', () => {
       let afterCommitCalls = 0;
       let hookCalls = 0;
       const target = {
-        afterCommit(callback: () => void) { afterCommitCalls += 1; callback(); },
-        createPlatformStatusSnapshot() { return {}; },
-        current() { return {}; },
-        requestTransaction<T>(callback: () => Promise<T>) { return callback(); },
-        transaction<T>(callback: () => Promise<T>) { transactionCalls += 1; return callback(); },
+        afterCommit(callback: () => void) {
+          afterCommitCalls += 1;
+          callback();
+        },
+        createPlatformStatusSnapshot() {
+          return {};
+        },
+        current() {
+          return {};
+        },
+        requestTransaction<T>(callback: () => Promise<T>) {
+          return callback();
+        },
+        transaction<T>(callback: () => Promise<T>) {
+          transactionCalls += 1;
+          return callback();
+        },
       };
       if (kind === 'incomplete') {
         Object.defineProperty(target, Symbol.for('@fluojs/prisma/PrismaService.owner'), { value: 1 });
@@ -317,7 +377,9 @@ describe('Prisma @Transaction requireAfterCommit owner preflight', () => {
         @copyB.Transaction(() => target, undefined, { requireAfterCommit: true })
         async run() {
           methodCalls += 1;
-          target.afterCommit(() => { hookCalls += 1; });
+          target.afterCommit(() => {
+            hookCalls += 1;
+          });
           return 'ran';
         }
       }
@@ -342,9 +404,15 @@ describe('Prisma @Transaction requireAfterCommit owner preflight', () => {
       const result = { ok: true };
       const target = {
         afterCommit() {},
-        createPlatformStatusSnapshot() { return {}; },
-        current() { return {}; },
-        requestTransaction<T>(callback: () => Promise<T>) { return callback(); },
+        createPlatformStatusSnapshot() {
+          return {};
+        },
+        current() {
+          return {};
+        },
+        requestTransaction<T>(callback: () => Promise<T>) {
+          return callback();
+        },
         transaction<T>(callback: () => Promise<T>, options?: unknown, boundary?: unknown) {
           received.push([options, boundary]);
           return callback();
@@ -367,9 +435,9 @@ describe('Prisma @Transaction requireAfterCommit owner preflight', () => {
       expect(receiver).toBe(service);
       expect(receivedArgs).toEqual([7]);
       expect(methodCalls).toBe(1);
-      expect(received).toEqual(mode === 'omitted'
-        ? [[nativeOptions, undefined]]
-        : [[nativeOptions, { requireAfterCommit: false }]]);
+      expect(received).toEqual(
+        mode === 'omitted' ? [[nativeOptions, undefined]] : [[nativeOptions, { requireAfterCommit: false }]],
+      );
     },
   );
 
@@ -393,14 +461,18 @@ describe('Prisma @Transaction requireAfterCommit owner preflight', () => {
 
       @copyB.Transaction((self: Service) => self.owner, undefined, { requireAfterCommit: true })
       async save() {
-        this.owner.afterCommit(() => { events.push('hook'); });
+        this.owner.afterCommit(() => {
+          events.push('hook');
+        });
         return 'saved';
       }
     }
 
     const run = new Service().save();
     let settled = false;
-    const observed = run.finally(() => { settled = true; });
+    const observed = run.finally(() => {
+      settled = true;
+    });
     try {
       await commitEntered.promise;
       expect(events).toEqual([]);

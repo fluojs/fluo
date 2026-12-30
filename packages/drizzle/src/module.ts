@@ -19,7 +19,9 @@ export type DrizzleAsyncModuleOptions<
 > = Pick<AsyncModuleOptions<never>, 'inject'> &
   Pick<DrizzleModuleOptions<TDatabase, TTransactionDatabase, TTransactionOptions>, 'global' | 'name'> & {
     /** Resolves registration options from the dependencies listed in `inject`, in order. */
-    useFactory(...deps: unknown[]): MaybePromise<
+    useFactory(
+      ...deps: unknown[]
+    ): MaybePromise<
       Omit<DrizzleModuleOptions<TDatabase, TTransactionDatabase, TTransactionOptions>, 'global' | 'name'>
     >;
   };

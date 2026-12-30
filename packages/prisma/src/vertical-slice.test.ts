@@ -19,12 +19,7 @@ import {
 import { defineModule, FluoFactory } from '@fluojs/runtime';
 import { describe, expect, it, vi } from 'vitest';
 
-import {
-  PrismaModule,
-  PrismaService,
-  type PrismaServiceFacade,
-  Transaction,
-} from './index.js';
+import { PrismaModule, PrismaService, type PrismaServiceFacade, Transaction } from './index.js';
 
 function createResponse(events?: string[]): FrameworkResponse & { body?: unknown } {
   return {
@@ -137,10 +132,7 @@ function createNodeHttpTestAdapter(
         );
         onFrameworkRequest?.(frameworkRequest);
         const frameworkResponse = createResponse();
-        void dispatcher.dispatch(
-          frameworkRequest,
-          frameworkResponse,
-        ).then(() => {
+        void dispatcher.dispatch(frameworkRequest, frameworkResponse).then(() => {
           if (response.destroyed) {
             return;
           }
@@ -513,12 +505,7 @@ describe('@fluojs/prisma service boundary primary flow', () => {
       expect(requestTransaction).toHaveBeenCalledTimes(1);
       expect(requestTransaction.mock.calls[0]?.[1]).toBe(frameworkRequestSignal);
       expect(requestTransaction.mock.calls[0]?.[1]?.aborted).toBe(true);
-      expect(events).toEqual([
-        'connect',
-        'transaction:start',
-        'orders:start:transaction',
-        'transaction:abort',
-      ]);
+      expect(events).toEqual(['connect', 'transaction:start', 'orders:start:transaction', 'transaction:abort']);
 
       releaseOrder();
       await orderFinished;

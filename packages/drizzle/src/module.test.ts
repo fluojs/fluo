@@ -87,10 +87,7 @@ describe('@fluojs/drizzle', () => {
 
     class AppModule {}
     defineModule(AppModule, {
-      imports: [
-        DrizzleModule.forRoot({ database, dispose, global: true }),
-        FeatureModule,
-      ],
+      imports: [DrizzleModule.forRoot({ database, dispose, global: true }), FeatureModule],
     });
 
     const app = await FluoFactory.create(AppModule);
@@ -178,12 +175,7 @@ describe('@fluojs/drizzle', () => {
       await expect(service.findById('user-1')).resolves.toEqual({ id: 'user-1' });
       await expect(service.create('ada@example.com')).resolves.toEqual({ email: 'ada@example.com' });
 
-      expect(events).toEqual([
-        'root:find:user-1',
-        'transaction:start',
-        'tx:insert:ada@example.com',
-        'transaction:end',
-      ]);
+      expect(events).toEqual(['root:find:user-1', 'transaction:start', 'tx:insert:ada@example.com', 'transaction:end']);
     } finally {
       await app.close();
     }
@@ -231,19 +223,12 @@ describe('@fluojs/drizzle', () => {
     const app = await FluoFactory.create(AppModule);
     const drizzle = await app.container.resolve(DrizzleDatabase<typeof database, typeof transactionDatabase>);
 
-    const openTransaction = drizzle.requestTransaction(
-      async () => new Promise<never>(() => undefined),
-    );
+    const openTransaction = drizzle.requestTransaction(async () => new Promise<never>(() => undefined));
 
     await app.close();
 
     await expect(openTransaction).rejects.toThrow('Application shutdown interrupted an open request transaction.');
-    expect(events).toEqual([
-      'transaction:start',
-      'transaction:rollback',
-      'transaction:end',
-      'dispose',
-    ]);
+    expect(events).toEqual(['transaction:start', 'transaction:rollback', 'transaction:end', 'dispose']);
   });
 
   it('waits for delayed request transaction settlement before dispose on shutdown', async () => {
@@ -319,10 +304,7 @@ describe('@fluojs/drizzle', () => {
         rollbackBarrier.resolve();
       }
 
-      await Promise.allSettled([
-        openTransaction,
-        shutdownPromise ?? app.close(),
-      ]);
+      await Promise.allSettled([openTransaction, shutdownPromise ?? app.close()]);
     }
   });
 
@@ -451,22 +433,14 @@ describe('@fluojs/drizzle', () => {
       await expect(openTransaction).resolves.toBe('manual-result');
       await shutdownPromise;
 
-      expect(events).toEqual([
-        'transaction:start',
-        'transaction:settle:pending',
-        'transaction:settle:done',
-        'dispose',
-      ]);
+      expect(events).toEqual(['transaction:start', 'transaction:settle:pending', 'transaction:settle:done', 'dispose']);
     } finally {
       if (!transactionReleased) {
         transactionReleased = true;
         transactionBarrier.resolve();
       }
 
-      await Promise.allSettled([
-        openTransaction,
-        shutdownPromise ?? app.close(),
-      ]);
+      await Promise.allSettled([openTransaction, shutdownPromise ?? app.close()]);
     }
   });
 
@@ -523,10 +497,7 @@ describe('@fluojs/drizzle', () => {
         transactionBarrier.resolve();
       }
 
-      await Promise.allSettled([
-        openTransaction,
-        shutdownPromise ?? app.close(),
-      ]);
+      await Promise.allSettled([openTransaction, shutdownPromise ?? app.close()]);
     }
   });
 
@@ -720,10 +691,7 @@ describe('@fluojs/drizzle', () => {
         nestedAttemptBarrier.resolve();
       }
 
-      await Promise.allSettled([
-        outerTransaction,
-        shutdown ?? drizzle.onApplicationShutdown(),
-      ]);
+      await Promise.allSettled([outerTransaction, shutdown ?? drizzle.onApplicationShutdown()]);
     }
   });
 
@@ -773,10 +741,7 @@ describe('@fluojs/drizzle', () => {
         nestedAttemptBarrier.resolve();
       }
 
-      await Promise.allSettled([
-        outerTransaction,
-        shutdown ?? drizzle.onApplicationShutdown(),
-      ]);
+      await Promise.allSettled([outerTransaction, shutdown ?? drizzle.onApplicationShutdown()]);
     }
   });
 
@@ -799,13 +764,10 @@ describe('@fluojs/drizzle', () => {
     const drizzle = new DrizzleDatabase<typeof database, typeof transactionDatabase>(database);
     const controller = new AbortController();
 
-    const requestTransaction = drizzle.requestTransaction(
-      async () => {
-        events.push('request:done');
-        return 'committed-result';
-      },
-      controller.signal,
-    );
+    const requestTransaction = drizzle.requestTransaction(async () => {
+      events.push('request:done');
+      return 'committed-result';
+    }, controller.signal);
     let commitReleased = false;
 
     try {
@@ -905,7 +867,9 @@ describe('@fluojs/drizzle', () => {
     const syncOptions = await syncApp.container.resolve<{ strictTransactions: boolean }>(DRIZZLE_OPTIONS);
 
     await expect(syncDrizzle.transaction(async () => 'sync-fallback')).resolves.toBe('sync-fallback');
-    await expect(syncDrizzle.requestTransaction(async () => 'sync-request-fallback')).resolves.toBe('sync-request-fallback');
+    await expect(syncDrizzle.requestTransaction(async () => 'sync-request-fallback')).resolves.toBe(
+      'sync-request-fallback',
+    );
     expect(syncOptions).toEqual({ strictTransactions: false });
 
     await syncApp.close();
@@ -927,7 +891,9 @@ describe('@fluojs/drizzle', () => {
     const asyncOptions = await asyncApp.container.resolve<{ strictTransactions: boolean }>(DRIZZLE_OPTIONS);
 
     await expect(asyncDrizzle.transaction(async () => 'async-fallback')).resolves.toBe('async-fallback');
-    await expect(asyncDrizzle.requestTransaction(async () => 'async-request-fallback')).resolves.toBe('async-request-fallback');
+    await expect(asyncDrizzle.requestTransaction(async () => 'async-request-fallback')).resolves.toBe(
+      'async-request-fallback',
+    );
     expect(asyncOptions).toEqual({ strictTransactions: false });
 
     await asyncApp.close();
@@ -948,9 +914,7 @@ describe('@fluojs/drizzle', () => {
 
     defineModule(AppModule, { imports: [drizzleModule] });
 
-    await expect(FluoFactory.create(AppModule)).rejects.toThrow(
-      'DrizzleModule requires a database option.',
-    );
+    await expect(FluoFactory.create(AppModule)).rejects.toThrow('DrizzleModule requires a database option.');
   });
 
   it('awaits async dispose hooks registered through module entrypoints', async () => {
@@ -988,10 +952,12 @@ describe('@fluojs/drizzle', () => {
     });
     let invoked = false;
 
-    await expect(drizzle.requestTransaction(async () => {
-      invoked = true;
-      return 'fallback-request';
-    })).resolves.toBe('fallback-request');
+    await expect(
+      drizzle.requestTransaction(async () => {
+        invoked = true;
+        return 'fallback-request';
+      }),
+    ).resolves.toBe('fallback-request');
     await expect(drizzle.transaction(async () => 'fallback-transaction')).resolves.toBe('fallback-transaction');
     expect(invoked).toBe(true);
   });
@@ -1004,9 +970,9 @@ describe('@fluojs/drizzle', () => {
     const controller = new AbortController();
     controller.abort(new Error('request aborted before fallback'));
 
-    await expect(
-      drizzle.requestTransaction(async () => 'never', controller.signal),
-    ).rejects.toThrow('request aborted before fallback');
+    await expect(drizzle.requestTransaction(async () => 'never', controller.signal)).rejects.toThrow(
+      'request aborted before fallback',
+    );
   });
 
   it('aborts unsupported requestTransaction fallback during direct execution', async () => {
@@ -1178,10 +1144,7 @@ describe('@fluojs/drizzle', () => {
       await expect(requestTransaction).rejects.toThrow('ambient fallback request aborted');
     } finally {
       nestedBarrier.resolve();
-      await Promise.allSettled([
-        requestTransaction,
-        nestedTransaction ?? Promise.resolve('not-started'),
-      ]);
+      await Promise.allSettled([requestTransaction, nestedTransaction ?? Promise.resolve('not-started')]);
     }
   });
 
@@ -1221,10 +1184,7 @@ describe('@fluojs/drizzle', () => {
       expect(events).toEqual(['nested:start', 'nested:end', 'dispose']);
     } finally {
       nestedBarrier.resolve();
-      await Promise.allSettled([
-        requestTransaction,
-        shutdown ?? drizzle.onApplicationShutdown(),
-      ]);
+      await Promise.allSettled([requestTransaction, shutdown ?? drizzle.onApplicationShutdown()]);
     }
   });
 
@@ -1242,9 +1202,7 @@ describe('@fluojs/drizzle', () => {
 
     const drizzle = new DrizzleDatabase<typeof database, typeof transactionDatabase>(database);
 
-    await expect(
-      drizzle.requestTransaction(async () => drizzle.transaction(async () => 'ok')),
-    ).resolves.toBe('ok');
+    await expect(drizzle.requestTransaction(async () => drizzle.transaction(async () => 'ok'))).resolves.toBe('ok');
     expect(transactionCalls).toBe(1);
   });
 
@@ -1301,18 +1259,10 @@ describe('@fluojs/drizzle', () => {
 
       await expect(openTransaction).rejects.toThrow('Application shutdown interrupted an open request transaction.');
       await shutdownPromise;
-      expect(events).toEqual([
-        'transaction:start',
-        'transaction:rollback',
-        'transaction:end',
-        'dispose',
-      ]);
+      expect(events).toEqual(['transaction:start', 'transaction:rollback', 'transaction:end', 'dispose']);
     } finally {
       nestedBarrier.resolve();
-      await Promise.allSettled([
-        openTransaction,
-        shutdownPromise ?? app.close(),
-      ]);
+      await Promise.allSettled([openTransaction, shutdownPromise ?? app.close()]);
     }
   });
 
@@ -1398,10 +1348,7 @@ describe('@fluojs/drizzle', () => {
         rollbackBarrier.resolve();
       }
 
-      await Promise.allSettled([
-        outerTransaction,
-        shutdown ?? app.close(),
-      ]);
+      await Promise.allSettled([outerTransaction, shutdown ?? app.close()]);
     }
   });
 
@@ -1497,35 +1444,32 @@ describe('@fluojs/drizzle', () => {
     let siblingResult: string | undefined;
     let siblingHandle: unknown;
 
-    const requestTransaction = drizzle.requestTransaction(
-      async () => {
-        try {
-          await drizzle.requestTransaction(async () => {
-            nestedController.abort(new Error('nested request aborted'));
-            await nestedContinuation.promise;
-            try {
-              await drizzle.requestTransaction(async () => {
-                descendantCalls += 1;
-                return 'descendant-unreachable';
-              });
-            } catch (error) {
-              descendantError = error as Error;
-            }
-            descendantObserved.resolve();
-            return 'nested-unreachable';
-          }, nestedController.signal);
-        } catch (error) {
-          intermediateError = error as Error;
-        }
-        nestedRejectionObserved.resolve();
-        siblingResult = await drizzle.requestTransaction(async () => {
-          siblingHandle = drizzle.current();
-          return 'sibling-ok';
-        });
-        return 'root-ok';
-      },
-      rootController.signal,
-    );
+    const requestTransaction = drizzle.requestTransaction(async () => {
+      try {
+        await drizzle.requestTransaction(async () => {
+          nestedController.abort(new Error('nested request aborted'));
+          await nestedContinuation.promise;
+          try {
+            await drizzle.requestTransaction(async () => {
+              descendantCalls += 1;
+              return 'descendant-unreachable';
+            });
+          } catch (error) {
+            descendantError = error as Error;
+          }
+          descendantObserved.resolve();
+          return 'nested-unreachable';
+        }, nestedController.signal);
+      } catch (error) {
+        intermediateError = error as Error;
+      }
+      nestedRejectionObserved.resolve();
+      siblingResult = await drizzle.requestTransaction(async () => {
+        siblingHandle = drizzle.current();
+        return 'sibling-ok';
+      });
+      return 'root-ok';
+    }, rootController.signal);
 
     try {
       await nestedRejectionObserved.promise;
@@ -1566,35 +1510,32 @@ describe('@fluojs/drizzle', () => {
     let siblingResult: string | undefined;
     let siblingHandle: unknown;
 
-    const requestTransaction = drizzle.requestTransaction(
-      async () => {
-        try {
-          await drizzle.requestTransaction(async () => {
-            nestedController.abort(new Error('nested fail-open request aborted'));
-            await nestedContinuation.promise;
-            try {
-              await drizzle.requestTransaction(async () => {
-                descendantCalls += 1;
-                return 'descendant-unreachable';
-              });
-            } catch (error) {
-              descendantError = error as Error;
-            }
-            descendantObserved.resolve();
-            return 'nested-unreachable';
-          }, nestedController.signal);
-        } catch (error) {
-          intermediateError = error as Error;
-        }
-        nestedRejectionObserved.resolve();
-        siblingResult = await drizzle.requestTransaction(async () => {
-          siblingHandle = drizzle.current();
-          return 'sibling-ok';
-        });
-        return 'root-ok';
-      },
-      rootController.signal,
-    );
+    const requestTransaction = drizzle.requestTransaction(async () => {
+      try {
+        await drizzle.requestTransaction(async () => {
+          nestedController.abort(new Error('nested fail-open request aborted'));
+          await nestedContinuation.promise;
+          try {
+            await drizzle.requestTransaction(async () => {
+              descendantCalls += 1;
+              return 'descendant-unreachable';
+            });
+          } catch (error) {
+            descendantError = error as Error;
+          }
+          descendantObserved.resolve();
+          return 'nested-unreachable';
+        }, nestedController.signal);
+      } catch (error) {
+        intermediateError = error as Error;
+      }
+      nestedRejectionObserved.resolve();
+      siblingResult = await drizzle.requestTransaction(async () => {
+        siblingHandle = drizzle.current();
+        return 'sibling-ok';
+      });
+      return 'root-ok';
+    }, rootController.signal);
 
     try {
       await nestedRejectionObserved.promise;
@@ -1633,7 +1574,9 @@ describe('@fluojs/drizzle', () => {
       },
     };
 
-    const drizzle = new DrizzleDatabase<typeof database, typeof transactionDatabase, { isolationLevel: string }>(database);
+    const drizzle = new DrizzleDatabase<typeof database, typeof transactionDatabase, { isolationLevel: string }>(
+      database,
+    );
 
     await expect(drizzle.transaction(async () => drizzle.current(), { isolationLevel: 'serializable' })).resolves.toBe(
       transactionDatabase,
@@ -1643,10 +1586,7 @@ describe('@fluojs/drizzle', () => {
       drizzle.requestTransaction(async () => drizzle.current(), undefined, { isolationLevel: 'read committed' }),
     ).resolves.toBe(transactionDatabase);
 
-    expect(optionsCalls).toEqual([
-      { isolationLevel: 'serializable' },
-      { isolationLevel: 'read committed' },
-    ]);
+    expect(optionsCalls).toEqual([{ isolationLevel: 'serializable' }, { isolationLevel: 'read committed' }]);
   });
 
   it('rejects nested transaction options and still honors nested request abort signals', async () => {
@@ -1662,12 +1602,12 @@ describe('@fluojs/drizzle', () => {
       },
     };
 
-    const drizzle = new DrizzleDatabase<typeof database, typeof transactionDatabase, { isolationLevel: string }>(database);
+    const drizzle = new DrizzleDatabase<typeof database, typeof transactionDatabase, { isolationLevel: string }>(
+      database,
+    );
 
     await expect(
-      drizzle.transaction(
-        async () => drizzle.transaction(async () => 'never', { isolationLevel: 'serializable' }),
-      ),
+      drizzle.transaction(async () => drizzle.transaction(async () => 'never', { isolationLevel: 'serializable' })),
     ).rejects.toThrow(
       'Nested Drizzle transaction options are not supported because the active transaction context is reused.',
     );
@@ -1676,8 +1616,8 @@ describe('@fluojs/drizzle', () => {
     controller.abort(new Error('nested request aborted'));
 
     await expect(
-      drizzle.transaction(
-        async () => drizzle.requestTransaction(async () => new Promise<never>(() => undefined), controller.signal),
+      drizzle.transaction(async () =>
+        drizzle.requestTransaction(async () => new Promise<never>(() => undefined), controller.signal),
       ),
     ).rejects.toThrow('nested request aborted');
   });
@@ -1734,7 +1674,7 @@ describe('@fluojs/drizzle', () => {
     });
 
     const app = await FluoFactory.create(AppModule);
-    const facade = await app.container.resolve(DrizzleDatabase) as DrizzleDatabaseFacade<
+    const facade = (await app.container.resolve(DrizzleDatabase)) as DrizzleDatabaseFacade<
       typeof database,
       typeof transactionDatabase
     >;
@@ -1796,14 +1736,16 @@ describe('@fluojs/drizzle', () => {
         expect(await facade.select().from(entries)).toEqual([baseline]);
         expect(await raw.batch([raw.select().from(entries)])).toEqual([[baseline]]);
 
-        await expect(facade.transaction(async () => {
-          await facade.insert(entries).values(pending);
+        await expect(
+          facade.transaction(async () => {
+            await facade.insert(entries).values(pending);
 
-          expect(facade.current()).not.toBe(raw);
-          expect(await facade.select().from(entries).orderBy(entries.id)).toEqual([baseline, pending]);
-          expect(Reflect.get(facade, 'batch')).toBeUndefined();
-          throw rollback;
-        })).rejects.toBe(rollback);
+            expect(facade.current()).not.toBe(raw);
+            expect(await facade.select().from(entries).orderBy(entries.id)).toEqual([baseline, pending]);
+            expect(Reflect.get(facade, 'batch')).toBeUndefined();
+            throw rollback;
+          }),
+        ).rejects.toBe(rollback);
 
         expect(await facade.select().from(entries)).toEqual([baseline]);
       } finally {
@@ -2034,9 +1976,10 @@ describe('DrizzleModule.forRootAsync', () => {
     const app = await FluoFactory.create(AppModule);
     const drizzle = await app.container.resolve(DrizzleDatabase);
     try {
-      const handleProvider = await app.container.resolve<DrizzleHandleProvider<typeof database, typeof transactionDatabase>>(
-        DRIZZLE_HANDLE_PROVIDER,
-      );
+      const handleProvider =
+        await app.container.resolve<DrizzleHandleProvider<typeof database, typeof transactionDatabase>>(
+          DRIZZLE_HANDLE_PROVIDER,
+        );
 
       expect(handleProvider).toBe(drizzle);
       expect(handleProvider.createPlatformStatusSnapshot()).toEqual(drizzle.createPlatformStatusSnapshot());
@@ -2144,32 +2087,37 @@ describe('DrizzleModule named registrations', () => {
     ['async', 'async'],
     ['sync', 'async'],
     ['async', 'sync'],
-  ] as const)('rejects duplicate unnamed %s/%s registrations before factories and disposal', async (firstKind, secondKind) => {
-    const firstDatabase = {};
-    const secondDatabase = {};
-    const firstDispose = vi.fn();
-    const secondDispose = vi.fn();
-    const firstFactory = vi.fn(async () => ({ database: firstDatabase, dispose: firstDispose }));
-    const secondFactory = vi.fn(async () => ({ database: secondDatabase, dispose: secondDispose }));
+  ] as const)(
+    'rejects duplicate unnamed %s/%s registrations before factories and disposal',
+    async (firstKind, secondKind) => {
+      const firstDatabase = {};
+      const secondDatabase = {};
+      const firstDispose = vi.fn();
+      const secondDispose = vi.fn();
+      const firstFactory = vi.fn(async () => ({ database: firstDatabase, dispose: firstDispose }));
+      const secondFactory = vi.fn(async () => ({ database: secondDatabase, dispose: secondDispose }));
 
-    const firstModule = firstKind === 'sync'
-      ? DrizzleModule.forRoot({ database: firstDatabase, dispose: firstDispose })
-      : DrizzleModule.forRootAsync({ useFactory: firstFactory });
-    const secondModule = secondKind === 'sync'
-      ? DrizzleModule.forRoot({ database: secondDatabase, dispose: secondDispose })
-      : DrizzleModule.forRootAsync({ useFactory: secondFactory });
+      const firstModule =
+        firstKind === 'sync'
+          ? DrizzleModule.forRoot({ database: firstDatabase, dispose: firstDispose })
+          : DrizzleModule.forRootAsync({ useFactory: firstFactory });
+      const secondModule =
+        secondKind === 'sync'
+          ? DrizzleModule.forRoot({ database: secondDatabase, dispose: secondDispose })
+          : DrizzleModule.forRootAsync({ useFactory: secondFactory });
 
-    class AppModule {}
-    defineModule(AppModule, { imports: [firstModule, secondModule] });
+      class AppModule {}
+      defineModule(AppModule, { imports: [firstModule, secondModule] });
 
-    await expect(FluoFactory.create(AppModule)).rejects.toThrow(
-      'Duplicate @fluojs/drizzle registration identity "default (unnamed)".',
-    );
-    expect(firstFactory).not.toHaveBeenCalled();
-    expect(secondFactory).not.toHaveBeenCalled();
-    expect(firstDispose).not.toHaveBeenCalled();
-    expect(secondDispose).not.toHaveBeenCalled();
-  });
+      await expect(FluoFactory.create(AppModule)).rejects.toThrow(
+        'Duplicate @fluojs/drizzle registration identity "default (unnamed)".',
+      );
+      expect(firstFactory).not.toHaveBeenCalled();
+      expect(secondFactory).not.toHaveBeenCalled();
+      expect(firstDispose).not.toHaveBeenCalled();
+      expect(secondDispose).not.toHaveBeenCalled();
+    },
+  );
 
   it('keeps one unnamed client distinct from a named default client through shutdown', async () => {
     const database = {};
@@ -2396,10 +2344,7 @@ describe('DrizzleModule named registrations', () => {
       const service = await app.container.resolve(MultiClientService);
 
       await expect(service.rebuildAnalytics()).resolves.toBe(analyticsTransactionDatabase);
-      await expect(service.readBoth()).resolves.toEqual([
-        primaryTransactionDatabase,
-        analyticsTransactionDatabase,
-      ]);
+      await expect(service.readBoth()).resolves.toEqual([primaryTransactionDatabase, analyticsTransactionDatabase]);
       expect(events).toEqual([
         'analytics:start',
         'analytics:end',
@@ -2496,12 +2441,13 @@ describe('DrizzleModule named registrations', () => {
     expect(() => DrizzleModule.forRoot({ database: {}, global: true, name: 'analytics' })).toThrow(
       'Named Drizzle registrations are scoped and cannot be registered globally.',
     );
-    expect(() => DrizzleModule.forRootAsync({
-      global: true,
-      name: 'analytics',
-      useFactory: () => ({ database: {} }),
-    })).toThrow('Named Drizzle registrations are scoped and cannot be registered globally.');
-
+    expect(() =>
+      DrizzleModule.forRootAsync({
+        global: true,
+        name: 'analytics',
+        useFactory: () => ({ database: {} }),
+      }),
+    ).toThrow('Named Drizzle registrations are scoped and cannot be registered globally.');
   });
 
   it('rejects duplicate normalized static named registrations before startup', async () => {

@@ -31,5 +31,9 @@ export function createDrizzleDatabaseFacade<
     },
   });
 
-  return markDrizzleDatabaseHandle(facade) as DrizzleDatabaseFacade<TDatabase, TTransactionDatabase, TTransactionOptions>;
+  return markDrizzleDatabaseHandle(facade) as DrizzleDatabaseFacade<
+    TDatabase,
+    TTransactionDatabase,
+    TTransactionOptions
+  >;
 }

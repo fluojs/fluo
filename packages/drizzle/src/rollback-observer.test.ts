@@ -28,17 +28,21 @@ describe('directly connected Drizzle rollback observer BEGIN scope', { timeout: 
     };
     const observed = createDrizzleRollbackObserver(client);
 
-    await expect(observed.rollbackObserver.run(async () => {
-      await observed.client.query('BEGIN');
-    })).rejects.toBe(beginError);
+    await expect(
+      observed.rollbackObserver.run(async () => {
+        await observed.client.query('BEGIN');
+      }),
+    ).rejects.toBe(beginError);
     expect(events).toEqual(['BEGIN']);
 
     const value = { committed: true };
-    await expect(observed.rollbackObserver.run(async () => {
-      await observed.client.query('BEGIN');
-      await observed.client.query('COMMIT');
-      return value;
-    })).resolves.toBe(value);
+    await expect(
+      observed.rollbackObserver.run(async () => {
+        await observed.client.query('BEGIN');
+        await observed.client.query('COMMIT');
+        return value;
+      }),
+    ).resolves.toBe(value);
     expect(events).toEqual(['BEGIN', 'BEGIN', 'COMMIT']);
   });
 
@@ -68,19 +72,23 @@ describe('directly connected Drizzle rollback observer BEGIN scope', { timeout: 
     expect(events).toEqual(['BEGIN']);
 
     for (let overlap = 0; overlap < 2; overlap += 1) {
-      await expect(observed.rollbackObserver.run(async () => {
-        await observed.client.query('BEGIN');
-      })).rejects.toBeInstanceOf(TransactionRollbackCapabilityError);
+      await expect(
+        observed.rollbackObserver.run(async () => {
+          await observed.client.query('BEGIN');
+        }),
+      ).rejects.toBeInstanceOf(TransactionRollbackCapabilityError);
     }
     expect(events).toEqual(['BEGIN']);
 
     rejectBegin(beginError);
     await expect(owner).rejects.toBe(beginError);
 
-    await expect(observed.rollbackObserver.run(async () => {
-      await observed.client.query('BEGIN');
-      await observed.client.query('COMMIT');
-    })).resolves.toBeUndefined();
+    await expect(
+      observed.rollbackObserver.run(async () => {
+        await observed.client.query('BEGIN');
+        await observed.client.query('COMMIT');
+      }),
+    ).resolves.toBeUndefined();
     expect(events).toEqual(['BEGIN', 'BEGIN', 'COMMIT']);
   });
 
@@ -101,15 +109,19 @@ describe('directly connected Drizzle rollback observer BEGIN scope', { timeout: 
     const observed = createDrizzleRollbackObserver(client);
     let confirmation: TransactionRollbackObservation | undefined;
 
-    await expect(observed.rollbackObserver.run(async () => {
-      await expect(observed.client.query('BEGIN')).rejects.toBe(beginError);
-      confirmation = observed.rollbackObserver.beginAttempt({});
-    })).resolves.toBeUndefined();
+    await expect(
+      observed.rollbackObserver.run(async () => {
+        await expect(observed.client.query('BEGIN')).rejects.toBe(beginError);
+        confirmation = observed.rollbackObserver.beginAttempt({});
+      }),
+    ).resolves.toBeUndefined();
 
-    await expect(observed.rollbackObserver.run(async () => {
-      await observed.client.query('BEGIN');
-      await observed.client.query('ROLLBACK');
-    })).resolves.toBeUndefined();
+    await expect(
+      observed.rollbackObserver.run(async () => {
+        await observed.client.query('BEGIN');
+        await observed.client.query('ROLLBACK');
+      }),
+    ).resolves.toBeUndefined();
     expect(events).toEqual(['BEGIN', 'BEGIN', 'ROLLBACK']);
 
     if (!confirmation) throw new Error('Missing test observation.');

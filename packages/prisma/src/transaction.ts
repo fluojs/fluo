@@ -11,21 +11,20 @@ type TransactionalPrismaService<TOptions = unknown> = {
 
 type TransactionAccessor<THost, TOptions> = (self: THost) => TransactionalPrismaService<TOptions>;
 
-type TransactionMethod<THost, TArgs extends unknown[], TResult> = (
-  this: THost,
-  ...args: TArgs
-) => Promise<TResult>;
+type TransactionMethod<THost, TArgs extends unknown[], TResult> = (this: THost, ...args: TArgs) => Promise<TResult>;
 
 function isPrismaServiceLike(value: unknown): value is TransactionalPrismaService {
-  return typeof value === 'object'
-    && value !== null
-    && isCompatiblePrismaServiceHandle(value)
-    && 'createPlatformStatusSnapshot' in value
-    && typeof value.createPlatformStatusSnapshot === 'function'
-    && 'current' in value
-    && typeof value.current === 'function'
-    && 'transaction' in value
-    && typeof value.transaction === 'function';
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    isCompatiblePrismaServiceHandle(value) &&
+    'createPlatformStatusSnapshot' in value &&
+    typeof value.createPlatformStatusSnapshot === 'function' &&
+    'current' in value &&
+    typeof value.current === 'function' &&
+    'transaction' in value &&
+    typeof value.transaction === 'function'
+  );
 }
 
 function readProperty(value: unknown, property: PropertyKey): unknown {
@@ -36,10 +35,7 @@ function readProperty(value: unknown, property: PropertyKey): unknown {
   return Reflect.get(value, property);
 }
 
-function addPrismaServiceCandidate(
-  candidates: TransactionalPrismaService[],
-  value: unknown,
-): void {
+function addPrismaServiceCandidate(candidates: TransactionalPrismaService[], value: unknown): void {
   if (!isPrismaServiceLike(value) || candidates.includes(value)) {
     return;
   }
@@ -73,9 +69,7 @@ function resolveDefaultPrismaService(self: unknown): TransactionalPrismaService 
 }
 
 function isBoundaryOptions<TResult>(value: unknown): value is TransactionBoundaryOptions<TResult> {
-  return typeof value === 'object'
-    && value !== null
-    && ('requireAfterCommit' in value || 'shouldRollback' in value);
+  return typeof value === 'object' && value !== null && ('requireAfterCommit' in value || 'shouldRollback' in value);
 }
 
 /**
@@ -99,7 +93,11 @@ function isBoundaryOptions<TResult>(value: unknown): value is TransactionBoundar
  */
 export function Transaction<THost, TOptions = unknown, TResult = unknown>(
   ...args:
-    | [input: TransactionAccessor<THost, TOptions>, options?: TOptions | TransactionBoundaryOptions<TResult>, boundary?: TransactionBoundaryOptions<TResult>]
+    | [
+        input: TransactionAccessor<THost, TOptions>,
+        options?: TOptions | TransactionBoundaryOptions<TResult>,
+        boundary?: TransactionBoundaryOptions<TResult>,
+      ]
     | [input?: TOptions, options?: TransactionBoundaryOptions<TResult>]
 ): <TArgs extends unknown[], TReturn extends TResult>(
   value: TransactionMethod<THost, TArgs, TReturn>,
@@ -107,20 +105,21 @@ export function Transaction<THost, TOptions = unknown, TResult = unknown>(
 ) => TransactionMethod<THost, TArgs, TReturn> {
   const [input, options, boundary] = args;
   if (typeof input !== 'function' && args.length > 2) {
-    throw new TypeError('@Transaction() requires an accessor function when a third argument is supplied. Pass boundary policy as the second argument without an accessor.');
+    throw new TypeError(
+      '@Transaction() requires an accessor function when a third argument is supplied. Pass boundary policy as the second argument without an accessor.',
+    );
   }
-  const accessor = typeof input === 'function'
-    ? input as TransactionAccessor<THost, TOptions>
-    : undefined;
-  const compatibilityBoundary = accessor && boundary === undefined && isBoundaryOptions<TResult>(options)
-    ? options
-    : undefined;
+  const accessor = typeof input === 'function' ? (input as TransactionAccessor<THost, TOptions>) : undefined;
+  const compatibilityBoundary =
+    accessor && boundary === undefined && isBoundaryOptions<TResult>(options) ? options : undefined;
   const nativeOptions = accessor
-    ? compatibilityBoundary === undefined ? options as TOptions | undefined : undefined
-    : input as TOptions | undefined;
+    ? compatibilityBoundary === undefined
+      ? (options as TOptions | undefined)
+      : undefined
+    : (input as TOptions | undefined);
   const transactionBoundary = accessor
-    ? boundary ?? compatibilityBoundary
-    : options as TransactionBoundaryOptions<TResult> | undefined;
+    ? (boundary ?? compatibilityBoundary)
+    : (options as TransactionBoundaryOptions<TResult> | undefined);
 
   return function transactionDecorator<TArgs extends unknown[], TReturn extends TResult>(
     value: TransactionMethod<THost, TArgs, TReturn>,

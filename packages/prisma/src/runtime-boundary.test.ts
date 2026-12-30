@@ -18,7 +18,9 @@ it('createPrismaRollbackObserver: Node ALS binds rollback and cleanup to the act
         async startTransaction() {
           return {
             options: { usePhantomQuery: false },
-            async executeRaw(query: { sql: string }) { return query.sql; },
+            async executeRaw(query: { sql: string }) {
+              return query.sql;
+            },
             async rollback() {},
           };
         },
@@ -61,17 +63,20 @@ it('PrismaService: global ALS without process preserves current() across await b
   expect(() => createPrismaRollbackObserver(factory)).toThrow(TransactionRollbackCapabilityError);
 });
 
-it.each(['missing', 'blocked'])('createPrismaRollbackObserver: %s Node builtin rejects even with global ALS', (lookup) => {
-  vi.stubGlobal('AsyncLocalStorage', AsyncLocalStorage);
-  vi.spyOn(process, 'getBuiltinModule').mockImplementation(() => {
-    if (lookup === 'blocked') {
-      throw new Error('builtin lookup blocked');
-    }
-    return undefined;
-  });
+it.each(['missing', 'blocked'])(
+  'createPrismaRollbackObserver: %s Node builtin rejects even with global ALS',
+  (lookup) => {
+    vi.stubGlobal('AsyncLocalStorage', AsyncLocalStorage);
+    vi.spyOn(process, 'getBuiltinModule').mockImplementation(() => {
+      if (lookup === 'blocked') {
+        throw new Error('builtin lookup blocked');
+      }
+      return undefined;
+    });
 
-  expect(() => createPrismaRollbackObserver(factory)).toThrow(TransactionRollbackCapabilityError);
-});
+    expect(() => createPrismaRollbackObserver(factory)).toThrow(TransactionRollbackCapabilityError);
+  },
+);
 
 it('createPrismaRollbackObserver: builtin ALS works without runtime identity metadata', async () => {
   vi.stubGlobal('process', { getBuiltinModule: process.getBuiltinModule.bind(process) });

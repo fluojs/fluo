@@ -90,7 +90,13 @@ describe('shared Result rollback policy', () => {
 
   it('propagates an observed native rollback failure unchanged', async () => {
     const failure = new Error('native rollback failed');
-    const owner: RollbackOwner = { observation: { confirmRollback: () => { throw failure; } } };
+    const owner: RollbackOwner = {
+      observation: {
+        confirmRollback: () => {
+          throw failure;
+        },
+      },
+    };
     const boundary = new ResultBoundary(owner, () => true);
     boundary.evaluate({});
 

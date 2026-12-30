@@ -12,7 +12,11 @@ type Attempt = {
   errors: unknown[];
 };
 
-function wrapMethod<T extends object>(target: T, method: string, wrap: (invoke: (...args: unknown[]) => unknown, args: unknown[]) => unknown): T {
+function wrapMethod<T extends object>(
+  target: T,
+  method: string,
+  wrap: (invoke: (...args: unknown[]) => unknown, args: unknown[]) => unknown,
+): T {
   return new Proxy(target, {
     get(object, key) {
       const value: unknown = Reflect.get(object, key, object);
@@ -46,13 +50,18 @@ function resolveRollbackStorage(): typeof AsyncLocalStorage | undefined {
  * @param factory Public `PrismaPg` adapter factory used to construct the client.
  * @returns The type-preserving factory proxy and its paired observation capability.
  */
-export function createPrismaRollbackObserver<TFactory extends object>(factory: TFactory): {
+export function createPrismaRollbackObserver<TFactory extends object>(
+  factory: TFactory,
+): {
   adapter: TFactory;
   rollbackObserver: TransactionRollbackObserver;
 } {
   const Constructor = resolveRollbackStorage();
-  if (typeof Constructor !== 'function' || Reflect.get(factory, 'adapterName') !== '@prisma/adapter-pg'
-    || typeof Reflect.get(factory, 'connect') !== 'function') {
+  if (
+    typeof Constructor !== 'function' ||
+    Reflect.get(factory, 'adapterName') !== '@prisma/adapter-pg' ||
+    typeof Reflect.get(factory, 'connect') !== 'function'
+  ) {
     throw new TransactionRollbackCapabilityError();
   }
   const scopes = new Constructor<Attempt[]>();
@@ -67,7 +76,8 @@ export function createPrismaRollbackObserver<TFactory extends object>(factory: T
       return {
         confirmRollback() {
           if (attempt.errors.length === 1) throw attempt.errors[0];
-          if (attempt.errors.length > 1) throw new AggregateError(attempt.errors, 'Native rollback and cleanup failed.');
+          if (attempt.errors.length > 1)
+            throw new AggregateError(attempt.errors, 'Native rollback and cleanup failed.');
           if (!attempt.rollbackSql || !attempt.cleanup) throw new TransactionRollbackUnconfirmedError();
           return true;
         },
@@ -84,10 +94,13 @@ export function createPrismaRollbackObserver<TFactory extends object>(factory: T
       let usesExplicitRollback = false;
       try {
         const options: unknown = Reflect.get(transaction, 'options');
-        usesExplicitRollback = typeof options === 'object' && options !== null
-          && Reflect.get(options, 'usePhantomQuery') === false;
-        if (!usesExplicitRollback || typeof Reflect.get(transaction, 'executeRaw') !== 'function'
-          || typeof Reflect.get(transaction, 'rollback') !== 'function') {
+        usesExplicitRollback =
+          typeof options === 'object' && options !== null && Reflect.get(options, 'usePhantomQuery') === false;
+        if (
+          !usesExplicitRollback ||
+          typeof Reflect.get(transaction, 'executeRaw') !== 'function' ||
+          typeof Reflect.get(transaction, 'rollback') !== 'function'
+        ) {
           throw new TransactionRollbackCapabilityError();
         }
       } catch (inspectionError) {
@@ -123,8 +136,10 @@ export function createPrismaRollbackObserver<TFactory extends object>(factory: T
       scope.push(attempt);
       const queryObserved = wrapMethod(transaction, 'executeRaw', async (executeRaw, queryArgs) => {
         const query = queryArgs[0];
-        const isRollback = typeof query === 'object' && query !== null
-          && /^\s*ROLLBACK\s*;?\s*$/i.test(String(Reflect.get(query, 'sql')));
+        const isRollback =
+          typeof query === 'object' &&
+          query !== null &&
+          /^\s*ROLLBACK\s*;?\s*$/i.test(String(Reflect.get(query, 'sql')));
         try {
           const result = await executeRaw(...queryArgs);
           if (isRollback) attempt.rollbackSql = true;

@@ -5,10 +5,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { Inject } from '@fluojs/core';
 import { FrameworkService } from '@fluojs/core/internal';
 import type { OnApplicationShutdown } from '@fluojs/core';
-import {
-  createAbortError,
-  raceWithAbort,
-} from '@fluojs/runtime';
+import { createAbortError, raceWithAbort } from '@fluojs/runtime';
 import {
   createRequestAbortContext,
   trackActiveRequestTransaction,
@@ -29,10 +26,7 @@ import {
 import { createDrizzlePlatformStatusSnapshot } from './status.js';
 import { DRIZZLE_DATABASE, DRIZZLE_DISPOSE, DRIZZLE_OPTIONS } from './tokens.js';
 import type { DefaultTransactionDatabase, DefaultTransactionOptions } from './transaction-types.js';
-import type {
-  DrizzleDatabaseLike,
-  DrizzleHandleProvider,
-} from './types.js';
+import type { DrizzleDatabaseLike, DrizzleHandleProvider } from './types.js';
 
 const TRANSACTION_NOT_SUPPORTED_ERROR = 'Transaction not supported: Drizzle database does not implement transaction.';
 const NESTED_TRANSACTION_OPTIONS_NOT_SUPPORTED_ERROR =
@@ -139,7 +133,8 @@ export class DrizzleDatabase<
   TDatabase extends object & DrizzleDatabaseLike<TTransactionDatabase, TTransactionOptions>,
   TTransactionDatabase = DefaultTransactionDatabase<TDatabase>,
   TTransactionOptions = DefaultTransactionOptions<TDatabase>,
-> implements DrizzleHandleProvider<TDatabase, TTransactionDatabase, TTransactionOptions>, OnApplicationShutdown
+>
+  implements DrizzleHandleProvider<TDatabase, TTransactionDatabase, TTransactionOptions>, OnApplicationShutdown
 {
   private readonly transactions = new AsyncLocalStorage<TransactionContext<TDatabase, TTransactionDatabase>>();
   private readonly callbackScopes = new AsyncLocalStorage<{ closed: boolean }>();
@@ -246,7 +241,11 @@ export class DrizzleDatabase<
    * @throws {AfterCommitError} If hooks fail after a confirmed commit.
    * @throws {AfterCommitCapabilityError} If required native after-commit support is unavailable.
    */
-  async transaction<T>(fn: () => Promise<T>, options?: TTransactionOptions, boundary?: TransactionBoundaryOptions<T>): Promise<T> {
+  async transaction<T>(
+    fn: () => Promise<T>,
+    options?: TTransactionOptions,
+    boundary?: TransactionBoundaryOptions<T>,
+  ): Promise<T> {
     return this.executeTransaction(fn, options, false, undefined, boundary);
   }
 
@@ -266,7 +265,12 @@ export class DrizzleDatabase<
    * @throws {AfterCommitError} If hooks fail after a confirmed commit.
    * @throws {AfterCommitCapabilityError} If required native after-commit support is unavailable.
    */
-  async requestTransaction<T>(fn: () => Promise<T>, signal?: AbortSignal, options?: TTransactionOptions, boundary?: TransactionBoundaryOptions<T>): Promise<T> {
+  async requestTransaction<T>(
+    fn: () => Promise<T>,
+    signal?: AbortSignal,
+    options?: TTransactionOptions,
+    boundary?: TransactionBoundaryOptions<T>,
+  ): Promise<T> {
     return this.executeTransaction(fn, options, true, signal, boundary);
   }
 
@@ -280,9 +284,10 @@ export class DrizzleDatabase<
     const current = this.transactions.getStore();
 
     if (boundary?.shouldRollback) {
-      const capable = current && !current.transactionBoundaryOwner.closed
-        ? current.transactionBoundaryOwner.afterCommitCallbacks !== undefined
-        : typeof this.database.transaction === 'function';
+      const capable =
+        current && !current.transactionBoundaryOwner.closed
+          ? current.transactionBoundaryOwner.afterCommitCallbacks !== undefined
+          : typeof this.database.transaction === 'function';
 
       if (!capable || !this.databaseOptions.rollbackObserver) {
         throw new TransactionRollbackCapabilityError();
@@ -290,10 +295,11 @@ export class DrizzleDatabase<
     }
 
     if (boundary?.requireAfterCommit) {
-      const capable = current && !current.transactionBoundaryOwner.closed
-        ? current.transactionBoundaryOwner.afterCommitCallbacks !== undefined
-          && this.callbackScopes.getStore()?.closed === false
-        : typeof this.database.transaction === 'function';
+      const capable =
+        current && !current.transactionBoundaryOwner.closed
+          ? current.transactionBoundaryOwner.afterCommitCallbacks !== undefined &&
+            this.callbackScopes.getStore()?.closed === false
+          : typeof this.database.transaction === 'function';
 
       if (!capable) {
         throw new AfterCommitCapabilityError();
@@ -365,8 +371,8 @@ export class DrizzleDatabase<
         }
       }
 
-      const result = await observeRollback(this.databaseOptions.rollbackObserver, () => transactionRunner(
-        async (transactionDatabase) => {
+      const result = await observeRollback(this.databaseOptions.rollbackObserver, () =>
+        transactionRunner(async (transactionDatabase) => {
           transactionBoundaryOwner.afterCommitCallbacks?.splice(0);
           const owner: TransactionBoundaryOwner = {
             closed: false,
@@ -381,22 +387,23 @@ export class DrizzleDatabase<
           resultBoundary = attemptBoundary;
           let value: T;
           try {
-            value = attemptBoundary.evaluate(await this.transactions.run(
-              {
-                database: transactionDatabase,
-                deferredRequestTransactionSettlements,
-                transactionBoundaryOwner: owner,
-              },
-              () => this.runTransactionCallback(fn),
-            ));
+            value = attemptBoundary.evaluate(
+              await this.transactions.run(
+                {
+                  database: transactionDatabase,
+                  deferredRequestTransactionSettlements,
+                  transactionBoundaryOwner: owner,
+                },
+                () => this.runTransactionCallback(fn),
+              ),
+            );
           } finally {
             await this.closeTransactionBoundaryOwner(owner);
           }
           attemptBoundary.assertCommittable();
           return value;
-        },
-        options,
-      )).catch((error: unknown) => {
+        }, options),
+      ).catch((error: unknown) => {
         if (resultBoundary) {
           return resultBoundary.recover(error);
         }
@@ -445,8 +452,8 @@ export class DrizzleDatabase<
     let resultBoundary: ResultBoundary<T> | undefined;
 
     try {
-      const result = await observeRollback(this.databaseOptions.rollbackObserver, () => transactionRunner<T>(
-        async (transactionDatabase) => {
+      const result = await observeRollback(this.databaseOptions.rollbackObserver, () =>
+        transactionRunner<T>(async (transactionDatabase) => {
           afterCommitCallbacks.length = 0;
           afterCommitCallbacks = [];
           const owner: TransactionBoundaryOwner = {
@@ -462,24 +469,25 @@ export class DrizzleDatabase<
           resultBoundary = attemptBoundary;
           let value: T;
           try {
-            value = attemptBoundary.evaluate(await this.transactions.run(
-              {
-                database: transactionDatabase,
-                inheritedRequestAbortSignal: signal ?? abortContext.signal,
-                requestAbortSignal: abortContext.signal,
-                transactionBoundaryOwner: owner,
-              },
-              () => this.runTransactionCallback(() => raceWithAbort(fn, abortContext.signal)),
-            ));
+            value = attemptBoundary.evaluate(
+              await this.transactions.run(
+                {
+                  database: transactionDatabase,
+                  inheritedRequestAbortSignal: signal ?? abortContext.signal,
+                  requestAbortSignal: abortContext.signal,
+                  transactionBoundaryOwner: owner,
+                },
+                () => this.runTransactionCallback(() => raceWithAbort(fn, abortContext.signal)),
+              ),
+            );
           } finally {
             await this.closeTransactionBoundaryOwner(owner);
           }
           attemptBoundary.assertCommittable();
           this.throwIfRequestAborted(abortContext.signal);
           return value;
-        },
-        options,
-      )).catch((error: unknown) => {
+        }, options),
+      ).catch((error: unknown) => {
         if (resultBoundary) {
           return resultBoundary.recover(error);
         }
@@ -560,9 +568,9 @@ export class DrizzleDatabase<
       owner.requireAfterCommit = true;
     }
 
-    const callback = Promise.resolve().then(() => this.runTransactionCallback(
-      async () => evaluateResult(owner, await fn(), boundary?.shouldRollback),
-    ));
+    const callback = Promise.resolve().then(() =>
+      this.runTransactionCallback(async () => evaluateResult(owner, await fn(), boundary?.shouldRollback)),
+    );
     const removeSettlement = () => {
       owner.callbackSettlements.delete(settlement);
     };
@@ -605,8 +613,8 @@ export class DrizzleDatabase<
 
     const runCallback = () => {
       const transactionBoundaryOwner = current.transactionBoundaryOwner;
-      const callback = this.runTransactionCallback(
-        async () => evaluateResult(transactionBoundaryOwner, await fn(), boundary?.shouldRollback),
+      const callback = this.runTransactionCallback(async () =>
+        evaluateResult(transactionBoundaryOwner, await fn(), boundary?.shouldRollback),
       );
       const removeSettlement = () => {
         transactionBoundaryOwner.callbackSettlements.delete(settlement);
@@ -755,13 +763,15 @@ export class DrizzleDatabase<
   }
 
   private async drainAfterCommit(callbacks: readonly AfterCommitCallback[]): Promise<void> {
-    await this.callbackScopes.exit(() => this.transactions.exit(async () => {
-      const results = await settleAfterCommitCallbacks(callbacks);
+    await this.callbackScopes.exit(() =>
+      this.transactions.exit(async () => {
+        const results = await settleAfterCommitCallbacks(callbacks);
 
-      if (results.some((result) => result.status === 'rejected')) {
-        throw new AfterCommitError(results);
-      }
-    }));
+        if (results.some((result) => result.status === 'rejected')) {
+          throw new AfterCommitError(results);
+        }
+      }),
+    );
   }
 
   private assertRequestTransactionsAvailable(): void {
@@ -834,7 +844,10 @@ export class DrizzleDatabase<
       return undefined;
     }
 
-    return this.database.transaction.bind(this.database) as DrizzleTransactionRunner<TTransactionDatabase, TTransactionOptions>;
+    return this.database.transaction.bind(this.database) as DrizzleTransactionRunner<
+      TTransactionDatabase,
+      TTransactionOptions
+    >;
   }
 }
 

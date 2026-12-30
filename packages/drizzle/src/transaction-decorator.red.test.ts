@@ -7,7 +7,7 @@ import { DrizzleDatabase, type DrizzleDatabaseFacade, DrizzleModule, Transaction
 describe('@fluojs/drizzle Transaction decorator contract (RED - pending Task 8 impl)', () => {
   it('exports Transaction and opens a transaction for current-less repository calls', async () => {
     // TODO: RED - will pass after Task 8 implementation
-      const drizzlePackage = await import('./index.js');
+    const drizzlePackage = await import('./index.js');
     const ExportedTransaction = (drizzlePackage as { Transaction?: unknown }).Transaction;
 
     expect(ExportedTransaction).toBeTypeOf('function');
@@ -116,7 +116,7 @@ describe('@fluojs/drizzle Transaction decorator contract (RED - pending Task 8 i
 
   it('reuses an active transaction for nested @Transaction() calls', async () => {
     // TODO: RED - will pass after Task 8 implementation
-      const drizzlePackage = await import('./index.js');
+    const drizzlePackage = await import('./index.js');
     const ExportedTransaction = (drizzlePackage as { Transaction?: unknown }).Transaction;
 
     expect(ExportedTransaction).toBeTypeOf('function');
@@ -192,7 +192,12 @@ describe('@fluojs/drizzle Transaction decorator contract (RED - pending Task 8 i
         id: 'tx-user',
       });
 
-      expect(events).toEqual(['transaction:start', 'tx:insert:users', 'tx:values:grace@example.com', 'transaction:end']);
+      expect(events).toEqual([
+        'transaction:start',
+        'tx:insert:users',
+        'tx:values:grace@example.com',
+        'transaction:end',
+      ]);
     } finally {
       await app.close();
     }
@@ -200,7 +205,7 @@ describe('@fluojs/drizzle Transaction decorator contract (RED - pending Task 8 i
 
   it('rejects nested @Transaction() calls with options while a context is already active', async () => {
     // TODO: RED - will pass after Task 8 implementation
-      const drizzlePackage = await import('./index.js');
+    const drizzlePackage = await import('./index.js');
     const ExportedTransaction = (drizzlePackage as { Transaction?: unknown }).Transaction;
 
     expect(ExportedTransaction).toBeTypeOf('function');
@@ -296,7 +301,9 @@ describe('@fluojs/drizzle Transaction decorator contract (RED - pending Task 8 i
 
     @Inject(DrizzleDatabase)
     class UserService {
-      constructor(private readonly db: DrizzleDatabase<typeof database, typeof transactionDatabase, { isolationLevel: string }>) {}
+      constructor(
+        private readonly db: DrizzleDatabase<typeof database, typeof transactionDatabase, { isolationLevel: string }>,
+      ) {}
 
       @Transaction({ isolationLevel: 'Serializable' })
       async create() {
@@ -307,7 +314,9 @@ describe('@fluojs/drizzle Transaction decorator contract (RED - pending Task 8 i
     class AppModule {}
 
     defineModule(AppModule, {
-      imports: [DrizzleModule.forRoot<typeof database, typeof transactionDatabase, { isolationLevel: string }>({ database })],
+      imports: [
+        DrizzleModule.forRoot<typeof database, typeof transactionDatabase, { isolationLevel: string }>({ database }),
+      ],
       providers: [UserService],
     });
 
@@ -432,15 +441,11 @@ describe('@fluojs/drizzle Transaction decorator — named/accessor contract', ()
     await expect(service.run()).resolves.toBe('nested-result');
 
     // Then: the nested database owns the complete transaction boundary.
-    expect(events).toEqual([
-      'nested:transaction:start',
-      'nested:work',
-      'nested:transaction:end',
-    ]);
+    expect(events).toEqual(['nested:transaction:start', 'nested:work', 'nested:transaction:end']);
   });
 
   it('uses explicit accessor to select a specific DrizzleDatabase', async () => {
-      const drizzlePackage = await import('./index.js');
+    const drizzlePackage = await import('./index.js');
     const ExportedTransaction = (drizzlePackage as { Transaction?: unknown }).Transaction;
 
     expect(ExportedTransaction).toBeTypeOf('function');
@@ -496,7 +501,9 @@ describe('@fluojs/drizzle Transaction decorator — named/accessor contract', ()
     class AppModule {}
 
     defineModule(AppModule, {
-      imports: [DrizzleModule.forRoot<typeof primaryDatabase, typeof primaryTransactionDatabase>({ database: primaryDatabase })],
+      imports: [
+        DrizzleModule.forRoot<typeof primaryDatabase, typeof primaryTransactionDatabase>({ database: primaryDatabase }),
+      ],
       providers: [MultiDatabaseService],
     });
 
@@ -520,19 +527,13 @@ describe('@fluojs/drizzle Transaction decorator — named/accessor contract', ()
     const primaryOptionsCalls: Array<typeof transactionOptions | undefined> = [];
     const analyticsOptionsCalls: Array<typeof transactionOptions | undefined> = [];
     const primaryDatabase = {
-      async transaction<T>(
-        callback: () => Promise<T>,
-        options?: typeof transactionOptions,
-      ): Promise<T> {
+      async transaction<T>(callback: () => Promise<T>, options?: typeof transactionOptions): Promise<T> {
         primaryOptionsCalls.push(options);
         return callback();
       },
     };
     const analyticsDatabase = {
-      async transaction<T>(
-        callback: () => Promise<T>,
-        options?: typeof transactionOptions,
-      ): Promise<T> {
+      async transaction<T>(callback: () => Promise<T>, options?: typeof transactionOptions): Promise<T> {
         analyticsOptionsCalls.push(options);
         return callback();
       },
@@ -561,7 +562,7 @@ describe('@fluojs/drizzle Transaction decorator — named/accessor contract', ()
   });
 
   it('does not confuse two Drizzle databases when only one accessor is decorated', async () => {
-      const drizzlePackage = await import('./index.js');
+    const drizzlePackage = await import('./index.js');
     const ExportedTransaction = (drizzlePackage as { Transaction?: unknown }).Transaction;
 
     expect(ExportedTransaction).toBeTypeOf('function');
@@ -615,7 +616,11 @@ describe('@fluojs/drizzle Transaction decorator — named/accessor contract', ()
     class AppModule {}
 
     defineModule(AppModule, {
-      imports: [DrizzleModule.forRoot<typeof primaryDatabase, typeof primaryTransactionDatabase2>({ database: primaryDatabase })],
+      imports: [
+        DrizzleModule.forRoot<typeof primaryDatabase, typeof primaryTransactionDatabase2>({
+          database: primaryDatabase,
+        }),
+      ],
       providers: [IsolatedService],
     });
 

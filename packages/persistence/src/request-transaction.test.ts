@@ -49,21 +49,24 @@ describe('shared active transaction work', () => {
     context.cleanup();
   });
 
-  it.each([false, true])('does not forward cancellation after repeated cleanup (stopped event: %s)', (stopPropagation) => {
-    const caller = new AbortController();
-    if (stopPropagation) {
-      caller.signal.addEventListener('abort', (event) => event.stopImmediatePropagation(), { once: true });
-    }
-    const context = createRequestAbortContext(caller.signal);
-    context.cleanup();
-    context.cleanup();
-    expect(caller.signal.aborted).toBe(false);
-    expect(context.signal.aborted).toBe(false);
+  it.each([false, true])(
+    'does not forward cancellation after repeated cleanup (stopped event: %s)',
+    (stopPropagation) => {
+      const caller = new AbortController();
+      if (stopPropagation) {
+        caller.signal.addEventListener('abort', (event) => event.stopImmediatePropagation(), { once: true });
+      }
+      const context = createRequestAbortContext(caller.signal);
+      context.cleanup();
+      context.cleanup();
+      expect(caller.signal.aborted).toBe(false);
+      expect(context.signal.aborted).toBe(false);
 
-    caller.abort({});
+      caller.abort({});
 
-    expect(context.signal.aborted).toBe(false);
-  });
+      expect(context.signal.aborted).toBe(false);
+    },
+  );
 
   it('keeps local cancellation one-way and preserves its first reason', () => {
     const caller = new AbortController();
@@ -160,10 +163,9 @@ describe('shared active transaction work', () => {
     await observedFirst;
     expect(firstSettled).toBe(true);
     expect(active.has(firstHandle.active)).toBe(false);
-    expect(
-      active.has(secondHandle.active),
-      'second handle must remain tracked after the first is untracked',
-    ).toBe(true);
+    expect(active.has(secondHandle.active), 'second handle must remain tracked after the first is untracked').toBe(
+      true,
+    );
     await Promise.resolve();
     expect(secondSettled, 'second handle must stay pending until its own untrack').toBe(false);
 
@@ -171,9 +173,7 @@ describe('shared active transaction work', () => {
 
     await observedSecond;
     expect(secondSettled, 'second handle must settle after its own untrack').toBe(true);
-    expect(active.has(secondHandle.active), 'second handle must be removed by its own untrack').toBe(
-      false,
-    );
+    expect(active.has(secondHandle.active), 'second handle must be removed by its own untrack').toBe(false);
     expect(active.size).toBe(0);
   });
 });

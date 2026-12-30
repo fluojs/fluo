@@ -5,7 +5,10 @@ import { join } from 'node:path';
 import { promisify } from 'node:util';
 import ts from 'typescript';
 import { afterAll, beforeAll, describe, expect, expectTypeOf, it } from 'vitest';
-import { createWorkspaceArtifactWriter, withWorkspaceArtifactSnapshot } from '../../../tooling/scripts/run-workspace-build-closure.mjs';
+import {
+  createWorkspaceArtifactWriter,
+  withWorkspaceArtifactSnapshot,
+} from '../../../tooling/scripts/run-workspace-build-closure.mjs';
 import { emittedPackage } from '../../../tooling/testing/emitted-package.mjs';
 
 import type {
@@ -57,7 +60,8 @@ function compilePackageRootConsumer(source: string): readonly ts.Diagnostic[] {
       : originalGetSourceFile(path, languageVersion, onError, shouldCreateNewSourceFile);
 
   return withWorkspaceArtifactSnapshot(['@fluojs/prisma'], repositoryRoot, () =>
-    ts.getPreEmitDiagnostics(ts.createProgram([fixture], options, host)));
+    ts.getPreEmitDiagnostics(ts.createProgram([fixture], options, host)),
+  );
 }
 
 describe('@fluojs/prisma public API surface', () => {
@@ -101,17 +105,20 @@ describe('@fluojs/prisma public API surface', () => {
   });
 
   it('exports reusable async module and platform status input contracts', () => {
-    expectTypeOf<RootPrismaAsyncModuleOptions<
-      PrismaPublicApiTestClient,
-      PrismaPublicApiTestTransactionClient,
-      PrismaPublicApiTestTransactionOptions
-    >>().toEqualTypeOf<ModulePrismaAsyncModuleOptions<
-      PrismaPublicApiTestClient,
-      PrismaPublicApiTestTransactionClient,
-      PrismaPublicApiTestTransactionOptions
-    >>();
-    expectTypeOf<RootPrismaPlatformStatusSnapshotInput>()
-      .toEqualTypeOf<StatusPrismaPlatformStatusSnapshotInput>();
+    expectTypeOf<
+      RootPrismaAsyncModuleOptions<
+        PrismaPublicApiTestClient,
+        PrismaPublicApiTestTransactionClient,
+        PrismaPublicApiTestTransactionOptions
+      >
+    >().toEqualTypeOf<
+      ModulePrismaAsyncModuleOptions<
+        PrismaPublicApiTestClient,
+        PrismaPublicApiTestTransactionClient,
+        PrismaPublicApiTestTransactionOptions
+      >
+    >();
+    expectTypeOf<RootPrismaPlatformStatusSnapshotInput>().toEqualTypeOf<StatusPrismaPlatformStatusSnapshotInput>();
   });
 
   it('does not expose internal module wiring values from the root barrel', () => {
@@ -134,12 +141,15 @@ describe('@fluojs/prisma public API surface', () => {
       // When
       const consumerDirectory = await mkdtemp(join(packageRoot, '.fluo-prisma-public-api-'));
       const consumer = join(consumerDirectory, 'consumer.mjs');
-      await writeFile(consumer, [
-        "import * as prisma from '@fluojs/prisma';",
-        "if ('PrismaTransactionInterceptor' in prisma) throw new Error('removed interceptor exported');",
-        "if ('createPrismaServiceFacade' in prisma) throw new Error('internal facade factory exported');",
-        "if ('createFacade' in prisma.PrismaService) throw new Error('removed static facade factory exported');",
-      ].join('\n'));
+      await writeFile(
+        consumer,
+        [
+          "import * as prisma from '@fluojs/prisma';",
+          "if ('PrismaTransactionInterceptor' in prisma) throw new Error('removed interceptor exported');",
+          "if ('createPrismaServiceFacade' in prisma) throw new Error('internal facade factory exported');",
+          "if ('createFacade' in prisma.PrismaService) throw new Error('removed static facade factory exported');",
+        ].join('\n'),
+      );
       await execFileAsync(process.execPath, [consumer], { cwd: packageRoot });
 
       // Then
@@ -168,8 +178,9 @@ describe('@fluojs/prisma public API surface', () => {
         );
 
         // When
-        const missingModuleDiagnostics = [...internalFactoryDiagnostics, ...staticFacadeDiagnostics]
-          .filter((diagnostic) => diagnostic.code === 2307);
+        const missingModuleDiagnostics = [...internalFactoryDiagnostics, ...staticFacadeDiagnostics].filter(
+          (diagnostic) => diagnostic.code === 2307,
+        );
 
         // Then
         expect(missingModuleDiagnostics).toEqual([]);

@@ -37,7 +37,17 @@ function createResponse(): FrameworkResponse & { body?: unknown } {
 }
 
 function createRequest(signal: AbortSignal): FrameworkRequest {
-  return { cookies: {}, headers: {}, method: 'GET', params: {}, path: '/compat', query: {}, raw: {}, signal, url: '/compat' };
+  return {
+    cookies: {},
+    headers: {},
+    method: 'GET',
+    params: {},
+    path: '/compat',
+    query: {},
+    raw: {},
+    signal,
+    url: '/compat',
+  };
 }
 
 @Inject(PrismaService)
@@ -185,9 +195,7 @@ describe('application-owned request transaction interceptor', () => {
     class AppModule {}
     defineModule(AppModule, {
       controllers: [CompatibilityController],
-      imports: [
-        PrismaModule.forRoot<typeof client, typeof transactionClient, { signal?: AbortSignal }>({ client }),
-      ],
+      imports: [PrismaModule.forRoot<typeof client, typeof transactionClient, { signal?: AbortSignal }>({ client })],
       providers: [CallerProbeInterceptor, RequestTransactionInterceptor],
     });
     const app = await FluoFactory.create(AppModule);

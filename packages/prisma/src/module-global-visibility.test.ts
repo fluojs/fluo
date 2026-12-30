@@ -31,9 +31,7 @@ describe('PrismaModule.forRootAsync global visibility', () => {
 
     @Inject(PrismaService)
     class ProviderConsumer {
-      constructor(
-        readonly prisma: PrismaService<typeof client, typeof transactionClient>,
-      ) {}
+      constructor(readonly prisma: PrismaService<typeof client, typeof transactionClient>) {}
     }
 
     @Inject(PRISMA_CLIENT, PRISMA_OPTIONS, getPrismaServiceToken())

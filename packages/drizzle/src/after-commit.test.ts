@@ -43,12 +43,9 @@ function nativeFixture(beforeCommit?: () => Promise<void>) {
     },
   };
   const drizzle = createDrizzleDatabaseFacade(
-    new DrizzleDatabase<typeof database, { readonly id: number }>(
-      database,
-      () => {
-        events.push('dispose');
-      },
-    ),
+    new DrizzleDatabase<typeof database, { readonly id: number }>(database, () => {
+      events.push('dispose');
+    }),
   );
   return { database, drizzle, events };
 }
@@ -70,10 +67,12 @@ describe('Drizzle afterCommit', { timeout: 2_000 }, () => {
 
     // When: the callback registers a synchronous side effect.
     const result = await drizzle.transaction(async () => {
-      expect(drizzle.afterCommit(() => {
-        expect(drizzle.current()).toBe(database);
-        events.push('hook');
-      })).toBeUndefined();
+      expect(
+        drizzle.afterCommit(() => {
+          expect(drizzle.current()).toBe(database);
+          events.push('hook');
+        }),
+      ).toBeUndefined();
       events.push('callback');
       return 42;
     });
@@ -106,7 +105,9 @@ describe('Drizzle afterCommit', { timeout: 2_000 }, () => {
       });
       return 'result';
     });
-    const observed = run.finally(() => { settled = true; });
+    const observed = run.finally(() => {
+      settled = true;
+    });
 
     try {
       // When: native commit remains pending, and then the first hook remains pending.
@@ -141,19 +142,30 @@ describe('Drizzle afterCommit', { timeout: 2_000 }, () => {
         @Transaction(undefined, undefined, { requireAfterCommit: true })
         async run() {
           expect(this.db.current().id).toBe(1);
-          this.db.afterCommit(() => { events.push('service'); });
+          this.db.afterCommit(() => {
+            events.push('service');
+          });
           throw failure;
         }
       }
 
       // When: the outer callback catches a nested failure and chooses to commit.
       const result = await drizzle[entry](async () => {
-        drizzle.afterCommit(() => { events.push('outer'); });
+        drizzle.afterCommit(() => {
+          events.push('outer');
+        });
         await expect(new Service().run()).rejects.toBe(failure);
-        await drizzle.requestTransaction(async () => {
-          expect(drizzle.current().id).toBe(1);
-          drizzle.afterCommit(() => { events.push('request'); });
-        }, undefined, undefined, { requireAfterCommit: true });
+        await drizzle.requestTransaction(
+          async () => {
+            expect(drizzle.current().id).toBe(1);
+            drizzle.afterCommit(() => {
+              events.push('request');
+            });
+          },
+          undefined,
+          undefined,
+          { requireAfterCommit: true },
+        );
         expect(events).toEqual(['begin:1']);
         return 'committed';
       });
@@ -172,15 +184,23 @@ describe('Drizzle afterCommit', { timeout: 2_000 }, () => {
       const failure = new Error('callback failed');
 
       // When: the failure escapes the owning callback.
-      await expect(drizzle[entry](async () => {
-        drizzle.afterCommit(() => { events.push('outer:discarded'); });
-        await drizzle.transaction(async () => {
-          drizzle.afterCommit(() => { events.push('nested:discarded'); });
-          throw failure;
-        });
-      })).rejects.toBe(failure);
+      await expect(
+        drizzle[entry](async () => {
+          drizzle.afterCommit(() => {
+            events.push('outer:discarded');
+          });
+          await drizzle.transaction(async () => {
+            drizzle.afterCommit(() => {
+              events.push('nested:discarded');
+            });
+            throw failure;
+          });
+        }),
+      ).rejects.toBe(failure);
       await drizzle[entry](async () => {
-        drizzle.afterCommit(() => { events.push('fresh'); });
+        drizzle.afterCommit(() => {
+          events.push('fresh');
+        });
       });
 
       // Then: rollback suppresses every failed-owner hook, and the fresh owner remains usable.
@@ -193,12 +213,18 @@ describe('Drizzle afterCommit', { timeout: 2_000 }, () => {
     async (entry) => {
       // Given: the native promise rejects after user work has returned.
       const failure = new Error('commit failed');
-      const { drizzle, events } = nativeFixture(async () => { throw failure; });
+      const { drizzle, events } = nativeFixture(async () => {
+        throw failure;
+      });
 
       // When: native commit fails.
-      await expect(drizzle[entry](async () => {
-        drizzle.afterCommit(() => { events.push('unreachable'); });
-      })).rejects.toBe(failure);
+      await expect(
+        drizzle[entry](async () => {
+          drizzle.afterCommit(() => {
+            events.push('unreachable');
+          });
+        }),
+      ).rejects.toBe(failure);
 
       // Then: no after-commit work is attempted.
       expect(events).toEqual(['begin:1', 'rollback:1']);
@@ -213,13 +239,17 @@ describe('Drizzle afterCommit', { timeout: 2_000 }, () => {
     const secondRelease = deferred();
     const { drizzle, events } = nativeFixture();
     const first = drizzle.transaction(async () => {
-      drizzle.afterCommit(() => { events.push('first'); });
+      drizzle.afterCommit(() => {
+        events.push('first');
+      });
       firstEntered.resolve();
       await firstRelease.promise;
       expect(drizzle.current().id).toBe(1);
     });
     const second = drizzle.requestTransaction(async () => {
-      drizzle.afterCommit(() => { events.push('second'); });
+      drizzle.afterCommit(() => {
+        events.push('second');
+      });
       secondEntered.resolve();
       await secondRelease.promise;
       expect(drizzle.current().id).toBe(2);
@@ -252,7 +282,9 @@ describe('Drizzle afterCommit', { timeout: 2_000 }, () => {
       const callbackDone = deferred();
       const { drizzle, events } = nativeFixture();
       const run = drizzle.requestTransaction(async () => {
-        drizzle.afterCommit(() => { events.push('unreachable'); });
+        drizzle.afterCommit(() => {
+          events.push('unreachable');
+        });
         entered.resolve();
         await release.promise;
         callbackDone.resolve();
@@ -274,9 +306,9 @@ describe('Drizzle afterCommit', { timeout: 2_000 }, () => {
         await shutdown;
 
         // Then: the native callback rolls back, and queued hooks are never run.
-        expect(events).toEqual(interruption === 'abort'
-          ? ['begin:1', 'rollback:1']
-          : ['begin:1', 'rollback:1', 'dispose']);
+        expect(events).toEqual(
+          interruption === 'abort' ? ['begin:1', 'rollback:1'] : ['begin:1', 'rollback:1', 'dispose'],
+        );
       } finally {
         release.resolve();
         await Promise.allSettled([run, callbackDone.promise, shutdown ?? Promise.resolve()]);
@@ -292,10 +324,20 @@ describe('Drizzle afterCommit', { timeout: 2_000 }, () => {
       const firstFailure = new Error('first failure');
       const secondFailure = new Error('second failure');
       const run = drizzle[entry](async () => {
-        drizzle.afterCommit(() => { events.push('success'); });
-        drizzle.afterCommit(() => { events.push('sync'); throw firstFailure; });
-        drizzle.afterCommit(async () => { events.push('async'); throw secondFailure; });
-        drizzle.afterCommit(() => { events.push('last'); });
+        drizzle.afterCommit(() => {
+          events.push('success');
+        });
+        drizzle.afterCommit(() => {
+          events.push('sync');
+          throw firstFailure;
+        });
+        drizzle.afterCommit(async () => {
+          events.push('async');
+          throw secondFailure;
+        });
+        drizzle.afterCommit(() => {
+          events.push('last');
+        });
       });
 
       // When: the committed hooks fail.
@@ -343,7 +385,9 @@ describe('Drizzle afterCommit', { timeout: 2_000 }, () => {
           events.push('hook:end');
           throw failure;
         });
-        drizzle.afterCommit(() => { events.push('last'); });
+        drizzle.afterCommit(() => {
+          events.push('last');
+        });
       });
       const observed = Promise.allSettled([run]);
       let shutdown: Promise<void> | undefined;
@@ -381,10 +425,17 @@ describe('Drizzle afterCommit', { timeout: 2_000 }, () => {
         expect(drizzle.current()).toBe(database);
         expect(drizzle.id).toBe(0);
         expect(() => drizzle.afterCommit(() => {})).toThrow(AfterCommitCapabilityError);
-        await drizzle.requestTransaction(async () => {
-          expect(drizzle.current().id).toBe(2);
-          drizzle.afterCommit(() => { events.push('fresh'); });
-        }, undefined, undefined, { requireAfterCommit: true });
+        await drizzle.requestTransaction(
+          async () => {
+            expect(drizzle.current().id).toBe(2);
+            drizzle.afterCommit(() => {
+              events.push('fresh');
+            });
+          },
+          undefined,
+          undefined,
+          { requireAfterCommit: true },
+        );
         expect(drizzle.current()).toBe(database);
       });
     }, controller.signal);
@@ -404,9 +455,13 @@ describe('Drizzle afterCommit', { timeout: 2_000 }, () => {
     });
     let late: Promise<void> | undefined;
     const run = drizzle.transaction(async () => {
-      drizzle.afterCommit(() => { events.push('registered'); });
+      drizzle.afterCommit(() => {
+        events.push('registered');
+      });
       late = lateRelease.promise.then(() => {
-        drizzle.afterCommit(() => { events.push('late'); });
+        drizzle.afterCommit(() => {
+          events.push('late');
+        });
       });
     });
     try {
@@ -456,50 +511,67 @@ describe('Drizzle afterCommit', { timeout: 2_000 }, () => {
     const drizzle = new DrizzleDatabase({});
     const boundary: TransactionBoundaryOptions = { requireAfterCommit: true };
     let calls = 0;
-    const callback = async () => { calls += 1; };
+    const callback = async () => {
+      calls += 1;
+    };
     class Service {
       readonly db = drizzle;
       @Transaction(undefined, undefined, boundary)
-      async run() { calls += 1; }
+      async run() {
+        calls += 1;
+      }
     }
 
     // When: each public entry point requires native after-commit support.
     await expect(drizzle.transaction(callback, undefined, boundary)).rejects.toBeInstanceOf(AfterCommitCapabilityError);
-    await expect(drizzle.requestTransaction(callback, undefined, undefined, boundary)).rejects.toBeInstanceOf(AfterCommitCapabilityError);
+    await expect(drizzle.requestTransaction(callback, undefined, undefined, boundary)).rejects.toBeInstanceOf(
+      AfterCommitCapabilityError,
+    );
     await expect(new Service().run()).rejects.toBeInstanceOf(AfterCommitCapabilityError);
     await drizzle.transaction(async () => {
-      await expect(drizzle.transaction(callback, undefined, boundary)).rejects.toBeInstanceOf(AfterCommitCapabilityError);
-      await expect(drizzle.requestTransaction(callback, undefined, undefined, boundary)).rejects.toBeInstanceOf(AfterCommitCapabilityError);
+      await expect(drizzle.transaction(callback, undefined, boundary)).rejects.toBeInstanceOf(
+        AfterCommitCapabilityError,
+      );
+      await expect(drizzle.requestTransaction(callback, undefined, undefined, boundary)).rejects.toBeInstanceOf(
+        AfterCommitCapabilityError,
+      );
     });
 
     // Then: no required callback has run.
     expect(calls).toBe(0);
   });
 
-  it.each(['implicit', 'explicit'] as const)('rejects required decorators targeting an %s transaction-only handle before user work', async (target) => {
-    // Given: the supported structural target heuristic finds a raw transaction-only handle.
-    let calls = 0;
-    let transactionCalls = 0;
-    class Service {
-      readonly db = {
-        async transaction<T>(callback: () => Promise<T>): Promise<T> {
-          transactionCalls += 1;
-          return callback();
-        },
-      };
-      @Transaction(undefined, undefined, { requireAfterCommit: true })
-      async implicit() { calls += 1; }
-      @Transaction((self: Service) => self.db, undefined, { requireAfterCommit: true })
-      async explicit() { calls += 1; }
-    }
+  it.each(['implicit', 'explicit'] as const)(
+    'rejects required decorators targeting an %s transaction-only handle before user work',
+    async (target) => {
+      // Given: the supported structural target heuristic finds a raw transaction-only handle.
+      let calls = 0;
+      let transactionCalls = 0;
+      class Service {
+        readonly db = {
+          async transaction<T>(callback: () => Promise<T>): Promise<T> {
+            transactionCalls += 1;
+            return callback();
+          },
+        };
+        @Transaction(undefined, undefined, { requireAfterCommit: true })
+        async implicit() {
+          calls += 1;
+        }
+        @Transaction((self: Service) => self.db, undefined, { requireAfterCommit: true })
+        async explicit() {
+          calls += 1;
+        }
+      }
 
-    // When: a method requires after-commit support not provided by that target.
-    await expect(new Service()[target]()).rejects.toBeInstanceOf(AfterCommitCapabilityError);
+      // When: a method requires after-commit support not provided by that target.
+      await expect(new Service()[target]()).rejects.toBeInstanceOf(AfterCommitCapabilityError);
 
-    // Then: capability failure occurs before any decorated user work.
-    expect(calls).toBe(0);
-    expect(transactionCalls).toBe(0);
-  });
+      // Then: capability failure occurs before any decorated user work.
+      expect(calls).toBe(0);
+      expect(transactionCalls).toBe(0);
+    },
+  );
 
   it('keeps native options positions and exposes the new package-owned API types', async () => {
     // Given: a typed driver records only its native options argument.
@@ -523,7 +595,9 @@ describe('Drizzle afterCommit', { timeout: 2_000 }, () => {
       readonly requireAfterCommit?: boolean;
       readonly shouldRollback?: (value: unknown) => boolean;
     }>();
-    expectTypeOf(AfterCommitError).constructorParameters.toEqualTypeOf<[results: readonly PromiseSettledResult<void>[]]>();
+    expectTypeOf(AfterCommitError).constructorParameters.toEqualTypeOf<
+      [results: readonly PromiseSettledResult<void>[]]
+    >();
     expectTypeOf(new AfterCommitError(results).results).toEqualTypeOf<readonly PromiseSettledResult<void>[]>();
     expectTypeOf(new AfterCommitError(results).committed).toEqualTypeOf<true>();
     expectTypeOf<DrizzleDatabaseFacade<typeof database, object, Options>>().toMatchTypeOf<
@@ -532,12 +606,34 @@ describe('Drizzle afterCommit', { timeout: 2_000 }, () => {
     class Service {
       readonly db = drizzle;
       @Transaction((self: Service) => self.db, options, boundary)
-      async run() { this.db.afterCommit(callback); return 'decorator'; }
+      async run() {
+        this.db.afterCommit(callback);
+        return 'decorator';
+      }
     }
 
     // When: boundary requirements follow every pre-existing parameter.
-    await expect(provider.transaction(async () => { provider.afterCommit(callback); return 1; }, options, boundary)).resolves.toBe(1);
-    await expect(provider.requestTransaction(async () => { provider.afterCommit(callback); return 2; }, undefined, options, boundary)).resolves.toBe(2);
+    await expect(
+      provider.transaction(
+        async () => {
+          provider.afterCommit(callback);
+          return 1;
+        },
+        options,
+        boundary,
+      ),
+    ).resolves.toBe(1);
+    await expect(
+      provider.requestTransaction(
+        async () => {
+          provider.afterCommit(callback);
+          return 2;
+        },
+        undefined,
+        options,
+        boundary,
+      ),
+    ).resolves.toBe(2);
     await expect(new Service().run()).resolves.toBe('decorator');
 
     // Then: native options are unchanged and never receive the Fluo boundary object.
@@ -552,7 +648,9 @@ describe('Drizzle afterCommit', { timeout: 2_000 }, () => {
       const childRelease = deferred();
       const controller = new AbortController();
       const reason = new Error('aborted while draining a child');
-      const { drizzle, events } = nativeFixture(async () => { events.push('commit:entered'); });
+      const { drizzle, events } = nativeFixture(async () => {
+        events.push('commit:entered');
+      });
       const closeOwnerMethod = 'closeTransactionBoundaryOwner';
       const closeOwner = drizzle[closeOwnerMethod];
       drizzle[closeOwnerMethod] = (owner) => {
@@ -562,19 +660,30 @@ describe('Drizzle afterCommit', { timeout: 2_000 }, () => {
       };
       let child: Promise<PromiseSettledResult<void>[]> | undefined;
       let settled = false;
-      const run = drizzle.requestTransaction(async () => {
-        if (mode === 'hook') {
-          drizzle.afterCommit(() => { events.push('hook'); });
-        }
-        child = Promise.allSettled([drizzle.requestTransaction(async () => {
-          events.push('child:entered');
-          await childRelease.promise;
-          events.push('child:finished');
-        })]);
-        events.push('root:returning');
-        return 'ready to commit';
-      }, controller.signal, undefined, mode === 'required' ? { requireAfterCommit: true } : undefined);
-      const observed = Promise.allSettled([run]).finally(() => { settled = true; });
+      const run = drizzle.requestTransaction(
+        async () => {
+          if (mode === 'hook') {
+            drizzle.afterCommit(() => {
+              events.push('hook');
+            });
+          }
+          child = Promise.allSettled([
+            drizzle.requestTransaction(async () => {
+              events.push('child:entered');
+              await childRelease.promise;
+              events.push('child:finished');
+            }),
+          ]);
+          events.push('root:returning');
+          return 'ready to commit';
+        },
+        controller.signal,
+        undefined,
+        mode === 'required' ? { requireAfterCommit: true } : undefined,
+      );
+      const observed = Promise.allSettled([run]).finally(() => {
+        settled = true;
+      });
 
       try {
         await drainEntered.promise;
@@ -584,7 +693,9 @@ describe('Drizzle afterCommit', { timeout: 2_000 }, () => {
         expect(events).toEqual(['begin:1', 'child:entered', 'root:returning']);
 
         controller.abort(reason);
-        expect(await child).toMatchObject([{ status: 'rejected', reason: { name: 'AbortError', message: reason.message } }]);
+        expect(await child).toMatchObject([
+          { status: 'rejected', reason: { name: 'AbortError', message: reason.message } },
+        ]);
         expect(events).toEqual(['begin:1', 'child:entered', 'root:returning']);
         expect(settled).toBe(false);
         childRelease.resolve();
@@ -614,22 +725,31 @@ describe('Drizzle afterCommit', { timeout: 2_000 }, () => {
         commitEntered.resolve();
         await commitRelease.promise;
       });
-      const run = drizzle.requestTransaction(async () => {
-        if (mode === 'hook' || mode === 'hook-failure') {
-          drizzle.afterCommit(() => {
-            events.push('hook:first');
-            if (mode === 'hook-failure') {
-              throw hookFailure;
-            }
-          });
-          drizzle.afterCommit(() => { events.push('hook:second'); });
-        } else if (mode === 'nested-required') {
-          await drizzle.transaction(async () => {}, undefined, { requireAfterCommit: true });
-        }
-        return result;
-      }, controller.signal, undefined, mode === 'required' ? { requireAfterCommit: true } : undefined);
+      const run = drizzle.requestTransaction(
+        async () => {
+          if (mode === 'hook' || mode === 'hook-failure') {
+            drizzle.afterCommit(() => {
+              events.push('hook:first');
+              if (mode === 'hook-failure') {
+                throw hookFailure;
+              }
+            });
+            drizzle.afterCommit(() => {
+              events.push('hook:second');
+            });
+          } else if (mode === 'nested-required') {
+            await drizzle.transaction(async () => {}, undefined, { requireAfterCommit: true });
+          }
+          return result;
+        },
+        controller.signal,
+        undefined,
+        mode === 'required' ? { requireAfterCommit: true } : undefined,
+      );
       let settled = false;
-      const observed = Promise.allSettled([run]).finally(() => { settled = true; });
+      const observed = Promise.allSettled([run]).finally(() => {
+        settled = true;
+      });
       try {
         await commitEntered.promise;
 
@@ -648,9 +768,11 @@ describe('Drizzle afterCommit', { timeout: 2_000 }, () => {
         } else {
           await expect(run).resolves.toBe(result);
         }
-        expect(events).toEqual(mode === 'hook' || mode === 'hook-failure'
-          ? ['begin:1', 'commit:1', 'hook:first', 'hook:second']
-          : ['begin:1', 'commit:1']);
+        expect(events).toEqual(
+          mode === 'hook' || mode === 'hook-failure'
+            ? ['begin:1', 'commit:1', 'hook:first', 'hook:second']
+            : ['begin:1', 'commit:1'],
+        );
       } finally {
         commitRelease.resolve();
         await observed;
@@ -672,14 +794,30 @@ describe('Drizzle afterCommit', { timeout: 2_000 }, () => {
       let childCalls = 0;
       const nestedOptions = { isolationLevel: 'serializable' } as const;
       const run = drizzle.requestTransaction(async () => {
-        const child = entry === 'transaction'
-          ? drizzle.transaction(async () => { childCalls += 1; }, nestedOptions, { requireAfterCommit: true })
-          : drizzle.requestTransaction(async () => { childCalls += 1; }, undefined, nestedOptions, { requireAfterCommit: true });
+        const child =
+          entry === 'transaction'
+            ? drizzle.transaction(
+                async () => {
+                  childCalls += 1;
+                },
+                nestedOptions,
+                { requireAfterCommit: true },
+              )
+            : drizzle.requestTransaction(
+                async () => {
+                  childCalls += 1;
+                },
+                undefined,
+                nestedOptions,
+                { requireAfterCommit: true },
+              );
         await expect(child).rejects.toThrow('Nested Drizzle transaction options are not supported');
         return 9;
       }, controller.signal);
       let settled = false;
-      const observed = Promise.allSettled([run]).finally(() => { settled = true; });
+      const observed = Promise.allSettled([run]).finally(() => {
+        settled = true;
+      });
       try {
         await commitEntered.promise;
 
@@ -731,24 +869,38 @@ describe('Drizzle afterCommit', { timeout: 2_000 }, () => {
       const callbacks: string[] = [];
       const run = drizzle[ownerEntry](async () => {
         const active = drizzle.current();
-        drizzle.afterCommit(() => { events.push('parent'); });
+        drizzle.afterCommit(() => {
+          events.push('parent');
+        });
         parentLate = parentLateRelease.promise.then(() => {
-          drizzle.afterCommit(() => { events.push('parent:late'); });
+          drizzle.afterCommit(() => {
+            events.push('parent:late');
+          });
         });
         child = drizzle[childEntry](async () => {
           expect(drizzle.current()).toBe(active);
           callbacks.push('child:entered');
           childLate = childLateRelease.promise.then(() => {
-            drizzle.afterCommit(() => { events.push('child:late'); });
+            drizzle.afterCommit(() => {
+              events.push('child:late');
+            });
           });
           await childRelease.promise;
           expect(drizzle.current()).toBe(active);
-          drizzle.afterCommit(() => { events.push('child'); });
-          await drizzle.transaction(async () => {
-            expect(drizzle.current()).toBe(active);
-            drizzle.afterCommit(() => { events.push('grandchild'); });
-            callbacks.push('grandchild:settled');
-          }, undefined, { requireAfterCommit: true });
+          drizzle.afterCommit(() => {
+            events.push('child');
+          });
+          await drizzle.transaction(
+            async () => {
+              expect(drizzle.current()).toBe(active);
+              drizzle.afterCommit(() => {
+                events.push('grandchild');
+              });
+              callbacks.push('grandchild:settled');
+            },
+            undefined,
+            { requireAfterCommit: true },
+          );
           callbacks.push('child:settled');
         });
         sibling = drizzle.transaction(async () => {
@@ -784,7 +936,13 @@ describe('Drizzle afterCommit', { timeout: 2_000 }, () => {
         expect(callbacks).toEqual(['child:entered', 'sibling:entered', 'grandchild:settled', 'child:settled']);
         siblingRelease.resolve();
         await Promise.all([run, sibling]);
-        expect(callbacks).toEqual(['child:entered', 'sibling:entered', 'grandchild:settled', 'child:settled', 'sibling:settled']);
+        expect(callbacks).toEqual([
+          'child:entered',
+          'sibling:entered',
+          'grandchild:settled',
+          'child:settled',
+          'sibling:settled',
+        ]);
         expect(events).toEqual(['begin:1', 'commit:1', 'parent', 'child', 'grandchild']);
       } finally {
         parentLateRelease.resolve();
@@ -808,11 +966,23 @@ describe('Drizzle @Transaction requireAfterCommit owner preflight', () => {
       let afterCommitCalls = 0;
       let hookCalls = 0;
       const target = {
-        afterCommit(callback: () => void) { afterCommitCalls += 1; callback(); },
-        createPlatformStatusSnapshot() { return {}; },
-        current() { return {}; },
-        requestTransaction<T>(callback: () => Promise<T>) { return callback(); },
-        transaction<T>(callback: () => Promise<T>) { transactionCalls += 1; return callback(); },
+        afterCommit(callback: () => void) {
+          afterCommitCalls += 1;
+          callback();
+        },
+        createPlatformStatusSnapshot() {
+          return {};
+        },
+        current() {
+          return {};
+        },
+        requestTransaction<T>(callback: () => Promise<T>) {
+          return callback();
+        },
+        transaction<T>(callback: () => Promise<T>) {
+          transactionCalls += 1;
+          return callback();
+        },
       };
       if (kind === 'incomplete') {
         Object.defineProperty(target, Symbol.for('@fluojs/drizzle/DrizzleDatabase.owner'), { value: 1 });
@@ -822,7 +992,9 @@ describe('Drizzle @Transaction requireAfterCommit owner preflight', () => {
         @copyB.Transaction(() => target, undefined, { requireAfterCommit: true })
         async run() {
           methodCalls += 1;
-          target.afterCommit(() => { hookCalls += 1; });
+          target.afterCommit(() => {
+            hookCalls += 1;
+          });
           return 'ran';
         }
       }
@@ -847,9 +1019,15 @@ describe('Drizzle @Transaction requireAfterCommit owner preflight', () => {
       const result = { ok: true };
       const target = {
         afterCommit() {},
-        createPlatformStatusSnapshot() { return {}; },
-        current() { return {}; },
-        requestTransaction<T>(callback: () => Promise<T>) { return callback(); },
+        createPlatformStatusSnapshot() {
+          return {};
+        },
+        current() {
+          return {};
+        },
+        requestTransaction<T>(callback: () => Promise<T>) {
+          return callback();
+        },
         transaction<T>(callback: () => Promise<T>, options?: unknown, boundary?: unknown) {
           received.push([options, boundary]);
           return callback();
@@ -872,9 +1050,9 @@ describe('Drizzle @Transaction requireAfterCommit owner preflight', () => {
       expect(receiver).toBe(service);
       expect(receivedArgs).toEqual([7]);
       expect(methodCalls).toBe(1);
-      expect(received).toEqual(mode === 'omitted'
-        ? [[nativeOptions, undefined]]
-        : [[nativeOptions, { requireAfterCommit: false }]]);
+      expect(received).toEqual(
+        mode === 'omitted' ? [[nativeOptions, undefined]] : [[nativeOptions, { requireAfterCommit: false }]],
+      );
     },
   );
 
@@ -898,14 +1076,18 @@ describe('Drizzle @Transaction requireAfterCommit owner preflight', () => {
 
       @copyB.Transaction((self: Service) => self.owner, undefined, { requireAfterCommit: true })
       async save() {
-        this.owner.afterCommit(() => { events.push('hook'); });
+        this.owner.afterCommit(() => {
+          events.push('hook');
+        });
         return 'saved';
       }
     }
 
     const run = new Service().save();
     let settled = false;
-    const observed = run.finally(() => { settled = true; });
+    const observed = run.finally(() => {
+      settled = true;
+    });
     try {
       await commitEntered.promise;
       expect(events).toEqual([]);

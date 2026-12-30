@@ -564,8 +564,12 @@ describe('@fluojs/prisma Transaction decorator — named/accessor contract', () 
     };
 
     const usersClient = {
-      async $connect() { usersEvents.push('users:connect'); },
-      async $disconnect() { usersEvents.push('users:disconnect'); },
+      async $connect() {
+        usersEvents.push('users:connect');
+      },
+      async $disconnect() {
+        usersEvents.push('users:disconnect');
+      },
       async $transaction<T>(callback: (value: typeof usersTransactionClient) => Promise<T>): Promise<T> {
         usersEvents.push('users:transaction:start');
         const result = await callback(usersTransactionClient);
@@ -575,8 +579,12 @@ describe('@fluojs/prisma Transaction decorator — named/accessor contract', () 
     };
 
     const analyticsClient = {
-      async $connect() { analyticsEvents.push('analytics:connect'); },
-      async $disconnect() { analyticsEvents.push('analytics:disconnect'); },
+      async $connect() {
+        analyticsEvents.push('analytics:connect');
+      },
+      async $disconnect() {
+        analyticsEvents.push('analytics:disconnect');
+      },
       async $transaction<T>(callback: (value: typeof analyticsTransactionClient) => Promise<T>): Promise<T> {
         analyticsEvents.push('analytics:transaction:start');
         const result = await callback(analyticsTransactionClient);
@@ -585,10 +593,7 @@ describe('@fluojs/prisma Transaction decorator — named/accessor contract', () 
       },
     };
 
-    @Inject(
-      getPrismaServiceToken('users'),
-      getPrismaServiceToken('analytics'),
-    )
+    @Inject(getPrismaServiceToken('users'), getPrismaServiceToken('analytics'))
     class MultiDatabaseService {
       constructor(
         usersPrisma: PrismaService<typeof usersClient, typeof usersTransactionClient>,
@@ -651,8 +656,12 @@ describe('@fluojs/prisma Transaction decorator — named/accessor contract', () 
     };
 
     const usersClient = {
-      async $connect() { usersEvents.push('users:connect'); },
-      async $disconnect() { usersEvents.push('users:disconnect'); },
+      async $connect() {
+        usersEvents.push('users:connect');
+      },
+      async $disconnect() {
+        usersEvents.push('users:disconnect');
+      },
       async $transaction<T>(callback: (value: unknown) => Promise<T>): Promise<T> {
         usersEvents.push('users:transaction:start');
         const result = await callback({});
@@ -662,8 +671,12 @@ describe('@fluojs/prisma Transaction decorator — named/accessor contract', () 
     };
 
     const analyticsClient = {
-      async $connect() { analyticsEvents.push('analytics:connect'); },
-      async $disconnect() { analyticsEvents.push('analytics:disconnect'); },
+      async $connect() {
+        analyticsEvents.push('analytics:connect');
+      },
+      async $disconnect() {
+        analyticsEvents.push('analytics:disconnect');
+      },
       async $transaction<T>(callback: (value: typeof analyticsTransactionClient) => Promise<T>): Promise<T> {
         analyticsEvents.push('analytics:transaction:start');
         const result = await callback(analyticsTransactionClient);
@@ -672,10 +685,7 @@ describe('@fluojs/prisma Transaction decorator — named/accessor contract', () 
       },
     };
 
-    @Inject(
-      getPrismaServiceToken('users'),
-      getPrismaServiceToken('analytics'),
-    )
+    @Inject(getPrismaServiceToken('users'), getPrismaServiceToken('analytics'))
     class DualClientService {
       constructor(
         usersPrisma: PrismaService<typeof usersClient>,
@@ -779,11 +789,7 @@ describe('@fluojs/prisma Transaction decorator — named/accessor contract', () 
 
     defineModule(AppModule, {
       imports: [PrismaModule.forRoot({ client })],
-      providers: [
-        { provide: MISLEADING_PERSISTENCE, useValue: misleadingPersistence },
-        UserRepository,
-        UserService,
-      ],
+      providers: [{ provide: MISLEADING_PERSISTENCE, useValue: misleadingPersistence }, UserRepository, UserService],
     });
 
     const app = await FluoFactory.create(AppModule);
@@ -796,7 +802,12 @@ describe('@fluojs/prisma Transaction decorator — named/accessor contract', () 
         id: 'tx-user',
       });
 
-      expect(events).toEqual(['connect', 'prisma:transaction:start', 'tx:create:ada@example.com', 'prisma:transaction:end']);
+      expect(events).toEqual([
+        'connect',
+        'prisma:transaction:start',
+        'tx:create:ada@example.com',
+        'prisma:transaction:end',
+      ]);
     } finally {
       await app.close();
     }
@@ -807,8 +818,12 @@ describe('@fluojs/prisma Transaction decorator — named/accessor contract', () 
     const analyticsEvents: string[] = [];
 
     const usersClient = {
-      async $connect() { usersEvents.push('users:connect'); },
-      async $disconnect() { usersEvents.push('users:disconnect'); },
+      async $connect() {
+        usersEvents.push('users:connect');
+      },
+      async $disconnect() {
+        usersEvents.push('users:disconnect');
+      },
       async $transaction<T>(callback: (value: object) => Promise<T>): Promise<T> {
         usersEvents.push('users:transaction:start');
         const result = await callback({});
@@ -818,8 +833,12 @@ describe('@fluojs/prisma Transaction decorator — named/accessor contract', () 
     };
 
     const analyticsClient = {
-      async $connect() { analyticsEvents.push('analytics:connect'); },
-      async $disconnect() { analyticsEvents.push('analytics:disconnect'); },
+      async $connect() {
+        analyticsEvents.push('analytics:connect');
+      },
+      async $disconnect() {
+        analyticsEvents.push('analytics:disconnect');
+      },
       async $transaction<T>(callback: (value: object) => Promise<T>): Promise<T> {
         analyticsEvents.push('analytics:transaction:start');
         const result = await callback({});
@@ -828,10 +847,7 @@ describe('@fluojs/prisma Transaction decorator — named/accessor contract', () 
       },
     };
 
-    @Inject(
-      getPrismaServiceToken('users'),
-      getPrismaServiceToken('analytics'),
-    )
+    @Inject(getPrismaServiceToken('users'), getPrismaServiceToken('analytics'))
     class AmbiguousClientService {
       constructor(
         private readonly usersPrisma: PrismaService<typeof usersClient>,
@@ -884,8 +900,12 @@ describe('@fluojs/prisma Transaction decorator — named/accessor contract', () 
     };
 
     const usersClient = {
-      async $connect() { usersEvents.push('users:connect'); },
-      async $disconnect() { usersEvents.push('users:disconnect'); },
+      async $connect() {
+        usersEvents.push('users:connect');
+      },
+      async $disconnect() {
+        usersEvents.push('users:disconnect');
+      },
       async $transaction<T>(callback: (value: typeof usersTransactionClient) => Promise<T>): Promise<T> {
         usersEvents.push('users:transaction:start');
         const result = await callback(usersTransactionClient);
@@ -941,8 +961,12 @@ describe('@fluojs/prisma Transaction decorator — named/accessor contract', () 
     };
 
     const usersClient = {
-      async $connect() { usersEvents.push('users:connect'); },
-      async $disconnect() { usersEvents.push('users:disconnect'); },
+      async $connect() {
+        usersEvents.push('users:connect');
+      },
+      async $disconnect() {
+        usersEvents.push('users:disconnect');
+      },
       async $transaction<T>(callback: (value: typeof usersTransactionClient) => Promise<T>): Promise<T> {
         usersEvents.push('users:transaction:start');
         const result = await callback(usersTransactionClient);
@@ -1157,8 +1181,12 @@ describe('@fluojs/prisma Transaction decorator — named/accessor contract', () 
         lifecycleState: 'shutting-down',
       });
       const late = vi.fn(async () => 'late');
-      await expect(prisma.transaction(late)).rejects.toThrow('Prisma transaction boundaries are not available during shutdown.');
-      await expect(prisma.requestTransaction(late)).rejects.toThrow('Prisma request transactions are not available during shutdown.');
+      await expect(prisma.transaction(late)).rejects.toThrow(
+        'Prisma transaction boundaries are not available during shutdown.',
+      );
+      await expect(prisma.requestTransaction(late)).rejects.toThrow(
+        'Prisma request transactions are not available during shutdown.',
+      );
       expect(late).not.toHaveBeenCalled();
 
       releaseTransaction();
