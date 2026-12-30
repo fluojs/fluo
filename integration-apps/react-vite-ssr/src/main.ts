@@ -7,7 +7,10 @@ import { createReactViteExampleModule } from './app';
 import { createReactViteExamplePresentation } from './presentation';
 
 const manifest: unknown = JSON.parse(
-  await readFile(new URL(process.env.REACT_VITE_EXAMPLE_MANIFEST_URL ?? '../client/.vite/manifest.json', import.meta.url), 'utf8'),
+  await readFile(
+    new URL(process.env.REACT_VITE_EXAMPLE_MANIFEST_URL ?? '../client/.vite/manifest.json', import.meta.url),
+    'utf8',
+  ),
 );
 let releaseDelivery = (): void => {};
 const deliveryPending = new Promise<void>((resolve) => {
@@ -16,12 +19,14 @@ const deliveryPending = new Promise<void>((resolve) => {
 const AppModule = createReactViteExampleModule({
   clientDirectory: new URL(process.env.REACT_VITE_EXAMPLE_CLIENT_URL ?? '../client/', import.meta.url),
   ...(process.env.REACT_SSR_DELIVERY_PROBE === '1'
-    ? { deliveryProbe: { pending: deliveryPending, release: releaseDelivery } } : {}),
+    ? { deliveryProbe: { pending: deliveryPending, release: releaseDelivery } }
+    : {}),
   presentation: createReactViteExamplePresentation(manifest),
 });
 const port = Number(process.env.REACT_VITE_EXAMPLE_PORT ?? '3000');
 const adapter = FastifyHttpApplicationAdapter.create({
-  host: '127.0.0.1', port,
+  host: '127.0.0.1',
+  port,
   configureFastify(server) {
     server.addContentTypeParser('application/x-www-form-urlencoded', { parseAs: 'string' }, (_request, body, done) => {
       const fields: Record<string, string | string[]> = Object.create(null);

@@ -1,10 +1,4 @@
-import {
-  Controller,
-  FromFiles,
-  Post,
-  RequestDto,
-  type FrameworkRequestFile,
-} from '@fluojs/http';
+import { Controller, FromFiles, Post, RequestDto, type FrameworkRequestFile } from '@fluojs/http';
 
 export class UploadAssetsDto {
   @FromFiles('attachments')

@@ -6,7 +6,13 @@ import { HTTP_APPLICATION_ADAPTER } from '@fluojs/runtime/internal';
 import { NodeHttpApplicationAdapter, createConsoleApplicationLogger } from '@fluojs/platform-nodejs';
 
 import { AppModule, AuthorBatchRecorder, LiveUpdates } from './app';
-import { fetchWithin, parseSubscriptionData, parseSubscriptionFrame, readSubscriptionPayload, waitWithin } from './test-helpers';
+import {
+  fetchWithin,
+  parseSubscriptionData,
+  parseSubscriptionFrame,
+  readSubscriptionPayload,
+  waitWithin,
+} from './test-helpers';
 
 describe('GraphQL example application', () => {
   it('rejects a pending external operation at the test deadline', async () => {
@@ -17,11 +23,9 @@ describe('GraphQL example application', () => {
 
     try {
       // When: the test deadline elapses.
-      void waitWithin(operation, 'Timed out awaiting the external operation.').catch(
-        (error: unknown) => {
-          rejection = error;
-        },
-      );
+      void waitWithin(operation, 'Timed out awaiting the external operation.').catch((error: unknown) => {
+        rejection = error;
+      });
       await vi.advanceTimersByTimeAsync(1_000);
 
       // Then: the operation fails deterministically instead of hanging the suite.
@@ -47,9 +51,7 @@ describe('GraphQL example application', () => {
     const stream = new ReadableStream<Uint8Array>({
       start(controller) {
         controller.enqueue(
-          new TextEncoder().encode(
-            'event: next\r\ndata: {"data":{"bookPublished":"GraphQL in Practice"}}\r\n\r\n',
-          ),
+          new TextEncoder().encode('event: next\r\ndata: {"data":{"bookPublished":"GraphQL in Practice"}}\r\n\r\n'),
         );
         controller.close();
       },
@@ -88,9 +90,7 @@ describe('GraphQL example application', () => {
       await vi.advanceTimersByTimeAsync(1_000);
 
       // Then: the wait rejects instead of remaining pending indefinitely.
-      expect(rejection).toEqual(
-        new Error('Timed out waiting for the GraphQL subscription subscriber.'),
-      );
+      expect(rejection).toEqual(new Error('Timed out waiting for the GraphQL subscription subscriber.'));
     } finally {
       vi.useRealTimers();
     }
@@ -112,9 +112,10 @@ describe('GraphQL example application', () => {
     const cancellation = subscription.return();
 
     // Then: cancellation settles the pending read and removes the listener within the deadline.
-    await expect(
-      waitWithin(cancellation, 'Timed out cancelling the GraphQL subscription iterator.'),
-    ).resolves.toEqual({ done: true, value: undefined });
+    await expect(waitWithin(cancellation, 'Timed out cancelling the GraphQL subscription iterator.')).resolves.toEqual({
+      done: true,
+      value: undefined,
+    });
     await expect(
       waitWithin(pendingRead, 'Timed out settling the cancelled GraphQL subscription read.'),
     ).resolves.toEqual({ done: true, value: undefined });
@@ -159,10 +160,7 @@ describe('GraphQL example application', () => {
         },
         method: 'POST',
       });
-      const queryBody = await waitWithin(
-        queryResponse.json(),
-        'Timed out reading the first GraphQL query response.',
-      );
+      const queryBody = await waitWithin(queryResponse.json(), 'Timed out reading the first GraphQL query response.');
       expect(queryResponse.status).toBe(200);
       const repeatedQueryResponse = await fetchWithin(`${origin}/graphql`, {
         body: JSON.stringify({
@@ -190,9 +188,7 @@ describe('GraphQL example application', () => {
         },
       );
       expect(subscriptionResponse.status).toBe(200);
-      expect(subscriptionResponse.headers.get('content-type')).toMatch(
-        /^text\/event-stream(?:;|$)/,
-      );
+      expect(subscriptionResponse.headers.get('content-type')).toMatch(/^text\/event-stream(?:;|$)/);
       reader = subscriptionResponse.body?.getReader();
 
       if (!reader) {
@@ -200,10 +196,7 @@ describe('GraphQL example application', () => {
       }
 
       updates = await app.get<LiveUpdates>(LiveUpdates);
-      await waitWithin(
-        updates.waitForSubscriber(),
-        'Timed out awaiting GraphQL subscriber readiness.',
-      );
+      await waitWithin(updates.waitForSubscriber(), 'Timed out awaiting GraphQL subscriber readiness.');
       expect(updates.getSubscriberListenerCount()).toBe(1);
 
       const publishResponse = await fetchWithin(`${origin}/graphql`, {
@@ -215,10 +208,7 @@ describe('GraphQL example application', () => {
         },
         method: 'POST',
       });
-      const publishBody = await waitWithin(
-        publishResponse.json(),
-        'Timed out reading the GraphQL mutation response.',
-      );
+      const publishBody = await waitWithin(publishResponse.json(), 'Timed out reading the GraphQL mutation response.');
       expect(publishResponse.status).toBe(200);
 
       // Then: the query resolves batched authors and the already-active subscription receives the update.
@@ -258,10 +248,7 @@ describe('GraphQL example application', () => {
       });
     } finally {
       try {
-        await waitWithin(
-          reader?.cancel() ?? Promise.resolve(),
-          'Timed out closing the GraphQL SSE response body.',
-        );
+        await waitWithin(reader?.cancel() ?? Promise.resolve(), 'Timed out closing the GraphQL SSE response body.');
       } finally {
         abortController.abort();
         await waitWithin(app.close(), 'Timed out closing the GraphQL example application.');

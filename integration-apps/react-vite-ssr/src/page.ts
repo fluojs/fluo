@@ -33,10 +33,12 @@ declare global {
 }
 
 const preserveTransientNavigation: ReactNavigationFailurePolicy = (failure) =>
-  failure.reason === 'network' || failure.reason === 'server-error'
-    || failure.reason === 'incompatible-build'
-    || failure.reason === 'import-failure'
-    ? 'preserve' : 'document';
+  failure.reason === 'network' ||
+  failure.reason === 'server-error' ||
+  failure.reason === 'incompatible-build' ||
+  failure.reason === 'import-failure'
+    ? 'preserve'
+    : 'document';
 
 export type ProductDocumentProps = {
   readonly catalog?: CatalogPageProps;
@@ -83,11 +85,15 @@ function LongLivedResource() {
   return createElement(
     'div',
     { 'aria-label': 'Long-lived shell resource' },
-    createElement('button', {
-      disabled: !resource,
-      onClick: () => setAck(resource?.operate() ?? 'resource unavailable'),
-      type: 'button',
-    }, 'Use shell resource'),
+    createElement(
+      'button',
+      {
+        disabled: !resource,
+        onClick: () => setAck(resource?.operate() ?? 'resource unavailable'),
+        type: 'button',
+      },
+      'Use shell resource',
+    ),
     createElement('span', { 'data-testid': 'resource-ack' }, ack),
   );
 }
@@ -127,34 +133,56 @@ function ProductNavigation({ onSwitchUser }: { readonly onSwitchUser: () => stri
     createElement('p', null, `Current URL: ${routerState.url}`),
     createElement('p', null, `Current hash: ${routerState.hash || 'unset'}`),
     createElement('p', null, `Navigation: ${navigation.status}`),
-    navigation.failure === undefined ? null : createElement(
-      'div',
-      { role: 'alert' },
-      createElement('p', null, `Navigation failed: ${navigation.failure.reason} (${navigation.failure.destination})`),
-      createElement('button', { onClick: () => router.retry(), type: 'button' }, 'Retry navigation'),
-      createElement('button', { onClick: () => router.openDocument(), type: 'button' }, 'Update application (open full document)'),
-    ),
+    navigation.failure === undefined
+      ? null
+      : createElement(
+          'div',
+          { role: 'alert' },
+          createElement(
+            'p',
+            null,
+            `Navigation failed: ${navigation.failure.reason} (${navigation.failure.destination})`,
+          ),
+          createElement('button', { onClick: () => router.retry(), type: 'button' }, 'Retry navigation'),
+          createElement(
+            'button',
+            { onClick: () => router.openDocument(), type: 'button' },
+            'Update application (open full document)',
+          ),
+        ),
     searchParams.get('prefetchBounds') === 'true'
       ? createElement(
-        'div',
-        { 'aria-label': 'Concurrent viewport prefetch fixtures' },
-        ...Array.from({ length: 5 }, (_, index) => createElement(Link, {
-          href: `/prefetch/public-bound-${index + 1}`,
-          key: index,
-          prefetch: 'viewport',
-        }, `Viewport bound ${index + 1}`)),
-      )
+          'div',
+          { 'aria-label': 'Concurrent viewport prefetch fixtures' },
+          ...Array.from({ length: 5 }, (_, index) =>
+            createElement(
+              Link,
+              {
+                href: `/prefetch/public-bound-${index + 1}`,
+                key: index,
+                prefetch: 'viewport',
+              },
+              `Viewport bound ${index + 1}`,
+            ),
+          ),
+        )
       : null,
     searchParams.get('prefetchBounds') === 'cache'
       ? createElement(
-        'div',
-        { 'aria-label': 'LRU prefetch fixtures' },
-        ...Array.from({ length: 33 }, (_, index) => createElement(Link, {
-          href: `/prefetch/public-cache-${index + 1}`,
-          key: index,
-          prefetch: 'hover',
-        }, `Cache entry ${index + 1}`)),
-      )
+          'div',
+          { 'aria-label': 'LRU prefetch fixtures' },
+          ...Array.from({ length: 33 }, (_, index) =>
+            createElement(
+              Link,
+              {
+                href: `/prefetch/public-cache-${index + 1}`,
+                key: index,
+                prefetch: 'hover',
+              },
+              `Cache entry ${index + 1}`,
+            ),
+          ),
+        )
       : null,
     createElement(Link, { href: '/products/sku-84?preview=false' }, 'Open sku-84'),
     createElement(Link, { href: '/products/sku-42?preview=false' }, 'Change product query'),
@@ -193,14 +221,27 @@ function ProductNavigation({ onSwitchUser }: { readonly onSwitchUser: () => stri
     ),
     createElement('button', { onClick: () => router.back(), type: 'button' }, 'Back'),
     createElement('button', { onClick: () => router.refresh(), type: 'button' }, 'Refresh'),
-    createElement('button', {
-      onClick: () => {
-        void router.sessionChanged({ epoch: onSwitchUser(), reason: 'login' });
+    createElement(
+      'button',
+      {
+        onClick: () => {
+          void router.sessionChanged({ epoch: onSwitchUser(), reason: 'login' });
+        },
+        type: 'button',
       },
-      type: 'button',
-    }, 'Switch user and prefetch scope'),
+      'Switch user and prefetch scope',
+    ),
     createElement('button', { onClick: () => router.invalidate(), type: 'button' }, 'Invalidate prefetched pages'),
-    createElement('button', { onClick: () => { void renameWithoutReload(); }, type: 'button' }, 'Rename without reload'),
+    createElement(
+      'button',
+      {
+        onClick: () => {
+          void renameWithoutReload();
+        },
+        type: 'button',
+      },
+      'Rename without reload',
+    ),
     createElement('p', { role: 'status' }, mutationStatus),
     createElement(
       'div',
@@ -228,135 +269,169 @@ export function ProductDocument({
 }: ProductDocumentProps) {
   const sessionDemo = catalog?.sessionDemo === true || initialPage?.payload.destination.props.sessionDemo === true;
   const initialIdentity: unknown = initialPage?.payload.destination.props.sessionIdentity;
-  const sessionIdentity = catalog?.sessionIdentity ?? (typeof initialIdentity === 'string' ? initialIdentity : undefined);
+  const sessionIdentity =
+    catalog?.sessionIdentity ?? (typeof initialIdentity === 'string' ? initialIdentity : undefined);
   const identifier = useId();
-  const [LazyRecommendations] = useState(() => lazy(async () => {
-    await (recommendationsGate ?? new Promise<void>((resolve) => setTimeout(resolve, RECOMMENDATIONS_DELAY_MS)));
-    const { Recommendations } = await import('./recommendations');
-    return { default: Recommendations };
-  }));
+  const [LazyRecommendations] = useState(() =>
+    lazy(async () => {
+      await (recommendationsGate ?? new Promise<void>((resolve) => setTimeout(resolve, RECOMMENDATIONS_DELAY_MS)));
+      const { Recommendations } = await import('./recommendations');
+      return { default: Recommendations };
+    }),
+  );
   const prefetchScope = 'catalog:public';
   const initialSnapshot = createReactRouteSnapshot({ params: routeParams, url: routeUrl, metadata: routeMetadata });
   const testOptions = new URL(routeUrl, 'http://localhost').searchParams;
   const legacySession = sessionDemo && testOptions.has('legacySession');
   let authRefreshed = false;
 
-  const renderRouteDocument = (destination: ReactNode | null): ReactNode => createElement(
-    'html',
-    {
-      'data-admin-page': adminPage,
-      'data-build-id': navigationBuildId,
-      'data-preview': String(preview),
-      'data-product-name': productName,
-      'data-saved': String(saved),
-      'data-sku': sku,
-      lang: 'en',
-    },
+  const renderRouteDocument = (destination: ReactNode | null): ReactNode =>
     createElement(
-      'head',
-      null,
-      createElement('meta', { charSet: 'utf-8' }),
-      createElement('meta', { content: 'width=device-width, initial-scale=1', name: 'viewport' }),
-      createElement('link', { href: '/assets/favicon.svg', rel: 'icon' }),
-      ...stylesheets.map((href) =>
-        createElement('link', { 'data-vite-style': true, href, key: href, rel: 'stylesheet' }),
-      ),
-    ),
-    createElement(
-      'body',
-      null,
+      'html',
+      {
+        'data-admin-page': adminPage,
+        'data-build-id': navigationBuildId,
+        'data-preview': String(preview),
+        'data-product-name': productName,
+        'data-saved': String(saved),
+        'data-sku': sku,
+        lang: 'en',
+      },
       createElement(
-        'main',
-        { tabIndex: -1 },
-        legacySession ? createElement('p', { 'data-legacy-protected': true }, `Legacy protected ${sessionIdentity}`)
-        : createElement(ExamplePageSlot, {
-          destination,
-          page: catalog !== undefined ? createElement(CatalogPage, { ...catalog,
-            ...(sessionDemo ? { sessionDemo: true, sessionIdentity } : {}),
-          }) : adminPage === undefined
-          ? createElement(
-            'section',
-            { 'aria-label': 'Product page' },
-            createElement('h1', null, `Catalog item ${sku}`),
-            createElement('p', null, preview ? 'Preview mode' : 'Published mode'),
-            createElement('p', null, `DTO-bound sku: ${sku}`),
-            saved ? createElement('p', { role: 'status' }, `Saved product: ${productName}`) : null,
-            createElement(
-              'form',
-              {
-                action: `/products/${encodeURIComponent(sku)}`,
-                encType: 'multipart/form-data',
-                method: 'post',
-              },
-              createElement(
-                'p',
-                null,
-                createElement('label', { htmlFor: 'product-name' }, 'Product name'),
-                createElement('br'),
-                createElement('input', {
-                  defaultValue: productName,
-                  id: 'product-name',
-                  minLength: 3,
-                  name: 'name',
-                  required: true,
-                  type: 'text',
-                }),
-              ),
-              createElement('button', { type: 'submit' }, 'Save product'),
-            ),
-            createElement('p', { 'data-react-identifier': true, id: identifier }, 'Shared hydration identifier'),
-            createElement(
-              Suspense,
-              { fallback: createElement('p', null, 'Loading recommendations') },
-              createElement(LazyRecommendations, { sku }),
-            ),
-          )
-          : createElement(AdminDestination, { page: adminPage }),
-        }),
-        createElement(HydratedCounter),
-        createElement(SessionResources, { children: createElement(BackgroundSearch, { id: 'song-widget' }) }),
-        createElement(SessionResources, { children: createElement(ResourceProbe) }),
-        createElement('a', { href: '#details', id: 'details', tabIndex: -1 }, 'Page details'),
-        createElement(SessionResources, { children: createElement(LongLivedResource) }),
-        sessionDemo || catalog?.authenticatedCrud === true || catalog?.backgroundDemo === true || routeUrl.startsWith('/catalog/background')
-          ? createElement(SessionControls) : null,
-        createElement(ProductNavigation, {
-          onSwitchUser: () => {
-            const next = document.cookie.includes('session=alice') ? 'catalog:anonymous' : 'catalog:alice';
-            document.cookie = next === 'catalog:alice' ? 'session=alice; Path=/' : 'session=; Max-Age=0; Path=/';
-            return next;
-          },
-        }),
+        'head',
+        null,
+        createElement('meta', { charSet: 'utf-8' }),
+        createElement('meta', { content: 'width=device-width, initial-scale=1', name: 'viewport' }),
+        createElement('link', { href: '/assets/favicon.svg', rel: 'icon' }),
+        ...stylesheets.map((href) =>
+          createElement('link', { 'data-vite-style': true, href, key: href, rel: 'stylesheet' }),
+        ),
       ),
-      initialPage === undefined ? null : createElement('script', {
-        id: 'fluo-initial-page',
-        type: 'application/json',
-      }, initialPage.json),
-    ),
-  );
+      createElement(
+        'body',
+        null,
+        createElement(
+          'main',
+          { tabIndex: -1 },
+          legacySession
+            ? createElement('p', { 'data-legacy-protected': true }, `Legacy protected ${sessionIdentity}`)
+            : createElement(ExamplePageSlot, {
+                destination,
+                page:
+                  catalog !== undefined
+                    ? createElement(CatalogPage, {
+                        ...catalog,
+                        ...(sessionDemo ? { sessionDemo: true, sessionIdentity } : {}),
+                      })
+                    : adminPage === undefined
+                      ? createElement(
+                          'section',
+                          { 'aria-label': 'Product page' },
+                          createElement('h1', null, `Catalog item ${sku}`),
+                          createElement('p', null, preview ? 'Preview mode' : 'Published mode'),
+                          createElement('p', null, `DTO-bound sku: ${sku}`),
+                          saved ? createElement('p', { role: 'status' }, `Saved product: ${productName}`) : null,
+                          createElement(
+                            'form',
+                            {
+                              action: `/products/${encodeURIComponent(sku)}`,
+                              encType: 'multipart/form-data',
+                              method: 'post',
+                            },
+                            createElement(
+                              'p',
+                              null,
+                              createElement('label', { htmlFor: 'product-name' }, 'Product name'),
+                              createElement('br'),
+                              createElement('input', {
+                                defaultValue: productName,
+                                id: 'product-name',
+                                minLength: 3,
+                                name: 'name',
+                                required: true,
+                                type: 'text',
+                              }),
+                            ),
+                            createElement('button', { type: 'submit' }, 'Save product'),
+                          ),
+                          createElement(
+                            'p',
+                            { 'data-react-identifier': true, id: identifier },
+                            'Shared hydration identifier',
+                          ),
+                          createElement(
+                            Suspense,
+                            { fallback: createElement('p', null, 'Loading recommendations') },
+                            createElement(LazyRecommendations, { sku }),
+                          ),
+                        )
+                      : createElement(AdminDestination, { page: adminPage }),
+              }),
+          createElement(HydratedCounter),
+          createElement(SessionResources, { children: createElement(BackgroundSearch, { id: 'song-widget' }) }),
+          createElement(SessionResources, { children: createElement(ResourceProbe) }),
+          createElement('a', { href: '#details', id: 'details', tabIndex: -1 }, 'Page details'),
+          createElement(SessionResources, { children: createElement(LongLivedResource) }),
+          sessionDemo ||
+            catalog?.authenticatedCrud === true ||
+            catalog?.backgroundDemo === true ||
+            routeUrl.startsWith('/catalog/background')
+            ? createElement(SessionControls)
+            : null,
+          createElement(ProductNavigation, {
+            onSwitchUser: () => {
+              const next = document.cookie.includes('session=alice') ? 'catalog:anonymous' : 'catalog:alice';
+              document.cookie = next === 'catalog:alice' ? 'session=alice; Path=/' : 'session=; Max-Age=0; Path=/';
+              return next;
+            },
+          }),
+        ),
+        initialPage === undefined
+          ? null
+          : createElement(
+              'script',
+              {
+                id: 'fluo-initial-page',
+                type: 'application/json',
+              },
+              initialPage.json,
+            ),
+      ),
+    );
 
   return createElement(ReactClientRouterProvider, {
-    ...(legacySession ? {} : { session: {
-      epoch: sessionIdentity === undefined ? 'demo:initial' : `demo:${sessionIdentity}`,
-      ...(sessionDemo && testOptions.has('authRefresh') ? {
-        policy: (context: ReactSessionContext) => {
-          if ((context.reason === 'unauthorized' || context.reason === 'forbidden') && !authRefreshed) {
-            authRefreshed = true;
-            return 'refresh';
-          }
-          return context.reason === 'logout' || context.reason === 'unauthorized' ? 'signed-out'
-            : context.reason === 'forbidden' ? 'forbidden' : 'refresh';
-        },
-      } : {}),
-    } }),
+    ...(legacySession
+      ? {}
+      : {
+          session: {
+            epoch: sessionIdentity === undefined ? 'demo:initial' : `demo:${sessionIdentity}`,
+            ...(sessionDemo && testOptions.has('authRefresh')
+              ? {
+                  policy: (context: ReactSessionContext) => {
+                    if ((context.reason === 'unauthorized' || context.reason === 'forbidden') && !authRefreshed) {
+                      authRefreshed = true;
+                      return 'refresh';
+                    }
+                    return context.reason === 'logout' || context.reason === 'unauthorized'
+                      ? 'signed-out'
+                      : context.reason === 'forbidden'
+                        ? 'forbidden'
+                        : 'refresh';
+                  },
+                }
+              : {}),
+          },
+        }),
     initialSnapshot,
     navigationModules,
     navigationContracts: reactPageModules,
     navigationBuildId,
     prefetchScope,
     failurePolicy: new URL(routeUrl, 'http://localhost').searchParams.has('defaultNavigation')
-      ? undefined : import.meta.env.MODE === 'reliability'
-        ? controlledPolicy(preserveTransientNavigation) : preserveTransientNavigation,
+      ? undefined
+      : import.meta.env.MODE === 'reliability'
+        ? controlledPolicy(preserveTransientNavigation)
+        : preserveTransientNavigation,
     children: legacySession ? renderRouteDocument(null) : renderRouteDocument,
   });
 }

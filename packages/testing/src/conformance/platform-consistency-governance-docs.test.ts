@@ -13,7 +13,10 @@ const ssotPairs: Array<[englishPath: string, koreanPath: string]> = [
   ['docs/contracts/behavioral-contract-policy.md', 'docs/contracts/behavioral-contract-policy.ko.md'],
   ['docs/contracts/public-export-tsdoc-baseline.md', 'docs/contracts/public-export-tsdoc-baseline.ko.md'],
   ['docs/contracts/release-governance.md', 'docs/contracts/release-governance.ko.md'],
-  ['docs/contracts/platform-conformance-authoring-checklist.md', 'docs/contracts/platform-conformance-authoring-checklist.ko.md'],
+  [
+    'docs/contracts/platform-conformance-authoring-checklist.md',
+    'docs/contracts/platform-conformance-authoring-checklist.ko.md',
+  ],
 ];
 
 function headingLevels(relativePath: string): number[] {
@@ -163,7 +166,15 @@ describe('platform consistency governance docs', () => {
     expect(koreanPackageSurface.length).toBeGreaterThan(0);
     expect(englishPackageSurface).toEqual(intendedPublishSurface);
     expect(koreanPackageSurface).toEqual(englishPackageSurface);
-    expect(englishPackageSurface).toEqual(expect.arrayContaining(['@fluojs/notifications', '@fluojs/email', '@fluojs/slack', '@fluojs/discord', '@fluojs/react']));
+    expect(englishPackageSurface).toEqual(
+      expect.arrayContaining([
+        '@fluojs/notifications',
+        '@fluojs/email',
+        '@fluojs/slack',
+        '@fluojs/discord',
+        '@fluojs/react',
+      ]),
+    );
     expect(englishPackageSurface).not.toContain('@fluojs/email/node');
   });
 
@@ -202,5 +213,4 @@ describe('platform consistency governance docs', () => {
     expect(docsContextKo).toContain('HTTP locale policy');
     expect(docsContextKo).toContain('loader/cache');
   });
-
 });

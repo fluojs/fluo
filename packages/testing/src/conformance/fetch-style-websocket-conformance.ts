@@ -16,9 +16,7 @@ export interface FetchStyleWebSocketConformanceHarnessOptions<
 /**
  * Represents the fetch style web socket conformance harness.
  */
-export class FetchStyleWebSocketConformanceHarness<
-  TAdapter extends HttpApplicationAdapter = HttpApplicationAdapter,
-> {
+export class FetchStyleWebSocketConformanceHarness<TAdapter extends HttpApplicationAdapter = HttpApplicationAdapter> {
   /** Creates a fetch-style websocket conformance harness with the provided options. */
   static create<TAdapter extends HttpApplicationAdapter = HttpApplicationAdapter>(
     options: FetchStyleWebSocketConformanceHarnessOptions<TAdapter>,
@@ -32,7 +30,9 @@ export class FetchStyleWebSocketConformanceHarness<
     const adapter = this.options.createAdapter();
 
     if (typeof adapter.getRealtimeCapability !== 'function') {
-      throw new Error(`${this.options.name} adapter must expose getRealtimeCapability() for fetch-style websocket contract checks.`);
+      throw new Error(
+        `${this.options.name} adapter must expose getRealtimeCapability() for fetch-style websocket contract checks.`,
+      );
     }
 
     const capability = adapter.getRealtimeCapability();

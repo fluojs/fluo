@@ -16,13 +16,7 @@ import {
   UseGuards,
   UseInterceptors,
 } from '@fluojs/http';
-import {
-  Path,
-  Router,
-  createReactServerEntry,
-  type ReactAssetMap,
-  type ReactPageRenderer,
-} from '@fluojs/react';
+import { Path, Router, createReactServerEntry, type ReactAssetMap, type ReactPageRenderer } from '@fluojs/react';
 import { Suspense, createElement } from 'react';
 
 const HYDRATION_ASSETS = {
@@ -73,7 +67,10 @@ export class ReactSsrTraceMiddleware implements Middleware {
 
 export class PreviewGuard implements Guard {
   canActivate(context: GuardContext): boolean {
-    context.requestContext.response.setHeader('x-example-guard', context.requestContext.request.params.sku ?? 'missing');
+    context.requestContext.response.setHeader(
+      'x-example-guard',
+      context.requestContext.request.params.sku ?? 'missing',
+    );
     return true;
   }
 }
@@ -101,7 +98,9 @@ function ProductPage({ assetMap, model }: ProductPageProps) {
         createElement('h1', null, model.title),
         createElement('p', null, model.previewLabel),
         createElement('p', null, `DTO-bound sku: ${model.sku}`),
-        createElement(Suspense, { fallback: createElement('p', null, 'Loading recommendations…') },
+        createElement(
+          Suspense,
+          { fallback: createElement('p', null, 'Loading recommendations…') },
           createElement('section', null, `Hydrate with ${model.clientEntry}`),
         ),
       ),
@@ -109,14 +108,15 @@ function ProductPage({ assetMap, model }: ProductPageProps) {
   );
 }
 
-export const renderProductPage: ReactPageRenderer = (page) => createReactServerEntry(page, {
-  assetMap: HYDRATION_ASSETS,
-  bootstrapModules: [HYDRATION_ASSETS['client.js'], HYDRATION_ASSETS['client.js']],
-  bootstrapScriptContent: 'window.__FLUO_REACT_STABLE_SSR__ = true;',
-  headers: { 'x-example-entry': 'react-server-entry' },
-  identifierPrefix: 'fluo-react-stable-',
-  nonce: 'example-nonce',
-});
+export const renderProductPage: ReactPageRenderer = (page) =>
+  createReactServerEntry(page, {
+    assetMap: HYDRATION_ASSETS,
+    bootstrapModules: [HYDRATION_ASSETS['client.js'], HYDRATION_ASSETS['client.js']],
+    bootstrapScriptContent: 'window.__FLUO_REACT_STABLE_SSR__ = true;',
+    headers: { 'x-example-entry': 'react-server-entry' },
+    identifierPrefix: 'fluo-react-stable-',
+    nonce: 'example-nonce',
+  });
 
 @Inject(ProductCatalogService)
 @UseGuards(PreviewGuard)

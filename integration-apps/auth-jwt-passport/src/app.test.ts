@@ -77,15 +77,17 @@ describe('BearerJwtStrategy', () => {
       const requestScope = module.container.createRequestScope();
       defer(() => requestScope.dispose());
 
-      await expect(strategy.authenticate({
-        handler: {} as never,
-        requestContext: {
-          container: requestScope,
-          metadata: {},
-          request: createRequest('GET', '/profile/'),
-          response: createResponse(),
-        },
-      })).rejects.toThrow('Authorization header is required.');
+      await expect(
+        strategy.authenticate({
+          handler: {} as never,
+          requestContext: {
+            container: requestScope,
+            metadata: {},
+            request: createRequest('GET', '/profile/'),
+            response: createResponse(),
+          },
+        }),
+      ).rejects.toThrow('Authorization header is required.');
     });
   });
 });
@@ -136,7 +138,7 @@ describe('AppModule e2e', () => {
       });
       expect(issueResponse.status).toBe(201);
 
-      const issuedToken = await issueResponse.json() as { accessToken: string };
+      const issuedToken = (await issueResponse.json()) as { accessToken: string };
       const authenticated = await fetch(`${origin}/profile/`, {
         headers: { aUtHoRiZaTiOn: `bEaReR ${issuedToken.accessToken}` },
       });
@@ -170,10 +172,7 @@ describe('AppModule e2e', () => {
       });
 
       await expect(
-        app
-          .request('GET', '/profile/')
-          .header('authorization', 'Bearer invalid-token')
-          .send(),
+        app.request('GET', '/profile/').header('authorization', 'Bearer invalid-token').send(),
       ).resolves.toMatchObject({
         headers: {
           'WWW-Authenticate': 'Bearer error="invalid_token"',
@@ -196,10 +195,7 @@ describe('AppModule e2e', () => {
         status: 401,
       });
 
-      const issueResult = await app
-        .request('POST', '/auth/token')
-        .body({ username: 'grace' })
-        .send();
+      const issueResult = await app.request('POST', '/auth/token').body({ username: 'grace' }).send();
       expect(issueResult.status).toBe(201);
 
       const profileResult = await app

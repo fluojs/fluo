@@ -49,14 +49,13 @@ function hasErrorCode(value: unknown, code: string): boolean {
 
 function assertStatus(response: Response, expected: number, name: string, scenario: string): void {
   if (response.status !== expected) {
-    throw new Error(`${name} changed ${scenario} status: expected ${String(expected)}, received ${String(response.status)}.`);
+    throw new Error(
+      `${name} changed ${scenario} status: expected ${String(expected)}, received ${String(response.status)}.`,
+    );
   }
 }
 
-async function assertHeadRepresentationParity(
-  name: string,
-  pair: HeadRepresentationPair,
-): Promise<void> {
+async function assertHeadRepresentationParity(name: string, pair: HeadRepresentationPair): Promise<void> {
   const contentType = pair.response.headers.get('content-type');
   const headContentType = pair.headResponse.headers.get('content-type');
   if (contentType === null || headContentType !== contentType) {
@@ -64,7 +63,10 @@ async function assertHeadRepresentationParity(
       `${name} changed ${pair.scenario} HEAD content type parity: GET=${String(contentType)}, HEAD=${String(headContentType)}.`,
     );
   }
-  if (await pair.response.arrayBuffer().then((body) => body.byteLength) === 0 || await pair.headResponse.text() !== '') {
+  if (
+    (await pair.response.arrayBuffer().then((body) => body.byteLength)) === 0 ||
+    (await pair.headResponse.text()) !== ''
+  ) {
     throw new Error(`${name} changed ${pair.scenario} GET body or HEAD body suppression semantics.`);
   }
 }
@@ -78,7 +80,7 @@ async function assertHeadRepresentationParity(
  */
 export async function assertProviderlessHeadResponse(name: string, response: Response): Promise<void> {
   assertStatus(response, 404, name, 'provider-less canonical JSON HEAD error representation');
-  if (response.headers.get('content-type') !== 'application/json; charset=utf-8' || await response.text() !== '') {
+  if (response.headers.get('content-type') !== 'application/json; charset=utf-8' || (await response.text()) !== '') {
     throw new Error(`${name} changed provider-less canonical JSON HEAD representation metadata or body suppression.`);
   }
 }
@@ -90,10 +92,7 @@ export async function assertProviderlessHeadResponse(name: string, response: Res
  * @param responses Responses collected from the shared representation fixture.
  * @returns A promise that resolves when every response preserves the portable contract.
  */
-export async function assertRepresentationResponses(
-  name: string,
-  responses: RepresentationResponses,
-): Promise<void> {
+export async function assertRepresentationResponses(name: string, responses: RepresentationResponses): Promise<void> {
   assertStatus(responses.html, 404, name, 'HTML error representation');
   assertStatus(responses.json, 404, name, 'JSON error representation');
   assertStatus(responses.head, 404, name, 'HEAD error representation');
@@ -151,7 +150,10 @@ export async function assertRepresentationResponses(
   if (!hasErrorCode(unsupported, 'NOT_ACCEPTABLE')) {
     throw new Error(`${name} changed unsupported error representation fallback semantics.`);
   }
-  if (responses.unsupportedHead.headers.get('content-type') !== 'application/json; charset=utf-8' || unsupportedHead !== '') {
+  if (
+    responses.unsupportedHead.headers.get('content-type') !== 'application/json; charset=utf-8' ||
+    unsupportedHead !== ''
+  ) {
     throw new Error(`${name} changed unsupported HEAD error representation metadata or body suppression.`);
   }
   if (committed !== 'handler-owned') {

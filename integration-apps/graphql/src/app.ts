@@ -217,16 +217,7 @@ class PublicationResolver {
 }
 
 @Module({
-  imports: [
-    GraphqlModule.forRoot({
-    }),
-  ],
-  providers: [
-    AuthorBatchRecorder,
-    LiveUpdates,
-    CatalogResolver,
-    BookResolver,
-    PublicationResolver,
-  ],
+  imports: [GraphqlModule.forRoot({})],
+  providers: [AuthorBatchRecorder, LiveUpdates, CatalogResolver, BookResolver, PublicationResolver],
 })
 export class AppModule {}

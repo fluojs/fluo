@@ -1,10 +1,4 @@
-import {
-  Controller,
-  clearCookie,
-  Get,
-  type RequestContext,
-  setCookie,
-} from '@fluojs/http';
+import { Controller, clearCookie, Get, type RequestContext, setCookie } from '@fluojs/http';
 import { defineModule, type ModuleType } from '@fluojs/runtime';
 
 const EXPECTED_RESPONSE_COOKIES = [
@@ -67,7 +61,9 @@ export function assertPortableResponseCookies(response: Response, adapterName: s
   const actual = response.headers.getSetCookie();
 
   if (actual.length !== EXPECTED_RESPONSE_COOKIES.length) {
-    throw new Error(`${adapterName} returned ${actual.length} Set-Cookie fields instead of ${EXPECTED_RESPONSE_COOKIES.length}.`);
+    throw new Error(
+      `${adapterName} returned ${actual.length} Set-Cookie fields instead of ${EXPECTED_RESPONSE_COOKIES.length}.`,
+    );
   }
 
   for (const [index, expected] of EXPECTED_RESPONSE_COOKIES.entries()) {

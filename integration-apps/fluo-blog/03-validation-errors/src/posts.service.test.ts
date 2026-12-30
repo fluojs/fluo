@@ -13,7 +13,9 @@ describe('PostsService', () => {
 
     // Then
     expect(post).toEqual({
-      id: '2', title: 'Learning Fluo', content: 'Explicit modules and DI.',
+      id: '2',
+      title: 'Learning Fluo',
+      content: 'Explicit modules and DI.',
     });
     expect(service.get('2')).toBe(post);
     expect(service.list()).toContainEqual(post);
@@ -48,8 +50,6 @@ describe('PostsService', () => {
     const second = new PostsService();
 
     // Then
-    expect(second.list()).toEqual([
-      { id: '1', title: 'Hello, Fluo!', content: 'My first post.' },
-    ]);
+    expect(second.list()).toEqual([{ id: '1', title: 'Hello, Fluo!', content: 'My first post.' }]);
   });
 });

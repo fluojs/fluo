@@ -84,10 +84,7 @@ describe('AppModule e2e', () => {
     const app = await Test.createApp({ rootModule: AppModule });
     await withCleanup(async (defer) => {
       defer(() => app.close());
-      const result = await app
-        .request('POST', '/users/')
-        .body({ name: '', email: '' })
-        .send();
+      const result = await app.request('POST', '/users/').body({ name: '', email: '' }).send();
 
       expect(result.status).toBe(400);
     });
@@ -95,17 +92,14 @@ describe('AppModule e2e', () => {
 });
 
 describe('CreateUserDto', () => {
-  it.each(['name', 'email'] as const)(
-    'materialize: explicit undefined %s rejects with REQUIRED',
-    async (field) => {
-      const validator = new DefaultValidator();
-      const body = { name: 'Ada', email: 'ada@example.com', [field]: undefined };
+  it.each(['name', 'email'] as const)('materialize: explicit undefined %s rejects with REQUIRED', async (field) => {
+    const validator = new DefaultValidator();
+    const body = { name: 'Ada', email: 'ada@example.com', [field]: undefined };
 
-      const materialization = validator.materialize(body, CreateUserDto);
+    const materialization = validator.materialize(body, CreateUserDto);
 
-      await expect(materialization).rejects.toMatchObject({
-        issues: [expect.objectContaining({ code: 'REQUIRED', field })],
-      });
-    },
-  );
+    await expect(materialization).rejects.toMatchObject({
+      issues: [expect.objectContaining({ code: 'REQUIRED', field })],
+    });
+  });
 });

@@ -31,17 +31,20 @@ export function createReactViteExamplePresentation(manifest: unknown) {
       throw new ReactViteExampleManifestError('The example page must render with ProductDocument.');
     }
     const nonce = randomBytes(16).toString('base64');
-    return createReactServerEntry(cloneElement(page, {
-      initialPage,
-      routeMetadata: initialPage?.payload.metadata,
-    }), {
-      ...assets.hydrationOptions,
-      headers: {
-        ...(initialPage === undefined ? {} : { 'Cache-Control': 'private, no-store' }),
-        'Content-Security-Policy': `default-src 'self'; script-src 'self' 'nonce-${nonce}'; img-src 'self' data:`,
+    return createReactServerEntry(
+      cloneElement(page, {
+        initialPage,
+        routeMetadata: initialPage?.payload.metadata,
+      }),
+      {
+        ...assets.hydrationOptions,
+        headers: {
+          ...(initialPage === undefined ? {} : { 'Cache-Control': 'private, no-store' }),
+          'Content-Security-Policy': `default-src 'self'; script-src 'self' 'nonce-${nonce}'; img-src 'self' data:`,
+        },
+        nonce,
       },
-      nonce,
-    });
+    );
   };
   return { assets, document: ProductDocument, renderPage };
 }

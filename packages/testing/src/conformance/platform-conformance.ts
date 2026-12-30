@@ -227,7 +227,11 @@ export class PlatformConformanceHarness {
       assertionError = error;
     }
 
-    await runCleanupWithAssertionContext(() => component.stop(), 'stop() after start() determinism check', assertionError);
+    await runCleanupWithAssertionContext(
+      () => component.stop(),
+      'stop() after start() determinism check',
+      assertionError,
+    );
   }
 
   async assertStopIsIdempotent(): Promise<void> {
@@ -267,7 +271,11 @@ export class PlatformConformanceHarness {
     } catch (error) {
       assertionError = error;
     } finally {
-      await runCleanupWithAssertionContext(() => component.stop(), 'final stop() after stop() idempotency check', assertionError);
+      await runCleanupWithAssertionContext(
+        () => component.stop(),
+        'final stop() after stop() idempotency check',
+        assertionError,
+      );
     }
   }
 
@@ -328,7 +336,10 @@ export class PlatformConformanceHarness {
           throw new Error(`Diagnostics must provide a stable non-empty code. Received message: ${issue.message}`);
         }
 
-        if (requiredFixHintSeverities.includes(issue.severity) && (!issue.fixHint || issue.fixHint.trim().length === 0)) {
+        if (
+          requiredFixHintSeverities.includes(issue.severity) &&
+          (!issue.fixHint || issue.fixHint.trim().length === 0)
+        ) {
           throw new Error(
             `Diagnostic ${issue.code} (${issue.severity}) must provide a fixHint. Message: ${issue.message}`,
           );
@@ -355,7 +366,11 @@ export class PlatformConformanceHarness {
     } catch (error) {
       assertionError = error;
     } finally {
-      await runCleanupWithAssertionContext(() => component.stop(), 'stop() after stable diagnostics check', assertionError);
+      await runCleanupWithAssertionContext(
+        () => component.stop(),
+        'stop() after stable diagnostics check',
+        assertionError,
+      );
     }
   }
 
@@ -379,7 +394,11 @@ export class PlatformConformanceHarness {
     } catch (error) {
       assertionError = error;
     } finally {
-      await runCleanupWithAssertionContext(() => component.stop(), 'stop() after snapshot sanitization check', assertionError);
+      await runCleanupWithAssertionContext(
+        () => component.stop(),
+        'stop() after snapshot sanitization check',
+        assertionError,
+      );
     }
   }
 

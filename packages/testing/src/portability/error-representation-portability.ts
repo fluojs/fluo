@@ -15,9 +15,7 @@ type NetworkApp = {
 
 type NetworkHarnessOptions<TBootstrapOptions extends object, TApp extends NetworkApp> = {
   readonly bootstrap: (rootModule: ModuleType, options: TBootstrapOptions) => Promise<TApp>;
-  readonly createBootstrapOptions: (
-    options: NetworkHttpErrorRepresentationBootstrapOptions,
-  ) => TBootstrapOptions;
+  readonly createBootstrapOptions: (options: NetworkHttpErrorRepresentationBootstrapOptions) => TBootstrapOptions;
   readonly name: string;
 };
 
@@ -28,9 +26,7 @@ type WebApp = {
 
 type WebHarnessOptions<TBootstrapOptions extends object, TApp extends WebApp> = {
   readonly bootstrap: (rootModule: ModuleType, options: TBootstrapOptions) => Promise<TApp>;
-  readonly createBootstrapOptions: (
-    options: WebHttpErrorRepresentationBootstrapOptions,
-  ) => TBootstrapOptions;
+  readonly createBootstrapOptions: (options: WebHttpErrorRepresentationBootstrapOptions) => TBootstrapOptions;
   readonly name: string;
 };
 
@@ -54,10 +50,12 @@ type ListenTarget = { readonly url: string };
 type AdapterWithListenTarget = { getListenTarget(): ListenTarget };
 
 function hasListenTarget(value: unknown): value is AdapterWithListenTarget {
-  return typeof value === 'object'
-    && value !== null
-    && 'getListenTarget' in value
-    && typeof value.getListenTarget === 'function';
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    'getListenTarget' in value &&
+    typeof value.getListenTarget === 'function'
+  );
 }
 
 function resolveListeningUrl(app: NetworkApp, name: string): string {
@@ -68,7 +66,11 @@ function resolveListeningUrl(app: NetworkApp, name: string): string {
   return adapter.getListenTarget().url;
 }
 
-async function closeAfterAssertion(app: NetworkApp | WebApp, name: string, assertion: () => Promise<void>): Promise<void> {
+async function closeAfterAssertion(
+  app: NetworkApp | WebApp,
+  name: string,
+  assertion: () => Promise<void>,
+): Promise<void> {
   let assertionError: unknown;
   try {
     await assertion();
@@ -118,7 +120,10 @@ export async function assertNetworkHttpErrorRepresentationPortability<
       head: await fetch(`${baseUrl}/error-representations/head`, { headers: { accept: 'text/html' }, method: 'HEAD' }),
       html: await fetch(`${baseUrl}/not-registered`, { headers: { accept: 'text/html' } }),
       json: await fetch(`${baseUrl}/error-representations/json`, { headers: { accept: 'application/json' } }),
-      jsonHead: await fetch(`${baseUrl}/error-representations/head`, { headers: { accept: 'application/json' }, method: 'HEAD' }),
+      jsonHead: await fetch(`${baseUrl}/error-representations/head`, {
+        headers: { accept: 'application/json' },
+        method: 'HEAD',
+      }),
       plain: await fetch(`${baseUrl}/error-representations/plain-head`),
       plainHead: await fetch(`${baseUrl}/error-representations/plain-head`, { method: 'HEAD' }),
       success: await fetch(`${baseUrl}/error-representations/success-head`),
@@ -140,10 +145,7 @@ export async function assertNetworkHttpErrorRepresentationPortability<
   await closeAfterAssertion(providerlessApp, options.name, async () => {
     await providerlessApp.listen();
     const baseUrl = resolveListeningUrl(providerlessApp, options.name);
-    await assertProviderlessHeadResponse(
-      options.name,
-      await fetch(`${baseUrl}/not-registered`, { method: 'HEAD' }),
-    );
+    await assertProviderlessHeadResponse(options.name, await fetch(`${baseUrl}/not-registered`, { method: 'HEAD' }));
   });
 }
 
@@ -163,10 +165,11 @@ export async function assertWebHttpErrorRepresentationPortability<
   );
 
   await closeAfterAssertion(app, options.name, async () => {
-    const request = (path: string, accept: string, method = 'GET') => new Request(`https://runtime.test${path}`, {
-      headers: { accept },
-      method,
-    });
+    const request = (path: string, accept: string, method = 'GET') =>
+      new Request(`https://runtime.test${path}`, {
+        headers: { accept },
+        method,
+      });
     await assertRepresentationResponses(options.name, {
       binary: await app.dispatch(request('/error-representations/binary-head', '*/*')),
       binaryHead: await app.dispatch(request('/error-representations/binary-head', '*/*', 'HEAD')),

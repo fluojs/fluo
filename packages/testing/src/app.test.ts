@@ -69,7 +69,10 @@ describe('Test.createApp', () => {
 
       expect(response.status).toBe(200);
       expect(response.body).toEqual(principal);
-      expect(observations).toEqual([['first', principal], ['second', principal]]);
+      expect(observations).toEqual([
+        ['first', principal],
+        ['second', principal],
+      ]);
     });
     expect(close).toHaveBeenCalledTimes(1);
   });

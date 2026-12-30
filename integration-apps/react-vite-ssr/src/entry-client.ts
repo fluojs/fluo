@@ -14,9 +14,10 @@ const stylesheets = [...document.querySelectorAll<HTMLLinkElement>('link[data-vi
 const navigationModules: ReactNavigationModules = import.meta.glob<{
   readonly default: (props: Record<string, unknown>) => ReactNode;
 }>('./navigation-*.ts');
-const activeModules = import.meta.env.MODE === 'reliability'
-  ? (await import('./import-control')).controlledImports(navigationModules)
-  : navigationModules;
+const activeModules =
+  import.meta.env.MODE === 'reliability'
+    ? (await import('./import-control')).controlledImports(navigationModules)
+    : navigationModules;
 const adminPage = document.documentElement.dataset.adminPage;
 const isAdminPage = adminPage === 'qr' || adminPage === 'songs';
 const initialJson = document.getElementById('fluo-initial-page')?.textContent;
@@ -32,9 +33,11 @@ if (!initial.ok) {
 hydrateRoot(
   document,
   createElement(ProductDocument, {
-    ...(initial.payload.destination.module !== './navigation-catalog.ts' ? {} : {
-      catalog: reactPageModules['./navigation-catalog.ts'].decodeProps(initial.payload.destination.props),
-    }),
+    ...(initial.payload.destination.module !== './navigation-catalog.ts'
+      ? {}
+      : {
+          catalog: reactPageModules['./navigation-catalog.ts'].decodeProps(initial.payload.destination.props),
+        }),
     adminPage: isAdminPage ? adminPage : undefined,
     preview: document.documentElement.dataset.preview === 'true',
     productName: document.documentElement.dataset.productName ?? '',

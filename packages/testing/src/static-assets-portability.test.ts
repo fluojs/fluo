@@ -2,15 +2,10 @@ import * as FixtureRuntime from '@fluojs/runtime';
 import * as FixtureExpressPlatform from '@fluojs/platform-express';
 import * as FixtureNodePlatform from '@fluojs/platform-nodejs';
 import * as FixtureFastifyPlatform from '@fluojs/platform-fastify';
-import {
-  createStaticAssetsMiddleware,
-  type StaticAssetSource,
-} from '@fluojs/http';
+import { createStaticAssetsMiddleware, type StaticAssetSource } from '@fluojs/http';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-
-
 
 import { defineModule, type Application, type ModuleType } from '@fluojs/runtime';
 import { createNodeFileSystemAssetSource } from '@fluojs/platform-nodejs';
@@ -42,12 +37,13 @@ function createAssetSource(): StaticAssetSource {
       return {
         contentType: 'application/javascript',
         size: bytes.byteLength,
-        source: () => new ReadableStream<Uint8Array>({
-          start(controller) {
-            controller.enqueue(bytes);
-            controller.close();
-          },
-        }),
+        source: () =>
+          new ReadableStream<Uint8Array>({
+            start(controller) {
+              controller.enqueue(bytes);
+              controller.close();
+            },
+          }),
         validators: {
           etag: { opaqueValue: 'asset-v1', strength: 'strong' },
           lastModified: new Date('2026-01-01T00:00:00Z'),
@@ -61,10 +57,10 @@ function getListeningUrl(app: Application): string {
   const adapter = Reflect.get(app, 'adapter');
 
   if (
-    typeof adapter !== 'object'
-    || adapter === null
-    || !('getListenTarget' in adapter)
-    || typeof adapter.getListenTarget !== 'function'
+    typeof adapter !== 'object' ||
+    adapter === null ||
+    !('getListenTarget' in adapter) ||
+    typeof adapter.getListenTarget !== 'function'
   ) {
     throw new Error('Static asset portability test did not receive a listener target.');
   }
@@ -85,11 +81,13 @@ async function assertStaticAssetsOverRealListener(
   const app = await bootstrap(StaticAssetsModule, {
     compression: true,
     cors: false,
-    middleware: [createStaticAssetsMiddleware({
-      cacheControl: 'public, max-age=300',
-      prefix: '/assets',
-      source: createAssetSource(),
-    })],
+    middleware: [
+      createStaticAssetsMiddleware({
+        cacheControl: 'public, max-age=300',
+        prefix: '/assets',
+        source: createAssetSource(),
+      }),
+    ],
     port: 0,
   });
 
@@ -138,17 +136,22 @@ async function assertStaticAssetsOverRealListener(
 describe('static asset real-listener portability', () => {
   it('serves a shipped Node filesystem source through GET, HEAD, 304, range, precompression, and missing paths', async () => {
     const root = await mkdtemp(join(tmpdir(), 'fluo-static-listener-'));
-    await writeFile(join(root, 'app.js'), Uint8Array.from({ length: 64 }, (_, index) => index));
+    await writeFile(
+      join(root, 'app.js'),
+      Uint8Array.from({ length: 64 }, (_, index) => index),
+    );
     await writeFile(join(root, 'app.js.br'), Uint8Array.from([1, 2, 3, 4]));
     await writeFile(join(root, '.well-known.js'), Uint8Array.from([7]));
     const app = await createNodeTestApplication(StaticAssetsModule, {
       compression: true,
       cors: false,
-      middleware: [createStaticAssetsMiddleware({
-        dotfiles: 'allow',
-        prefix: '/assets',
-        source: createNodeFileSystemAssetSource({ precompressed: true, root }),
-      })],
+      middleware: [
+        createStaticAssetsMiddleware({
+          dotfiles: 'allow',
+          prefix: '/assets',
+          source: createNodeFileSystemAssetSource({ precompressed: true, root }),
+        }),
+      ],
       port: 0,
     });
 
@@ -223,33 +226,36 @@ describe('static asset real-listener portability', () => {
   });
 
   it('keeps streamed static GET, HEAD, 304, and range bytes untouched by Fastify compression-compatible hooks', async () => {
-    await assertStaticAssetsOverRealListener(async (rootModule, options) =>
-      await createFastifyTestApplication(rootModule, {
-        ...options,
-        configureFastify(app) {
-          app.decorateReply('compress', () => {
-            throw new Error('Static responses must not call an adapter-specific compression API.');
-          });
-          app.addHook('onSend', async (_request, reply, payload) => {
-            const cacheControl = reply.getHeader('cache-control');
-            const value = Array.isArray(cacheControl) ? cacheControl.join(', ') : String(cacheControl ?? '');
+    await assertStaticAssetsOverRealListener(
+      async (rootModule, options) =>
+        await createFastifyTestApplication(rootModule, {
+          ...options,
+          configureFastify(app) {
+            app.decorateReply('compress', () => {
+              throw new Error('Static responses must not call an adapter-specific compression API.');
+            });
+            app.addHook('onSend', async (_request, reply, payload) => {
+              const cacheControl = reply.getHeader('cache-control');
+              const value = Array.isArray(cacheControl) ? cacheControl.join(', ') : String(cacheControl ?? '');
 
-            if (/\bno-transform\b/i.test(value)) {
-              return payload;
-            }
+              if (/\bno-transform\b/i.test(value)) {
+                return payload;
+              }
 
-            return 'transformed-by-compression';
-          });
-        },
-      }),
-    true);
+              return 'transformed-by-compression';
+            });
+          },
+        }),
+      true,
+    );
   });
 });
 
 // Test-local setup uses only public APIs and remains outside shipped artifacts.
-type ExpressTestApplicationOptions = Omit<FixtureRuntime.CreateApplicationOptions, 'adapter'> & FixtureExpressPlatform.ExpressAdapterOptions & {
-  shutdownSignals?: false | readonly FixtureNodePlatform.NodeShutdownSignal[];
-};
+type ExpressTestApplicationOptions = Omit<FixtureRuntime.CreateApplicationOptions, 'adapter'> &
+  FixtureExpressPlatform.ExpressAdapterOptions & {
+    shutdownSignals?: false | readonly FixtureNodePlatform.NodeShutdownSignal[];
+  };
 
 function createExpressTestApplication(
   rootModule: FixtureRuntime.ModuleType,
@@ -262,9 +268,10 @@ function createExpressTestApplication(
   });
 }
 
-type FastifyTestApplicationOptions = Omit<FixtureRuntime.CreateApplicationOptions, 'adapter'> & FixtureFastifyPlatform.FastifyAdapterOptions & {
-  shutdownSignals?: false | readonly FixtureNodePlatform.NodeShutdownSignal[];
-};
+type FastifyTestApplicationOptions = Omit<FixtureRuntime.CreateApplicationOptions, 'adapter'> &
+  FixtureFastifyPlatform.FastifyAdapterOptions & {
+    shutdownSignals?: false | readonly FixtureNodePlatform.NodeShutdownSignal[];
+  };
 
 function createFastifyTestApplication(
   rootModule: FixtureRuntime.ModuleType,
@@ -277,14 +284,12 @@ function createFastifyTestApplication(
   });
 }
 
-type NodeTestApplicationOptions = Omit<FixtureRuntime.CreateApplicationOptions, 'adapter'> & FixtureNodePlatform.NodeHttpAdapterOptions & {
-  shutdownSignals?: false | readonly FixtureNodePlatform.NodeShutdownSignal[];
-};
+type NodeTestApplicationOptions = Omit<FixtureRuntime.CreateApplicationOptions, 'adapter'> &
+  FixtureNodePlatform.NodeHttpAdapterOptions & {
+    shutdownSignals?: false | readonly FixtureNodePlatform.NodeShutdownSignal[];
+  };
 
-function createNodeTestApplication(
-  rootModule: FixtureRuntime.ModuleType,
-  options: NodeTestApplicationOptions = {},
-) {
+function createNodeTestApplication(rootModule: FixtureRuntime.ModuleType, options: NodeTestApplicationOptions = {}) {
   return FixtureRuntime.FluoFactory.create(rootModule, {
     ...options,
     adapter: FixtureNodePlatform.NodeHttpApplicationAdapter.create(options),

@@ -87,22 +87,14 @@ function normalizePrincipal(principal?: TestPrincipal): Principal | undefined {
     return undefined;
   }
 
-  const {
-    subject,
-    issuer,
-    audience,
-    roles,
-    scopes,
-    claims: principalClaims,
-    ...additionalClaims
-  } = principal;
+  const { subject, issuer, audience, roles, scopes, claims: principalClaims, ...additionalClaims } = principal;
 
   const subjectValue =
     typeof subject === 'string'
       ? subject
       : typeof (additionalClaims as { id?: unknown }).id === 'string'
-      ? String((additionalClaims as { id?: unknown }).id)
-      : 'test';
+        ? String((additionalClaims as { id?: unknown }).id)
+        : 'test';
 
   const normalizedClaims: NormalizedTestPrincipal = {
     subject: subjectValue,
@@ -238,10 +230,7 @@ function buildFrameworkRequest(req: TestRequestWithOptions): FrameworkTestReques
 function buildFrameworkResponse(): { response: MutableFrameworkResponse; result: TestResponse } {
   const result: TestResponse = { status: 200, body: undefined, headers: {} };
 
-  const mergeHeaderValue = (
-    current: string | string[] | undefined,
-    incoming: string | string[],
-  ): string | string[] => {
+  const mergeHeaderValue = (current: string | string[] | undefined, incoming: string | string[]): string | string[] => {
     const nextValues = Array.isArray(incoming) ? incoming : [incoming];
 
     if (current === undefined) {

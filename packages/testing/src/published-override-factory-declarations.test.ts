@@ -10,26 +10,24 @@ const consumerFixturePath = resolve(packageRootPath, 'src/override-factory-consu
 
 describe('@fluojs/testing published override factory declarations', () => {
   it('accepts typed injected factories against published declarations', () => {
-    consume(
-      () => {
-        const program = ts.createProgram([consumerFixturePath], {
-          baseUrl: packageRootPath,
-          ignoreDeprecations: '6.0',
-          module: ts.ModuleKind.NodeNext,
-          moduleResolution: ts.ModuleResolutionKind.NodeNext,
-          noEmit: true,
-          paths: {
-            '@fluojs/testing': ['dist/index.d.ts'],
-          },
-          strict: true,
-          target: ts.ScriptTarget.ESNext,
-        });
-        const diagnostics = ts.getPreEmitDiagnostics(program);
+    consume(() => {
+      const program = ts.createProgram([consumerFixturePath], {
+        baseUrl: packageRootPath,
+        ignoreDeprecations: '6.0',
+        module: ts.ModuleKind.NodeNext,
+        moduleResolution: ts.ModuleResolutionKind.NodeNext,
+        noEmit: true,
+        paths: {
+          '@fluojs/testing': ['dist/index.d.ts'],
+        },
+        strict: true,
+        target: ts.ScriptTarget.ESNext,
+      });
+      const diagnostics = ts.getPreEmitDiagnostics(program);
 
-        expect(diagnostics.map((diagnostic) =>
-          ts.flattenDiagnosticMessageText(diagnostic.messageText, '\n'),
-        )).toEqual([]);
-      },
-    );
+      expect(diagnostics.map((diagnostic) => ts.flattenDiagnosticMessageText(diagnostic.messageText, '\n'))).toEqual(
+        [],
+      );
+    });
   }, 330_000);
 });
