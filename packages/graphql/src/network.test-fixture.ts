@@ -34,11 +34,15 @@ export async function drainNetworkResources(cleanups: Cleanup[], failures: unkno
  * @param operation Test body that registers releases as it acquires resources.
  * @returns Completion of the body and every registered release.
  */
-export async function withNetworkCleanup(operation: (defer: (cleanup: Cleanup) => void) => Promise<void>): Promise<void> {
+export async function withNetworkCleanup(
+  operation: (defer: (cleanup: Cleanup) => void) => Promise<void>,
+): Promise<void> {
   const cleanups: Cleanup[] = [];
   const failures: unknown[] = [];
   try {
-    await operation((cleanup) => { cleanups.push(cleanup); });
+    await operation((cleanup) => {
+      cleanups.push(cleanup);
+    });
   } catch (error) {
     failures.push(error);
   }
@@ -248,14 +252,11 @@ export function createGraphqlNetworkFixture(): {
   return {
     async bootstrapNodeApplication(rootModule, options): Promise<GraphqlTestApplication> {
       const token = options?.port;
-      const app = await createNodeTestApplication(
-        rootModule,
-        {
-          ...options,
-          host: options?.host ?? '127.0.0.1',
-          ...(token !== undefined && applications.has(token) ? { port: 0 } : {}),
-        },
-      );
+      const app = await createNodeTestApplication(rootModule, {
+        ...options,
+        host: options?.host ?? '127.0.0.1',
+        ...(token !== undefined && applications.has(token) ? { port: 0 } : {}),
+      });
 
       if (token !== undefined && applications.has(token)) {
         applications.set(token, app);
@@ -288,9 +289,7 @@ export function createGraphqlNetworkFixture(): {
 export async function closeGraphqlTestApplications<T extends Closeable>(
   applications: Map<number, T | undefined>,
 ): Promise<void> {
-  const owners = Array.from(applications.entries()).filter(
-    (entry): entry is [number, T] => entry[1] !== undefined,
-  );
+  const owners = Array.from(applications.entries()).filter((entry): entry is [number, T] => entry[1] !== undefined);
   const results = await Promise.allSettled(owners.map(async ([, app]) => await app.close()));
   const errors: unknown[] = [];
 

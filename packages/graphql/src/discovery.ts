@@ -47,10 +47,7 @@ function createEffectiveContainer(compiledModules: readonly CompiledModule[]): C
   return container;
 }
 
-function discoveryCandidates(
-  compiledModules: readonly CompiledModule[],
-  container: Container,
-): DiscoveryCandidate[] {
+function discoveryCandidates(compiledModules: readonly CompiledModule[], container: Container): DiscoveryCandidate[] {
   const candidates: DiscoveryCandidate[] = [];
   const moduleNameByToken = new Map<Token, string>();
 
@@ -150,12 +147,16 @@ export function discoverResolverDescriptors(
     descriptors.push({
       handlers: getResolverHandlerMetadataEntries(candidate.targetType.prototype).map((entry) => {
         const inputClass = entry.metadata.inputClass;
-        const argFields = inputClass === undefined
-          ? []
-          : getArgFieldMetadataEntries(inputClass.prototype).map(({ metadata, propertyKey }) =>
-              typeof propertyKey === 'symbol' ? { ...metadata, propertyKey } : metadata,
-            );
-        const parameterBindings = getFieldResolverParameterMetadataEntries(candidate.targetType.prototype, entry.propertyKey);
+        const argFields =
+          inputClass === undefined
+            ? []
+            : getArgFieldMetadataEntries(inputClass.prototype).map(({ metadata, propertyKey }) =>
+                typeof propertyKey === 'symbol' ? { ...metadata, propertyKey } : metadata,
+              );
+        const parameterBindings = getFieldResolverParameterMetadataEntries(
+          candidate.targetType.prototype,
+          entry.propertyKey,
+        );
 
         if (entry.metadata.type !== 'field' && parameterBindings.length > 0) {
           throw new Error(
@@ -164,13 +165,21 @@ export function discoverResolverDescriptors(
           );
         }
 
-        if (entry.metadata.type === 'field' && inputClass !== undefined && !parameterBindings.some((binding) => binding.kind === 'input')) {
+        if (
+          entry.metadata.type === 'field' &&
+          inputClass !== undefined &&
+          !parameterBindings.some((binding) => binding.kind === 'input')
+        ) {
           throw new Error(
             `@FieldResolver({ input }) requires @Args() on ${candidate.targetType.name}.${methodKeyToName(entry.propertyKey)}.`,
           );
         }
 
-        if (entry.metadata.type === 'field' && inputClass === undefined && parameterBindings.some((binding) => binding.kind === 'input')) {
+        if (
+          entry.metadata.type === 'field' &&
+          inputClass === undefined &&
+          parameterBindings.some((binding) => binding.kind === 'input')
+        ) {
           throw new Error(
             `@Args() requires @FieldResolver({ input }) on ${candidate.targetType.name}.${methodKeyToName(entry.propertyKey)}.`,
           );

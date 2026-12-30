@@ -14,7 +14,9 @@ describe('GraphQL SSE lifecycle', () => {
   it('finalizes the AsyncIterable and destroys its request scope once when the client aborts', async () => {
     // Given
     let notifyDestroyed: (() => void) | undefined;
-    const destroyed = new Promise<void>((resolve) => { notifyDestroyed = resolve; });
+    const destroyed = new Promise<void>((resolve) => {
+      notifyDestroyed = resolve;
+    });
     let iteratorFinalizations = 0;
     let iteratorReturns = 0;
     let providerTeardowns = 0;
@@ -102,9 +104,13 @@ describe('GraphQL SSE lifecycle', () => {
         if (requestSignal.aborted) {
           requestAbortObserved = true;
         } else {
-          requestSignal.addEventListener('abort', () => {
-            requestAbortObserved = true;
-          }, { once: true });
+          requestSignal.addEventListener(
+            'abort',
+            () => {
+              requestAbortObserved = true;
+            },
+            { once: true },
+          );
         }
 
         activeIterator = new BlockingSseIterator();
@@ -149,7 +155,7 @@ describe('GraphQL SSE lifecycle', () => {
       defer(() => activeIterator?.release());
       defer(() => reader?.releaseLock());
       defer(() => clientController.abort());
-      defer(() => clientController.signal.aborted ? undefined : reader?.cancel());
+      defer(() => (clientController.signal.aborted ? undefined : reader?.cancel()));
       await app.listen();
 
       const server = adapter.getServer?.();

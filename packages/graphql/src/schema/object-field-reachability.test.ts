@@ -36,7 +36,8 @@ const deps = {
   GraphQLString,
   GraphQLUnionType,
   buildSchema,
-  createGraphQLError: (message: string, options: { extensions?: Record<string, unknown> }) => new GraphQLError(message, options),
+  createGraphQLError: (message: string, options: { extensions?: Record<string, unknown> }) =>
+    new GraphQLError(message, options),
 };
 
 function makeRootDescriptor(outputType: GraphqlRootOutputType): ResolverDescriptor {
@@ -99,10 +100,7 @@ describe('GraphQL object field resolver reachability', () => {
 
     // When / Then: schema creation fails before any GraphQL operation runs.
     expect(() =>
-      createCodeFirstSchema(deps, container, [
-        rootDescriptor,
-        { ...fieldDescriptor, typeName: unreachableType.name },
-      ]),
+      createCodeFirstSchema(deps, container, [rootDescriptor, { ...fieldDescriptor, typeName: unreachableType.name }]),
     ).toThrow(/"UnreachableLabelTarget" is not reachable/);
 
     // When / Then: changing only the target binds the registered resolver.

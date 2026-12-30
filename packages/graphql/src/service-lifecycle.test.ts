@@ -37,9 +37,12 @@ function getLifecycleMethod(service: GraphqlLifecycleService, name: string): Fun
 async function awaitSignal(signal: Promise<void>, description: string): Promise<void> {
   let timeout: ReturnType<typeof setTimeout> | undefined;
   try {
-    await Promise.race([signal, new Promise<never>((_resolve, reject) => {
-      timeout = setTimeout(() => reject(new Error(`Timed out waiting for ${description}.`)), 1_000);
-    })]);
+    await Promise.race([
+      signal,
+      new Promise<never>((_resolve, reject) => {
+        timeout = setTimeout(() => reject(new Error(`Timed out waiting for ${description}.`)), 1_000);
+      }),
+    ]);
   } finally {
     clearTimeout(timeout);
   }
@@ -54,7 +57,8 @@ describe('GraphqlLifecycleService cleanup ownership', () => {
   it('retries a failed disposal after a completed HTTP middleware operation', async () => {
     const runtimeContainer = new Container();
     const operationContainer = runtimeContainer.createRequestScope();
-    const dispose = vi.spyOn(operationContainer, 'dispose')
+    const dispose = vi
+      .spyOn(operationContainer, 'dispose')
       .mockRejectedValueOnce(new Error('first HTTP disposal fails'))
       .mockResolvedValueOnce(undefined);
     vi.spyOn(runtimeContainer, 'createRequestScope').mockReturnValue(operationContainer);
@@ -81,11 +85,14 @@ describe('GraphqlLifecycleService cleanup ownership', () => {
     const next = vi.fn(async () => {});
     try {
       await service.onApplicationBootstrap();
-      await service.handle({
-        request,
-        response,
-        requestContext: { container: runtimeContainer, metadata: {}, request, response },
-      }, next);
+      await service.handle(
+        {
+          request,
+          response,
+          requestContext: { container: runtimeContainer, metadata: {}, request, response },
+        },
+        next,
+      );
       expect(next).not.toHaveBeenCalled();
       expect(response.setStatus).toHaveBeenCalledWith(200);
       expect(response.send).toHaveBeenCalledTimes(1);
@@ -110,21 +117,37 @@ describe('GraphqlLifecycleService cleanup ownership', () => {
       dispose: async () => {},
     }));
     vi.doMock('./node/graphql-websocket-transport.js', () => ({ createNodeGraphqlWebSocketTransport: register }));
-    const service = createService({
-      schema: buildSchema('type Query { ping: String }'),
-      subscriptions: { websocket: { enabled: true } },
-      context: () => { throw contextError; },
-    }, runtimeContainer);
+    const service = createService(
+      {
+        schema: buildSchema('type Query { ping: String }'),
+        subscriptions: { websocket: { enabled: true } },
+        context: () => {
+          throw contextError;
+        },
+      },
+      runtimeContainer,
+    );
     try {
       await service.onApplicationBootstrap();
       expect(register).toHaveBeenCalledTimes(1);
       const [options] = register.mock.calls[0];
-      await expect(options.onSubscribe({
-        operationId: 'context-failure',
-        payload: { query: 'subscription { ping }' },
-        request: { cookies: {}, headers: {}, method: 'GET', params: {}, path: '/graphql', query: {}, raw: {}, url: '/graphql' },
-        socket: {},
-      })).rejects.toBe(contextError);
+      await expect(
+        options.onSubscribe({
+          operationId: 'context-failure',
+          payload: { query: 'subscription { ping }' },
+          request: {
+            cookies: {},
+            headers: {},
+            method: 'GET',
+            params: {},
+            path: '/graphql',
+            query: {},
+            raw: {},
+            url: '/graphql',
+          },
+          socket: {},
+        }),
+      ).rejects.toBe(contextError);
       expect(dispose).toHaveBeenCalledOnce();
     } finally {
       await service.onApplicationShutdown();
@@ -135,7 +158,8 @@ describe('GraphqlLifecycleService cleanup ownership', () => {
   it('retries failed HTTP operation cleanup during a later shutdown', async () => {
     const runtimeContainer = new Container();
     const operationContainer = runtimeContainer.createRequestScope();
-    const dispose = vi.spyOn(operationContainer, 'dispose')
+    const dispose = vi
+      .spyOn(operationContainer, 'dispose')
       .mockRejectedValueOnce(new Error('first HTTP disposal fails'))
       .mockResolvedValueOnce(undefined);
     vi.spyOn(runtimeContainer, 'createRequestScope').mockReturnValue(operationContainer);
@@ -194,7 +218,8 @@ describe('GraphqlLifecycleService cleanup ownership', () => {
   });
 
   it('retains a failed websocket transport for shutdown retry and reports the failure', async () => {
-    const dispose = vi.fn()
+    const dispose = vi
+      .fn()
       .mockRejectedValueOnce(new Error('first websocket transport disposal fails'))
       .mockResolvedValueOnce(undefined);
     const service = createService({}, new Container());
@@ -235,8 +260,12 @@ describe('GraphqlLifecycleService cleanup ownership', () => {
     // When
     const firstCleanup = scopes.disposeAll(socket);
     const firstSettlement = firstCleanup.then(
-      () => { events.push('first:complete'); },
-      () => { events.push('first:rejected'); },
+      () => {
+        events.push('first:complete');
+      },
+      () => {
+        events.push('first:rejected');
+      },
     );
     let secondCleanup: Promise<void> | undefined;
     let secondSettlement: Promise<void> | undefined;
@@ -244,8 +273,12 @@ describe('GraphqlLifecycleService cleanup ownership', () => {
       await awaitSignal(disposalStarted, 'websocket retry disposal to enter');
       secondCleanup = scopes.disposeAll(socket);
       secondSettlement = secondCleanup.then(
-        () => { events.push('second:complete'); },
-        () => { events.push('second:rejected'); },
+        () => {
+          events.push('second:complete');
+        },
+        () => {
+          events.push('second:rejected');
+        },
       );
       expect(dispose).toHaveBeenCalledTimes(2);
       // Allow independent cleanup continuations to settle before opening the disposal gate.
@@ -273,7 +306,8 @@ describe('GraphqlLifecycleService cleanup ownership', () => {
     const runtimeContainer = new Container();
     const operationContainer = runtimeContainer.createRequestScope();
     vi.spyOn(runtimeContainer, 'createRequestScope').mockReturnValue(operationContainer);
-    const dispose = vi.spyOn(operationContainer, 'dispose')
+    const dispose = vi
+      .spyOn(operationContainer, 'dispose')
       .mockRejectedValueOnce(cleanupError)
       .mockResolvedValueOnce(undefined);
     const service = createService({}, runtimeContainer);
@@ -288,9 +322,10 @@ describe('GraphqlLifecycleService cleanup ownership', () => {
     });
 
     // When
-    await expect(service.onApplicationShutdown()).rejects.toSatisfy((error: unknown) => (
-      error instanceof AggregateError && error.errors.length === 1 && error.errors[0] === cleanupError
-    ));
+    await expect(service.onApplicationShutdown()).rejects.toSatisfy(
+      (error: unknown) =>
+        error instanceof AggregateError && error.errors.length === 1 && error.errors[0] === cleanupError,
+    );
 
     // Then
     expect(dispose).toHaveBeenCalledOnce();

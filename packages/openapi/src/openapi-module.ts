@@ -1,4 +1,10 @@
-import { type AsyncModuleOptions, type Constructor, Inject, type InjectionToken, type MaybePromise } from '@fluojs/core';
+import {
+  type AsyncModuleOptions,
+  type Constructor,
+  Inject,
+  type InjectionToken,
+  type MaybePromise,
+} from '@fluojs/core';
 import {
   Controller,
   Get,
@@ -16,11 +22,7 @@ import {
   type OpenApiSecuritySchemeObject,
 } from './schema-builder.js';
 import { cloneSnapshotValue, createFrozenSnapshot } from './snapshot.js';
-import {
-  createSwaggerUiHtml,
-  type OpenApiSwaggerUiAssetsOptions,
-  resolveSwaggerUiAssets,
-} from './swagger-ui.js';
+import { createSwaggerUiHtml, type OpenApiSwaggerUiAssetsOptions, resolveSwaggerUiAssets } from './swagger-ui.js';
 
 const DEFAULT_DOCUMENT_PATH = '/openapi.json';
 const DEFAULT_UI_PATH = '/docs';
@@ -69,9 +71,8 @@ export interface OpenApiModuleOptions extends OpenApiRouteOptions {
  * `documentPath` and `uiPath` belong to the outer registration because HTTP
  * routes are compiled before the injected options factory resolves.
  */
-export type OpenApiAsyncModuleOptions = AsyncModuleOptions<
-  Omit<OpenApiModuleOptions, keyof OpenApiRouteOptions>
-> & OpenApiRouteOptions;
+export type OpenApiAsyncModuleOptions = AsyncModuleOptions<Omit<OpenApiModuleOptions, keyof OpenApiRouteOptions>> &
+  OpenApiRouteOptions;
 
 type ResolvedOpenApiRouteOptions = Required<OpenApiRouteOptions>;
 
@@ -104,26 +105,28 @@ function snapshotOpenApiModuleOptions(options: OpenApiModuleOptions): OpenApiMod
   return createFrozenSnapshot({
     defaultErrorResponsesPolicy: options.defaultErrorResponsesPolicy,
     // Select document data before recursive cloning: HTTP owns execution objects.
-    descriptors: options.descriptors?.map((descriptor): HandlerDescriptor => ({
-      controllerToken: descriptor.controllerToken,
-      metadata: {
-        controllerPath: descriptor.metadata.controllerPath,
-        effectivePath: descriptor.metadata.effectivePath,
-        effectiveVersion: descriptor.metadata.effectiveVersion,
-        moduleMiddleware: [],
-        moduleType: descriptor.metadata.moduleType,
-        pathParams: [...descriptor.metadata.pathParams],
-        versionSelection: descriptor.metadata.versionSelection,
-      },
-      methodName: descriptor.methodName,
-      route: {
-        method: descriptor.route.method,
-        path: descriptor.route.path,
-        produces: descriptor.route.produces,
-        request: descriptor.route.request,
-        successStatus: descriptor.route.successStatus,
-      },
-    })),
+    descriptors: options.descriptors?.map(
+      (descriptor): HandlerDescriptor => ({
+        controllerToken: descriptor.controllerToken,
+        metadata: {
+          controllerPath: descriptor.metadata.controllerPath,
+          effectivePath: descriptor.metadata.effectivePath,
+          effectiveVersion: descriptor.metadata.effectiveVersion,
+          moduleMiddleware: [],
+          moduleType: descriptor.metadata.moduleType,
+          pathParams: [...descriptor.metadata.pathParams],
+          versionSelection: descriptor.metadata.versionSelection,
+        },
+        methodName: descriptor.methodName,
+        route: {
+          method: descriptor.route.method,
+          path: descriptor.route.path,
+          produces: descriptor.route.produces,
+          request: descriptor.route.request,
+          successStatus: descriptor.route.successStatus,
+        },
+      }),
+    ),
     documentPath: options.documentPath,
     documentTransform: options.documentTransform,
     extraModels: options.extraModels ? [...options.extraModels] : undefined,
@@ -182,10 +185,13 @@ export class OpenApiModule {
   static forRoot(options: OpenApiModuleOptions): ModuleType {
     const snapshot = snapshotOpenApiModuleOptions(options);
 
-    return this.createModule({
-      scope: 'singleton',
-      useValue: snapshot,
-    }, resolveOpenApiRouteOptions(snapshot));
+    return this.createModule(
+      {
+        scope: 'singleton',
+        useValue: snapshot,
+      },
+      resolveOpenApiRouteOptions(snapshot),
+    );
   }
 
   /**
@@ -210,14 +216,18 @@ export class OpenApiModule {
   static forRootAsync(options: OpenApiAsyncModuleOptions): ModuleType {
     const routes = resolveOpenApiRouteOptions(options);
 
-    return this.createModule({
-      inject: options.inject,
-      scope: 'singleton',
-      useFactory: async (...deps: unknown[]) => snapshotOpenApiModuleOptions({
-        ...await options.useFactory(...deps),
-        ...routes,
-      }),
-    }, routes);
+    return this.createModule(
+      {
+        inject: options.inject,
+        scope: 'singleton',
+        useFactory: async (...deps: unknown[]) =>
+          snapshotOpenApiModuleOptions({
+            ...(await options.useFactory(...deps)),
+            ...routes,
+          }),
+      },
+      routes,
+    );
   }
 
   private static createModule(
@@ -272,17 +282,19 @@ export class OpenApiModule {
               throw new Error('OpenApiModule options provider must resolve title and version.');
             }
 
-            return createFrozenSnapshot(OpenApiDocumentBuilder.build({
-              documentTransform: options.documentTransform,
-              defaultErrorResponsesPolicy: options.defaultErrorResponsesPolicy,
-              descriptors: options.descriptors,
-              extraModels: options.extraModels,
-              operationPathPrefix: options.operationPathPrefix,
-              securitySchemes: options.securitySchemes,
-              sources: options.sources,
-              title: options.title,
-              version: options.version,
-            }));
+            return createFrozenSnapshot(
+              OpenApiDocumentBuilder.build({
+                documentTransform: options.documentTransform,
+                defaultErrorResponsesPolicy: options.defaultErrorResponsesPolicy,
+                descriptors: options.descriptors,
+                extraModels: options.extraModels,
+                operationPathPrefix: options.operationPathPrefix,
+                securitySchemes: options.securitySchemes,
+                sources: options.sources,
+                title: options.title,
+                version: options.version,
+              }),
+            );
           },
         },
       ],

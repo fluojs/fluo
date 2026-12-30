@@ -19,7 +19,10 @@ import type {
 type StandardMetadataBag = Record<PropertyKey, unknown>;
 type StandardClassDecoratorFn = (value: Function, context: ClassDecoratorContext) => void;
 type StandardMethodDecoratorFn = (value: Function, context: ClassMethodDecoratorContext) => void;
-type StandardFieldDecoratorFn = <This, Value>(value: undefined, context: ClassFieldDecoratorContext<This, Value>) => void;
+type StandardFieldDecoratorFn = <This, Value>(
+  value: undefined,
+  context: ClassFieldDecoratorContext<This, Value>,
+) => void;
 
 /**
  * Describes the resolver method options contract.
@@ -98,7 +101,11 @@ function defineStandardResolverMetadata(metadata: unknown, resolverMetadata: Res
   };
 }
 
-function defineStandardHandlerMetadata(metadata: unknown, propertyKey: string | symbol, handlerMetadata: ResolverHandlerMetadata): void {
+function defineStandardHandlerMetadata(
+  metadata: unknown,
+  propertyKey: string | symbol,
+  handlerMetadata: ResolverHandlerMetadata,
+): void {
   const bag = getStandardMetadataBag(metadata);
   const current = bag[handlerMetadataSymbol] as Map<string | symbol, ResolverHandlerMetadata> | undefined;
   const map = current ?? new Map<string | symbol, ResolverHandlerMetadata>();
@@ -139,7 +146,11 @@ function defineStandardFieldResolverParameterMetadata(
   bag[fieldResolverParameterMetadataSymbol] = methods;
 }
 
-function defineStandardArgFieldMetadata(metadata: unknown, propertyKey: string | symbol, argFieldMetadata: ArgFieldMetadata): void {
+function defineStandardArgFieldMetadata(
+  metadata: unknown,
+  propertyKey: string | symbol,
+  argFieldMetadata: ArgFieldMetadata,
+): void {
   const bag = getStandardMetadataBag(metadata);
   const current = bag[argMetadataSymbol] as Map<string | symbol, ArgFieldMetadata> | undefined;
   const map = current ?? new Map<string | symbol, ArgFieldMetadata>();
@@ -174,9 +185,7 @@ function createMethodDecorator(
   return decorator as MethodDecoratorLike;
 }
 
-function normalizeFieldResolverMetadata(
-  options: FieldResolverOptions | undefined,
-): ResolverHandlerMetadata {
+function normalizeFieldResolverMetadata(options: FieldResolverOptions | undefined): ResolverHandlerMetadata {
   if (options === undefined) {
     return { type: 'field' };
   }

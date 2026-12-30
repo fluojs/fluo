@@ -81,7 +81,9 @@ class ProductFieldResolver {
   }
 }
 
-async function startGraphqlApplication(rootModule: ModuleType): Promise<{ readonly app: Application; readonly origin: string }> {
+async function startGraphqlApplication(
+  rootModule: ModuleType,
+): Promise<{ readonly app: Application; readonly origin: string }> {
   const adapter = NodeHttpApplicationAdapter.create({ host: '127.0.0.1', port: 0, retryDelayMs: 0, retryLimit: 0 });
   const app = await FluoFactory.create(rootModule, { adapter });
   await app.listen();
@@ -143,10 +145,7 @@ describe('GraphQL object field resolver DTO inputs', () => {
 
       await expect(postGraphql(origin, '{ products { localizedLabel(locale: "ko", tags: []) } }')).resolves.toEqual({
         data: {
-          products: [
-            { localizedLabel: 'first:ko::ap-northeast-2' },
-            { localizedLabel: 'second:ko::ap-northeast-2' },
-          ],
+          products: [{ localizedLabel: 'first:ko::ap-northeast-2' }, { localizedLabel: 'second:ko::ap-northeast-2' }],
         },
       });
 
@@ -234,5 +233,4 @@ describe('GraphQL object field resolver DTO inputs', () => {
       return CollidingFieldResolver;
     }).toThrow(/parameter 0.*already bound/);
   });
-
 });

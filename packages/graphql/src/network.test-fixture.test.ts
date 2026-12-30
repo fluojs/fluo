@@ -9,14 +9,29 @@ describe('GraphQL network test fixture cleanup', () => {
     const close = new Error('app close failed');
     const controller = new AbortController();
 
-    const stream = new ReadableStream<Uint8Array>({ cancel: async () => { throw cancel; } });
-    const app = { close: async () => { throw close; } };
-    await expect(withSseCleanup(app, controller, async (acquire) => {
-      acquire(stream.getReader());
-      throw primary;
-    })).rejects.toSatisfy((error: unknown) =>
-      error instanceof AggregateError && error.errors.length === 3 &&
-      error.errors[0] === primary && error.errors[1] === cancel && error.errors[2] === close);
+    const stream = new ReadableStream<Uint8Array>({
+      cancel: async () => {
+        throw cancel;
+      },
+    });
+    const app = {
+      close: async () => {
+        throw close;
+      },
+    };
+    await expect(
+      withSseCleanup(app, controller, async (acquire) => {
+        acquire(stream.getReader());
+        throw primary;
+      }),
+    ).rejects.toSatisfy(
+      (error: unknown) =>
+        error instanceof AggregateError &&
+        error.errors.length === 3 &&
+        error.errors[0] === primary &&
+        error.errors[1] === cancel &&
+        error.errors[2] === close,
+    );
     expect(controller.signal.aborted).toBe(true);
     expect(stream.locked).toBe(false);
   });
@@ -26,14 +41,26 @@ describe('GraphQL network test fixture cleanup', () => {
     const clientFailure = new Error('client close failed');
     const released: string[] = [];
     const resources = [
-      () => { released.push('listener'); throw listenerFailure; },
-      async () => { released.push('transport'); },
-      async () => { released.push('first client'); throw clientFailure; },
+      () => {
+        released.push('listener');
+        throw listenerFailure;
+      },
+      async () => {
+        released.push('transport');
+      },
+      async () => {
+        released.push('first client');
+        throw clientFailure;
+      },
     ];
 
-    await expect(drainNetworkResources(resources)).rejects.toSatisfy((error: unknown) =>
-      error instanceof AggregateError && error.errors.length === 2 &&
-      error.errors[0] === clientFailure && error.errors[1] === listenerFailure);
+    await expect(drainNetworkResources(resources)).rejects.toSatisfy(
+      (error: unknown) =>
+        error instanceof AggregateError &&
+        error.errors.length === 2 &&
+        error.errors[0] === clientFailure &&
+        error.errors[1] === listenerFailure,
+    );
     await drainNetworkResources(resources);
     expect(released).toEqual(['first client', 'transport', 'listener']);
   });

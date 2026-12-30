@@ -8,7 +8,12 @@ import type {
   GraphQLError as GraphQLErrorType,
   subscribe as subscribeGraphql,
 } from 'graphql';
-import { type CompleteMessage, type Context as GraphqlWsServerContext, handleProtocols, type SubscribeMessage } from 'graphql-ws';
+import {
+  type CompleteMessage,
+  type Context as GraphqlWsServerContext,
+  handleProtocols,
+  type SubscribeMessage,
+} from 'graphql-ws';
 import { type Extra as GraphqlWsExtra, useServer } from 'graphql-ws/lib/use/ws';
 import { type WebSocket, WebSocketServer } from 'ws';
 
@@ -171,7 +176,10 @@ function rejectWebSocketUpgrade(socket: Duplex, statusCode: number, message: str
   socket.destroy();
 }
 
-function createUpgradeListener(websocketServer: WebSocketServer, limits: GraphqlNodeWebSocketLimits | undefined): NodeUpgradeListener {
+function createUpgradeListener(
+  websocketServer: WebSocketServer,
+  limits: GraphqlNodeWebSocketLimits | undefined,
+): NodeUpgradeListener {
   return (request, socket, head) => {
     const targetPath = new URL(request.url ?? '/', 'http://localhost').pathname;
 
@@ -180,11 +188,7 @@ function createUpgradeListener(websocketServer: WebSocketServer, limits: Graphql
     }
 
     if (limits && websocketServer.clients.size >= limits.maxConnections) {
-      rejectWebSocketUpgrade(
-        socket,
-        503,
-        'GraphQL websocket connection count exceeds the configured limit.',
-      );
+      rejectWebSocketUpgrade(socket, 503, 'GraphQL websocket connection count exceeds the configured limit.');
       return;
     }
 
@@ -274,66 +278,66 @@ export async function createNodeGraphqlWebSocketTransport(
   upgradeServer.on('upgrade', upgradeListener);
 
   const runDispose = async (): Promise<void> => {
-      const cleanupErrors: unknown[] = [];
+    const cleanupErrors: unknown[] = [];
 
-      drainDisconnectErrors(cleanupErrors);
+    drainDisconnectErrors(cleanupErrors);
 
-      websocketServer.off('connection', trackConnection);
-      upgradeServer.off('upgrade', upgradeListener);
+    websocketServer.off('connection', trackConnection);
+    upgradeServer.off('upgrade', upgradeListener);
 
-      for (const client of websocketServer.clients) {
-        client.terminate();
-      }
+    for (const client of websocketServer.clients) {
+      client.terminate();
+    }
 
-      while (pendingDisconnects.size > 0) {
-        const disconnectResults = await Promise.allSettled([...pendingDisconnects]);
+    while (pendingDisconnects.size > 0) {
+      const disconnectResults = await Promise.allSettled([...pendingDisconnects]);
 
-        for (const result of disconnectResults) {
-          if (result.status === 'rejected') {
-            collectCleanupError(cleanupErrors, result.reason);
-          }
+      for (const result of disconnectResults) {
+        if (result.status === 'rejected') {
+          collectCleanupError(cleanupErrors, result.reason);
         }
       }
+    }
 
-      drainDisconnectErrors(cleanupErrors);
+    drainDisconnectErrors(cleanupErrors);
 
-      if (!websocketDisposableDisposed) {
-        try {
-          await websocketDisposable.dispose();
-          websocketDisposableDisposed = true;
-        } catch (error) {
-          collectCleanupError(cleanupErrors, error);
+    if (!websocketDisposableDisposed) {
+      try {
+        await websocketDisposable.dispose();
+        websocketDisposableDisposed = true;
+      } catch (error) {
+        collectCleanupError(cleanupErrors, error);
+      }
+    }
+
+    if (!websocketServerClosed) {
+      try {
+        await closeWebSocketServer(websocketServer);
+        websocketServerClosed = true;
+      } catch (error) {
+        collectCleanupError(cleanupErrors, error);
+      }
+    }
+
+    while (pendingDisconnects.size > 0) {
+      const lateDisconnectResults = await Promise.allSettled([...pendingDisconnects]);
+
+      for (const result of lateDisconnectResults) {
+        if (result.status === 'rejected') {
+          collectCleanupError(cleanupErrors, result.reason);
         }
       }
+    }
 
-      if (!websocketServerClosed) {
-        try {
-          await closeWebSocketServer(websocketServer);
-          websocketServerClosed = true;
-        } catch (error) {
-          collectCleanupError(cleanupErrors, error);
-        }
-      }
+    drainDisconnectErrors(cleanupErrors);
 
-      while (pendingDisconnects.size > 0) {
-        const lateDisconnectResults = await Promise.allSettled([...pendingDisconnects]);
+    if (cleanupErrors.length === 1) {
+      throw cleanupErrors[0];
+    }
 
-        for (const result of lateDisconnectResults) {
-          if (result.status === 'rejected') {
-            collectCleanupError(cleanupErrors, result.reason);
-          }
-        }
-      }
-
-      drainDisconnectErrors(cleanupErrors);
-
-      if (cleanupErrors.length === 1) {
-        throw cleanupErrors[0];
-      }
-
-      if (cleanupErrors.length > 1) {
-        throw new AggregateError(cleanupErrors, 'Failed to dispose GraphQL websocket transport resources.');
-      }
+    if (cleanupErrors.length > 1) {
+      throw new AggregateError(cleanupErrors, 'Failed to dispose GraphQL websocket transport resources.');
+    }
   };
 
   return {

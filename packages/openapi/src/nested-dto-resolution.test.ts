@@ -26,87 +26,98 @@ function resolveSchema(document: OpenApiDocument, schema: OpenApiSchemaObject | 
 }
 
 describe.each(classHeaders)('OpenAPI nested DTO resolution with %s', (_label, header) => {
-  it.each(['direct', 'function', 'arrow'] as const)('build: %s target -> real child constraints in request and model schemas', (kind) => {
-    class ChildMetadata {
-      @FromBody('external_name')
-      @IsString()
-      @MinLength(2)
-      name = '';
-    }
-    // Runtime source preserves the class keyword boundary instead of compiler-normalized syntax.
-    const Target = new Function(`return (${header}{
+  it.each(['direct', 'function', 'arrow'] as const)(
+    'build: %s target -> real child constraints in request and model schemas',
+    (kind) => {
+      class ChildMetadata {
+        @FromBody('external_name')
+        @IsString()
+        @MinLength(2)
+        name = '';
+      }
+      // Runtime source preserves the class keyword boundary instead of compiler-normalized syntax.
+      const Target = new Function(`return (${header}{
       constructor() { throw new Error('DTO constructors must not run.'); }
       name = (() => { throw new Error('DTO initializers must not run.'); })();
     });`)() as typeof ChildMetadata;
-    Object.defineProperty(Target, metadataSymbol, { value: Reflect.get(ChildMetadata, metadataSymbol) });
-    let factoryCalls = 0;
-    function classChildFactory() {
-      if (new.target) {
-        throw new TypeError('Nested factories must be called without new.');
+      Object.defineProperty(Target, metadataSymbol, { value: Reflect.get(ChildMetadata, metadataSymbol) });
+      let factoryCalls = 0;
+      function classChildFactory() {
+        if (new.target) {
+          throw new TypeError('Nested factories must be called without new.');
+        }
+        factoryCalls += 1;
+        return Target;
       }
-      factoryCalls += 1;
-      return Target;
-    }
-    const dto = kind === 'direct' ? Target : kind === 'function' ? classChildFactory : () => {
-      factoryCalls += 1;
-      return Target;
-    };
-    for (const callable of new Set([Target, dto])) {
-      Object.defineProperty(callable, 'toString', {
-        value() {
-          throw new TypeError('Use intrinsic function source.');
-        },
-      });
-    }
-    class ParentDto {
-      @FromBody()
-      @ValidateNested(dto)
-      child?: ChildMetadata;
+      const dto =
+        kind === 'direct'
+          ? Target
+          : kind === 'function'
+            ? classChildFactory
+            : () => {
+                factoryCalls += 1;
+                return Target;
+              };
+      for (const callable of new Set([Target, dto])) {
+        Object.defineProperty(callable, 'toString', {
+          value() {
+            throw new TypeError('Use intrinsic function source.');
+          },
+        });
+      }
+      class ParentDto {
+        @FromBody()
+        @ValidateNested(dto)
+        child?: ChildMetadata;
 
-      @FromBody()
-      @ValidateNested(dto, { each: true })
-      children?: ChildMetadata[];
-    }
-    @Controller('/nested')
-    class NestedController {
-      @Post('/')
-      @RequestDto(ParentDto)
-      @ApiResponse({ status: 200, type: ParentDto })
-      create() {}
-    }
-    expect(factoryCalls).toBe(0);
-    const descriptors = createHandlerMapping([{ controllerToken: NestedController }]).descriptors;
-
-    const document = OpenApiDocumentBuilder.build({
-      defaultErrorResponsesPolicy: 'omit',
-      descriptors,
-      extraModels: [ParentDto],
-      title: 'Nested targets',
-      version: '1',
-    });
-
-    const operation = document.paths['/nested']?.post;
-    const request = resolveSchema(document, operation?.requestBody?.content['application/json'].schema);
-    const model = resolveSchema(document, operation?.responses['200'].content?.['application/json'].schema);
-    for (const [parent, name] of [[request, 'external_name'], [model, 'name']] as const) {
-      expect(parent.required).toEqual(['child', 'children']);
-      expect(parent.properties?.children).toEqual({ items: parent.properties?.child, type: 'array' });
-      expect(resolveSchema(document, parent.properties?.child)).toEqual({
-        additionalProperties: false,
-        properties: { [name]: { minLength: 2, type: 'string' } },
-        required: [name],
-        type: 'object',
-      });
-    }
-    expect(model).toBe(document.components?.schemas?.ParentDto);
-    expect(Object.keys(document.components?.schemas ?? {})).toHaveLength(4);
-    expect(document.components?.schemas?.classChildFactory).toBeUndefined();
-    if (kind === 'direct') {
+        @FromBody()
+        @ValidateNested(dto, { each: true })
+        children?: ChildMetadata[];
+      }
+      @Controller('/nested')
+      class NestedController {
+        @Post('/')
+        @RequestDto(ParentDto)
+        @ApiResponse({ status: 200, type: ParentDto })
+        create() {}
+      }
       expect(factoryCalls).toBe(0);
-    } else {
-      expect(factoryCalls).toBeGreaterThan(0);
-    }
-  });
+      const descriptors = createHandlerMapping([{ controllerToken: NestedController }]).descriptors;
+
+      const document = OpenApiDocumentBuilder.build({
+        defaultErrorResponsesPolicy: 'omit',
+        descriptors,
+        extraModels: [ParentDto],
+        title: 'Nested targets',
+        version: '1',
+      });
+
+      const operation = document.paths['/nested']?.post;
+      const request = resolveSchema(document, operation?.requestBody?.content['application/json'].schema);
+      const model = resolveSchema(document, operation?.responses['200'].content?.['application/json'].schema);
+      for (const [parent, name] of [
+        [request, 'external_name'],
+        [model, 'name'],
+      ] as const) {
+        expect(parent.required).toEqual(['child', 'children']);
+        expect(parent.properties?.children).toEqual({ items: parent.properties?.child, type: 'array' });
+        expect(resolveSchema(document, parent.properties?.child)).toEqual({
+          additionalProperties: false,
+          properties: { [name]: { minLength: 2, type: 'string' } },
+          required: [name],
+          type: 'object',
+        });
+      }
+      expect(model).toBe(document.components?.schemas?.ParentDto);
+      expect(Object.keys(document.components?.schemas ?? {})).toHaveLength(4);
+      expect(document.components?.schemas?.classChildFactory).toBeUndefined();
+      if (kind === 'direct') {
+        expect(factoryCalls).toBe(0);
+      } else {
+        expect(factoryCalls).toBeGreaterThan(0);
+      }
+    },
+  );
 });
 
 describe('OpenAPI nested target composition', () => {
@@ -162,19 +173,26 @@ describe('OpenAPI nested target composition', () => {
     const operation = document.paths['/composition']?.post;
     const request = resolveSchema(document, operation?.requestBody?.content['application/json'].schema);
     const model = resolveSchema(document, operation?.responses['200'].content?.['application/json'].schema);
-    for (const [parent, names] of [[request, ['external_name', 'external_rank']], [model, ['name', 'rank']]] as const) {
+    for (const [parent, names] of [
+      [request, ['external_name', 'external_rank']],
+      [model, ['name', 'rank']],
+    ] as const) {
       const single = parent.properties?.single;
       expect(single).toEqual({ $ref: `#/components/schemas/NamedDto${parent === request ? 'Request' : ''}` });
       const combined = parent.properties?.combined;
       expect(combined?.additionalProperties).toBe(false);
       expect(combined?.properties).toEqual({ [names[0]]: {}, [names[1]]: {} });
-      expect(combined?.allOf).toEqual(names.map((_name, index) => ({
-        $ref: `#/components/schemas/${index === 0 ? 'NamedDto' : 'RankedDto'}${parent === request ? 'Request' : ''}NestedTarget`,
-      })));
+      expect(combined?.allOf).toEqual(
+        names.map((_name, index) => ({
+          $ref: `#/components/schemas/${index === 0 ? 'NamedDto' : 'RankedDto'}${parent === request ? 'Request' : ''}NestedTarget`,
+        })),
+      );
       for (const [index, branch] of (combined?.allOf ?? []).entries()) {
         expect(resolveSchema(document, branch)).toEqual({
           additionalProperties: true,
-          properties: { [names[index]]: index === 0 ? { minLength: 2, type: 'string' } : { minimum: 1, type: 'number' } },
+          properties: {
+            [names[index]]: index === 0 ? { minLength: 2, type: 'string' } : { minimum: 1, type: 'number' },
+          },
           required: [names[index]],
           type: 'object',
         });

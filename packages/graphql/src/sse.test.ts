@@ -5,17 +5,20 @@ import { readSsePayload } from './sse.test-fixture.js';
 function createChunkReader(chunks: readonly string[]) {
   const encoder = new TextEncoder();
   let chunksRead = 0;
-  const stream = new ReadableStream<Uint8Array>({
-    pull(controller) {
-      const chunk = chunks[chunksRead];
-      if (chunk === undefined) {
-        controller.close();
-      } else {
-        controller.enqueue(encoder.encode(chunk));
-        chunksRead += 1;
-      }
+  const stream = new ReadableStream<Uint8Array>(
+    {
+      pull(controller) {
+        const chunk = chunks[chunksRead];
+        if (chunk === undefined) {
+          controller.close();
+        } else {
+          controller.enqueue(encoder.encode(chunk));
+          chunksRead += 1;
+        }
+      },
     },
-  }, { highWaterMark: 0 });
+    { highWaterMark: 0 },
+  );
 
   return { reader: stream.getReader(), chunksRead: () => chunksRead };
 }

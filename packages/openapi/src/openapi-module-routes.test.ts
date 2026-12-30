@@ -270,9 +270,8 @@ describe('OpenApiModule routes', () => {
       const routes = { documentPath: '//contract//snapshot.json///', uiPath: '//reference//:audience///' };
       const options = { ...documentOptions, ...routes };
       const asyncOptions = { ...routes, useFactory: async () => documentOptions };
-      const openApiModule = registration === 'forRoot'
-        ? OpenApiModule.forRoot(options)
-        : OpenApiModule.forRootAsync(asyncOptions);
+      const openApiModule =
+        registration === 'forRoot' ? OpenApiModule.forRoot(options) : OpenApiModule.forRootAsync(asyncOptions);
       options.documentPath = '/mutated.json';
       options.uiPath = '/mutated-docs';
       asyncOptions.documentPath = '/mutated.json';
@@ -297,7 +296,14 @@ describe('OpenApiModule routes', () => {
             info: { title: 'Fixed Routes API', version: '1.0.0' },
           });
         }
-        for (const path of ['/factory.json', '/factory-docs', '/mutated.json', '/mutated-docs', '/later.json', '/later-docs']) {
+        for (const path of [
+          '/factory.json',
+          '/factory-docs',
+          '/mutated.json',
+          '/mutated-docs',
+          '/later.json',
+          '/later-docs',
+        ]) {
           const response = createResponse();
           await app.dispatch(createRequest(path), response);
           expect(response.statusCode).toBe(404);
@@ -323,9 +329,10 @@ describe('OpenApiModule routes', () => {
 
         const options = { title: 'Disabled UI API', ...uiOptions, version: '1.0.0' };
         const routes = { documentPath: '/contract.json', uiPath: '//reference//custom/' };
-        const openApiModule = registration === 'forRoot'
-          ? OpenApiModule.forRoot({ ...options, ...routes })
-          : OpenApiModule.forRootAsync({ ...routes, useFactory: async () => options });
+        const openApiModule =
+          registration === 'forRoot'
+            ? OpenApiModule.forRoot({ ...options, ...routes })
+            : OpenApiModule.forRootAsync({ ...routes, useFactory: async () => options });
         class AppModule {}
 
         defineModule(AppModule, {
@@ -352,9 +359,10 @@ describe('OpenApiModule routes', () => {
 
         const options = { title: 'Disabled UI API', ...uiOptions, version: '1.0.0' };
         const routes = { documentPath: '/contract.json', uiPath: '//reference//custom/' };
-        const openApiModule = registration === 'forRoot'
-          ? OpenApiModule.forRoot({ ...options, ...routes })
-          : OpenApiModule.forRootAsync({ ...routes, useFactory: async () => options });
+        const openApiModule =
+          registration === 'forRoot'
+            ? OpenApiModule.forRoot({ ...options, ...routes })
+            : OpenApiModule.forRootAsync({ ...routes, useFactory: async () => options });
         class AppModule {}
 
         defineModule(AppModule, {

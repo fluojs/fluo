@@ -207,12 +207,17 @@ export function getControllerTags(target: Function): string[] | undefined {
  * @param propertyKey Controller method key to inspect.
  * @returns A defensive metadata snapshot, or `undefined` when the method has no OpenAPI metadata.
  */
-export function getMethodApiMetadata(target: Function, propertyKey: MetadataPropertyKey): MethodApiMetadata | undefined {
+export function getMethodApiMetadata(
+  target: Function,
+  propertyKey: MetadataPropertyKey,
+): MethodApiMetadata | undefined {
   const bag = getMetadataBag(target);
 
   const operationMap = bag?.[openApiMethodOperationKey] as Map<MetadataPropertyKey, ApiOperationMetadata> | undefined;
   const responsesMap = bag?.[openApiMethodResponsesKey] as Map<MetadataPropertyKey, ApiResponseMetadata[]> | undefined;
-  const parametersMap = bag?.[openApiMethodParametersKey] as Map<MetadataPropertyKey, ApiParameterMetadata[]> | undefined;
+  const parametersMap = bag?.[openApiMethodParametersKey] as
+    | Map<MetadataPropertyKey, ApiParameterMetadata[]>
+    | undefined;
   const requestBodyMap = bag?.[openApiMethodRequestBodyKey] as Map<MetadataPropertyKey, ApiBodyMetadata> | undefined;
   const securityMap = bag?.[openApiMethodSecurityKey] as Map<MetadataPropertyKey, string[]> | undefined;
   const securityRequirementsMap = bag?.[openApiMethodSecurityRequirementsKey] as
@@ -228,7 +233,15 @@ export function getMethodApiMetadata(target: Function, propertyKey: MetadataProp
   const securityRequirements = securityRequirementsMap?.get(propertyKey);
   const excludeEndpoint = excludeEndpointMap?.get(propertyKey);
 
-  if (!operation && !responses && !parameters && !requestBody && !security && !securityRequirements && !excludeEndpoint) {
+  if (
+    !operation &&
+    !responses &&
+    !parameters &&
+    !requestBody &&
+    !security &&
+    !securityRequirements &&
+    !excludeEndpoint
+  ) {
     return undefined;
   }
 

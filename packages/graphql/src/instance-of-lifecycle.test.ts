@@ -6,7 +6,11 @@ import type { ApplicationLogger, CompiledModule } from '@fluojs/runtime';
 import { GraphQLObjectType, GraphQLSchema, GraphQLString } from 'graphql';
 import { describe, expect, it } from 'vitest';
 
-import { type GraphqlInstanceOf, type GraphqlInstanceOfModule, installGraphqlInstanceOfPatch } from './instance-of-patch.js';
+import {
+  type GraphqlInstanceOf,
+  type GraphqlInstanceOfModule,
+  installGraphqlInstanceOfPatch,
+} from './instance-of-patch.js';
 import { GraphqlLifecycleService } from './service.js';
 
 const runtimeRequire = createRequire(import.meta.url);
@@ -29,10 +33,7 @@ function createCrossRealmSchema(name: string): GraphQLSchema {
       name: `${name}Query`,
     }),
   });
-  const crossRealmPrototype = Object.create(
-    null,
-    Object.getOwnPropertyDescriptors(GraphQLSchema.prototype),
-  );
+  const crossRealmPrototype = Object.create(null, Object.getOwnPropertyDescriptors(GraphQLSchema.prototype));
 
   return Object.create(crossRealmPrototype, Object.getOwnPropertyDescriptors(schema));
 }
@@ -64,10 +65,7 @@ describe('GraphqlLifecycleService cross-instance object isolation', () => {
     const secondModule: GraphqlInstanceOfModule = { instanceOf: originalInstanceOf };
     const firstCrossRealmSchema = { [Symbol.toStringTag]: 'GraphQLSchema' };
     const secondCrossRealmSchema = { [Symbol.toStringTag]: 'GraphQLSchema' };
-    const releaseFirstPatch = installGraphqlInstanceOfPatch(
-      firstModule,
-      new WeakSet<object>([firstCrossRealmSchema]),
-    );
+    const releaseFirstPatch = installGraphqlInstanceOfPatch(firstModule, new WeakSet<object>([firstCrossRealmSchema]));
     const releaseSecondPatch = installGraphqlInstanceOfPatch(
       secondModule,
       new WeakSet<object>([secondCrossRealmSchema]),
@@ -165,8 +163,7 @@ describe('GraphqlLifecycleService cross-instance object isolation', () => {
         new WeakSet<object>([firstCrossRealmSchema]),
       );
       const capturedFluoPatch = instanceOfModule.instanceOf;
-      const externalWrapper: GraphqlInstanceOf = (value, constructor) =>
-        capturedFluoPatch(value, constructor);
+      const externalWrapper: GraphqlInstanceOf = (value, constructor) => capturedFluoPatch(value, constructor);
 
       instanceOfModule.instanceOf = externalWrapper;
       const releaseSecondPatch = installGraphqlInstanceOfPatch(

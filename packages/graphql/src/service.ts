@@ -1,9 +1,23 @@
 import { Inject } from '@fluojs/core';
 import type { Container } from '@fluojs/di';
-import { Controller, type FrameworkRequest, Get, type HttpApplicationAdapter, type Middleware, type MiddlewareContext, type Next, Post } from '@fluojs/http/portable';
+import {
+  Controller,
+  type FrameworkRequest,
+  Get,
+  type HttpApplicationAdapter,
+  type Middleware,
+  type MiddlewareContext,
+  type Next,
+  Post,
+} from '@fluojs/http/portable';
 import type { OnApplicationBootstrap, OnApplicationShutdown } from '@fluojs/core';
 import type { ApplicationLogger, CompiledModule } from '@fluojs/runtime';
-import { APPLICATION_LOGGER, COMPILED_MODULES, HTTP_APPLICATION_ADAPTER, RUNTIME_CONTAINER } from '@fluojs/runtime/internal';
+import {
+  APPLICATION_LOGGER,
+  COMPILED_MODULES,
+  HTTP_APPLICATION_ADAPTER,
+  RUNTIME_CONTAINER,
+} from '@fluojs/runtime/internal';
 import type {
   DocumentNode,
   ExecutionArgs,
@@ -26,16 +40,14 @@ import { discoverResolverDescriptors } from './discovery.js';
 import { createGraphqlValidationPlugin, resolveGraphqlRequestLimits } from './guardrails.js';
 import { type GraphqlInstanceOfModule, installGraphqlInstanceOfPatch } from './instance-of-patch.js';
 import { GRAPHQL_INTERNAL_MODULE_OPTIONS_TOKEN } from './internal-tokens.js';
-import type { GraphqlNodeWebSocketSubscribeRequest, GraphqlNodeWebSocketTransport } from './node/graphql-websocket-transport.js';
+import type {
+  GraphqlNodeWebSocketSubscribeRequest,
+  GraphqlNodeWebSocketTransport,
+} from './node/graphql-websocket-transport.js';
 import { collectCleanupError, HttpOperationScopes, WebSocketOperationScopes } from './operation-scope.js';
 import { createCodeFirstSchema, resolveSchema } from './schema/schema.js';
 import { isGraphqlPath, toFetchRequest, writeFetchResponse } from './transport/transport.js';
-import type {
-  GraphQLContext,
-  GraphqlModuleOptions,
-  GraphqlRequestContext,
-  ResolverDescriptor,
-} from './types.js';
+import type { GraphQLContext, GraphqlModuleOptions, GraphqlRequestContext, ResolverDescriptor } from './types.js';
 import { GRAPHQL_OPERATION_CONTAINER, GRAPHQL_REQUEST_SCOPED_LOADER_CACHE } from './types.js';
 
 const GRAPHQL_CONTEXT_OVERRIDE = Symbol('fluo.graphql.context.override');
@@ -192,7 +204,13 @@ async function loadGraphqlDeps(): Promise<GraphqlDeps> {
 /**
  * Boots the GraphQL runtime, middleware, and subscription transports for the active adapter.
  */
-@Inject(RUNTIME_CONTAINER, COMPILED_MODULES, APPLICATION_LOGGER, HTTP_APPLICATION_ADAPTER, GRAPHQL_INTERNAL_MODULE_OPTIONS_TOKEN)
+@Inject(
+  RUNTIME_CONTAINER,
+  COMPILED_MODULES,
+  APPLICATION_LOGGER,
+  HTTP_APPLICATION_ADAPTER,
+  GRAPHQL_INTERNAL_MODULE_OPTIONS_TOKEN,
+)
 export class GraphqlLifecycleService implements Middleware, OnApplicationBootstrap, OnApplicationShutdown {
   private allowedCrossRealmGraphqlObjects: WeakSet<object> | undefined;
   private graphQLErrorConstructor: typeof GraphQLErrorType | undefined;
@@ -214,7 +232,11 @@ export class GraphqlLifecycleService implements Middleware, OnApplicationBootstr
     const yoga = this.yoga;
 
     if (!yoga) {
-      this.logger.error('GraphQL middleware was invoked before GraphQL Yoga initialization.', undefined, 'GraphqlLifecycleService');
+      this.logger.error(
+        'GraphQL middleware was invoked before GraphQL Yoga initialization.',
+        undefined,
+        'GraphqlLifecycleService',
+      );
       context.response.setStatus(500);
       await context.response.send({
         errors: [{ message: 'GraphQL server not initialized.' }],
@@ -281,12 +303,9 @@ export class GraphqlLifecycleService implements Middleware, OnApplicationBootstr
           contextValue[GRAPHQL_CONTEXT_OVERRIDE] ?? this.buildGraphqlContext(contextValue.request),
         graphqlEndpoint: '/graphql',
         graphiql: this.resolveGraphiqlEnabled(),
-        ...((validationPlugin || (this.options.plugins && this.options.plugins.length > 0))
+        ...(validationPlugin || (this.options.plugins && this.options.plugins.length > 0)
           ? {
-              plugins: [
-                ...(validationPlugin ? [validationPlugin] : []),
-                ...(this.options.plugins ?? []),
-              ],
+              plugins: [...(validationPlugin ? [validationPlugin] : []), ...(this.options.plugins ?? [])],
             }
           : {}),
         schema,
@@ -297,7 +316,11 @@ export class GraphqlLifecycleService implements Middleware, OnApplicationBootstr
       try {
         await this.resetGraphqlRuntimeState();
       } catch (cleanupError) {
-        this.logger.error('Failed to clean up GraphQL runtime after bootstrap failure.', cleanupError, 'GraphqlLifecycleService');
+        this.logger.error(
+          'Failed to clean up GraphQL runtime after bootstrap failure.',
+          cleanupError,
+          'GraphqlLifecycleService',
+        );
       }
 
       throw error;
@@ -368,7 +391,12 @@ export class GraphqlLifecycleService implements Middleware, OnApplicationBootstr
     this.releaseGraphqlInstanceOfPatch ??= installGraphqlInstanceOfPatch(deps.instanceOfModule, allowedObjects);
     const markAllowedObject = (value: unknown) => markAllowedCrossRealmGraphqlObjects(value, allowedObjects);
 
-    return resolveSchema(deps, this.options.schema, () => this.createCodeFirstSchema(deps, markAllowedObject), markAllowedObject);
+    return resolveSchema(
+      deps,
+      this.options.schema,
+      () => this.createCodeFirstSchema(deps, markAllowedObject),
+      markAllowedObject,
+    );
   }
 
   private createCodeFirstSchema(deps: GraphqlDeps, markAllowedObject: (value: unknown) => void): GraphQLSchemaType {
@@ -388,7 +416,8 @@ export class GraphqlLifecycleService implements Middleware, OnApplicationBootstr
     const requestContext: GraphqlRequestContext = {
       connectionParams: requestContextOverride?.connectionParams,
       principal: requestContextOverride?.principal ?? storedContext?.principal,
-      request: requestContextOverride?.request ?? storedContext?.request ?? buildFrameworkRequestFromFetchRequest(request),
+      request:
+        requestContextOverride?.request ?? storedContext?.request ?? buildFrameworkRequestFromFetchRequest(request),
       socket: requestContextOverride?.socket,
     };
     const customContext = this.options.context?.(requestContext) ?? {};
@@ -473,7 +502,9 @@ export class GraphqlLifecycleService implements Middleware, OnApplicationBootstr
     return this.options.subscriptions?.websocket?.enabled === true;
   }
 
-  private async handleWebSocketSubscribe(request: GraphqlNodeWebSocketSubscribeRequest): Promise<ExecutionArgs | readonly GraphQLErrorType[]> {
+  private async handleWebSocketSubscribe(
+    request: GraphqlNodeWebSocketSubscribeRequest,
+  ): Promise<ExecutionArgs | readonly GraphQLErrorType[]> {
     const yoga = this.yoga;
 
     if (!yoga) {

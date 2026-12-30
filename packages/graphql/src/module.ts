@@ -8,10 +8,7 @@ import { GraphqlEndpointController, GraphqlLifecycleService } from './service.js
 import type { GraphqlAsyncModuleOptions, GraphqlModuleOptions } from './types.js';
 
 function createGraphqlProviders(optionsProvider: Provider): Provider[] {
-  return [
-    optionsProvider,
-    GraphqlLifecycleService,
-  ];
+  return [optionsProvider, GraphqlLifecycleService];
 }
 
 function assertGraphqlAsyncModuleOptions<TTokens extends readonly InjectionToken[]>(

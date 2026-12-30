@@ -296,9 +296,7 @@ type GraphqlAsyncFactoryDependencies<TTokens extends readonly InjectionToken[]> 
  * @typeParam TTokens Tuple of injection tokens whose resolved values are passed
  * to `useFactory` in the same order. Optional tokens resolve as `T | undefined`.
  */
-export interface GraphqlAsyncModuleOptions<
-  TTokens extends readonly InjectionToken[] = readonly InjectionToken[],
-> {
+export interface GraphqlAsyncModuleOptions<TTokens extends readonly InjectionToken[] = readonly InjectionToken[]> {
   /**
    * Application-graph tokens whose resolved values are passed to `useFactory` in order.
    */
@@ -306,7 +304,5 @@ export interface GraphqlAsyncModuleOptions<
   /**
    * Resolves the GraphQL module options from the explicitly injected dependency values.
    */
-  useFactory: (
-    ...dependencies: GraphqlAsyncFactoryDependencies<TTokens>
-  ) => MaybePromise<GraphqlModuleOptions>;
+  useFactory: (...dependencies: GraphqlAsyncFactoryDependencies<TTokens>) => MaybePromise<GraphqlModuleOptions>;
 }

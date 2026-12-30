@@ -23,13 +23,7 @@ function createService(
     async listen() {},
   };
 
-  return new LifecycleService(
-    new Container(),
-    [] as CompiledModule[],
-    logger,
-    adapter,
-    options,
-  );
+  return new LifecycleService(new Container(), [] as CompiledModule[], logger, adapter, options);
 }
 
 function createPortableSchema(): GraphQLSchema {
@@ -66,22 +60,26 @@ function resolveIntrospectionEnabled(service: GraphqlLifecycleService): boolean 
   return Reflect.apply(resolver, service, []) as boolean;
 }
 
-function resolveWebSocketLimits(service: GraphqlLifecycleService): {
-  maxConnections: number;
-  maxOperationsPerConnection: number;
-  maxPayloadBytes: number;
-} | undefined {
+function resolveWebSocketLimits(service: GraphqlLifecycleService):
+  | {
+      maxConnections: number;
+      maxOperationsPerConnection: number;
+      maxPayloadBytes: number;
+    }
+  | undefined {
   const resolver = Reflect.get(service, 'resolveWebSocketLimits');
 
   if (typeof resolver !== 'function') {
     throw new Error('Expected resolveWebSocketLimits method to exist.');
   }
 
-  return Reflect.apply(resolver, service, []) as {
-    maxConnections: number;
-    maxOperationsPerConnection: number;
-    maxPayloadBytes: number;
-  } | undefined;
+  return Reflect.apply(resolver, service, []) as
+    | {
+        maxConnections: number;
+        maxOperationsPerConnection: number;
+        maxPayloadBytes: number;
+      }
+    | undefined;
 }
 
 describe('GraphqlLifecycleService graphiql defaults', () => {
@@ -103,9 +101,12 @@ describe('GraphqlLifecycleService graphiql defaults', () => {
     vi.doMock('./node/graphql-websocket-transport.js', transportImport);
     const { GraphqlLifecycleService: FreshService } = await import('./service.js');
 
-    const service = createService({
-      schema: createPortableSchema(),
-    }, FreshService);
+    const service = createService(
+      {
+        schema: createPortableSchema(),
+      },
+      FreshService,
+    );
     try {
       await expect(service.onApplicationBootstrap()).resolves.toBeUndefined();
       expect(nodeModuleImport).not.toHaveBeenCalled();
@@ -117,7 +118,10 @@ describe('GraphqlLifecycleService graphiql defaults', () => {
 
   it.each([
     { limits: undefined, expected: { maxConnections: 100, maxOperationsPerConnection: 25, maxPayloadBytes: 65_536 } },
-    { limits: { maxConnections: 5, maxOperationsPerConnection: 2, maxPayloadBytes: 4096 }, expected: { maxConnections: 5, maxOperationsPerConnection: 2, maxPayloadBytes: 4096 } },
+    {
+      limits: { maxConnections: 5, maxOperationsPerConnection: 2, maxPayloadBytes: 4096 },
+      expected: { maxConnections: 5, maxOperationsPerConnection: 2, maxPayloadBytes: 4096 },
+    },
     { limits: false as const, expected: undefined },
   ])('passes WebSocket limits $limits to transport registration', async ({ limits, expected }) => {
     const dispose = vi.fn(async () => undefined);
@@ -145,7 +149,12 @@ describe('GraphqlLifecycleService graphiql defaults', () => {
     { name: 'explicit false', options: { graphiql: false }, graphiql: false, introspection: false },
     { name: 'explicit true', options: { graphiql: true }, graphiql: true, introspection: true },
     { name: 'explicit introspection true', options: { introspection: true }, graphiql: false, introspection: true },
-    { name: 'explicit introspection false', options: { graphiql: true, introspection: false }, graphiql: true, introspection: false },
+    {
+      name: 'explicit introspection false',
+      options: { graphiql: true, introspection: false },
+      graphiql: true,
+      introspection: false,
+    },
   ])('applies $name GraphiQL and introspection options to the bootstrapped Yoga operations', async (scenario) => {
     const previousNodeEnv = process.env.NODE_ENV;
     const service = createService({ ...scenario.options, schema: createPortableSchema() });
@@ -156,16 +165,20 @@ describe('GraphqlLifecycleService graphiql defaults', () => {
       await service.onApplicationBootstrap();
       // Use the real Yoga instance created by bootstrap, not the private option resolver.
       const yoga = Reflect.get(service, 'yoga') as { fetch(request: Request): Promise<Response> };
-      const page = await yoga.fetch(new Request('http://localhost/graphql', {
-        headers: { accept: 'text/html' },
-      }));
+      const page = await yoga.fetch(
+        new Request('http://localhost/graphql', {
+          headers: { accept: 'text/html' },
+        }),
+      );
       await page.text();
       expect(page.headers.get('content-type')?.includes('text/html') ?? false).toBe(scenario.graphiql);
-      const response = await yoga.fetch(new Request('http://localhost/graphql', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ query: '{ __schema { queryType { name } } }' }),
-      }));
+      const response = await yoga.fetch(
+        new Request('http://localhost/graphql', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ query: '{ __schema { queryType { name } } }' }),
+        }),
+      );
       const result = await response.json();
       if (scenario.introspection) {
         expect(result).toEqual({ data: { __schema: { queryType: { name: 'Query' } } } });

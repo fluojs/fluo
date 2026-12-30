@@ -76,7 +76,9 @@ export type RequestScopedDataLoaderAccessor<K, V, C = K> = (context: GraphQLCont
  */
 export class OperationScopedDataLoader {
   private constructor() {
-    throw new Error('OperationScopedDataLoader cannot be instantiated directly; use OperationScopedDataLoader.create().');
+    throw new Error(
+      'OperationScopedDataLoader cannot be instantiated directly; use OperationScopedDataLoader.create().',
+    );
   }
 
   /**
@@ -115,28 +117,25 @@ export class OperationScopedDataLoader {
     const { key: userKey, ...dataloaderOptions } = options ?? ({} as FluoDataLoaderOptions<K, V, C>);
     const cacheKey: string | symbol = userKey ?? Symbol('fluo.dataloader');
 
-    return createRequestScopedDataLoaderFactory<DataLoader<K, V, C>>(
-      cacheKey,
-      () => {
-        let loader: DataLoader<K, V, C>;
-        const wrappedBatchFn: DataLoader.BatchLoadFn<K, V> = async (keys) => {
-          const results = await batchFn(keys);
+    return createRequestScopedDataLoaderFactory<DataLoader<K, V, C>>(cacheKey, () => {
+      let loader: DataLoader<K, V, C>;
+      const wrappedBatchFn: DataLoader.BatchLoadFn<K, V> = async (keys) => {
+        const results = await batchFn(keys);
 
-          if (Array.isArray(results) || (typeof results === 'object' && results !== null && 'length' in results)) {
-            for (const [index, key] of keys.entries()) {
-              if (results[index] instanceof Error) {
-                loader.clear(key);
-              }
+        if (Array.isArray(results) || (typeof results === 'object' && results !== null && 'length' in results)) {
+          for (const [index, key] of keys.entries()) {
+            if (results[index] instanceof Error) {
+              loader.clear(key);
             }
           }
+        }
 
-          return results;
-        };
+        return results;
+      };
 
-        loader = new DataLoader<K, V, C>(wrappedBatchFn, dataloaderOptions as DataLoader.Options<K, V, C>);
-        return loader;
-      },
-    );
+      loader = new DataLoader<K, V, C>(wrappedBatchFn, dataloaderOptions as DataLoader.Options<K, V, C>);
+      return loader;
+    });
   }
 }
 

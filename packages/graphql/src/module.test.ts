@@ -5,7 +5,12 @@ import { Container } from '@fluojs/di';
 import type { MiddlewareContext, Next } from '@fluojs/http';
 import { NodeHttpApplicationAdapter } from '@fluojs/platform-nodejs';
 import { bootstrapModule, type CompiledModule, defineModule } from '@fluojs/runtime';
-import { APPLICATION_LOGGER, COMPILED_MODULES, HTTP_APPLICATION_ADAPTER, RUNTIME_CONTAINER } from '@fluojs/runtime/internal';
+import {
+  APPLICATION_LOGGER,
+  COMPILED_MODULES,
+  HTTP_APPLICATION_ADAPTER,
+  RUNTIME_CONTAINER,
+} from '@fluojs/runtime/internal';
 import { IsInt, MinLength } from '@fluojs/validation';
 import { GraphQLObjectType, GraphQLSchema, GraphQLString, GraphQLUnionType } from 'graphql';
 import { describe, expect, it } from 'vitest';
@@ -15,10 +20,24 @@ import { OperationScopedDataLoader } from './dataloader/dataloader.js';
 import { Arg, Mutation, Query, Resolver, Subscription } from './decorators.js';
 import { discoverResolverDescriptors } from './discovery.js';
 import { GraphqlModule } from './module.js';
-import { closeSocket, createGraphqlNetworkFixture, createNetworkResources, onceGraphqlWebSocketMessage, onceWebSocketClosed, onceWebSocketCloseEvent, readGraphqlWebSocketMessages, withSseCleanup } from './network.test-fixture.js';
+import {
+  closeSocket,
+  createGraphqlNetworkFixture,
+  createNetworkResources,
+  onceGraphqlWebSocketMessage,
+  onceWebSocketClosed,
+  onceWebSocketCloseEvent,
+  readGraphqlWebSocketMessages,
+  withSseCleanup,
+} from './network.test-fixture.js';
 import { GraphqlLifecycleService } from './service.js';
 import { readSsePayload } from './sse.test-fixture.js';
-import { GRAPHQL_OPERATION_CONTAINER, GRAPHQL_REQUEST_SCOPED_LOADER_CACHE, type GraphQLContext, listOf } from './types.js';
+import {
+  GRAPHQL_OPERATION_CONTAINER,
+  GRAPHQL_REQUEST_SCOPED_LOADER_CACHE,
+  type GraphQLContext,
+  listOf,
+} from './types.js';
 
 type GraphqlInstanceOf = (value: unknown, constructor: { prototype?: { [Symbol.toStringTag]?: string } }) => boolean;
 
@@ -331,12 +350,7 @@ describe('@fluojs/graphql', () => {
 
     // When: the runtime compiles the generated module metadata.
     const bootstrap = bootstrapModule(graphqlModule, {
-      validationTokens: [
-        APPLICATION_LOGGER,
-        COMPILED_MODULES,
-        HTTP_APPLICATION_ADAPTER,
-        RUNTIME_CONTAINER,
-      ],
+      validationTokens: [APPLICATION_LOGGER, COMPILED_MODULES, HTTP_APPLICATION_ADAPTER, RUNTIME_CONTAINER],
     });
 
     // Then: the DI-managed lifecycle service is declared as package middleware.
@@ -604,12 +618,7 @@ describe('@fluojs/graphql', () => {
     });
 
     expect(lifecycleEvents).toEqual(
-      expect.arrayContaining([
-        'resolve:first:1',
-        'resolve:second:1',
-        'resolver:1:destroy',
-        'state:1:destroy',
-      ]),
+      expect.arrayContaining(['resolve:first:1', 'resolve:second:1', 'resolver:1:destroy', 'state:1:destroy']),
     );
 
     await expect(postGraphql(port, '{ requestLifecycleId(marker: "next") }')).resolves.toEqual({
@@ -619,11 +628,7 @@ describe('@fluojs/graphql', () => {
     });
 
     expect(lifecycleEvents).toEqual(
-      expect.arrayContaining([
-        'resolve:next:2',
-        'resolver:2:destroy',
-        'state:2:destroy',
-      ]),
+      expect.arrayContaining(['resolve:next:2', 'resolver:2:destroy', 'state:2:destroy']),
     );
 
     await app.close();
@@ -742,11 +747,9 @@ describe('@fluojs/graphql', () => {
     await app.listen();
 
     await expect(
-      postGraphql(
-        port,
-        'query SmallOp { greeting } query HeavyOp { child { child { value } } }',
-        { operationName: 'SmallOp' },
-      ),
+      postGraphql(port, 'query SmallOp { greeting } query HeavyOp { child { child { value } } }', {
+        operationName: 'SmallOp',
+      }),
     ).resolves.toEqual({
       data: {
         greeting: 'hello',
@@ -904,13 +907,15 @@ describe('@fluojs/graphql', () => {
 
     const socket = await connectGraphqlWebSocket(port);
     const events = readGraphqlWebSocketMessages(socket, 2);
-    socket.send(JSON.stringify({
-      id: 'object-sub-1',
-      payload: {
-        query: 'subscription { summaryStream { status value } }',
-      },
-      type: 'subscribe',
-    }));
+    socket.send(
+      JSON.stringify({
+        id: 'object-sub-1',
+        payload: {
+          query: 'subscription { summaryStream { status value } }',
+        },
+        type: 'subscribe',
+      }),
+    );
 
     await expect(events).resolves.toEqual([
       {
@@ -976,13 +981,15 @@ describe('@fluojs/graphql', () => {
 
     const socket = await connectGraphqlWebSocket(port);
     const events = readGraphqlWebSocketMessages(socket, 2);
-    socket.send(JSON.stringify({
-      id: 'list-sub-1',
-      payload: {
-        query: 'subscription { batchSummaryStream { status value } }',
-      },
-      type: 'subscribe',
-    }));
+    socket.send(
+      JSON.stringify({
+        id: 'list-sub-1',
+        payload: {
+          query: 'subscription { batchSummaryStream { status value } }',
+        },
+        type: 'subscribe',
+      }),
+    );
 
     await expect(events).resolves.toEqual([
       {
@@ -1063,14 +1070,16 @@ describe('@fluojs/graphql', () => {
 
     const socket = await connectGraphqlWebSocket(port);
     const events = readGraphqlWebSocketMessages(socket, 2);
-    socket.send(JSON.stringify({
-      id: 'union-sub-1',
-      payload: {
-        query:
-          'subscription { summaryResultStream { __typename ... on UnionSuccessPayload { status value } ... on UnionErrorPayload { code message } } }',
-      },
-      type: 'subscribe',
-    }));
+    socket.send(
+      JSON.stringify({
+        id: 'union-sub-1',
+        payload: {
+          query:
+            'subscription { summaryResultStream { __typename ... on UnionSuccessPayload { status value } ... on UnionErrorPayload { code message } } }',
+        },
+        type: 'subscribe',
+      }),
+    );
 
     await expect(events).resolves.toEqual([
       {
@@ -1173,7 +1182,11 @@ describe('@fluojs/graphql', () => {
       await app.listen();
       const response = await fetch(
         `http://127.0.0.1:${String(await resolvePort(port))}/graphql?query=${encodeURIComponent('subscription { requiredStream }')}`,
-        { headers: { accept: 'text/event-stream' }, method: 'GET', signal: AbortSignal.any([controller.signal, AbortSignal.timeout(3000)]) },
+        {
+          headers: { accept: 'text/event-stream' },
+          method: 'GET',
+          signal: AbortSignal.any([controller.signal, AbortSignal.timeout(3000)]),
+        },
       );
       const reader = response.body?.getReader();
       acquire(reader);
@@ -1249,13 +1262,15 @@ describe('@fluojs/graphql', () => {
 
     const socket = await connectGraphqlWebSocket(port);
     const events = readGraphqlWebSocketMessages(socket, 2);
-    socket.send(JSON.stringify({
-      id: 'sub-1',
-      payload: {
-        query: 'subscription { pingStream }',
-      },
-      type: 'subscribe',
-    }));
+    socket.send(
+      JSON.stringify({
+        id: 'sub-1',
+        payload: {
+          query: 'subscription { pingStream }',
+        },
+        type: 'subscribe',
+      }),
+    );
 
     await expect(events).resolves.toEqual([
       {
@@ -1345,16 +1360,18 @@ describe('@fluojs/graphql', () => {
 
     const socket = await connectGraphqlWebSocket(port);
     const closeEvent = onceWebSocketCloseEvent(socket);
-    socket.send(JSON.stringify({
-      id: 'sub-oversized',
-      payload: {
-        query: 'subscription { pingStream }',
-        variables: {
-          blob: 'x'.repeat(512),
+    socket.send(
+      JSON.stringify({
+        id: 'sub-oversized',
+        payload: {
+          query: 'subscription { pingStream }',
+          variables: {
+            blob: 'x'.repeat(512),
+          },
         },
-      },
-      type: 'subscribe',
-    }));
+        type: 'subscribe',
+      }),
+    );
 
     await expect(closeEvent).resolves.toMatchObject({
       code: 1009,
@@ -1404,13 +1421,15 @@ describe('@fluojs/graphql', () => {
 
     const socket = await connectGraphqlWebSocket(port);
     const firstEvent = onceGraphqlWebSocketMessage(socket);
-    socket.send(JSON.stringify({
-      id: 'sub-1',
-      payload: {
-        query: 'subscription { slowStream }',
-      },
-      type: 'subscribe',
-    }));
+    socket.send(
+      JSON.stringify({
+        id: 'sub-1',
+        payload: {
+          query: 'subscription { slowStream }',
+        },
+        type: 'subscribe',
+      }),
+    );
 
     await expect(firstEvent).resolves.toEqual({
       id: 'sub-1',
@@ -1423,13 +1442,15 @@ describe('@fluojs/graphql', () => {
     });
 
     const limitError = onceGraphqlWebSocketMessage(socket);
-    socket.send(JSON.stringify({
-      id: 'sub-2',
-      payload: {
-        query: 'subscription { slowStream }',
-      },
-      type: 'subscribe',
-    }));
+    socket.send(
+      JSON.stringify({
+        id: 'sub-2',
+        payload: {
+          query: 'subscription { slowStream }',
+        },
+        type: 'subscribe',
+      }),
+    );
 
     await expect(limitError).resolves.toEqual({
       id: 'sub-2',
@@ -1485,20 +1506,24 @@ describe('@fluojs/graphql', () => {
 
     const socket = await connectGraphqlWebSocket(port);
     const events = readGraphqlWebSocketMessages(socket, 2);
-    socket.send(JSON.stringify({
-      id: 'sub-1',
-      payload: {
-        query: 'subscription { slowStream }',
-      },
-      type: 'subscribe',
-    }));
-    socket.send(JSON.stringify({
-      id: 'sub-2',
-      payload: {
-        query: 'subscription { slowStream }',
-      },
-      type: 'subscribe',
-    }));
+    socket.send(
+      JSON.stringify({
+        id: 'sub-1',
+        payload: {
+          query: 'subscription { slowStream }',
+        },
+        type: 'subscribe',
+      }),
+    );
+    socket.send(
+      JSON.stringify({
+        id: 'sub-2',
+        payload: {
+          query: 'subscription { slowStream }',
+        },
+        type: 'subscribe',
+      }),
+    );
 
     await expect(events).resolves.toEqual([
       {
@@ -1555,7 +1580,9 @@ describe('@fluojs/graphql', () => {
 
       @Subscription()
       async *disconnectStream(): AsyncGenerator<string, void, void> {
-        lifecycleEvents.push(this.state instanceof WebSocketOperationState ? 'resolver:started' : 'resolver:missing-state');
+        lifecycleEvents.push(
+          this.state instanceof WebSocketOperationState ? 'resolver:started' : 'resolver:missing-state',
+        );
         yield 'tick';
         await waitForRelease;
       }
@@ -1586,13 +1613,15 @@ describe('@fluojs/graphql', () => {
 
     const socket = await connectGraphqlWebSocket(port);
     const event = onceGraphqlWebSocketMessage(socket);
-    socket.send(JSON.stringify({
-      id: 'sub-1',
-      payload: {
-        query: 'subscription { disconnectStream }',
-      },
-      type: 'subscribe',
-    }));
+    socket.send(
+      JSON.stringify({
+        id: 'sub-1',
+        payload: {
+          query: 'subscription { disconnectStream }',
+        },
+        type: 'subscribe',
+      }),
+    );
 
     await expect(event).resolves.toEqual({
       id: 'sub-1',
@@ -1654,11 +1683,9 @@ describe('@fluojs/graphql', () => {
 
   it('rejects unsupported subscription topic metadata instead of ignoring it', () => {
     expect(() => {
-      Reflect.apply(
-        Subscription as unknown as (options: unknown) => unknown,
-        undefined,
-        [{ topics: 'NEW_NOTIFICATION' }],
-      );
+      Reflect.apply(Subscription as unknown as (options: unknown) => unknown, undefined, [
+        { topics: 'NEW_NOTIFICATION' },
+      ]);
     }).toThrowError(
       'Resolver method option "topics" is not supported. GraphQL subscriptions must return an AsyncIterable directly until topic routing becomes a documented runtime feature.',
     );
@@ -1879,13 +1906,15 @@ describe('@fluojs/graphql', () => {
     // Operation 3 (WebSocket): websocket operation receives fresh loader instance
     const socket = await connectGraphqlWebSocket(port);
     const firstEvents = readGraphqlWebSocketMessages(socket, 2);
-    socket.send(JSON.stringify({
-      id: 'sub-op-1',
-      payload: {
-        query: 'subscription { subItem }',
-      },
-      type: 'subscribe',
-    }));
+    socket.send(
+      JSON.stringify({
+        id: 'sub-op-1',
+        payload: {
+          query: 'subscription { subItem }',
+        },
+        type: 'subscribe',
+      }),
+    );
 
     await expect(firstEvents).resolves.toEqual([
       {
@@ -1907,13 +1936,15 @@ describe('@fluojs/graphql', () => {
 
     // Operation 4 (WebSocket): subsequent websocket operation is also isolated
     const secondEvents = readGraphqlWebSocketMessages(socket, 2);
-    socket.send(JSON.stringify({
-      id: 'sub-op-2',
-      payload: {
-        query: 'subscription { subItem }',
-      },
-      type: 'subscribe',
-    }));
+    socket.send(
+      JSON.stringify({
+        id: 'sub-op-2',
+        payload: {
+          query: 'subscription { subItem }',
+        },
+        type: 'subscribe',
+      }),
+    );
 
     await expect(secondEvents).resolves.toEqual([
       {
@@ -2093,9 +2124,7 @@ describe('@fluojs/graphql — effective runtime container resolver discovery', (
       errors?: Array<{ message: string }>;
     };
     expect(loserResponse.errors).toBeDefined();
-    expect(loserResponse.errors?.[0]?.message).toMatch(
-      /Cannot query field "loserQuery" on type "Query"/,
-    );
+    expect(loserResponse.errors?.[0]?.message).toMatch(/Cannot query field "loserQuery" on type "Query"/);
 
     await app.close();
   });
@@ -2318,9 +2347,7 @@ describe('@fluojs/graphql — effective runtime container resolver discovery', (
         errors?: Array<{ message: string }>;
       };
       expect(response.errors).toBeDefined();
-      expect(response.errors?.[0]?.message).toMatch(
-        new RegExp(`Cannot query field "${baseField}" on type "Query"`),
-      );
+      expect(response.errors?.[0]?.message).toMatch(new RegExp(`Cannot query field "${baseField}" on type "Query"`));
     }
 
     await app.close();
@@ -2373,10 +2400,7 @@ describe('@fluojs/graphql — provider scopes', () => {
     const app = await bootstrapNodeApplication(AppModule, { cors: false, port });
     await app.listen();
 
-    const operations = Promise.all([
-      postGraphql(port, '{ requestId }'),
-      postGraphql(port, '{ requestId }'),
-    ]);
+    const operations = Promise.all([postGraphql(port, '{ requestId }'), postGraphql(port, '{ requestId }')]);
     const overlap = awaitGraphqlLifecycle(bothResolversEntered, 'both request-scoped resolvers entering');
     try {
       await Promise.race([overlap, operations.then(() => overlap)]);
@@ -2527,20 +2551,24 @@ describe('@fluojs/graphql — provider scopes', () => {
       readGraphqlWebSocketMessages(firstSocket, 2),
       readGraphqlWebSocketMessages(secondSocket, 2),
     ]);
-    firstSocket.send(JSON.stringify({
-      id: 'sub-a',
-      payload: {
-        query: 'subscription { requestIds }',
-      },
-      type: 'subscribe',
-    }));
-    secondSocket.send(JSON.stringify({
-      id: 'sub-b',
-      payload: {
-        query: 'subscription { requestIds }',
-      },
-      type: 'subscribe',
-    }));
+    firstSocket.send(
+      JSON.stringify({
+        id: 'sub-a',
+        payload: {
+          query: 'subscription { requestIds }',
+        },
+        type: 'subscribe',
+      }),
+    );
+    secondSocket.send(
+      JSON.stringify({
+        id: 'sub-b',
+        payload: {
+          query: 'subscription { requestIds }',
+        },
+        type: 'subscribe',
+      }),
+    );
 
     const [firstMessages, secondMessages] = await received;
     const firstId = firstMessages.find((message) => message.type === 'next')?.payload?.data?.requestIds;
@@ -2598,15 +2626,17 @@ describe('@fluojs/graphql — provider scopes', () => {
     const app = await bootstrapNodeApplication(AppModule, { cors: false, middleware: [authMiddleware], port });
     await app.listen();
 
-    await expect(postGraphql(port, '{ contextSnapshot }', { headers: { 'x-tenant-id': 'tenant-a' } })).resolves.toEqual({
-      data: {
-        contextSnapshot: JSON.stringify({
-          principalSubject: 'user-1784',
-          requestHeader: 'tenant-a',
-          tenantId: 'tenant-a',
-        }),
+    await expect(postGraphql(port, '{ contextSnapshot }', { headers: { 'x-tenant-id': 'tenant-a' } })).resolves.toEqual(
+      {
+        data: {
+          contextSnapshot: JSON.stringify({
+            principalSubject: 'user-1784',
+            requestHeader: 'tenant-a',
+            tenantId: 'tenant-a',
+          }),
+        },
       },
-    });
+    );
 
     await app.close();
   });
@@ -2650,13 +2680,15 @@ describe('@fluojs/graphql — provider scopes', () => {
 
     const socket = await connectGraphqlWebSocket(port, { token: 'ws-token-1784' });
     const events = readGraphqlWebSocketMessages(socket, 2);
-    socket.send(JSON.stringify({
-      id: 'ctx',
-      payload: {
-        query: 'subscription { contextSnapshots }',
-      },
-      type: 'subscribe',
-    }));
+    socket.send(
+      JSON.stringify({
+        id: 'ctx',
+        payload: {
+          query: 'subscription { contextSnapshots }',
+        },
+        type: 'subscribe',
+      }),
+    );
 
     await expect(events).resolves.toEqual([
       {
@@ -2734,13 +2766,15 @@ describe('@fluojs/graphql — provider scopes', () => {
 
     const socket = await connectGraphqlWebSocket(port);
     const events = readGraphqlWebSocketMessages(socket, 2);
-    socket.send(JSON.stringify({
-      id: 'tracked',
-      payload: {
-        query: 'subscription { trackedRequestIds }',
-      },
-      type: 'subscribe',
-    }));
+    socket.send(
+      JSON.stringify({
+        id: 'tracked',
+        payload: {
+          query: 'subscription { trackedRequestIds }',
+        },
+        type: 'subscribe',
+      }),
+    );
 
     await expect(events).resolves.toEqual([
       {
@@ -2758,7 +2792,9 @@ describe('@fluojs/graphql — provider scopes', () => {
       },
     ]);
 
-    await expect(awaitGraphqlLifecycle(destroyed, 'websocket operation cleanup')).resolves.toBe('subscription-probe-1784');
+    await expect(awaitGraphqlLifecycle(destroyed, 'websocket operation cleanup')).resolves.toBe(
+      'subscription-probe-1784',
+    );
     expect(destroyedIds).toEqual(['subscription-probe-1784']);
 
     await closeSocket(socket);
@@ -2818,13 +2854,15 @@ describe('@fluojs/graphql — provider scopes', () => {
 
     const socket = await connectGraphqlWebSocket(port);
     const event = onceGraphqlWebSocketMessage(socket);
-    socket.send(JSON.stringify({
-      id: 'live-tracked',
-      payload: {
-        query: 'subscription { liveRequestIds }',
-      },
-      type: 'subscribe',
-    }));
+    socket.send(
+      JSON.stringify({
+        id: 'live-tracked',
+        payload: {
+          query: 'subscription { liveRequestIds }',
+        },
+        type: 'subscribe',
+      }),
+    );
 
     await expect(event).resolves.toEqual({
       id: 'live-tracked',

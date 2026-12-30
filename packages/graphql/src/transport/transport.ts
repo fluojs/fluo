@@ -123,7 +123,10 @@ function readSetCookieValues(headers: Headers): string[] {
   return values;
 }
 
-async function writeFetchResponseStream(body: ReadableStream<Uint8Array>, stream: FrameworkResponseStream): Promise<void> {
+async function writeFetchResponseStream(
+  body: ReadableStream<Uint8Array>,
+  stream: FrameworkResponseStream,
+): Promise<void> {
   const reader = body.getReader();
   let readerDone = false;
   let cancelPromise: Promise<void> | undefined;
