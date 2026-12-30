@@ -1,8 +1,9 @@
 import { globSync, lstatSync, readFileSync, realpathSync } from 'node:fs';
 import { createRequire, isBuiltin } from 'node:module';
-import { join } from 'node:path';
+import { join, matchesGlob } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { baseSource } from './git-source.mjs';
+import { isDeepStrictEqual } from 'node:util';
+import { baseSource, git } from './git-source.mjs';
 
 const discovery = 'tooling/release/security-dependency-consumers.test.ts';
 const babel = 'tooling/babel/babel8-baseline.test.ts';
@@ -129,13 +130,34 @@ const nodeInputs = [
   '.agents/skills/execute-lane/scripts/*.test.mjs',
 ];
 
-export function nodeSuiteFiles(root) {
-  const { scripts } = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
-  const groups = nodeInputs.map(pattern => globSync(pattern, { cwd: root }));
-  if (scripts?.['test:node'] !== `node --test ${nodeInputs.join(' ')}` || groups.some(files => !files.length)) {
-    throw new TypeError('Unknown test:node script or incomplete inventory');
+export function nodeSuiteFiles(root, head = 'HEAD') {
+  // Git status alone can hide paths. Derive the expected suite independently
+  // of shell expansion and compare the bytes Node will actually execute.
+  const blobs = new Map();
+  for (const entry of git(root, 'ls-tree', '-r', '-z', head).split('\0')) {
+    if (!entry) { continue; }
+    const file = entry.slice(entry.indexOf('\t') + 1);
+    if (file !== 'package.json' && !nodeInputs.some(pattern => matchesGlob(file, pattern))) { continue; }
+    const blob = /^100(?:644|755) blob ([a-f0-9]{40})\t/u.exec(entry);
+    if (!blob) { throw new TypeError(`Non-regular Node inventory input: ${file}`); }
+    blobs.set(file, blob[1]);
   }
-  return groups.flat().sort();
+  const files = [...blobs.keys()].filter(file => file !== 'package.json').sort();
+  const groups = nodeInputs.map(pattern => globSync(pattern, { cwd: root }));
+  if (!blobs.has('package.json') || groups.some(group => !group.length) || !isDeepStrictEqual(groups.flat().sort(), files)
+    || [...blobs.keys()].some(file => !lstatSync(join(root, file)).isFile() || realpathSync(join(root, file)) !== join(root, file))) {
+    throw new TypeError('Node inventory differs from the committed file set');
+  }
+  const actual = git(root, 'hash-object', '--no-filters', '--', ...blobs.keys()).split('\n');
+  if (!isDeepStrictEqual(actual, [...blobs.values()])
+    || git(root, 'ls-files', '-v', '-z').split('\0').some(entry => entry && !entry.startsWith('H '))) {
+    throw new TypeError('Node inventory has modified inputs or hidden checkout entries');
+  }
+  const { scripts } = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
+  if (scripts?.['test:node'] !== `node --test ${nodeInputs.join(' ')}`) {
+    throw new TypeError('Unknown test:node script');
+  }
+  return files;
 }
 
 export function selectNodeImpact(changedPaths, resourceImpact = false, root = process.cwd(), previousSource = baseSource(root)) {

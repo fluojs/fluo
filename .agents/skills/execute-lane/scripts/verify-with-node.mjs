@@ -26,7 +26,7 @@ export function checkVerifyNode(bytes, root, { head, work }) {
     if (exitCode !== 0 || signal !== null || node?.runner !== 'node' || node.scope !== 'root'
       || node.status !== 'passed' || node.root !== root || node.headSha !== head || node.attempt !== work
       || node.commandDigest !== commandDigest(verify) || !node.counts.passed
-      || !isDeepStrictEqual([...new Set(node.cases.map(item => item.file))].sort(), nodeSuiteFiles(root))) {
+      || !isDeepStrictEqual([...new Set(node.cases.map(item => item.file))].sort(), nodeSuiteFiles(root, head))) {
       throw new TypeError('Incomplete or stale execution');
     }
     checkNodeInvocation(node, { executable: 'pnpm', argv: ['test:node'] }, root);
@@ -55,7 +55,7 @@ async function run(work, path) {
   assertClean();
   const { observeCommand } = await import('../../../../tooling/ci/verification-observer.mjs');
   const binding = { headSha: head, attempt: work, taskId: 'verify', index: 0, commandStartedAt: new Date().toISOString() };
-  const suites = [{ runner: 'node', scope: 'root', files: nodeSuiteFiles(root) }];
+  const suites = [{ runner: 'node', scope: 'root', files: nodeSuiteFiles(root, head) }];
   const fd = openSync(log, 'wx', 0o600);
   try {
     const { result, observations } = observeCommand({ root, binding, suites }, verify, observer =>

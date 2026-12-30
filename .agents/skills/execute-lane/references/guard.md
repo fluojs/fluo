@@ -98,7 +98,10 @@ success. Pass that entry unchanged; never relabel a log or remove the Node
 requirement from the binding. Keep the slot until the command closes.
 Inspect the results before review. A failed command still blocks publication.
 
-The guard checks the observed full file inventory, original Node arguments,
+Before launch and when accepting the result, compare the committed Node
+inventory to the actual files and their Git blob IDs, including `package.json`.
+Use a complete checkout without hidden index entries. The guard checks the
+observed full file inventory, original Node arguments,
 statuses, output marker, checkout, HEAD and current work digest. A bare
 `pnpm verify` exit code, historical log or `verify:local` receipt cannot
 substitute. If the successful run lacks suitable evidence, use the direct

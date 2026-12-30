@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { productionInputsPath, productionManifestDigest } from '../../../../tooling/governance/package-production-inputs.mjs';
@@ -9,8 +9,9 @@ import { fixture, git } from './guard.fixture.mjs';
 
 const runner = join(import.meta.dirname, 'verify-with-node.mjs');
 const { scripts } = JSON.parse(readFileSync(new URL('../../../../package.json', import.meta.url)));
+const second = 'tooling/ci/second.test.mjs';
 
-function setup(t, verify = 'pnpm test:node') {
+function setup(t, verify = 'pnpm test:node', additionalTest) {
   const context = fixture(t);
   const { cwd, root, input, allow, collect } = context;
   const file = join(cwd, 'package.json');
@@ -26,6 +27,7 @@ function setup(t, verify = 'pnpm test:node') {
     mkdirSync(dirname(path), { recursive: true });
     writeFileSync(path, `import test from 'node:test'; test('covered', () => {});\n`);
   }
+  if (additionalTest) { writeFileSync(join(cwd, second), additionalTest); }
   git(cwd, 'add', '.');
   git(cwd, 'commit', '-m', 'exercise real nested pnpm and Node');
   // Make the fixture workspace the base, not a change in release inputs.
@@ -43,6 +45,34 @@ function setup(t, verify = 'pnpm test:node') {
   });
   return { ...context, capture };
 }
+
+test('verify: a clean sparse checkout cannot omit a failing test committed in HEAD', t => {
+  const { cwd, root, capture } = setup(t, undefined, "throw new Error('must run');");
+  git(cwd, 'update-index', '--skip-worktree', second);
+  unlinkSync(join(cwd, second));
+  assert.equal(git(cwd, 'status', '--porcelain'), '');
+  assert.equal(git(cwd, 'show', `HEAD:${second}`), "throw new Error('must run');");
+  const log = join(root, 'missing.log');
+
+  const run = capture(log);
+
+  assert.equal(run.status, 1, run.stdout);
+  assert.match(run.stderr, /Node inventory/u);
+  assert.equal(existsSync(log), false);
+});
+
+test('guard: reject hidden changes to committed Node inputs after an observed success', t => {
+  const { cwd, capture, input, allow, deny } = setup(t, undefined, "import test from 'node:test'; test('extra', () => {});");
+  const run = capture();
+  assert.equal(run.status, 0, run.stderr);
+  input.proof.checks.push(JSON.parse(run.stdout));
+  assert.equal(allow('push').action, 'push');
+  git(cwd, 'update-index', '--assume-unchanged', second);
+  writeFileSync(join(cwd, second), "throw new Error('different input');");
+  assert.equal(git(cwd, 'status', '--porcelain'), '');
+
+  deny('push', /Node inventory/u);
+});
 
 test('verify: reject internal, aliased or occupied log paths before launching the command', t => {
   const { root, cwd, capture } = setup(t, `node -e "require('node:fs').writeFileSync('launched.log', 'yes')" && pnpm test:node`);
