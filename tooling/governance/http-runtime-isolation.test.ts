@@ -54,10 +54,9 @@ describe('HTTP runtime isolation governance', () => {
     }
 
     // Then
-    expect([...mainGateCalls]).toEqual(expect.arrayContaining([
-      'enforceContractCompanionUpdates',
-      'enforceHttpRuntimeCancellationAndContextIsolation',
-    ]));
+    expect([...mainGateCalls]).toEqual(
+      expect.arrayContaining(['enforceContractCompanionUpdates', 'enforceHttpRuntimeCancellationAndContextIsolation']),
+    );
   });
 
   it('routes byte-range lifecycle changes to policy, dispatcher, and canonical harness evidence', () => {
@@ -125,9 +124,7 @@ describe('HTTP runtime isolation governance', () => {
     ];
 
     // When / Then
-    expect(() => enforceContractCompanionUpdates(changedFiles)).toThrow(
-      /dispatcher-manual-sse-lifecycle\.test\.ts/u,
-    );
+    expect(() => enforceContractCompanionUpdates(changedFiles)).toThrow(/dispatcher-manual-sse-lifecycle\.test\.ts/u);
   });
 
   const portabilityContractPaths = [
@@ -154,10 +151,11 @@ describe('HTTP runtime isolation governance', () => {
 
   it('requires isolation evidence even when package docs move and lifecycle sections stay unchanged', () => {
     const isolation = 'tooling/governance/http-runtime-isolation.test.ts';
-    const snapshots = Object.fromEntries(portabilityContractPaths.slice(0, 2).map((path) => [
-      path,
-      { base: lifecycleDocumentation, head: portabilityDocumentation },
-    ]));
+    const snapshots = Object.fromEntries(
+      portabilityContractPaths
+        .slice(0, 2)
+        .map((path) => [path, { base: lifecycleDocumentation, head: portabilityDocumentation }]),
+    );
     const changes = [
       ...portabilityContractPaths.filter((path) => path !== isolation),
       'packages/http/docs/README.md',
@@ -171,10 +169,11 @@ describe('HTTP runtime isolation governance', () => {
   });
 
   it('accepts adapter inventory updates with portability evidence and unchanged lifecycle contracts', () => {
-    const snapshots = Object.fromEntries(portabilityContractPaths.slice(0, 2).map((path) => [
-      path,
-      { base: lifecycleDocumentation, head: portabilityDocumentation },
-    ]));
+    const snapshots = Object.fromEntries(
+      portabilityContractPaths
+        .slice(0, 2)
+        .map((path) => [path, { base: lifecycleDocumentation, head: portabilityDocumentation }]),
+    );
 
     expect(() => enforceContractCompanionUpdates(portabilityContractPaths, snapshots)).not.toThrow();
   });
@@ -190,15 +189,20 @@ describe('HTTP runtime isolation governance', () => {
     it(`keeps manual-SSE regression evidence mandatory for portability updates with ${scenario}`, () => {
       let head = portabilityDocumentation;
       if (scenario === 'changed lifecycle') head = head.replace('stable-Request Lifecycle', 'new-lifecycle');
-      if (scenario === 'changed managed SSE') head = head.replace('stable-Managed SSE Backpressure Cancellation', 'new-sse');
+      if (scenario === 'changed managed SSE')
+        head = head.replace('stable-Managed SSE Backpressure Cancellation', 'new-sse');
       if (scenario === 'missing section') head = head.replace('## Connection Identity', '## Removed section');
       if (scenario === 'duplicate section') head += '\n\n## Request Lifecycle\nduplicate';
-      const snapshots = scenario === 'missing snapshots' ? undefined : Object.fromEntries(
-        portabilityContractPaths.slice(0, 2).map((path) => [path, { base: lifecycleDocumentation, head }]),
-      );
-      const changedFiles = scenario === 'core implementation'
-        ? [...portabilityContractPaths, 'packages/runtime/src/request-transaction.ts']
-        : portabilityContractPaths;
+      const snapshots =
+        scenario === 'missing snapshots'
+          ? undefined
+          : Object.fromEntries(
+              portabilityContractPaths.slice(0, 2).map((path) => [path, { base: lifecycleDocumentation, head }]),
+            );
+      const changedFiles =
+        scenario === 'core implementation'
+          ? [...portabilityContractPaths, 'packages/runtime/src/request-transaction.ts']
+          : portabilityContractPaths;
 
       expect(() => enforceContractCompanionUpdates(changedFiles, snapshots)).toThrow(
         /dispatcher-manual-sse-lifecycle\.test\.ts/u,

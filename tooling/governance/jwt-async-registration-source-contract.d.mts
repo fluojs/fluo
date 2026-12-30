@@ -1,3 +1,1 @@
-export function enforceJwtAsyncRegistrationSourceContract(
-  readText: (relativePath: string) => string,
-): void;
+export function enforceJwtAsyncRegistrationSourceContract(readText: (relativePath: string) => string): void;

@@ -166,18 +166,12 @@ describe('JWT async registration contract', () => {
       'packages/jwt/README.md',
       '`JwtModule.forRootAsync(...)` accepts `imports` because those fields are not unsupported.',
     ],
-    [
-      'packages/jwt/README.ko.md',
-      '`JwtModule.forRootAsync(...)`의 `imports`는 지원하지 않는 것은 아닙니다.',
-    ],
+    ['packages/jwt/README.ko.md', '`JwtModule.forRootAsync(...)`의 `imports`는 지원하지 않는 것은 아닙니다.'],
     [
       'docs/getting-started/migrate-from-nestjs.md',
       '`JwtModule.forRootAsync(...)`: neither `imports` nor `useClass` nor `useExisting` is unsupported.',
     ],
-    [
-      'docs/getting-started/migrate-from-nestjs.md',
-      '`JwtModule.forRootAsync(...)` `imports` are supported.',
-    ],
+    ['docs/getting-started/migrate-from-nestjs.md', '`JwtModule.forRootAsync(...)` `imports` are supported.'],
     [
       'docs/getting-started/migrate-from-nestjs.ko.md',
       '`JwtModule.forRootAsync(...)`의 `imports`, `useClass`, `useExisting` 중 어느 것도 지원하지 않는 것은 아닙니다.',
@@ -209,23 +203,36 @@ describe('JWT async registration contract', () => {
       '`JwtModule.forRootAsync(...)` allows an ordinary sibling or parent module export alone that is visible to the JWT options provider.',
       /must not claim ordinary sibling or parent module exports are visible to the JWT options provider/,
     ],
-  ] as const)('rejects unavailable JWT option dependencies in %s', (targetPath, contradiction, expectedError = /must not claim parent-local providers are visible to the JWT options provider/) => {
-    // Given
-    const readWithContradiction = (relativePath: string): string =>
-      relativePath === targetPath ? `${read(relativePath)}\n${contradiction}` : read(relativePath);
+  ] as const)(
+    'rejects unavailable JWT option dependencies in %s',
+    (
+      targetPath,
+      contradiction,
+      expectedError = /must not claim parent-local providers are visible to the JWT options provider/,
+    ) => {
+      // Given
+      const readWithContradiction = (relativePath: string): string =>
+        relativePath === targetPath ? `${read(relativePath)}\n${contradiction}` : read(relativePath);
 
-    // When
-    const runGovernanceGuard = () => enforceJwtAsyncRegistrationContract(readWithContradiction);
+      // When
+      const runGovernanceGuard = () => enforceJwtAsyncRegistrationContract(readWithContradiction);
 
-    // Then
-    expect(runGovernanceGuard).toThrow(expectedError);
-  });
+      // Then
+      expect(runGovernanceGuard).toThrow(expectedError);
+    },
+  );
 
   it.each([
     ['packages/jwt/README.md', '<!-- `JwtModule.forRootAsync(...)` supports `inject` and `useFactory`. -->'],
     ['packages/jwt/README.ko.md', '<!-- `JwtModule.forRootAsync(...)`는 `inject`와 `useFactory`를 지원합니다. -->'],
-    ['docs/getting-started/migrate-from-nestjs.md', '```md\n`JwtModule.forRootAsync(...)` supports `inject` and `useFactory`.\n```'],
-    ['docs/getting-started/migrate-from-nestjs.ko.md', '```md\n`JwtModule.forRootAsync(...)`는 `inject`와 `useFactory`를 지원합니다.\n```'],
+    [
+      'docs/getting-started/migrate-from-nestjs.md',
+      '```md\n`JwtModule.forRootAsync(...)` supports `inject` and `useFactory`.\n```',
+    ],
+    [
+      'docs/getting-started/migrate-from-nestjs.ko.md',
+      '```md\n`JwtModule.forRootAsync(...)`는 `inject`와 `useFactory`를 지원합니다.\n```',
+    ],
   ] as const)('does not accept hidden guidance in %s', (targetPath, hiddenGuidance) => {
     // Given
     const readWithHiddenOnly = (relativePath: string): string =>
@@ -241,7 +248,7 @@ describe('JWT async registration contract', () => {
   it.each([
     [
       'packages/jwt/README.md',
-      '````md\n```md\n`JwtModule.forRootAsync({ inject, useFactory, global? })` registers dependencies in the application module graph before the factory resolves, and `useFactory` returns final `JwtVerifierOptions`. The top-level `global?` controls module visibility and is distinct from the final `JwtVerifierOptions` returned by `useFactory`. `imports`, `useClass`, and `useExisting` are not part of the supported typed configuration, and automatic provider discovery is unsupported. Register dependencies through a global module or a module that exports them; a provider local only to a parent module\'s providers is not visible.\n```\n````',
+      "````md\n```md\n`JwtModule.forRootAsync({ inject, useFactory, global? })` registers dependencies in the application module graph before the factory resolves, and `useFactory` returns final `JwtVerifierOptions`. The top-level `global?` controls module visibility and is distinct from the final `JwtVerifierOptions` returned by `useFactory`. `imports`, `useClass`, and `useExisting` are not part of the supported typed configuration, and automatic provider discovery is unsupported. Register dependencies through a global module or a module that exports them; a provider local only to a parent module's providers is not visible.\n```\n````",
     ],
     [
       'packages/jwt/README.ko.md',
@@ -249,7 +256,7 @@ describe('JWT async registration contract', () => {
     ],
     [
       'docs/getting-started/migrate-from-nestjs.md',
-      '````md\n````typescript\n`JwtModule.forRootAsync({ inject, useFactory, global? })` registers dependencies in the application module graph before the factory resolves, and `useFactory` returns final `JwtVerifierOptions`. The top-level `global?` controls module visibility and is distinct from the final `JwtVerifierOptions` returned by `useFactory`. `imports`, `useClass`, and `useExisting` are not part of the supported typed configuration, and automatic provider discovery is unsupported. Register dependencies through a global module or a module that exports them; a provider local only to a parent module\'s providers is not visible.\n````',
+      "````md\n````typescript\n`JwtModule.forRootAsync({ inject, useFactory, global? })` registers dependencies in the application module graph before the factory resolves, and `useFactory` returns final `JwtVerifierOptions`. The top-level `global?` controls module visibility and is distinct from the final `JwtVerifierOptions` returned by `useFactory`. `imports`, `useClass`, and `useExisting` are not part of the supported typed configuration, and automatic provider discovery is unsupported. Register dependencies through a global module or a module that exports them; a provider local only to a parent module's providers is not visible.\n````",
     ],
   ] as const)('does not accept guidance hidden by a longer fenced block in %s', (targetPath, hiddenGuidance) => {
     // Given

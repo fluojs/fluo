@@ -26,8 +26,7 @@ const explicitDiExamplePaths = [
   'packages/mongoose/README.md',
   'packages/mongoose/README.ko.md',
 ] as const;
-const saveDocumentContract =
-  'fluo-mongoose-save-document-contract: opt-in, active-session, save-compatible-document';
+const saveDocumentContract = 'fluo-mongoose-save-document-contract: opt-in, active-session, save-compatible-document';
 const mongooseRemovalClaim =
   'fluo-mongoose-removal: registration=for-root-or-for-root-async; providers=removed; request-transaction-interceptor=removed';
 const mongooseRemovalRequirements = [
@@ -56,9 +55,7 @@ const saveDocumentMigrationRequirements = [
 ] as const;
 
 function mongooseContractMarkerFor(relativePath: string): string {
-  return relativePath.endsWith('.mdx')
-    ? `{/* ${mongooseContract} */}`
-    : `<!-- ${mongooseContract} -->`;
+  return relativePath.endsWith('.mdx') ? `{/* ${mongooseContract} */}` : `<!-- ${mongooseContract} -->`;
 }
 
 function saveDocumentContractMarker(): string {
@@ -66,9 +63,7 @@ function saveDocumentContractMarker(): string {
 }
 
 function mongooseRemovalClaimMarkerFor(relativePath: string): string {
-  return relativePath.endsWith('.mdx')
-    ? `{/* ${mongooseRemovalClaim} */}`
-    : `<!-- ${mongooseRemovalClaim} -->`;
+  return relativePath.endsWith('.mdx') ? `{/* ${mongooseRemovalClaim} */}` : `<!-- ${mongooseRemovalClaim} -->`;
 }
 
 describe('NestJS Mongoose migration documentation', () => {
@@ -76,47 +71,30 @@ describe('NestJS Mongoose migration documentation', () => {
     expect(() => enforceMongooseNestjsMigrationDocs()).not.toThrow();
   });
 
-  it.each(governedDocumentationPaths)(
-    'rejects a removed machine contract anchor in %s',
-    (driftedPath) => {
-      const readWithoutContractAnchor = (relativePath: string): string =>
-        relativePath === driftedPath
-          ? read(relativePath).replace(
-              mongooseContractMarkerFor(relativePath),
-              '[removed Mongoose contract anchor]',
-            )
-          : read(relativePath);
+  it.each(governedDocumentationPaths)('rejects a removed machine contract anchor in %s', (driftedPath) => {
+    const readWithoutContractAnchor = (relativePath: string): string =>
+      relativePath === driftedPath
+        ? read(relativePath).replace(mongooseContractMarkerFor(relativePath), '[removed Mongoose contract anchor]')
+        : read(relativePath);
 
-      expect(() => enforceMongooseNestjsMigrationDocs(readWithoutContractAnchor)).toThrow(
-        driftedPath,
-      );
-      expect(() => enforceMongooseNestjsMigrationDocs(readWithoutContractAnchor)).toThrow(
-        'fluo-mongoose-contract',
-      );
-    },
-  );
+    expect(() => enforceMongooseNestjsMigrationDocs(readWithoutContractAnchor)).toThrow(driftedPath);
+    expect(() => enforceMongooseNestjsMigrationDocs(readWithoutContractAnchor)).toThrow('fluo-mongoose-contract');
+  });
 
-  it.each(migrationExamplePaths)(
-    'rejects a duplicated marker or heading decoy in %s',
-    (driftedPath) => {
-      const readWithDuplicateMarker = (relativePath: string): string =>
-        relativePath === driftedPath
-          ? read(relativePath).replace(
-              mongooseContractMarkerFor(relativePath),
-              `${mongooseContractMarkerFor(relativePath)}\n${mongooseContractMarkerFor(relativePath)}`,
-            )
-          : read(relativePath);
-      const readWithHeadingDecoy = (relativePath: string): string =>
-        relativePath === driftedPath
-          ? read(relativePath).replace(/^## (Mongoose .+)$/mu, '### $1')
-          : read(relativePath);
+  it.each(migrationExamplePaths)('rejects a duplicated marker or heading decoy in %s', (driftedPath) => {
+    const readWithDuplicateMarker = (relativePath: string): string =>
+      relativePath === driftedPath
+        ? read(relativePath).replace(
+            mongooseContractMarkerFor(relativePath),
+            `${mongooseContractMarkerFor(relativePath)}\n${mongooseContractMarkerFor(relativePath)}`,
+          )
+        : read(relativePath);
+    const readWithHeadingDecoy = (relativePath: string): string =>
+      relativePath === driftedPath ? read(relativePath).replace(/^## (Mongoose .+)$/mu, '### $1') : read(relativePath);
 
-      expect(() => enforceMongooseNestjsMigrationDocs(readWithDuplicateMarker)).toThrow(
-        driftedPath,
-      );
-      expect(() => enforceMongooseNestjsMigrationDocs(readWithHeadingDecoy)).toThrow(driftedPath);
-    },
-  );
+    expect(() => enforceMongooseNestjsMigrationDocs(readWithDuplicateMarker)).toThrow(driftedPath);
+    expect(() => enforceMongooseNestjsMigrationDocs(readWithHeadingDecoy)).toThrow(driftedPath);
+  });
 
   it.each(migrationExamplePaths)(
     'requires both ambient-session merge and option-preservation anchors in %s',
@@ -130,12 +108,8 @@ describe('NestJS Mongoose migration documentation', () => {
           ? read(relativePath).replace('preserves-operation-options', 'removed-option-preservation')
           : read(relativePath);
 
-      expect(() => enforceMongooseNestjsMigrationDocs(readWithoutAmbientSessionMerge)).toThrow(
-        driftedPath,
-      );
-      expect(() => enforceMongooseNestjsMigrationDocs(readWithoutOptionPreservation)).toThrow(
-        driftedPath,
-      );
+      expect(() => enforceMongooseNestjsMigrationDocs(readWithoutAmbientSessionMerge)).toThrow(driftedPath);
+      expect(() => enforceMongooseNestjsMigrationDocs(readWithoutOptionPreservation)).toThrow(driftedPath);
     },
   );
 
@@ -149,27 +123,18 @@ describe('NestJS Mongoose migration documentation', () => {
           : read(relativePath);
 
       expect(() => enforceMongooseNestjsMigrationDocs(readWithDecoy)).toThrow(driftedPath);
-      expect(() => enforceMongooseNestjsMigrationDocs(readWithDecoy)).toThrow(
-        'fluo-mongoose-removal',
-      );
+      expect(() => enforceMongooseNestjsMigrationDocs(readWithDecoy)).toThrow('fluo-mongoose-removal');
     },
   );
 
-  it.each(mongooseRemovalRequirements)(
-    'rejects a duplicated removal claim in %s',
-    ({ path: driftedPath }) => {
-      const marker = mongooseRemovalClaimMarkerFor(driftedPath);
-      const readWithDuplicate = (relativePath: string): string =>
-        relativePath === driftedPath
-          ? read(relativePath).replace(marker, `${marker}\n${marker}`)
-          : read(relativePath);
+  it.each(mongooseRemovalRequirements)('rejects a duplicated removal claim in %s', ({ path: driftedPath }) => {
+    const marker = mongooseRemovalClaimMarkerFor(driftedPath);
+    const readWithDuplicate = (relativePath: string): string =>
+      relativePath === driftedPath ? read(relativePath).replace(marker, `${marker}\n${marker}`) : read(relativePath);
 
-      expect(() => enforceMongooseNestjsMigrationDocs(readWithDuplicate)).toThrow(driftedPath);
-      expect(() => enforceMongooseNestjsMigrationDocs(readWithDuplicate)).toThrow(
-        'fluo-mongoose-removal',
-      );
-    },
-  );
+    expect(() => enforceMongooseNestjsMigrationDocs(readWithDuplicate)).toThrow(driftedPath);
+    expect(() => enforceMongooseNestjsMigrationDocs(readWithDuplicate)).toThrow('fluo-mongoose-removal');
+  });
 
   it.each(mongooseRemovalRequirements)(
     'rejects an inverted Mongoose provider-removal claim in %s',
@@ -180,9 +145,7 @@ describe('NestJS Mongoose migration documentation', () => {
           : read(relativePath);
 
       expect(() => enforceMongooseNestjsMigrationDocs(readWithInvertedClaim)).toThrow(driftedPath);
-      expect(() => enforceMongooseNestjsMigrationDocs(readWithInvertedClaim)).toThrow(
-        'fluo-mongoose-removal',
-      );
+      expect(() => enforceMongooseNestjsMigrationDocs(readWithInvertedClaim)).toThrow('fluo-mongoose-removal');
     },
   );
 
@@ -191,15 +154,10 @@ describe('NestJS Mongoose migration documentation', () => {
     ({ path: driftedPath }) => {
       const readWithConflictingDuplicateField = (relativePath: string): string =>
         relativePath === driftedPath
-          ? read(relativePath).replace(
-              'providers=removed',
-              'providers=exported; providers=removed',
-            )
+          ? read(relativePath).replace('providers=removed', 'providers=exported; providers=removed')
           : read(relativePath);
 
-      expect(() => enforceMongooseNestjsMigrationDocs(readWithConflictingDuplicateField)).toThrow(
-        driftedPath,
-      );
+      expect(() => enforceMongooseNestjsMigrationDocs(readWithConflictingDuplicateField)).toThrow(driftedPath);
       expect(() => enforceMongooseNestjsMigrationDocs(readWithConflictingDuplicateField)).toThrow(
         'must not declare duplicate field keys: providers.',
       );
@@ -209,10 +167,7 @@ describe('NestJS Mongoose migration documentation', () => {
   it('rejects a disabled MongooseModule barrel export comparison', () => {
     const readWithDisabledBarrelExport = (relativePath: string): string =>
       relativePath === 'packages/mongoose/src/index.ts'
-        ? read(relativePath).replace(
-            "export * from './module.js';",
-            "// export * from './module.js';",
-          )
+        ? read(relativePath).replace("export * from './module.js';", "// export * from './module.js';")
         : read(relativePath);
 
     expect(() => enforceMongooseNestjsMigrationDocs(readWithDisabledBarrelExport)).toThrow(
@@ -228,46 +183,34 @@ describe('NestJS Mongoose migration documentation', () => {
     [explicitDiExamplePaths[1], ''],
     [explicitDiExamplePaths[2], 'export '],
     [explicitDiExamplePaths[3], 'export '],
-  ] as const)(
-    'rejects missing explicit DI or swapped declaration order in %s',
-    (driftedPath, exportPrefix) => {
-      const repositoryDecorator = `@Inject(MongooseConnection)\n${exportPrefix}class UserRepository`;
-      const serviceDecorator = `@Inject(UserRepository)\n${exportPrefix}class UserService`;
-      const readWithoutRepositoryDecorator = (relativePath: string): string =>
-        relativePath === driftedPath
-          ? read(relativePath).replace('@Inject(MongooseConnection)', '@Inject()')
-          : read(relativePath);
-      const readWithSwappedDeclarations = (relativePath: string): string =>
-        relativePath === driftedPath
-          ? read(relativePath)
-              .replace(repositoryDecorator, '[repository declaration]')
-              .replace(serviceDecorator, repositoryDecorator)
-              .replace('[repository declaration]', serviceDecorator)
-          : read(relativePath);
+  ] as const)('rejects missing explicit DI or swapped declaration order in %s', (driftedPath, exportPrefix) => {
+    const repositoryDecorator = `@Inject(MongooseConnection)\n${exportPrefix}class UserRepository`;
+    const serviceDecorator = `@Inject(UserRepository)\n${exportPrefix}class UserService`;
+    const readWithoutRepositoryDecorator = (relativePath: string): string =>
+      relativePath === driftedPath
+        ? read(relativePath).replace('@Inject(MongooseConnection)', '@Inject()')
+        : read(relativePath);
+    const readWithSwappedDeclarations = (relativePath: string): string =>
+      relativePath === driftedPath
+        ? read(relativePath)
+            .replace(repositoryDecorator, '[repository declaration]')
+            .replace(serviceDecorator, repositoryDecorator)
+            .replace('[repository declaration]', serviceDecorator)
+        : read(relativePath);
 
-      expect(() => enforceMongooseNestjsMigrationDocs(readWithoutRepositoryDecorator)).toThrow(
-        driftedPath,
-      );
-      expect(() => enforceMongooseNestjsMigrationDocs(readWithSwappedDeclarations)).toThrow(
-        driftedPath,
-      );
-    },
-  );
+    expect(() => enforceMongooseNestjsMigrationDocs(readWithoutRepositoryDecorator)).toThrow(driftedPath);
+    expect(() => enforceMongooseNestjsMigrationDocs(readWithSwappedDeclarations)).toThrow(driftedPath);
+  });
 
   it.each(saveDocumentRequirements)(
     'rejects a removed saveDocument machine marker in $path',
     ({ path: driftedPath }) => {
       const readWithoutSaveDocumentMarker = (relativePath: string): string =>
         relativePath === driftedPath
-          ? read(relativePath).replace(
-              saveDocumentContractMarker(),
-              '[removed Mongoose saveDocument contract anchor]',
-            )
+          ? read(relativePath).replace(saveDocumentContractMarker(), '[removed Mongoose saveDocument contract anchor]')
           : read(relativePath);
 
-      expect(() => enforceMongooseNestjsMigrationDocs(readWithoutSaveDocumentMarker)).toThrow(
-        driftedPath,
-      );
+      expect(() => enforceMongooseNestjsMigrationDocs(readWithoutSaveDocumentMarker)).toThrow(driftedPath);
       expect(() => enforceMongooseNestjsMigrationDocs(readWithoutSaveDocumentMarker)).toThrow(
         'fluo-mongoose-save-document-contract',
       );
@@ -285,9 +228,7 @@ describe('NestJS Mongoose migration documentation', () => {
             )
           : read(relativePath);
 
-      expect(() => enforceMongooseNestjsMigrationDocs(readWithDuplicateSaveDocumentMarker)).toThrow(
-        driftedPath,
-      );
+      expect(() => enforceMongooseNestjsMigrationDocs(readWithDuplicateSaveDocumentMarker)).toThrow(driftedPath);
       expect(() => enforceMongooseNestjsMigrationDocs(readWithDuplicateSaveDocumentMarker)).toThrow(
         'fluo-mongoose-save-document-contract',
       );
@@ -299,15 +240,10 @@ describe('NestJS Mongoose migration documentation', () => {
     ({ path: driftedPath, typeConstraint }) => {
       const readWithoutSaveCompatibleType = (relativePath: string): string =>
         relativePath === driftedPath
-          ? read(relativePath).replace(
-              typeConstraint,
-              '  [removed save-compatible document type constraint]',
-            )
+          ? read(relativePath).replace(typeConstraint, '  [removed save-compatible document type constraint]')
           : read(relativePath);
 
-      expect(() => enforceMongooseNestjsMigrationDocs(readWithoutSaveCompatibleType)).toThrow(
-        driftedPath,
-      );
+      expect(() => enforceMongooseNestjsMigrationDocs(readWithoutSaveCompatibleType)).toThrow(driftedPath);
       expect(() => enforceMongooseNestjsMigrationDocs(readWithoutSaveCompatibleType)).toThrow(
         'save-compatible document type',
       );
@@ -322,12 +258,8 @@ describe('NestJS Mongoose migration documentation', () => {
           ? read(relativePath).replace(injection, 'class ProfileService')
           : read(relativePath);
 
-      expect(() => enforceMongooseNestjsMigrationDocs(readWithoutProfileServiceInjection)).toThrow(
-        driftedPath,
-      );
-      expect(() => enforceMongooseNestjsMigrationDocs(readWithoutProfileServiceInjection)).toThrow(
-        'ProfileService',
-      );
+      expect(() => enforceMongooseNestjsMigrationDocs(readWithoutProfileServiceInjection)).toThrow(driftedPath);
+      expect(() => enforceMongooseNestjsMigrationDocs(readWithoutProfileServiceInjection)).toThrow('ProfileService');
     },
   );
 });

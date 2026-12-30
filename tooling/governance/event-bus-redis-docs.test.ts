@@ -140,9 +140,7 @@ ioredis publishClient subscribeClient
       // Given
       const markdown = readDocument(path);
       const installationSection = requireMarkdownSection(path, markdown, primaryHeading);
-      const redisSection = redisHeading
-        ? requireMarkdownSection(path, markdown, redisHeading)
-        : installationSection;
+      const redisSection = redisHeading ? requireMarkdownSection(path, markdown, redisHeading) : installationSection;
 
       // When / Then
       assertMarkers(path, primaryHeading, installationSection, ['npm install @fluojs/event-bus ioredis']);
@@ -163,7 +161,10 @@ ioredis publishClient subscribeClient
     ] as const;
     const chooserRows = [
       ['docs/reference/package-chooser.md', 'Need in-process domain events with optional cross-process fan-out'],
-      ['docs/reference/package-chooser.ko.md', 'optional cross-process fan-out이 있는 in-process domain event가 필요함'],
+      [
+        'docs/reference/package-chooser.ko.md',
+        'optional cross-process fan-out이 있는 in-process domain event가 필요함',
+      ],
     ] as const;
     const surfaceDocuments = ['docs/reference/package-surface.md', 'docs/reference/package-surface.ko.md'] as const;
     const markers = ['@fluojs/event-bus/redis', 'ioredis', 'publishClient', 'subscribeClient'] as const;
@@ -301,10 +302,7 @@ describe('event-bus lifecycle contract documentation', () => {
     ];
 
     for (const path of documents) {
-      assertMarkers(path, 'event-bus lifecycle contract', readDocument(path), [
-        '>=24.0.0 <27',
-        'effective',
-      ]);
+      assertMarkers(path, 'event-bus lifecycle contract', readDocument(path), ['>=24.0.0 <27', 'effective']);
     }
   });
 });

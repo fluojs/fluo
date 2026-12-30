@@ -51,9 +51,14 @@ describe('event-bus emitted result declarations', () => {
     const packages = resolveWorkspaceBuildOrder('@fluojs/event-bus', repositoryRoot);
     const buildClosureScript = 'tooling/scripts/run-workspace-build-closure.mjs';
     for (const entry of [
-      'package.json', 'pnpm-workspace.yaml', 'tsconfig.base.json',
-      'tooling/babel', 'tooling/tsconfig', 'tooling/vite',
-      'tooling/scripts/clean-dist.mjs', buildClosureScript,
+      'package.json',
+      'pnpm-workspace.yaml',
+      'tsconfig.base.json',
+      'tooling/babel',
+      'tooling/tsconfig',
+      'tooling/vite',
+      'tooling/scripts/clean-dist.mjs',
+      buildClosureScript,
       'packages/vite',
       ...packages.map((name) => `packages/${name.slice('@fluojs/'.length)}`),
     ]) {
@@ -137,16 +142,19 @@ declare const outcome: EventDeliveryOutcome;`;
     const diagnostics = compile(`${setup}\n${invalid.join('\n')}`);
 
     // Then: dependency/import failures cannot count as the intended invalid-consumer failures.
-    expect(diagnostics.filter((diagnostic) =>
-      diagnostic.file?.fileName !== fixture || diagnostic.start === undefined || diagnostic.code === 2307,
-    )).toEqual([]);
-    const lines = new Set(diagnostics.flatMap((diagnostic) =>
-      diagnostic.file && diagnostic.start !== undefined
-        ? [diagnostic.file.getLineAndCharacterOfPosition(diagnostic.start).line]
-        : [],
-    ));
-    expect([...lines].sort((a, b) => a - b)).toEqual(
-      invalid.map((_, index) => setup.split('\n').length + index),
+    expect(
+      diagnostics.filter(
+        (diagnostic) =>
+          diagnostic.file?.fileName !== fixture || diagnostic.start === undefined || diagnostic.code === 2307,
+      ),
+    ).toEqual([]);
+    const lines = new Set(
+      diagnostics.flatMap((diagnostic) =>
+        diagnostic.file && diagnostic.start !== undefined
+          ? [diagnostic.file.getLineAndCharacterOfPosition(diagnostic.start).line]
+          : [],
+      ),
     );
+    expect([...lines].sort((a, b) => a - b)).toEqual(invalid.map((_, index) => setup.split('\n').length + index));
   });
 });

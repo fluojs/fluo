@@ -128,32 +128,25 @@ describe('NestJS Prisma migration documentation', () => {
 
       // When / Then
       expect(() => enforcePrismaNestjsMigrationDocs(readWithRewordedProse)).not.toThrow();
-      expect(() => enforcePrismaNestjsMigrationDocs(readWithoutMarker)).toThrow(
-        'fluo-prisma-contract marker',
-      );
-      expect(() => enforcePrismaNestjsMigrationDocs(readWithDuplicateMarker)).toThrow(
-        'fluo-prisma-contract marker',
-      );
+      expect(() => enforcePrismaNestjsMigrationDocs(readWithoutMarker)).toThrow('fluo-prisma-contract marker');
+      expect(() => enforcePrismaNestjsMigrationDocs(readWithDuplicateMarker)).toThrow('fluo-prisma-contract marker');
     }
   });
 
   it.each(prismaVisibilityCodeAnchorMutations)(
     'rejects $mutation Prisma visibility code anchor $anchor in $path',
     ({ path, anchor, replacement }) => {
-    // Given
+      // Given
       const readWithMutatedCodeAnchor = (relativePath: string): string => {
         const markdown = read(relativePath);
         if (relativePath !== path) return markdown;
         const sectionStart = markdown.indexOf('<!-- fluo-prisma-contract:');
         expect(sectionStart).toBeGreaterThanOrEqual(0);
-        return markdown.slice(0, sectionStart)
-          + markdown.slice(sectionStart).replace(anchor, replacement);
+        return markdown.slice(0, sectionStart) + markdown.slice(sectionStart).replace(anchor, replacement);
       };
 
       // When / Then
-      expect(() => enforcePrismaNestjsMigrationDocs(readWithMutatedCodeAnchor)).toThrow(
-        'code anchor',
-      );
+      expect(() => enforcePrismaNestjsMigrationDocs(readWithMutatedCodeAnchor)).toThrow('code anchor');
     },
   );
 
@@ -164,16 +157,11 @@ describe('NestJS Prisma migration documentation', () => {
       relativePath === documentationPath
         ? read(relativePath)
             .replace('    DatabaseConfigModule,\n', '')
-            .replace(
-              '  ],\n})\nclass AppModule {}',
-              '  ],\n  providers: [DatabaseConfig],\n})\nclass AppModule {}',
-            )
+            .replace('  ],\n})\nclass AppModule {}', '  ],\n  providers: [DatabaseConfig],\n})\nclass AppModule {}')
         : read(relativePath);
 
     // When / Then
-    expect(() => enforcePrismaNestjsMigrationDocs(readWithParentOnlyRegistration)).toThrow(
-      'code anchor',
-    );
+    expect(() => enforcePrismaNestjsMigrationDocs(readWithParentOnlyRegistration)).toThrow('code anchor');
   });
 
   it('rejects Prisma visibility anchors split across fenced examples', () => {
@@ -181,8 +169,7 @@ describe('NestJS Prisma migration documentation', () => {
     const documentationPath = 'docs/getting-started/migrate-from-nestjs.md';
     const readWithSplitVisibilityExample = (relativePath: string): string =>
       relativePath === documentationPath
-        ? read(relativePath)
-          .replace(
+        ? read(relativePath).replace(
             '    DatabaseConfigModule,\n    PrismaModule.forRootAsync({',
             `    DatabaseConfigModule,
   ],
@@ -262,7 +249,7 @@ class VisibilityModule {}
   it.each(prismaTransactionBoundaryMarkers)(
     'rejects a missing or duplicated Prisma transaction boundary marker in $path',
     ({ path, marker }) => {
-    // Given
+      // Given
       const readWithoutMarker = (relativePath: string): string =>
         relativePath === path ? read(relativePath).replace(marker, '') : read(relativePath);
       const readWithDuplicateMarker = (relativePath: string): string =>

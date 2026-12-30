@@ -46,10 +46,7 @@ function replaceTypeScriptFenceAt(markdown: string, targetIndex: number): string
 }
 
 const typeScriptFenceCases = migrationDocuments.flatMap((targetPath) =>
-  Array.from(
-    { length: countTypeScriptFences(read(targetPath)) },
-    (_, fenceIndex) => [targetPath, fenceIndex] as const,
-  ),
+  Array.from({ length: countTypeScriptFences(read(targetPath)) }, (_, fenceIndex) => [targetPath, fenceIndex] as const),
 );
 
 describe('Passport.js bridge NestJS migration contract', () => {
@@ -82,41 +79,39 @@ describe('Passport.js bridge NestJS migration contract', () => {
     expect(runGovernanceGuard).toThrowError(targetPath);
   });
 
-  it.each(typeScriptFenceCases)(
-    'rejects invalid TypeScript in %s fence %i',
-    (targetPath, fenceIndex) => {
-      // Given
-      const readWithInvalidFence = (relativePath: string): string =>
-        relativePath === targetPath
-          ? replaceTypeScriptFenceAt(read(relativePath), fenceIndex)
-          : read(relativePath);
-
-      // When
-      const runGovernanceGuard = () => enforcePassportJsBridgeNestjsMigration(readWithInvalidFence);
-
-      // Then
-      expect(runGovernanceGuard).toThrowError(targetPath);
-    },
-  );
-
-  it.each([
-    'docs/architecture/auth-and-jwt.md',
-    'docs/architecture/auth-and-jwt.ko.md',
-  ] as const)('rejects an incomplete GoogleStrategy provider list in %s', (targetPath) => {
+  it.each(typeScriptFenceCases)('rejects invalid TypeScript in %s fence %i', (targetPath, fenceIndex) => {
     // Given
-    const readWithoutStrategyProvider = (relativePath: string): string => {
-      const content = read(relativePath);
-      return relativePath === targetPath
-        ? content.replace('providers: [GoogleStrategy, ...googleBridge.providers]', 'providers: [...googleBridge.providers]')
-        : content;
-    };
+    const readWithInvalidFence = (relativePath: string): string =>
+      relativePath === targetPath ? replaceTypeScriptFenceAt(read(relativePath), fenceIndex) : read(relativePath);
 
     // When
-    const runGovernanceGuard = () => enforcePassportJsBridgeNestjsMigration(readWithoutStrategyProvider);
+    const runGovernanceGuard = () => enforcePassportJsBridgeNestjsMigration(readWithInvalidFence);
 
     // Then
-    expect(runGovernanceGuard).toThrowError(/GoogleStrategy/u);
+    expect(runGovernanceGuard).toThrowError(targetPath);
   });
+
+  it.each(['docs/architecture/auth-and-jwt.md', 'docs/architecture/auth-and-jwt.ko.md'] as const)(
+    'rejects an incomplete GoogleStrategy provider list in %s',
+    (targetPath) => {
+      // Given
+      const readWithoutStrategyProvider = (relativePath: string): string => {
+        const content = read(relativePath);
+        return relativePath === targetPath
+          ? content.replace(
+              'providers: [GoogleStrategy, ...googleBridge.providers]',
+              'providers: [...googleBridge.providers]',
+            )
+          : content;
+      };
+
+      // When
+      const runGovernanceGuard = () => enforcePassportJsBridgeNestjsMigration(readWithoutStrategyProvider);
+
+      // Then
+      expect(runGovernanceGuard).toThrowError(/GoogleStrategy/u);
+    },
+  );
 
   it.each([
     [
@@ -193,5 +188,4 @@ describe('Passport.js bridge NestJS migration contract', () => {
       expect(collectUnsupportedPassportBridgeClaims(migrationSection)).toEqual([]);
     }
   });
-
 });

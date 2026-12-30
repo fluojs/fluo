@@ -26,10 +26,9 @@ const governedDocuments = [
 ] as const;
 
 function requireAsyncRegistrationExample(markdown: string): string {
-  const example = Array.from(
-    markdown.matchAll(/```(?:ts|typescript)\n([\s\S]*?)```/gu),
-    (match) => match[1],
-  ).find((candidate) => candidate?.includes('JwtModule.forRootAsync') === true);
+  const example = Array.from(markdown.matchAll(/```(?:ts|typescript)\n([\s\S]*?)```/gu), (match) => match[1]).find(
+    (candidate) => candidate?.includes('JwtModule.forRootAsync') === true,
+  );
 
   if (example === undefined) {
     throw new TypeError('Missing canonical JwtModule.forRootAsync TypeScript example.');
@@ -61,7 +60,7 @@ function compileExample(sourceText: string): readonly string[] {
   const defaultGetSourceFile = host.getSourceFile.bind(host);
   const defaultReadFile = host.readFile.bind(host);
   host.fileExists = (fileName) => fileName === examplePath || defaultFileExists(fileName);
-  host.readFile = (fileName) => fileName === examplePath ? sourceText : defaultReadFile(fileName);
+  host.readFile = (fileName) => (fileName === examplePath ? sourceText : defaultReadFile(fileName));
   host.getSourceFile = (fileName, languageVersion, onError, shouldCreateNewSourceFile) =>
     fileName === examplePath
       ? createSourceFile(fileName, sourceText, languageVersion, true, ScriptKind.TS)
@@ -70,7 +69,9 @@ function compileExample(sourceText: string): readonly string[] {
   const program = createProgram([examplePath], compilerOptions, host);
 
   return getPreEmitDiagnostics(program)
-    .filter((diagnostic) => diagnostic.category === DiagnosticCategory.Error && diagnostic.file?.fileName === examplePath)
+    .filter(
+      (diagnostic) => diagnostic.category === DiagnosticCategory.Error && diagnostic.file?.fileName === examplePath,
+    )
     .map((diagnostic) => {
       const message = flattenDiagnosticMessageText(diagnostic.messageText, '\n');
       if (diagnostic.file === undefined || diagnostic.start === undefined) {

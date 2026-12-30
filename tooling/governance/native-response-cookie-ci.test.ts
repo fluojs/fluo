@@ -18,10 +18,18 @@ it('builds the portable cookie helper dependency closure in native CI', () => {
   expect(nativeTask?.inputs).toContain('build.tar');
   expect(buildTask?.outputs).toContain('build.tar');
   expect(buildTask?.commands).toContainEqual({ executable: 'pnpm', argv: ['build'], cwd: '.' });
-  expect(nativeTask?.commands).toEqual(expect.arrayContaining([
-    expect.objectContaining({ executable: 'bun', argv: ['test', 'tooling/native-runtime/response-cookie-conformance.test.mjs'] }),
-    expect.objectContaining({ executable: 'node', argv: ['--test', 'tooling/native-runtime/cloudflare-workers-response-cookie-conformance.test.mjs'] }),
-  ]));
+  expect(nativeTask?.commands).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({
+        executable: 'bun',
+        argv: ['test', 'tooling/native-runtime/response-cookie-conformance.test.mjs'],
+      }),
+      expect.objectContaining({
+        executable: 'node',
+        argv: ['--test', 'tooling/native-runtime/cloudflare-workers-response-cookie-conformance.test.mjs'],
+      }),
+    ]),
+  );
 });
 
 it('runs sharded PR suites with one worker to prevent shared artifact build races', () => {
@@ -29,7 +37,8 @@ it('runs sharded PR suites with one worker to prevent shared artifact build race
   const { tasks } = readVerificationManifest();
 
   // When
-  const testCommands = tasks.flatMap(({ commands }) => commands)
+  const testCommands = tasks
+    .flatMap(({ commands }) => commands)
     .filter(({ argv }) => argv.includes('vitest') && argv.some((arg) => arg.startsWith('--shard=')));
 
   // Then
@@ -37,8 +46,14 @@ it('runs sharded PR suites with one worker to prevent shared artifact build race
   for (const command of testCommands) {
     expect(command.argv).toContain('--maxWorkers=1');
   }
-  expect(testCommands.flatMap(({ argv }) => argv.filter((arg) => arg.startsWith('--shard='))).sort())
-    .toEqual(['--shard=1/2', '--shard=1/4', '--shard=2/2', '--shard=2/4', '--shard=3/4', '--shard=4/4']);
+  expect(testCommands.flatMap(({ argv }) => argv.filter((arg) => arg.startsWith('--shard='))).sort()).toEqual([
+    '--shard=1/2',
+    '--shard=1/4',
+    '--shard=2/2',
+    '--shard=2/4',
+    '--shard=3/4',
+    '--shard=4/4',
+  ]);
 });
 
 it('aggregates PR verification jobs through the verify job', () => {
@@ -49,7 +64,11 @@ it('aggregates PR verification jobs through the verify job', () => {
   const verifyJob = workflow.slice(workflow.indexOf('  verify:\n'));
 
   // Then
-  expect(verifyJob.match(/needs: \[([^\]]+)\]/u)?.[1]?.split(',').map((name) => name.trim()))
-    .toContain('verification');
+  expect(
+    verifyJob
+      .match(/needs: \[([^\]]+)\]/u)?.[1]
+      ?.split(',')
+      .map((name) => name.trim()),
+  ).toContain('verification');
   expect(verifyJob).toContain('node tooling/ci/verification-runner.mjs --plan .omo/ci-plan/plan.json --aggregate');
 });

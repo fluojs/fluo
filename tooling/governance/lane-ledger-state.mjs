@@ -5,7 +5,7 @@ import { validateDependencyGraph } from './lane-ledger-dependency.mjs';
 function validateReleaseHandoffs(path, ledger, confirmedIssues) {
   const handoffs = ledger.release_handoffs;
   assert(
-    Object.hasOwn(ledger, 'lane_plan_approval_sha256') === (handoffs.length > 0),
+    Object.hasOwn(ledger, 'lane_plan_approval_sha256') === handoffs.length > 0,
     path,
     'lane_plan_approval_sha256 is required exactly for non-empty release_handoffs',
   );

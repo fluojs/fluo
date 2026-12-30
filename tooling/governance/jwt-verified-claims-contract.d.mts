@@ -1,3 +1,1 @@
-export function enforceJwtVerifiedClaimsContract(
-  readText: (relativePath: string) => string,
-): void;
+export function enforceJwtVerifiedClaimsContract(readText: (relativePath: string) => string): void;

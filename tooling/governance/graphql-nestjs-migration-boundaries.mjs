@@ -8,14 +8,14 @@ const requiredMigrationFacts = {
   'async-iterable-cleanup': 'application-owned',
   'connection-params': 'untrusted-record',
   'decorator-targets': 'public-instance',
-  'endpoint': 'fixed-/graphql',
+  endpoint: 'fixed-/graphql',
   'field-resolver': 'code-first',
   'nest-dynamic-module': 'unsupported',
   'nest-path-option': 'unsupported',
   'operation-disposal': 'completion-or-disconnect',
   'output-nullability': 'explicit',
   'parameter-decorators': 'unsupported',
-  'principal': 'before-graphql',
+  principal: 'before-graphql',
   'private-static-targets': 'rejected',
   'resolver-scope': 'request',
   'root-default': 'nullable',
@@ -119,10 +119,7 @@ function renderedMarkdown(content) {
 
 function extractSection(content, heading, relativePath) {
   const headings = content.split('\n').filter((line) => line === heading);
-  assert(
-    headings.length === 1,
-    `${relativePath} must include exactly one ${heading}; found ${headings.length}.`,
-  );
+  assert(headings.length === 1, `${relativePath} must include exactly one ${heading}; found ${headings.length}.`);
 
   const start = content.indexOf(heading);
   const headingLevel = /^#+/u.exec(heading)?.[0].length;
@@ -141,9 +138,15 @@ function parseMigrationFacts(section, relativePath) {
   );
 
   const facts = new Map();
-  for (const field of markers[0][1].split(';').map((value) => value.trim()).filter(Boolean)) {
+  for (const field of markers[0][1]
+    .split(';')
+    .map((value) => value.trim())
+    .filter(Boolean)) {
     const match = /^(?<name>[a-z][a-z-]*)=(?<value>[a-z0-9][a-z0-9/-]*)$/u.exec(field);
-    assert(match?.groups !== undefined, `${relativePath} contains an invalid GraphQL migration sentinel field ${field}.`);
+    assert(
+      match?.groups !== undefined,
+      `${relativePath} contains an invalid GraphQL migration sentinel field ${field}.`,
+    );
     assert(!facts.has(match.groups.name), `${relativePath} repeats GraphQL migration fact ${match.groups.name}.`);
     facts.set(match.groups.name, match.groups.value);
   }
@@ -160,10 +163,7 @@ function parseMigrationFacts(section, relativePath) {
   );
 
   for (const [name, value] of Object.entries(requiredMigrationFacts)) {
-    assert(
-      facts.get(name) === value,
-      `${relativePath} must declare GraphQL migration fact ${name}=${value}.`,
-    );
+    assert(facts.get(name) === value, `${relativePath} must declare GraphQL migration fact ${name}=${value}.`);
   }
 }
 
@@ -175,7 +175,10 @@ function parseResolverMigrationFacts(section, relativePath) {
   );
 
   const facts = new Map();
-  for (const field of markers[0][1].split(';').map((value) => value.trim()).filter(Boolean)) {
+  for (const field of markers[0][1]
+    .split(';')
+    .map((value) => value.trim())
+    .filter(Boolean)) {
     const match = /^(?<name>[a-z][a-z-]*)=(?<value>[a-z0-9][a-z0-9/-]*)$/u.exec(field);
     assert(match?.groups !== undefined, `${relativePath} contains an invalid resolver migration fact ${field}.`);
     assert(!facts.has(match.groups.name), `${relativePath} repeats resolver migration fact ${match.groups.name}.`);
@@ -194,10 +197,7 @@ function parseResolverMigrationFacts(section, relativePath) {
   );
 
   for (const [name, value] of Object.entries(requiredResolverMigrationFacts)) {
-    assert(
-      facts.get(name) === value,
-      `${relativePath} must declare resolver migration fact ${name}=${value}.`,
-    );
+    assert(facts.get(name) === value, `${relativePath} must declare resolver migration fact ${name}=${value}.`);
   }
 }
 
@@ -216,9 +216,7 @@ function enforceDiscoverabilityLink(content, requirement) {
   );
 }
 
-export function enforceGraphqlNestjsMigrationBoundaries(
-  readText = readGovernanceText,
-) {
+export function enforceGraphqlNestjsMigrationBoundaries(readText = readGovernanceText) {
   for (const requirement of migrationDocumentationRequirements) {
     const content = readText(requirement.path);
     const section = extractSection(content, requirement.heading, requirement.path);

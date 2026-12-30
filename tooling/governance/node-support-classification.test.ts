@@ -26,11 +26,7 @@ const nodeRuntimePackages = new Set([
 // the 24.11 compiler floor. Pure runtime packages keep the 24.0 runtime floor.
 const RUNTIME_NODE_ENGINE = '>=24.0.0 <27';
 const COMPILER_TOOLCHAIN_NODE_ENGINE = '>=24.11.0 <27';
-const compilerToolchainPackages = new Set([
-  '@fluojs/cli',
-  '@fluojs/vite',
-  '@fluojs/platform-nextjs',
-]);
+const compilerToolchainPackages = new Set(['@fluojs/cli', '@fluojs/vite', '@fluojs/platform-nextjs']);
 
 function requiredNodeEngineRange(manifest: PackageManifest): string {
   if (manifest.private && manifest.name === 'fluo') {
@@ -50,9 +46,7 @@ function readPackageManifests(): { root: PackageManifest; packages: PackageManif
   // README/CHANGELOG files and publish no manifest that needs classification.
   const packages: PackageManifest[] = readdirSync(packagesRoot, { withFileTypes: true })
     .filter((entry) => entry.isDirectory() && existsSync(new URL(`${entry.name}/package.json`, packagesRoot)))
-    .map((entry) => JSON.parse(
-      readFileSync(new URL(`${entry.name}/package.json`, packagesRoot), 'utf8'),
-    ));
+    .map((entry) => JSON.parse(readFileSync(new URL(`${entry.name}/package.json`, packagesRoot), 'utf8')));
   const root: PackageManifest = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8'));
 
   return { root, packages };
@@ -63,9 +57,12 @@ describe('Node support classification', () => {
     // Given: published runtime-neutral and native-host roots and their actual manifests.
     const { packages } = readPackageManifests();
     const manifests = new Map(packages.map((manifest) => [manifest.name, manifest]));
-    const pending = packages.filter(({ name, private: internal }) =>
-      !internal && !nodeRuntimePackages.has(name) && !compilerToolchainPackages.has(name),
-    ).map(({ name }) => [name]);
+    const pending = packages
+      .filter(
+        ({ name, private: internal }) =>
+          !internal && !nodeRuntimePackages.has(name) && !compilerToolchainPackages.has(name),
+      )
+      .map(({ name }) => [name]);
     const visited = new Set<string>();
     const violations: string[] = [];
 
@@ -101,14 +98,18 @@ describe('Node support classification', () => {
 
     // A new public package must justify a Node gate, not opt out of one.
     const declared = publicManifests.filter((manifest) => manifest.engines?.node !== undefined);
-    expect(declared.map(({ name }) => name).sort()).toEqual([...nodeRuntimePackages, ...compilerToolchainPackages].sort());
+    expect(declared.map(({ name }) => name).sort()).toEqual(
+      [...nodeRuntimePackages, ...compilerToolchainPackages].sort(),
+    );
   });
 
   it('classifies every engines.node claim into the runtime or compiler toolchain floor', () => {
     // Given: the checked-in root and public package manifests.
     const { root, packages } = readPackageManifests();
     const publicManifests = packages.filter((manifest) => !manifest.private);
-    const nodeBound = publicManifests.filter(({ name }) => nodeRuntimePackages.has(name) || compilerToolchainPackages.has(name));
+    const nodeBound = publicManifests.filter(
+      ({ name }) => nodeRuntimePackages.has(name) || compilerToolchainPackages.has(name),
+    );
     for (const manifest of nodeBound) {
       expect(manifest.engines?.node, manifest.name).toBe(requiredNodeEngineRange(manifest));
     }
@@ -121,7 +122,9 @@ describe('Node support classification', () => {
     const publicManifests = packages.filter((manifest) => !manifest.private);
 
     // When: the compiler toolchain floor set is evaluated against manifests.
-    const compilerClassified = publicManifests.filter((manifest) => manifest.engines?.node === COMPILER_TOOLCHAIN_NODE_ENGINE);
+    const compilerClassified = publicManifests.filter(
+      (manifest) => manifest.engines?.node === COMPILER_TOOLCHAIN_NODE_ENGINE,
+    );
 
     // Then: only the Babel-dependent tooling packages carry the compiler floor.
     expect(compilerClassified.map((manifest) => manifest.name).sort()).toEqual([...compilerToolchainPackages].sort());

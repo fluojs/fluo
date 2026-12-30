@@ -1,3 +1,1 @@
-export function enforceConfigNestjsMigrationDocs(
-  readText?: (relativePath: string) => string,
-): void;
+export function enforceConfigNestjsMigrationDocs(readText?: (relativePath: string) => string): void;

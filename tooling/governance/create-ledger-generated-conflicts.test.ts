@@ -6,28 +6,61 @@ import { describe, expect, it } from 'vitest';
 import { publishAndRead, repository } from './create-ledger-intake.test-support.js';
 
 const root = process.cwd();
-const { planIsCanonical, readyLedger } = await import(resolve(root, '.agents/skills/create-ledger/scripts/plan-contracts.mjs'));
-const { generatedHintDigest, searchArtifactDigest, assertLaneSourceBinding } = await import(resolve(root, '.agents/workflow-contracts/contracts.mjs'));
+const { planIsCanonical, readyLedger } = await import(
+  resolve(root, '.agents/skills/create-ledger/scripts/plan-contracts.mjs')
+);
+const { generatedHintDigest, searchArtifactDigest, assertLaneSourceBinding } = await import(
+  resolve(root, '.agents/workflow-contracts/contracts.mjs')
+);
 const { issueDigest } = await import(resolve(root, '.agents/skills/issue-preflight/scripts/contracts.mjs'));
 const { validateLedger } = await import(resolve(root, 'tooling/governance/lane-ledger-state.mjs'));
-const { approvalBinding, validateApprovals } = await import(resolve(root, '.agents/skills/create-ledger/scripts/approval-contracts.mjs'));
-const { generatedConsumerGraph, withGeneratedConflicts } = await import(resolve(root, '.agents/skills/create-ledger/scripts/generated-conflicts.mjs'));
+const { approvalBinding, validateApprovals } = await import(
+  resolve(root, '.agents/skills/create-ledger/scripts/approval-contracts.mjs')
+);
+const { generatedConsumerGraph, withGeneratedConflicts } = await import(
+  resolve(root, '.agents/skills/create-ledger/scripts/generated-conflicts.mjs')
+);
 
 const artifact = {
-  version: 2, artifact_id: 'search:generated-fixture', search_run_id: 'generated-fixture',
-  repository, selected_issues: [42, 43], sha256: '',
+  version: 2,
+  artifact_id: 'search:generated-fixture',
+  search_run_id: 'generated-fixture',
+  repository,
+  selected_issues: [42, 43],
+  sha256: '',
 };
 artifact.sha256 = searchArtifactDigest(artifact);
 const plan = {
-  preflight_overlap: 1, dependency_reasons: [], lane_id: 'generated-fixture', base_branch: 'main',
+  preflight_overlap: 1,
+  dependency_reasons: [],
+  lane_id: 'generated-fixture',
+  base_branch: 'main',
   source: { artifact_id: artifact.artifact_id, sha256: artifact.sha256 },
-  merge_policy: 'supervisor-auto', pr_merge_method: 'squash',
-  authority_scope: { issue_creation: false, pr_creation: true, pr_merge: true,
-    cleanup_command_worktrees: true, root_main_sync_ff_only: true, publish_via_github_actions: false },
-  retry_policy: { retry_count_is_terminal: false, max_same_failure_repeats: null,
-    max_wall_clock_minutes: null, stop_on_child_contract_error: true },
-  confirmed_issues: [42, 43], suggested_but_excluded: [], backlog_candidates: [], release_handoffs: [],
-  lanes: [{ name: 'first', queue: [42] }, { name: 'second', queue: [43] }], dependency_graph: {},
+  merge_policy: 'supervisor-auto',
+  pr_merge_method: 'squash',
+  authority_scope: {
+    issue_creation: false,
+    pr_creation: true,
+    pr_merge: true,
+    cleanup_command_worktrees: true,
+    root_main_sync_ff_only: true,
+    publish_via_github_actions: false,
+  },
+  retry_policy: {
+    retry_count_is_terminal: false,
+    max_same_failure_repeats: null,
+    max_wall_clock_minutes: null,
+    stop_on_child_contract_error: true,
+  },
+  confirmed_issues: [42, 43],
+  suggested_but_excluded: [],
+  backlog_candidates: [],
+  release_handoffs: [],
+  lanes: [
+    { name: 'first', queue: [42] },
+    { name: 'second', queue: [43] },
+  ],
+  dependency_graph: {},
 };
 const hint = { surface: 'integration-apps/react-vite-ssr/src/generated/react-pages.ts', issues: [42, 43] };
 const withHint = { ...plan, predicted_conflicts: [hint] };
@@ -63,18 +96,32 @@ describe('create-ledger generated conflicts', () => {
   it.each([0, 1])(
     'producer: valid old hint and %i current consumers -> stale hint removed through digest and intake',
     (consumerCount) => {
-      const graph = { surface: hint.surface, command: 'node generator.mjs --check',
-        inputs: [{ path: 'packages/react/src/typegen.ts', sha256: 'a'.repeat(64) }] };
-      const previous = withGeneratedConflicts(plan, [42, 43].map((issue) => ({
-        issue, title: 'Consumer change', body: 'packages/react/src/typegen.ts',
-      })), graph);
+      const graph = {
+        surface: hint.surface,
+        command: 'node generator.mjs --check',
+        inputs: [{ path: 'packages/react/src/typegen.ts', sha256: 'a'.repeat(64) }],
+      };
+      const previous = withGeneratedConflicts(
+        plan,
+        [42, 43].map((issue) => ({
+          issue,
+          title: 'Consumer change',
+          body: 'packages/react/src/typegen.ts',
+        })),
+        graph,
+      );
       expect(planIsCanonical(previous, artifact)).toBe(true);
       const observations = [42, 43].map((issue, index) => ({
-        issue, title: 'Updated same-member issue',
+        issue,
+        title: 'Updated same-member issue',
         body: index < consumerCount ? 'packages/react/src/typegen.ts' : '.github/workflows/ci.yml',
       }));
-      const approval = { gate: 'lane-plan', approval_id: `approval-${plan.lane_id}-lane-plan`,
-        approved: true, release_handoff_attestations: [] };
+      const approval = {
+        gate: 'lane-plan',
+        approval_id: `approval-${plan.lane_id}-lane-plan`,
+        approved: true,
+        release_handoff_attestations: [],
+      };
 
       const updated = withGeneratedConflicts(previous, observations, graph);
 
@@ -93,17 +140,28 @@ describe('create-ledger generated conflicts', () => {
   it.each([0, 1])(
     'producer: %i current consumers and unrelated hint -> only stale consumer hint removed',
     (consumerCount) => {
-      const graph = { surface: hint.surface, command: 'node generator.mjs --check',
-        inputs: [{ path: 'packages/react/src/typegen.ts', sha256: 'a'.repeat(64) }] };
+      const graph = {
+        surface: hint.surface,
+        command: 'node generator.mjs --check',
+        inputs: [{ path: 'packages/react/src/typegen.ts', sha256: 'a'.repeat(64) }],
+      };
       const unrelated = { surface: 'tooling/governance/lane-ledger-state.mjs', issues: [42, 43] };
-      const previous = withGeneratedConflicts({ ...plan, predicted_conflicts: [unrelated] },
-        [42, 43].map((issue) => ({ issue, title: 'Consumer change', body: 'packages/react/src/typegen.ts' })), graph);
+      const previous = withGeneratedConflicts(
+        { ...plan, predicted_conflicts: [unrelated] },
+        [42, 43].map((issue) => ({ issue, title: 'Consumer change', body: 'packages/react/src/typegen.ts' })),
+        graph,
+      );
       expect(planIsCanonical(previous, artifact)).toBe(true);
 
-      const updated = withGeneratedConflicts(previous, [42, 43].map((issue, index) => ({
-        issue, title: 'Updated same-member issue',
-        body: index < consumerCount ? 'packages/react/src/typegen.ts' : '.github/workflows/ci.yml',
-      })), graph);
+      const updated = withGeneratedConflicts(
+        previous,
+        [42, 43].map((issue, index) => ({
+          issue,
+          title: 'Updated same-member issue',
+          body: index < consumerCount ? 'packages/react/src/typegen.ts' : '.github/workflows/ci.yml',
+        })),
+        graph,
+      );
 
       expect(updated.predicted_conflicts).toEqual([unrelated]);
       const value = readyLedger(updated, artifact, '.omo/search-issue/artifacts/generated-fixture.json');
@@ -128,7 +186,10 @@ describe('create-ledger generated conflicts', () => {
   });
 
   it('validators: supported optional root field -> accepted without relaxing unknown keys', () => {
-    const value = { ...readyLedger(plan, artifact, '.omo/search-issue/artifacts/generated-fixture.json'), predicted_conflicts: [hint] };
+    const value = {
+      ...readyLedger(plan, artifact, '.omo/search-issue/artifacts/generated-fixture.json'),
+      predicted_conflicts: [hint],
+    };
 
     expect(() => assertLaneSourceBinding(value, artifact)).not.toThrow();
     expect(() => validateLedger('generated-fixture', value)).not.toThrow();
@@ -138,14 +199,21 @@ describe('create-ledger generated conflicts', () => {
 
   it('approvalBinding: substituted planning evidence -> receipt rejected', () => {
     const approvals = ['confirmed-issues', 'suggested-additions', 'lane-plan'].map((gate) => {
-      const approval = { gate, approval_id: `approval-${plan.lane_id}-${gate}`, approved: true,
-        ...(gate === 'lane-plan' ? { release_handoff_attestations: [] }
-          : { issue_numbers: gate === 'confirmed-issues' ? [42, 43] : [] }) };
+      const approval = {
+        gate,
+        approval_id: `approval-${plan.lane_id}-${gate}`,
+        approved: true,
+        ...(gate === 'lane-plan'
+          ? { release_handoff_attestations: [] }
+          : { issue_numbers: gate === 'confirmed-issues' ? [42, 43] : [] }),
+      };
       return { ...approval, binding_sha256: approvalBinding(approval, artifact, withHint) };
     });
 
     expect(validateApprovals(approvals, artifact, withHint, [])).toBeNull();
-    expect(validateApprovals(approvals, artifact, { ...withHint, predicted_conflicts: [] }, [])).toBe('approval_binding_mismatch');
+    expect(validateApprovals(approvals, artifact, { ...withHint, predicted_conflicts: [] }, [])).toBe(
+      'approval_binding_mismatch',
+    );
   });
 
   it('readIntake: planning hints -> retained without serializing independent issues', () => {
@@ -158,16 +226,20 @@ describe('create-ledger generated conflicts', () => {
     expect(planIsCanonical(plan, artifact)).toBe(true);
   });
 
-  it.each(['../escape.ts', '/absolute.ts', 'integration-apps/../escape.ts', 'examples\\escape.ts', 'integration-apps/**', ''])(
-    'validators: malformed surface %s -> both boundaries reject',
-    (surface) => {
-      const value = { ...ledger(), predicted_conflicts: [{ ...hint, surface }] };
+  it.each([
+    '../escape.ts',
+    '/absolute.ts',
+    'integration-apps/../escape.ts',
+    'examples\\escape.ts',
+    'integration-apps/**',
+    '',
+  ])('validators: malformed surface %s -> both boundaries reject', (surface) => {
+    const value = { ...ledger(), predicted_conflicts: [{ ...hint, surface }] };
 
-      expect(() => assertLaneSourceBinding(value, artifact)).toThrow();
-      expect(() => validateLedger('fixture', value)).toThrow();
-      expect(planIsCanonical({ ...withHint, predicted_conflicts: [{ ...hint, surface }] }, artifact)).toBe(false);
-    },
-  );
+    expect(() => assertLaneSourceBinding(value, artifact)).toThrow();
+    expect(() => validateLedger('fixture', value)).toThrow();
+    expect(planIsCanonical({ ...withHint, predicted_conflicts: [{ ...hint, surface }] }, artifact)).toBe(false);
+  });
 
   it.each([[42, 42], [42, 99], [42], [42, 43, 43]])(
     'validators: noncanonical membership %j -> both boundaries reject',
@@ -181,7 +253,11 @@ describe('create-ledger generated conflicts', () => {
 
   it('producer: shared input -> only issue digests and matched paths survive publication', () => {
     const path = 'packages/react/src/typegen.ts';
-    const graph = { surface: hint.surface, command: 'node generator.mjs --check', inputs: [{ path, sha256: 'a'.repeat(64) }] };
+    const graph = {
+      surface: hint.surface,
+      command: 'node generator.mjs --check',
+      inputs: [{ path, sha256: 'a'.repeat(64) }],
+    };
     const observations = [
       { issue: 42, title: `Adjust ${path}`, body: 'Private acceptance criteria' },
       { issue: 43, title: 'Consumer changes', body: `Verify ${path}` },
@@ -211,8 +287,16 @@ describe('create-ledger generated conflicts', () => {
     'validators: rehashed noncanonical issue evidence %j -> rejected before publication',
     (change) => {
       const path = 'packages/react/src/typegen.ts';
-      const graph = { surface: hint.surface, command: 'node generator.mjs --check', inputs: [{ path, sha256: 'a'.repeat(64) }] };
-      const invalid = withGeneratedConflicts(plan, [42, 43].map((issue) => ({ issue, title: 'Test', body: path })), graph);
+      const graph = {
+        surface: hint.surface,
+        command: 'node generator.mjs --check',
+        inputs: [{ path, sha256: 'a'.repeat(64) }],
+      };
+      const invalid = withGeneratedConflicts(
+        plan,
+        [42, 43].map((issue) => ({ issue, title: 'Test', body: path })),
+        graph,
+      );
       const conflict = invalid.predicted_conflicts[0];
       Object.assign(conflict.generated.issue_evidence[0], change);
       conflict.generated.sha256 = generatedHintDigest(conflict);
@@ -226,17 +310,26 @@ describe('create-ledger generated conflicts', () => {
   it('producer: actual compiler source/config graph -> receipt/schema/intake roundtrip', () => {
     // Model a tracked consumer independently of the checkout’s current tracking state.
     const graph = { ...generatedConsumerGraph(root), tracked: true };
-    const produced = withGeneratedConflicts(plan, [
-      { issue: 42, title: 'Adjust typegen', body: 'packages/cli/src/commands/typegen-compiler.ts' },
-      { issue: 43, title: 'Adjust consumer types', body: 'packages/react/src/typegen.ts' },
-      { issue: 99, title: 'Unrelated', body: '.github/workflows/ci.yml' },
-    ], graph);
+    const produced = withGeneratedConflicts(
+      plan,
+      [
+        { issue: 42, title: 'Adjust typegen', body: 'packages/cli/src/commands/typegen-compiler.ts' },
+        { issue: 43, title: 'Adjust consumer types', body: 'packages/react/src/typegen.ts' },
+        { issue: 99, title: 'Unrelated', body: '.github/workflows/ci.yml' },
+      ],
+      graph,
+    );
     const { ledger: published, intake } = publishAndRead(produced, artifact, 42);
 
-    expect(graph.inputs.map((input: { path: string }) => input.path)).toEqual(expect.arrayContaining([
-      'integration-apps/react-vite-ssr/tsconfig.json', 'integration-apps/tsconfig.json', 'tsconfig.base.json',
-      'packages/cli/src/commands/typegen-compiler.ts', 'packages/react/src/typegen.ts',
-    ]));
+    expect(graph.inputs.map((input: { path: string }) => input.path)).toEqual(
+      expect.arrayContaining([
+        'integration-apps/react-vite-ssr/tsconfig.json',
+        'integration-apps/tsconfig.json',
+        'tsconfig.base.json',
+        'packages/cli/src/commands/typegen-compiler.ts',
+        'packages/react/src/typegen.ts',
+      ]),
+    );
     expect(published.dependency_graph).toEqual({});
     expect(() => assertLaneSourceBinding(published, artifact)).not.toThrow();
     expect(() => validateLedger('fixture', published)).not.toThrow();
@@ -258,15 +351,21 @@ describe('create-ledger generated conflicts', () => {
       writeFileSync(absolute, text);
     };
     const observations = [42, 43].map((issue) => ({
-      issue, title: 'Compiler change', body: 'packages/react/src/typegen.ts',
+      issue,
+      title: 'Compiler change',
+      body: 'packages/react/src/typegen.ts',
     }));
     const git = (...args: string[]) => execFileSync('git', args, { cwd: temporary, encoding: 'utf8' }).trim();
     try {
-      put('integration-apps/react-vite-ssr/package.json', JSON.stringify({
-        name: 'tracked-fixture', scripts: {
-          typegen: 'node cli.mjs typegen src/app.ts --tsconfig tsconfig.json --output src/generated/react-pages.ts',
-        },
-      }));
+      put(
+        'integration-apps/react-vite-ssr/package.json',
+        JSON.stringify({
+          name: 'tracked-fixture',
+          scripts: {
+            typegen: 'node cli.mjs typegen src/app.ts --tsconfig tsconfig.json --output src/generated/react-pages.ts',
+          },
+        }),
+      );
       put('integration-apps/react-vite-ssr/tsconfig.json', '{"include":["src/*.ts"]}');
       put('integration-apps/react-vite-ssr/src/app.ts', 'export class AppModule {}');
       put(hint.surface, '// generated fixture');
@@ -280,9 +379,14 @@ describe('create-ledger generated conflicts', () => {
       const previous = withGeneratedConflicts(plan, observations, tracked);
       expect(previous.predicted_conflicts).toHaveLength(1);
       const approvals = ['confirmed-issues', 'suggested-additions', 'lane-plan'].map((gate) => {
-        const approval = { gate, approval_id: `approval-${plan.lane_id}-${gate}`, approved: true,
-          ...(gate === 'lane-plan' ? { release_handoff_attestations: [] }
-            : { issue_numbers: gate === 'confirmed-issues' ? [42, 43] : [] }) };
+        const approval = {
+          gate,
+          approval_id: `approval-${plan.lane_id}-${gate}`,
+          approved: true,
+          ...(gate === 'lane-plan'
+            ? { release_handoff_attestations: [] }
+            : { issue_numbers: gate === 'confirmed-issues' ? [42, 43] : [] }),
+        };
         return { ...approval, binding_sha256: approvalBinding(approval, artifact, previous) };
       });
 

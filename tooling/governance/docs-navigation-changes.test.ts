@@ -28,9 +28,12 @@ const head = prefix + navigation + contract;
 
 // Feed the companion gate the fixture's change, never the developer's Git diff.
 function checkSharedChange(changed: string[]) {
-  expect(() => enforceTerminusRuntimeHealthContractCompanions(changed, () => '-Old summary\n+New summary')).not.toThrow();
-  expect(() => enforceTerminusRuntimeHealthContractCompanions(changed, () => '-GET /ready\n+GET /health'))
-    .toThrow('docs/contracts/health-and-readiness.md');
+  expect(() =>
+    enforceTerminusRuntimeHealthContractCompanions(changed, () => '-Old summary\n+New summary'),
+  ).not.toThrow();
+  expect(() => enforceTerminusRuntimeHealthContractCompanions(changed, () => '-GET /ready\n+GET /health')).toThrow(
+    'docs/contracts/health-and-readiness.md',
+  );
 }
 
 function snapshots(baseText = base, headText = head): DocumentSnapshots {
@@ -53,10 +56,9 @@ describe('documentation navigation changed-file classification', () => {
   it('exempts learning navigation in both CONTEXT documents', () => {
     // Given: only a marked paragraph was added to the shared entrypoint.
     const contextPaths = ['docs/CONTEXT.md', 'docs/CONTEXT.ko.md'];
-    const documents = Object.fromEntries(contextPaths.map((path) => [
-      path,
-      { base, head: head.replace('> [Tutorial]', '[Tutorial]') },
-    ]));
+    const documents = Object.fromEntries(
+      contextPaths.map((path) => [path, { base, head: head.replace('> [Tutorial]', '[Tutorial]') }]),
+    );
 
     // When / Then: classification also accepts plain paragraphs.
     expect(behavioralChangedFiles(contextPaths, documents)).toEqual([]);
@@ -68,7 +70,10 @@ describe('documentation navigation changed-file classification', () => {
     ['prose deletion', head.replace('Unhealthy responses return 503.\n', '')],
     ['anchor edit', head.replace('id="health"', 'id="other"')],
     ['contract marker edit', head.replace('unhealthy-status=503', 'unhealthy-status=200')],
-    ['moved prose', `${prefix}${navigation}${contract.replace('Unhealthy responses return 503.\n', '')}Unhealthy responses return 503.\n`],
+    [
+      'moved prose',
+      `${prefix}${navigation}${contract.replace('Unhealthy responses return 503.\n', '')}Unhealthy responses return 503.\n`,
+    ],
     ['whitespace edit', `${head} `],
     ['line ending edit', head.replaceAll('\n', '\r\n')],
     ['unmarked prose addition', `${head}A new claim.\n`],
@@ -137,7 +142,11 @@ describe('documentation navigation changed-file classification', () => {
     ['moving an existing navigation block', head, base + navigation],
     ['a malformed base marker', `${base}${start}\n`, head],
     ['no navigation addition', base, base],
-    ['a base marker missing its separator', `${prefix}<!-- fluo:docs-navigation -->\n${contract}`, `${prefix}${navigation}<!-- fluo:docs-navigation -->\n${contract}`],
+    [
+      'a base marker missing its separator',
+      `${prefix}<!-- fluo:docs-navigation -->\n${contract}`,
+      `${prefix}${navigation}<!-- fluo:docs-navigation -->\n${contract}`,
+    ],
     ['a block inside fenced code', `${prefix}\`\`\`md\n\n${contract}`, `${prefix}\`\`\`md\n\n${navigation}${contract}`],
     ['a block inside an HTML comment', `${prefix}<!--\n\n${contract}`, `${prefix}<!--\n\n${navigation}${contract}`],
     ['a block inside HTML', `${prefix}<script>\n\n${contract}`, `${prefix}<script>\n\n${navigation}${contract}`],
@@ -172,30 +181,32 @@ describe('documentation navigation changed-file classification', () => {
     checkSharedChange(changed);
   });
 
-  it.each([
-    'docs/CONTEXT.md',
-    'docs/CONTEXT.ko.md',
-  ])('requires Docs owners for genuine health drift beside navigation in %s', (path) => {
-    // Given: a shared health sentinel changes in addition to navigation.
-    const changedHead = head.replace('unhealthy-status=503', 'unhealthy-status=200');
-    const documents = { [path]: { base, head: changedHead } };
-    const patch = '- <!-- fluo-terminus-contract: unhealthy-status=503 -->\n'
-      + '+ <!-- fluo-terminus-contract: unhealthy-status=200 -->';
+  it.each(['docs/CONTEXT.md', 'docs/CONTEXT.ko.md'])(
+    'requires Docs owners for genuine health drift beside navigation in %s',
+    (path) => {
+      // Given: a shared health sentinel changes in addition to navigation.
+      const changedHead = head.replace('unhealthy-status=503', 'unhealthy-status=200');
+      const documents = { [path]: { base, head: changedHead } };
+      const patch =
+        '- <!-- fluo-terminus-contract: unhealthy-status=503 -->\n' +
+        '+ <!-- fluo-terminus-contract: unhealthy-status=200 -->';
 
-    // When: classification feeds the real Terminus companion gate with that patch.
-    const changed = behavioralChangedFiles([path], documents);
+      // When: classification feeds the real Terminus companion gate with that patch.
+      const changed = behavioralChangedFiles([path], documents);
 
-    // Then: retained health drift requires the canonical EN/KO owner, not an example edit.
-    expect(changed).toEqual([path]);
-    expect(() => enforceTerminusRuntimeHealthContractCompanions(changed, () => patch)).toThrow(
-      'docs/contracts/health-and-readiness.md, docs/contracts/health-and-readiness.ko.md',
-    );
-    expect(() => enforceTerminusRuntimeHealthContractCompanions([
-      ...changed,
-      'docs/contracts/health-and-readiness.md',
-      'docs/contracts/health-and-readiness.ko.md',
-    ], () => patch)).not.toThrow();
-  });
+      // Then: retained health drift requires the canonical EN/KO owner, not an example edit.
+      expect(changed).toEqual([path]);
+      expect(() => enforceTerminusRuntimeHealthContractCompanions(changed, () => patch)).toThrow(
+        'docs/contracts/health-and-readiness.md, docs/contracts/health-and-readiness.ko.md',
+      );
+      expect(() =>
+        enforceTerminusRuntimeHealthContractCompanions(
+          [...changed, 'docs/contracts/health-and-readiness.md', 'docs/contracts/health-and-readiness.ko.md'],
+          () => patch,
+        ),
+      ).not.toThrow();
+    },
+  );
 
   it.each([
     ['docs/contracts/health-and-readiness.md', 'docs/contracts/health-and-readiness.ko.md'],
@@ -227,10 +238,12 @@ describe('documentation navigation changed-file classification', () => {
   it('does not blanket-exempt guide introduction rewrites', () => {
     // Given: an introduction gains navigation and replaces existing guidance.
     const introPaths = ['docs/guides/introduction.md', 'docs/guides/introduction.ko.md'];
-    const documents = Object.fromEntries(introPaths.map((path) => [
-      path,
-      { base, head: head.replace('Unhealthy responses return 503.', 'Different guidance.') },
-    ]));
+    const documents = Object.fromEntries(
+      introPaths.map((path) => [
+        path,
+        { base, head: head.replace('Unhealthy responses return 503.', 'Different guidance.') },
+      ]),
+    );
 
     // When / Then: an introduction is subject to the same full-document comparison.
     expect(behavioralChangedFiles(introPaths, documents)).toEqual(introPaths);

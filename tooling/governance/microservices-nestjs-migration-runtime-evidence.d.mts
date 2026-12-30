@@ -1,3 +1,1 @@
-export function enforceMicroservicesRuntimeEvidence(
-  readText: (relativePath: string) => string,
-): void;
+export function enforceMicroservicesRuntimeEvidence(readText: (relativePath: string) => string): void;

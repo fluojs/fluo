@@ -31,9 +31,7 @@ function replaceResolverMigrationMarker(
   document: string,
   transform: (resolverMigrationMarker: string) => string,
 ): string {
-  const resolverMigrationMarker = document.match(
-    /<!-- fluo:graphql-resolver-migration: [\s\S]*? -->/u,
-  )?.[0];
+  const resolverMigrationMarker = document.match(/<!-- fluo:graphql-resolver-migration: [\s\S]*? -->/u)?.[0];
   if (resolverMigrationMarker === undefined) {
     throw new Error('Expected a resolver migration sentinel.');
   }
@@ -72,36 +70,28 @@ describe('GraphQL NestJS migration boundaries', () => {
     expect(() => enforceGraphqlNestjsMigrationBoundaries()).not.toThrow();
   });
 
-  it.each(governedDocumentationPaths)(
-    'rejects a missing structural fact in %s',
-    (driftedPath) => {
-      const readWithoutPrincipalFact = (relativePath: string): string =>
+  it.each(governedDocumentationPaths)('rejects a missing structural fact in %s', (driftedPath) => {
+    const readWithoutPrincipalFact = (relativePath: string): string =>
+      relativePath === driftedPath
+        ? read(relativePath).replace('principal=before-graphql', 'principal=missing')
+        : read(relativePath);
+
+    expect(() => enforceGraphqlNestjsMigrationBoundaries(readWithoutPrincipalFact)).toThrow(driftedPath);
+  });
+
+  it.each(governedDocumentationPaths)('rejects changed root return nullability facts in %s', (driftedPath) => {
+    for (const [name, value] of [
+      ['root-default', 'nullable'],
+      ['root-required', 'nullable-false'],
+    ] as const) {
+      const readWithDriftedRootFact = (relativePath: string): string =>
         relativePath === driftedPath
-          ? read(relativePath).replace('principal=before-graphql', 'principal=missing')
+          ? read(relativePath).replace(`${name}=${value}`, `${name}=regressed`)
           : read(relativePath);
 
-      expect(() => enforceGraphqlNestjsMigrationBoundaries(readWithoutPrincipalFact)).toThrow(driftedPath);
-    },
-  );
-
-  it.each(governedDocumentationPaths)(
-    'rejects changed root return nullability facts in %s',
-    (driftedPath) => {
-      for (const [name, value] of [
-        ['root-default', 'nullable'],
-        ['root-required', 'nullable-false'],
-      ] as const) {
-        const readWithDriftedRootFact = (relativePath: string): string =>
-          relativePath === driftedPath
-            ? read(relativePath).replace(`${name}=${value}`, `${name}=regressed`)
-            : read(relativePath);
-
-        expect(() => enforceGraphqlNestjsMigrationBoundaries(readWithDriftedRootFact)).toThrow(
-          driftedPath,
-        );
-      }
-    },
-  );
+      expect(() => enforceGraphqlNestjsMigrationBoundaries(readWithDriftedRootFact)).toThrow(driftedPath);
+    }
+  });
 
   it('rejects a missing migration sentinel', () => {
     const readWithoutMarker = (relativePath: string): string =>
@@ -109,9 +99,7 @@ describe('GraphQL NestJS migration boundaries', () => {
         ? read(relativePath).replace(migrationMarker, '')
         : read(relativePath);
 
-    expect(() => enforceGraphqlNestjsMigrationBoundaries(readWithoutMarker)).toThrow(
-      governedDocumentationPaths[0],
-    );
+    expect(() => enforceGraphqlNestjsMigrationBoundaries(readWithoutMarker)).toThrow(governedDocumentationPaths[0]);
   });
 
   it('rejects duplicate migration sentinels', () => {
@@ -132,13 +120,11 @@ describe('GraphQL NestJS migration boundaries', () => {
         const readWithDriftedResolverFact = (relativePath: string): string =>
           relativePath === driftedPath
             ? replaceResolverMigrationMarker(read(relativePath), (resolverMigrationMarker) =>
-              resolverMigrationMarker.replace(`${name}=${value}`, `${name}=regressed`),
-            )
+                resolverMigrationMarker.replace(`${name}=${value}`, `${name}=regressed`),
+              )
             : read(relativePath);
 
-        expect(() => enforceGraphqlNestjsMigrationBoundaries(readWithDriftedResolverFact)).toThrow(
-          driftedPath,
-        );
+        expect(() => enforceGraphqlNestjsMigrationBoundaries(readWithDriftedResolverFact)).toThrow(driftedPath);
       }
     },
   );
@@ -147,9 +133,7 @@ describe('GraphQL NestJS migration boundaries', () => {
     'accepts a reworded resolver subsection heading in %s',
     (driftedPath) => {
       const readWithRewordedResolverHeading = (relativePath: string): string =>
-        relativePath === driftedPath
-          ? rewordResolverMigrationHeading(read(relativePath))
-          : read(relativePath);
+        relativePath === driftedPath ? rewordResolverMigrationHeading(read(relativePath)) : read(relativePath);
 
       expect(() => enforceGraphqlNestjsMigrationBoundaries(readWithRewordedResolverHeading)).not.toThrow();
     },
@@ -187,17 +171,12 @@ describe('GraphQL NestJS migration boundaries', () => {
     },
   );
 
-  it.each(canonicalMigrationLinks)(
-    'rejects a changed canonical link destination in %s',
-    (driftedPath, destination) => {
-      const readWithDriftedDestination = (relativePath: string): string =>
-        relativePath === driftedPath
-          ? read(relativePath).replace(`](${destination})`, '](./getting-started/migration-drift)')
-          : read(relativePath);
+  it.each(canonicalMigrationLinks)('rejects a changed canonical link destination in %s', (driftedPath, destination) => {
+    const readWithDriftedDestination = (relativePath: string): string =>
+      relativePath === driftedPath
+        ? read(relativePath).replace(`](${destination})`, '](./getting-started/migration-drift)')
+        : read(relativePath);
 
-      expect(() => enforceGraphqlNestjsMigrationBoundaries(readWithDriftedDestination)).toThrow(
-        driftedPath,
-      );
-    },
-  );
+    expect(() => enforceGraphqlNestjsMigrationBoundaries(readWithDriftedDestination)).toThrow(driftedPath);
+  });
 });

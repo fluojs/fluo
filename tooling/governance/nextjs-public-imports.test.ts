@@ -26,21 +26,22 @@ describe('Next.js public import contract companions', () => {
       'packages/platform-nextjs/src/pages-bridge.test.ts',
     ];
 
-    expect(() => enforceContractCompanionUpdates(changedPaths))
-      .toThrow(/CI\/tooling enforcement updates/);
-    expect(() => enforceContractCompanionUpdates([
-      ...changedPaths,
-      'tooling/governance/nextjs-public-imports.test.ts',
-    ])).not.toThrow();
+    expect(() => enforceContractCompanionUpdates(changedPaths)).toThrow(/CI\/tooling enforcement updates/);
+    expect(() =>
+      enforceContractCompanionUpdates([...changedPaths, 'tooling/governance/nextjs-public-imports.test.ts']),
+    ).not.toThrow();
   });
 });
 
 describe('Next.js executable recipe import ownership', () => {
   it.each(['docs/guides/nextjs-hosting.md', 'docs/guides/nextjs-hosting.ko.md'])(
-    'rejects a removed App Router recipe in %s', (path) => {
-      expect(() => enforceNextjsPublicImports((requested) =>
-        requested === path ? read(path).replace(/^import \{ createNextAppRouterHandler \}.*$/m, '') : read(requested)))
-        .toThrow(`NEXTJS_PUBLIC_IMPORT: ${path}: missing required imports`);
+    'rejects a removed App Router recipe in %s',
+    (path) => {
+      expect(() =>
+        enforceNextjsPublicImports((requested) =>
+          requested === path ? read(path).replace(/^import \{ createNextAppRouterHandler \}.*$/m, '') : read(requested),
+        ),
+      ).toThrow(`NEXTJS_PUBLIC_IMPORT: ${path}: missing required imports`);
     },
   );
   it('accepts current EN/KO recipes', () => {
@@ -48,10 +49,13 @@ describe('Next.js executable recipe import ownership', () => {
   });
 
   it.each(nextjsRecipePaths)('rejects a removed adapter factory import in %s', (path) => {
-    const withRemovedImport = (requested: string) => requested === path
-      ? "```ts\nimport { createNextAdapter as make } from '@fluojs/platform-nextjs';\nmake();\n```"
-      : read(requested);
-    expect(() => enforceNextjsPublicImports(withRemovedImport)).toThrow(`NEXTJS_PUBLIC_IMPORT: ${path}: createNextAdapter`);
+    const withRemovedImport = (requested: string) =>
+      requested === path
+        ? "```ts\nimport { createNextAdapter as make } from '@fluojs/platform-nextjs';\nmake();\n```"
+        : read(requested);
+    expect(() => enforceNextjsPublicImports(withRemovedImport)).toThrow(
+      `NEXTJS_PUBLIC_IMPORT: ${path}: createNextAdapter`,
+    );
   });
 
   it.each([
@@ -64,8 +68,9 @@ describe('Next.js executable recipe import ownership', () => {
     "import Next from '@fluojs/platform-nextjs';",
     'const adapter = createNextAdapter();',
   ])('rejects noncanonical runnable code: %s', (source) => {
-    expect(() => enforceNextjsPublicImports(() => `\`\`\`typescript\n${source}\n\`\`\``))
-      .toThrow(/NEXTJS_PUBLIC_IMPORT/);
+    expect(() => enforceNextjsPublicImports(() => `\`\`\`typescript\n${source}\n\`\`\``)).toThrow(
+      /NEXTJS_PUBLIC_IMPORT/,
+    );
   });
 
   it('accepts aliased static creation, router callbacks, compiler config, and migration prose', () => {

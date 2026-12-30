@@ -1,30 +1,16 @@
 import { execFileSync } from 'node:child_process';
-import {
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
 const root = process.cwd();
-const fixtureRoot = resolve(
-  root,
-  'tooling/governance/fixtures/create-lane-native',
-);
-const runner = resolve(
-  root,
-  '.agents/skills/create-ledger/scripts/fixtures/run-scenario.mjs',
-);
+const fixtureRoot = resolve(root, 'tooling/governance/fixtures/create-lane-native');
+const runner = resolve(root, '.agents/skills/create-ledger/scripts/fixtures/run-scenario.mjs');
 const verifier = resolve(root, 'tooling/governance/verify-lane-ledger.mjs');
 const { approvalBinding } = (await import(
-  resolve(
-    root,
-    '.agents/skills/create-ledger/scripts/approval-contracts.mjs',
-  )
+  resolve(root, '.agents/skills/create-ledger/scripts/approval-contracts.mjs')
 )) as {
   approvalBinding: (
     approval: Readonly<Record<string, unknown>>,
@@ -55,11 +41,9 @@ const runValue = (
   const path = resolve(inputRoot, 'scenario.json');
   try {
     writeFileSync(path, `${JSON.stringify(scenario, null, 2)}\n`, 'utf8');
-    const stdout = execFileSync(
-      process.execPath,
-      [runner, '--fixture-only', '--scenario', path, '--out', outputRoot],
-      { encoding: 'utf8' },
-    );
+    const stdout = execFileSync(process.execPath, [runner, '--fixture-only', '--scenario', path, '--out', outputRoot], {
+      encoding: 'utf8',
+    });
     return { outputRoot, result: parseRecord(stdout) };
   } finally {
     rmSync(inputRoot, { recursive: true, force: true });
@@ -73,11 +57,7 @@ const rebindApprovals = (
 ): readonly unknown[] => {
   const intake = fixture['intake'];
   const artifacts = fixture['artifacts'];
-  if (
-    !isRecord(intake) ||
-    typeof intake['artifact_path'] !== 'string' ||
-    !isRecord(artifacts)
-  ) {
+  if (!isRecord(intake) || typeof intake['artifact_path'] !== 'string' || !isRecord(artifacts)) {
     throw new TypeError('multi fixture must bind one artifact intake');
   }
   const artifact = artifacts[intake['artifact_path']];
@@ -96,9 +76,7 @@ const rebindApprovals = (
 
 describe('$create-ledger multi-issue planning', () => {
   it('rejects related recommendations when opt-in was not requested', () => {
-    const fixture = parseRecord(
-      readFileSync(resolve(fixtureRoot, 'valid-multi-issue.json'), 'utf8'),
-    );
+    const fixture = parseRecord(readFileSync(resolve(fixtureRoot, 'valid-multi-issue.json'), 'utf8'));
     const { recommend_issues: _recommendIssues, ...withoutOptIn } = fixture;
     const run = runValue(withoutOptIn);
     try {
@@ -112,15 +90,10 @@ describe('$create-ledger multi-issue planning', () => {
   });
 
   it('creates approved additions, lane grouping, and dependencies', () => {
-    const fixture = parseRecord(
-      readFileSync(resolve(fixtureRoot, 'valid-multi-issue.json'), 'utf8'),
-    );
+    const fixture = parseRecord(readFileSync(resolve(fixtureRoot, 'valid-multi-issue.json'), 'utf8'));
     const run = runValue(fixture);
     try {
-      const ledgerPath = resolve(
-        run.outputRoot,
-        '.omo/ledgers/lane-4101-4103-runtime.json',
-      );
+      const ledgerPath = resolve(run.outputRoot, '.omo/ledgers/lane-4101-4103-runtime.json');
       const ledger = parseRecord(readFileSync(ledgerPath, 'utf8'));
       expect(ledger['confirmed_issues']).toEqual([4101, 4102, 4103]);
       expect(ledger['dependency_graph']).toEqual({ '4103': [4101] });
@@ -136,9 +109,7 @@ describe('$create-ledger multi-issue planning', () => {
   });
 
   it('preserves a dependency on an external prerequisite', () => {
-    const fixture = parseRecord(
-      readFileSync(resolve(fixtureRoot, 'valid-multi-issue.json'), 'utf8'),
-    );
+    const fixture = parseRecord(readFileSync(resolve(fixtureRoot, 'valid-multi-issue.json'), 'utf8'));
     const plan = fixture['plan'];
     const approvals = fixture['approvals'];
     if (!isRecord(plan) || !Array.isArray(approvals)) {
@@ -159,13 +130,7 @@ describe('$create-ledger multi-issue planning', () => {
       expect(
         execFileSync(
           process.execPath,
-          [
-            verifier,
-            resolve(
-              run.outputRoot,
-              '.omo/ledgers/lane-4101-4103-runtime.json',
-            ),
-          ],
+          [verifier, resolve(run.outputRoot, '.omo/ledgers/lane-4101-4103-runtime.json')],
           { encoding: 'utf8' },
         ),
       ).toContain('Lane ledger check passed for 1 file(s).');
@@ -175,9 +140,7 @@ describe('$create-ledger multi-issue planning', () => {
   });
 
   it('rejects an additions response that does not partition recommendations', () => {
-    const fixture = parseRecord(
-      readFileSync(resolve(fixtureRoot, 'valid-multi-issue.json'), 'utf8'),
-    );
+    const fixture = parseRecord(readFileSync(resolve(fixtureRoot, 'valid-multi-issue.json'), 'utf8'));
     const plan = fixture['plan'];
     const approvals = fixture['approvals'];
     if (!isRecord(plan) || !Array.isArray(approvals) || !isRecord(approvals[1])) {
@@ -192,19 +155,13 @@ describe('$create-ledger multi-issue planning', () => {
       dependency_reasons: [],
     };
     const changedApprovals = approvals.map((approval, index) =>
-      index === 1 && isRecord(approval)
-        ? { ...approval, issue_numbers: [] }
-        : approval,
+      index === 1 && isRecord(approval) ? { ...approval, issue_numbers: [] } : approval,
     );
 
     const run = runValue({
       ...fixture,
       plan: changedPlan,
-      approvals: rebindApprovals(
-        fixture,
-        changedPlan,
-        changedApprovals,
-      ),
+      approvals: rebindApprovals(fixture, changedPlan, changedApprovals),
     });
     try {
       expect(run.result).toEqual({

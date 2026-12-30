@@ -7,7 +7,7 @@ export function staticName(node, staticStrings = new Map()) {
     return nameNode.text;
   }
   return nameNode && ts.isIdentifier(nameNode)
-    ? (computed ? staticStrings.get(nameNode.text) : undefined) ?? nameNode.text
+    ? ((computed ? staticStrings.get(nameNode.text) : undefined) ?? nameNode.text)
     : undefined;
 }
 

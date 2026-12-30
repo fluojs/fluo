@@ -49,12 +49,7 @@ function read(relativePath: string): string {
   return readFileSync(join(repoRoot, relativePath), 'utf8');
 }
 
-function replaceInLearningFile(
-  markdown: string,
-  learningFilePath: string,
-  before: string,
-  after: string,
-): string {
+function replaceInLearningFile(markdown: string, learningFilePath: string, before: string, after: string): string {
   const header = `// ${learningFilePath}\n`;
   const sourceStart = markdown.indexOf(header);
   const sourceEnd = sourceStart < 0 ? -1 : markdown.indexOf('```', sourceStart);
@@ -74,10 +69,7 @@ function replaceInLearningFile(
 }
 
 describe('JWT Chapter 14 executable module wiring', () => {
-  it.each([
-    'docs/guides/jwt-module.md',
-    'docs/guides/jwt-module.ko.md',
-  ])(
+  it.each(['docs/guides/jwt-module.md', 'docs/guides/jwt-module.ko.md'])(
     '%s resolves its complete learning path through tracked public source and the runtime module graph',
     async (relativePath) => {
       // Given
@@ -88,28 +80,55 @@ describe('JWT Chapter 14 executable module wiring', () => {
 
       // Then
       await expect(typecheckLearningPath).resolves.toBeUndefined();
-      await expect(enforceJwtLearningPathModuleWiring((path) =>
-        path === relativePath ? read(path).replace('](./jwt-module-example.md)', '') : read(path), runtimeGraph))
-        .rejects.toThrow(/must link the executable module/);
+      await expect(
+        enforceJwtLearningPathModuleWiring(
+          (path) => (path === relativePath ? read(path).replace('](./jwt-module-example.md)', '') : read(path)),
+          runtimeGraph,
+        ),
+      ).rejects.toThrow(/must link the executable module/);
     },
     semanticCheckTimeoutMs,
   );
 
   it.each([
     ['marks AuthPersistenceModule as non-global', 'global: true,', 'global: false,'],
-    ['removes REFRESH_TOKEN_STORE from module exports', 'exports: [REFRESH_TOKEN_STORE, CREDENTIALS_VERIFIER],', 'exports: [CREDENTIALS_VERIFIER],'],
+    [
+      'removes REFRESH_TOKEN_STORE from module exports',
+      'exports: [REFRESH_TOKEN_STORE, CREDENTIALS_VERIFIER],',
+      'exports: [CREDENTIALS_VERIFIER],',
+    ],
     ['adds an extra persistence provider', 'providers: [\n    {', 'providers: [\n    AuthService,\n    {'],
     ['reorders the persistence providers', persistenceProviders, reversedPersistenceProviders],
-    ['binds the refresh store under the repository token', 'provide: REFRESH_TOKEN_STORE,', 'provide: REFRESH_TOKEN_REPOSITORY,'],
-    ['binds the credential verifier under the repository token', 'provide: CREDENTIALS_VERIFIER,', 'provide: CREDENTIALS_REPOSITORY,'],
+    [
+      'binds the refresh store under the repository token',
+      'provide: REFRESH_TOKEN_STORE,',
+      'provide: REFRESH_TOKEN_REPOSITORY,',
+    ],
+    [
+      'binds the credential verifier under the repository token',
+      'provide: CREDENTIALS_VERIFIER,',
+      'provide: CREDENTIALS_REPOSITORY,',
+    ],
     ['omits ConfigModule.forRoot from AuthModule imports', '    ConfigModule.forRoot(),\n', ''],
     ['omits AuthPersistenceModule from AuthModule imports', '    AuthPersistenceModule,\n', ''],
     ['replaces the asynchronous JWT module result', 'JwtModule.forRootAsync({', 'JwtModule.forRoot({'],
     ['drops AuthService from providers', 'providers: [AuthService],', 'providers: [],'],
     ['drops AuthController from controllers', 'controllers: [AuthController],', 'controllers: [],'],
-    ['reorders the JWT factory injection tokens', '[ConfigService, REFRESH_TOKEN_STORE]', '[REFRESH_TOKEN_STORE, ConfigService]'],
-    ['drops REFRESH_TOKEN_STORE from the JWT factory injection tokens', '[ConfigService, REFRESH_TOKEN_STORE]', '[ConfigService]'],
-    ['returns a replacement refresh store from the JWT factory', '            store,\n', '            store: {} as RefreshTokenStore,\n'],
+    [
+      'reorders the JWT factory injection tokens',
+      '[ConfigService, REFRESH_TOKEN_STORE]',
+      '[REFRESH_TOKEN_STORE, ConfigService]',
+    ],
+    [
+      'drops REFRESH_TOKEN_STORE from the JWT factory injection tokens',
+      '[ConfigService, REFRESH_TOKEN_STORE]',
+      '[ConfigService]',
+    ],
+    [
+      'returns a replacement refresh store from the JWT factory',
+      '            store,\n',
+      '            store: {} as RefreshTokenStore,\n',
+    ],
   ])(
     'rejects a chapter that %s',
     async (_name, before, after) => {
@@ -120,15 +139,10 @@ describe('JWT Chapter 14 executable module wiring', () => {
           : read(relativePath);
 
       // When
-      const runGovernanceGuard = enforceJwtLearningPathModuleWiring(
-        readWithMutation,
-        runtimeGraph,
-      );
+      const runGovernanceGuard = enforceJwtLearningPathModuleWiring(readWithMutation, runtimeGraph);
 
       // Then
-      await expect(runGovernanceGuard).rejects.toThrow(
-        /JWT learning-path module wiring check failed/,
-      );
+      await expect(runGovernanceGuard).rejects.toThrow(/JWT learning-path module wiring check failed/);
     },
     semanticCheckTimeoutMs,
   );
@@ -147,15 +161,10 @@ describe('JWT Chapter 14 executable module wiring', () => {
     async (_name, binding) => {
       // Given
       const readWithoutBootstrapBinding = (relativePath: string): string =>
-        relativePath === 'docs/guides/jwt-module.md'
-          ? read(relativePath).replace(binding, '')
-          : read(relativePath);
+        relativePath === 'docs/guides/jwt-module.md' ? read(relativePath).replace(binding, '') : read(relativePath);
 
       // When
-      const runGovernanceGuard = enforceJwtLearningPathModuleWiring(
-        readWithoutBootstrapBinding,
-        runtimeGraph,
-      );
+      const runGovernanceGuard = enforceJwtLearningPathModuleWiring(readWithoutBootstrapBinding, runtimeGraph);
 
       // Then
       await expect(runGovernanceGuard).rejects.toThrow(/bootstrap repository binding/);
@@ -171,15 +180,12 @@ describe('JWT Chapter 14 executable module wiring', () => {
         const content = read(relativePath);
 
         return relativePath === 'docs/guides/jwt-module-example.md'
-          ? content.replace('} from \'./auth.persistence.js\';', '} from \'./auth.module.js\';')
+          ? content.replace("} from './auth.persistence.js';", "} from './auth.module.js';")
           : content;
       };
 
       // When
-      const runGovernanceGuard = enforceJwtLearningPathModuleWiring(
-        readWithWrongPersistenceImport,
-        runtimeGraph,
-      );
+      const runGovernanceGuard = enforceJwtLearningPathModuleWiring(readWithWrongPersistenceImport, runtimeGraph);
 
       // Then
       await expect(runGovernanceGuard).rejects.toThrow(/auth\.module\.js/);
@@ -198,16 +204,11 @@ describe('JWT Chapter 14 executable module wiring', () => {
       const readWithoutInjectionMetadata = (relativePath: string): string => {
         const content = read(relativePath);
 
-        return relativePath === 'docs/guides/jwt-module-example.md'
-          ? content.replace(metadata, '')
-          : content;
+        return relativePath === 'docs/guides/jwt-module-example.md' ? content.replace(metadata, '') : content;
       };
 
       // When
-      const runGovernanceGuard = enforceJwtLearningPathModuleWiring(
-        readWithoutInjectionMetadata,
-        runtimeGraph,
-      );
+      const runGovernanceGuard = enforceJwtLearningPathModuleWiring(readWithoutInjectionMetadata, runtimeGraph);
 
       // Then
       await expect(runGovernanceGuard).rejects.toThrow(/@Inject/);
@@ -224,17 +225,14 @@ describe('JWT Chapter 14 executable module wiring', () => {
 
         return relativePath === 'docs/guides/jwt-module-example.md'
           ? content.replace(
-            "{\n      provide: REFRESH_TOKEN_STORE,\n      useClass: DatabaseRefreshTokenStore,\n      inject: [REFRESH_TOKEN_REPOSITORY],\n    },",
-            'DatabaseRefreshTokenStore,',
-          )
+              '{\n      provide: REFRESH_TOKEN_STORE,\n      useClass: DatabaseRefreshTokenStore,\n      inject: [REFRESH_TOKEN_REPOSITORY],\n    },',
+              'DatabaseRefreshTokenStore,',
+            )
           : content;
       };
 
       // When
-      const runGovernanceGuard = enforceJwtLearningPathModuleWiring(
-        readWithBareClassProvider,
-        runtimeGraph,
-      );
+      const runGovernanceGuard = enforceJwtLearningPathModuleWiring(readWithBareClassProvider, runtimeGraph);
 
       // Then
       await expect(runGovernanceGuard).rejects.toThrow(/bare class provider/);

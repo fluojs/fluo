@@ -1,10 +1,6 @@
 import { Module } from '../../packages/core/src/index.js';
 import { JwtModule, RefreshTokenService } from '../../packages/jwt/src/index.js';
-import {
-  REFRESH_TOKEN_SERVICE,
-  RefreshTokenModule,
-  RefreshTokenStrategy,
-} from '../../packages/passport/src/index.js';
+import { REFRESH_TOKEN_SERVICE, RefreshTokenModule, RefreshTokenStrategy } from '../../packages/passport/src/index.js';
 import { FluoFactory } from '../../packages/runtime/src/index.js';
 import { describe, expect, it } from 'vitest';
 

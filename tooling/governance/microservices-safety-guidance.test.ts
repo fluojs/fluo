@@ -98,10 +98,7 @@ describe('Microservices safety guidance governance', () => {
 
   it('keeps the gRPC streaming writer example aligned with the non-generic public contract', () => {
     // Given
-    const writerContract = readFileSync(
-      resolve(repoRoot, 'packages/microservices/src/types.ts'),
-      'utf8',
-    );
+    const writerContract = readFileSync(resolve(repoRoot, 'packages/microservices/src/types.ts'), 'utf8');
     const chapters = [
       readFileSync(resolve(repoRoot, 'docs/guides/grpc-streaming.md'), 'utf8'),
       readFileSync(resolve(repoRoot, 'docs/guides/grpc-streaming.ko.md'), 'utf8'),

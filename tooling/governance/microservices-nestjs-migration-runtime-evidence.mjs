@@ -79,8 +79,9 @@ function findClassMethod(source, fileName, className, methodName) {
       return;
     }
 
-    method = node.members.find((member) =>
-      isMethodDeclaration(member) && member.name.getText(sourceFile) === methodName);
+    method = node.members.find(
+      (member) => isMethodDeclaration(member) && member.name.getText(sourceFile) === methodName,
+    );
   });
 
   return method;
@@ -119,77 +120,106 @@ function hasAnyExportedName(source, fileName, names) {
 }
 
 function hasThrowingError(method, marker) {
-  return method !== undefined && hasNodeInScope(method, (node) =>
-    isThrowStatement(node) &&
-    isNewExpression(node.expression) &&
-    isIdentifier(node.expression.expression) &&
-    node.expression.expression.text === 'Error' &&
-    node.expression.arguments?.some((argument) => isStringLiteral(argument) && argument.text.includes(marker)));
+  return (
+    method !== undefined &&
+    hasNodeInScope(
+      method,
+      (node) =>
+        isThrowStatement(node) &&
+        isNewExpression(node.expression) &&
+        isIdentifier(node.expression.expression) &&
+        node.expression.expression.text === 'Error' &&
+        node.expression.arguments?.some((argument) => isStringLiteral(argument) && argument.text.includes(marker)),
+    )
+  );
 }
 
 function hasThrownTemplateError(method, marker) {
-  return method !== undefined && hasNodeInScope(method, (node) =>
-    isThrowStatement(node) &&
-    isNewExpression(node.expression) &&
-    isIdentifier(node.expression.expression) &&
-    node.expression.expression.text === 'Error' &&
-    node.expression.arguments?.some((argument) =>
-      isTemplateExpression(argument) && argument.head.text.includes(marker)));
+  return (
+    method !== undefined &&
+    hasNodeInScope(
+      method,
+      (node) =>
+        isThrowStatement(node) &&
+        isNewExpression(node.expression) &&
+        isIdentifier(node.expression.expression) &&
+        node.expression.expression.text === 'Error' &&
+        node.expression.arguments?.some(
+          (argument) => isTemplateExpression(argument) && argument.head.text.includes(marker),
+        ),
+    )
+  );
 }
 
 function hasMethodCall(method, receiver, methodName) {
-  return method !== undefined && hasNodeInScope(method, (node) =>
-    isCallExpression(node) &&
-    isPropertyAccessExpression(node.expression) &&
-    (
-      receiver === 'this'
-        ? node.expression.expression.kind === SyntaxKind.ThisKeyword
-        : isIdentifier(node.expression.expression) && node.expression.expression.text === receiver
-    ) &&
-    node.expression.name.text === methodName);
+  return (
+    method !== undefined &&
+    hasNodeInScope(
+      method,
+      (node) =>
+        isCallExpression(node) &&
+        isPropertyAccessExpression(node.expression) &&
+        (receiver === 'this'
+          ? node.expression.expression.kind === SyntaxKind.ThisKeyword
+          : isIdentifier(node.expression.expression) && node.expression.expression.text === receiver) &&
+        node.expression.name.text === methodName,
+    )
+  );
 }
 
 function hasAwaitedGrpcEventCall(method) {
-  return method !== undefined && hasNodeInScope(method, (node) =>
-    isAwaitExpression(node) &&
-    isCallExpression(node.expression) &&
-    isPropertyAccessExpression(node.expression.expression) &&
-    node.expression.expression.expression.kind === SyntaxKind.ThisKeyword &&
-    node.expression.expression.name.text === 'callUnary' &&
-    node.expression.arguments.some((argument) =>
-      isPropertyAccessExpression(argument) &&
-      isIdentifier(argument.expression) &&
-      argument.expression.text === 'grpcKinds' &&
-      argument.name.text === 'event'));
+  return (
+    method !== undefined &&
+    hasNodeInScope(
+      method,
+      (node) =>
+        isAwaitExpression(node) &&
+        isCallExpression(node.expression) &&
+        isPropertyAccessExpression(node.expression.expression) &&
+        node.expression.expression.expression.kind === SyntaxKind.ThisKeyword &&
+        node.expression.expression.name.text === 'callUnary' &&
+        node.expression.arguments.some(
+          (argument) =>
+            isPropertyAccessExpression(argument) &&
+            isIdentifier(argument.expression) &&
+            argument.expression.text === 'grpcKinds' &&
+            argument.name.text === 'event',
+        ),
+    )
+  );
 }
 
 function hasEventFanout(method) {
-  return method !== undefined && hasNodeInScope(method, (node) =>
-    isCallExpression(node) &&
-    isPropertyAccessExpression(node.expression) &&
-    node.expression.name.text === 'allSettled' &&
-    node.arguments.some((argument) =>
-      isCallExpression(argument) &&
-      isPropertyAccessExpression(argument.expression) &&
-      argument.expression.name.text === 'map'));
+  return (
+    method !== undefined &&
+    hasNodeInScope(
+      method,
+      (node) =>
+        isCallExpression(node) &&
+        isPropertyAccessExpression(node.expression) &&
+        node.expression.name.text === 'allSettled' &&
+        node.arguments.some(
+          (argument) =>
+            isCallExpression(argument) &&
+            isPropertyAccessExpression(argument.expression) &&
+            argument.expression.name.text === 'map',
+        ),
+    )
+  );
 }
 
 export function enforceMicroservicesRuntimeEvidence(readText) {
   const indexSource = readText('packages/microservices/src/index.ts');
   assert(
-    hasExportedNames(
-      indexSource,
-      'packages/microservices/src/index.ts',
-      ['BidiStreamPattern', 'ClientStreamPattern', 'ServerStreamPattern'],
-    ),
+    hasExportedNames(indexSource, 'packages/microservices/src/index.ts', [
+      'BidiStreamPattern',
+      'ClientStreamPattern',
+      'ServerStreamPattern',
+    ]),
     'packages/microservices/src/index.ts must structurally export the documented streaming decorators.',
   );
   assert(
-    !hasAnyExportedName(
-      indexSource,
-      'packages/microservices/src/index.ts',
-      transportSubpathExclusiveNames,
-    ),
+    !hasAnyExportedName(indexSource, 'packages/microservices/src/index.ts', transportSubpathExclusiveNames),
     'packages/microservices/src/index.ts must keep transport classes and transport options on their dedicated subpaths.',
   );
 

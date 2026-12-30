@@ -22,14 +22,18 @@ describe('NestJS cache-manager migration documentation', () => {
   describe.each([
     ['packages/cache-manager/README.md', '# NestJS Cache Migration'],
     ['packages/cache-manager/README.ko.md', '# NestJS 캐시 마이그레이션'],
-    ['docs/getting-started/migrate-from-nestjs.md', '### Cache-Manager TTL, Key, Visibility, and Store Ownership Migration'],
-    ['docs/getting-started/migrate-from-nestjs.ko.md', '### Cache-Manager TTL, Key, Visibility, Store Ownership 마이그레이션'],
+    [
+      'docs/getting-started/migrate-from-nestjs.md',
+      '### Cache-Manager TTL, Key, Visibility, and Store Ownership Migration',
+    ],
+    [
+      'docs/getting-started/migrate-from-nestjs.ko.md',
+      '### Cache-Manager TTL, Key, Visibility, Store Ownership 마이그레이션',
+    ],
   ])('unsupported migration boundaries in %s', (driftedPath, heading) => {
     it('rejects a migration heading at the wrong depth', () => {
       const readWithWrongHeadingDepth = (relativePath: string): string =>
-        relativePath === driftedPath
-          ? read(relativePath).replace(`${heading}\n`, `#${heading}\n`)
-          : read(relativePath);
+        relativePath === driftedPath ? read(relativePath).replace(`${heading}\n`, `#${heading}\n`) : read(relativePath);
 
       const runGovernanceGuard = () => enforceCacheManagerNestjsMigrationDocs(readWithWrongHeadingDepth);
 
@@ -97,7 +101,10 @@ describe('NestJS cache-manager migration documentation', () => {
 
   it.each([
     ['packages/cache-manager/src/module.ts', 'httpKeyStrategy: normalizeHttpKeyStrategy(options.httpKeyStrategy)'],
-    ['packages/cache-manager/src/decorators.ts', 'export function CacheTTL(ttlSeconds: number): StandardMethodDecoratorFn'],
+    [
+      'packages/cache-manager/src/decorators.ts',
+      'export function CacheTTL(ttlSeconds: number): StandardMethodDecoratorFn',
+    ],
     ['packages/cache-manager/src/types.ts', "store?: 'memory' | 'redis' | CacheStore;"],
   ] as const)('reports source drift in %s', (driftedPath, expectedMarker) => {
     // Given
@@ -123,11 +130,8 @@ describe('NestJS cache-manager migration documentation', () => {
     'docs/CONTEXT.ko.md',
   ])('reports HTTP key strategy contract drift in %s', (driftedPath) => {
     const readWithoutKeyStrategyContract = (relativePath: string): string =>
-      relativePath === driftedPath
-        ? read(relativePath).replace(HTTP_KEY_STRATEGY_CONTRACT, '')
-        : read(relativePath);
-    const runGovernanceGuard = () =>
-      enforceCacheManagerNestjsMigrationDocs(readWithoutKeyStrategyContract);
+      relativePath === driftedPath ? read(relativePath).replace(HTTP_KEY_STRATEGY_CONTRACT, '') : read(relativePath);
+    const runGovernanceGuard = () => enforceCacheManagerNestjsMigrationDocs(readWithoutKeyStrategyContract);
 
     expect(runGovernanceGuard).toThrow(driftedPath);
     expect(runGovernanceGuard).toThrow(HTTP_KEY_STRATEGY_CONTRACT);
@@ -147,8 +151,7 @@ describe('NestJS cache-manager migration documentation', () => {
       relativePath === driftedPath
         ? `${read(relativePath)}\n${OBSOLETE_ROUTE_DEFAULT_CLAIMS.join('\n')}`
         : read(relativePath);
-    const runGovernanceGuard = () =>
-      enforceCacheManagerNestjsMigrationDocs(readWithObsoleteRouteDefaultClaim);
+    const runGovernanceGuard = () => enforceCacheManagerNestjsMigrationDocs(readWithObsoleteRouteDefaultClaim);
 
     expect(runGovernanceGuard).toThrow(driftedPath);
     expect(runGovernanceGuard).toThrow(OBSOLETE_ROUTE_DEFAULT_CLAIMS[0]);

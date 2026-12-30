@@ -53,27 +53,26 @@ export function createApplicationTypeInspector(sourceFile) {
     if (
       declaration.members.some((member) => {
         const name = staticName(member.name);
-        return (
-          (name !== undefined && applicationPropertyNames.has(name)) ||
-          containsApplicationType(member, visiting)
-        );
+        return (name !== undefined && applicationPropertyNames.has(name)) || containsApplicationType(member, visiting);
       })
     ) {
       return true;
     }
-    return declaration.heritageClauses?.some((clause) =>
-      clause.types.some((type) => {
-        const name = ts.isIdentifier(type.expression) ? type.expression.text : undefined;
-        const inheritedDeclaration = name ? declarations.get(name) : undefined;
-        return (
-          containsApplicationType(type, visiting) ||
-          (name !== undefined &&
-            inheritedDeclaration !== undefined &&
-            !visiting.has(name) &&
-            declarationContainsApplication(inheritedDeclaration, new Set(visiting).add(name)))
-        );
-      }),
-    ) ?? false;
+    return (
+      declaration.heritageClauses?.some((clause) =>
+        clause.types.some((type) => {
+          const name = ts.isIdentifier(type.expression) ? type.expression.text : undefined;
+          const inheritedDeclaration = name ? declarations.get(name) : undefined;
+          return (
+            containsApplicationType(type, visiting) ||
+            (name !== undefined &&
+              inheritedDeclaration !== undefined &&
+              !visiting.has(name) &&
+              declarationContainsApplication(inheritedDeclaration, new Set(visiting).add(name)))
+          );
+        }),
+      ) ?? false
+    );
   }
 
   return { containsApplicationType, declarationContainsApplication };

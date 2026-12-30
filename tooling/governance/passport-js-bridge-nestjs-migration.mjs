@@ -2,9 +2,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import {
-  enforcePassportBridgeSourceAst,
-} from './passport-js-bridge-ast.mjs';
+import { enforcePassportBridgeSourceAst } from './passport-js-bridge-ast.mjs';
 import { enforcePassportBridgeExample } from './passport-js-bridge-example.mjs';
 import { collectUnsupportedPassportBridgeClaims } from './passport-js-bridge-propositions.mjs';
 
@@ -15,14 +13,8 @@ const migrationDocuments = [
   'docs/getting-started/migrate-from-nestjs.md',
   'docs/getting-started/migrate-from-nestjs.ko.md',
 ];
-const authDocuments = [
-  'docs/architecture/auth-and-jwt.md',
-  'docs/architecture/auth-and-jwt.ko.md',
-];
-const contextDocuments = [
-  'docs/CONTEXT.md',
-  'docs/CONTEXT.ko.md',
-];
+const authDocuments = ['docs/architecture/auth-and-jwt.md', 'docs/architecture/auth-and-jwt.ko.md'];
+const contextDocuments = ['docs/CONTEXT.md', 'docs/CONTEXT.ko.md'];
 const requiredMarkers = [
   'createPassportJsStrategyBridge',
   'PassportModule.forRoot',

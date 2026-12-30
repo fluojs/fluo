@@ -15,9 +15,11 @@ function assert(condition, relativePath, message) {
 }
 
 function sameSequence(actual, expected) {
-  return Array.isArray(actual)
-    && actual.length === expected.length
-    && actual.every((value, index) => value === expected[index]);
+  return (
+    Array.isArray(actual) &&
+    actual.length === expected.length &&
+    actual.every((value, index) => value === expected[index])
+  );
 }
 
 function loadLearningModules(relativePath, files, runtime) {
@@ -199,11 +201,7 @@ function createRepositoryFakes() {
       if (current.used) return 'already_used';
       if (current.subject !== subject || current.family !== family) return 'mismatch';
       if (!(now instanceof Date) || current.expiresAt <= now) return 'expired';
-      if (
-        replacement.subject !== subject
-        || replacement.family !== family
-        || replacement.id === tokenId
-      ) {
+      if (replacement.subject !== subject || replacement.family !== family || replacement.id === tokenId) {
         return 'invalid';
       }
       records.set(tokenId, { ...current, used: true });
@@ -238,25 +236,22 @@ export async function probeJwtLearningPathRuntimeGraph(relativePath, files, runt
 
   assert(persistenceDefinition?.global === true, relativePath, 'AuthPersistenceModule must set global: true');
   assert(
-    sameSequence(persistenceDefinition?.exports, [
-      persistence.REFRESH_TOKEN_STORE,
-      persistence.CREDENTIALS_VERIFIER,
-    ]),
+    sameSequence(persistenceDefinition?.exports, [persistence.REFRESH_TOKEN_STORE, persistence.CREDENTIALS_VERIFIER]),
     relativePath,
     'AuthPersistenceModule must export exactly REFRESH_TOKEN_STORE and CREDENTIALS_VERIFIER',
   );
   assert(
-    Array.isArray(authDefinition?.imports)
-      && authDefinition.imports.length === 3
-      && authDefinition.imports[0] === loaded.configRuntime.module
-      && authDefinition.imports[1] === authModule.AuthPersistenceModule
-      && authDefinition.imports[2] === jwtRuntime.module,
+    Array.isArray(authDefinition?.imports) &&
+      authDefinition.imports.length === 3 &&
+      authDefinition.imports[0] === loaded.configRuntime.module &&
+      authDefinition.imports[1] === authModule.AuthPersistenceModule &&
+      authDefinition.imports[2] === jwtRuntime.module,
     relativePath,
     'AuthModule imports must include ConfigModule.forRoot(), AuthPersistenceModule, and JwtModule.forRootAsync(...)',
   );
   assert(
-    sameSequence(authDefinition?.providers, [service.AuthService])
-      && sameSequence(authDefinition?.controllers, [controller.AuthController]),
+    sameSequence(authDefinition?.providers, [service.AuthService]) &&
+      sameSequence(authDefinition?.controllers, [controller.AuthController]),
     relativePath,
     'AuthModule must register AuthService and AuthController',
   );
@@ -278,14 +273,14 @@ export async function probeJwtLearningPathRuntimeGraph(relativePath, files, runt
   const providers = persistenceDefinition.providers;
 
   assert(
-    Array.isArray(providers)
-      && providers.length === 2
-      && providers[0]?.provide === persistence.REFRESH_TOKEN_STORE
-      && providers[0]?.useClass === persistence.DatabaseRefreshTokenStore
-      && sameSequence(providers[0]?.inject, [persistence.REFRESH_TOKEN_REPOSITORY])
-      && providers[1]?.provide === persistence.CREDENTIALS_VERIFIER
-      && providers[1]?.useClass === persistence.DatabaseCredentialsVerifier
-      && sameSequence(providers[1]?.inject, [persistence.CREDENTIALS_REPOSITORY]),
+    Array.isArray(providers) &&
+      providers.length === 2 &&
+      providers[0]?.provide === persistence.REFRESH_TOKEN_STORE &&
+      providers[0]?.useClass === persistence.DatabaseRefreshTokenStore &&
+      sameSequence(providers[0]?.inject, [persistence.REFRESH_TOKEN_REPOSITORY]) &&
+      providers[1]?.provide === persistence.CREDENTIALS_VERIFIER &&
+      providers[1]?.useClass === persistence.DatabaseCredentialsVerifier &&
+      sameSequence(providers[1]?.inject, [persistence.CREDENTIALS_REPOSITORY]),
     relativePath,
     'AuthPersistenceModule must register exactly the documented refresh and credentials providers in order',
   );
@@ -300,14 +295,29 @@ export async function probeJwtLearningPathRuntimeGraph(relativePath, files, runt
     ],
   });
 
-  const refreshStore = instantiate(refreshProvider, new Map([[persistence.REFRESH_TOKEN_REPOSITORY, refreshRepository]]), relativePath);
-  const credentialsVerifier = instantiate(credentialsProvider, new Map([[persistence.CREDENTIALS_REPOSITORY, credentialsRepository]]), relativePath);
-  const options = await jwtRuntime.asyncOptions.useFactory(new types.ConfigService({
-    JWT_REFRESH_SECRET: 'refresh-secret',
-    JWT_SECRET: 'access-secret',
-  }), refreshStore);
+  const refreshStore = instantiate(
+    refreshProvider,
+    new Map([[persistence.REFRESH_TOKEN_REPOSITORY, refreshRepository]]),
+    relativePath,
+  );
+  const credentialsVerifier = instantiate(
+    credentialsProvider,
+    new Map([[persistence.CREDENTIALS_REPOSITORY, credentialsRepository]]),
+    relativePath,
+  );
+  const options = await jwtRuntime.asyncOptions.useFactory(
+    new types.ConfigService({
+      JWT_REFRESH_SECRET: 'refresh-secret',
+      JWT_SECRET: 'access-secret',
+    }),
+    refreshStore,
+  );
 
-  assert(options.refreshToken?.store === refreshStore, relativePath, 'JwtModule factory must return the injected durable refresh store');
+  assert(
+    options.refreshToken?.store === refreshStore,
+    relativePath,
+    'JwtModule factory must return the injected durable refresh store',
+  );
 
   let nextRefreshTokenId = 0;
   const jwtService = {
@@ -368,10 +378,10 @@ export async function probeJwtLearningPathRuntimeGraph(relativePath, files, runt
   const rotated = await authController.refresh({ refreshToken: signedIn.refreshToken });
 
   assert(
-    signedIn.accessToken === 'access:reader:user-1'
-      && issued?.subject === 'user-1'
-      && records.get(signedIn.refreshToken)?.used === true
-      && records.get(rotated.refreshToken)?.used === false,
+    signedIn.accessToken === 'access:reader:user-1' &&
+      issued?.subject === 'user-1' &&
+      records.get(signedIn.refreshToken)?.used === true &&
+      records.get(rotated.refreshToken)?.used === false,
     relativePath,
     'runtime probe must verify credentials and exercise refresh save, find, and rotation',
   );
