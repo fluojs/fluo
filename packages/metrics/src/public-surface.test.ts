@@ -4,9 +4,7 @@ import { describe, expect, it } from 'vitest';
 
 import * as metrics from './index.js';
 import * as metricsIntegration from './integration.js';
-import {
-  MetricsService,
-} from './index.js';
+import { MetricsService } from './index.js';
 import {
   type MeterCounter,
   type MeterGauge,
@@ -33,9 +31,7 @@ describe('@fluojs/metrics public surface', () => {
   });
 
   it('keeps the published package surface aligned with emitted dist artifacts', () => {
-    const packageJson = JSON.parse(
-      readFileSync(new URL('../package.json', import.meta.url), 'utf8'),
-    ) as {
+    const packageJson = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as {
       exports: Record<string, { import: string; types: string }>;
       files: string[];
       main: string;

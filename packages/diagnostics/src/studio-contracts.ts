@@ -1,4 +1,14 @@
-import type { PlatformCheckResult, PlatformDiagnosticIssue, PlatformHealthReport, PlatformHealthStatus, PlatformReadinessReport, PlatformReadinessStatus, PlatformShellSnapshot, PlatformSnapshot, PlatformState } from './platform-contract.js';
+import type {
+  PlatformCheckResult,
+  PlatformDiagnosticIssue,
+  PlatformHealthReport,
+  PlatformHealthStatus,
+  PlatformReadinessReport,
+  PlatformReadinessStatus,
+  PlatformShellSnapshot,
+  PlatformSnapshot,
+  PlatformState,
+} from './platform-contract.js';
 export type * from './platform-contract.js';
 
 /** One bootstrap timing phase represented in a Studio artifact. */
@@ -57,12 +67,17 @@ export interface StudioPayload {
   timing?: BootstrapTimingDiagnostics;
 }
 
-
 /** Live Studio graph node kinds emitted by runtime-connected devtools. */
 export type StudioGraphNodeKind = 'module' | 'provider' | 'controller' | 'route' | 'platform' | 'external';
 
 /** Live Studio graph edge kinds emitted by runtime-connected devtools. */
-export type StudioGraphEdgeKind = 'imports' | 'owns_provider' | 'owns_controller' | 'exposes_route' | 'depends_on' | 'exports';
+export type StudioGraphEdgeKind =
+  | 'imports'
+  | 'owns_provider'
+  | 'owns_controller'
+  | 'exposes_route'
+  | 'depends_on'
+  | 'exports';
 
 /** Serializable node in the runtime-connected Studio dependency graph. */
 export interface StudioGraphNode {
@@ -101,7 +116,10 @@ export interface StudioRouteDescriptor {
 }
 
 /** Route descriptor returned after Studio normalizes legacy wire defaults. */
-export interface StudioNormalizedRouteDescriptor extends Omit<StudioRouteDescriptor, 'graphNodeId' | 'kind' | 'params'> {
+export interface StudioNormalizedRouteDescriptor extends Omit<
+  StudioRouteDescriptor,
+  'graphNodeId' | 'kind' | 'params'
+> {
   graphNodeId: string;
   kind: StudioRouteKind;
   params: string[];
@@ -337,29 +355,31 @@ function validateMetadata(value: unknown, message: string): Record<string, unkno
 }
 
 function isStudioGraphNodeKind(value: unknown): value is StudioGraphNodeKind {
-  return value === 'module'
-    || value === 'provider'
-    || value === 'controller'
-    || value === 'route'
-    || value === 'platform'
-    || value === 'external';
+  return (
+    value === 'module' ||
+    value === 'provider' ||
+    value === 'controller' ||
+    value === 'route' ||
+    value === 'platform' ||
+    value === 'external'
+  );
 }
 
 function isStudioGraphEdgeKind(value: unknown): value is StudioGraphEdgeKind {
-  return value === 'imports'
-    || value === 'owns_provider'
-    || value === 'owns_controller'
-    || value === 'exposes_route'
-    || value === 'depends_on'
-    || value === 'exports';
+  return (
+    value === 'imports' ||
+    value === 'owns_provider' ||
+    value === 'owns_controller' ||
+    value === 'exposes_route' ||
+    value === 'depends_on' ||
+    value === 'exports'
+  );
 }
 
 function isStudioRequestStatus(value: unknown): value is StudioRequestStatus {
-  return value === 'started'
-    || value === 'matched'
-    || value === 'succeeded'
-    || value === 'failed'
-    || value === 'finished';
+  return (
+    value === 'started' || value === 'matched' || value === 'succeeded' || value === 'failed' || value === 'finished'
+  );
 }
 
 const bootstrapTimingPhaseNames = {
@@ -391,7 +411,12 @@ function validateStudioGraphNode(value: unknown): StudioGraphNode {
   }
 
   if (value.status !== undefined) {
-    if (value.status !== 'active' && value.status !== 'idle' && value.status !== 'warning' && value.status !== 'error') {
+    if (
+      value.status !== 'active' &&
+      value.status !== 'idle' &&
+      value.status !== 'warning' &&
+      value.status !== 'error'
+    ) {
       throw new Error('Invalid Studio live graph node status payload.');
     }
 
@@ -444,8 +469,9 @@ function validateStudioRouteDescriptor(value: unknown): StudioNormalizedRouteDes
   const id = validateString(value.id, 'Invalid Studio live route descriptor payload.');
   const route: StudioNormalizedRouteDescriptor = {
     controller: validateString(value.controller, 'Invalid Studio live route descriptor payload.'),
-    graphNodeId: validateOptionalString(value.graphNodeId, 'Invalid Studio live route descriptor graph node payload.')
-      ?? `route:${id.replaceAll(/[^a-zA-Z0-9_.:-]/g, '_') || 'anonymous'}`,
+    graphNodeId:
+      validateOptionalString(value.graphNodeId, 'Invalid Studio live route descriptor graph node payload.') ??
+      `route:${id.replaceAll(/[^a-zA-Z0-9_.:-]/g, '_') || 'anonymous'}`,
     handler: validateString(value.handler, 'Invalid Studio live route descriptor payload.'),
     id,
     kind: kind ?? 'http',
@@ -472,14 +498,7 @@ function validateStudioRequestTrace(value: unknown): StudioRequestTrace {
     throw new Error('Invalid Studio live request trace payload.');
   }
 
-  const privateRequestFieldNames = [
-    'body',
-    'headers',
-    'payload',
-    'rawBody',
-    'requestBody',
-    'responseBody',
-  ];
+  const privateRequestFieldNames = ['body', 'headers', 'payload', 'rawBody', 'requestBody', 'responseBody'];
 
   for (const fieldName of privateRequestFieldNames) {
     if (hasOwn(value, fieldName)) {
@@ -497,7 +516,10 @@ function validateStudioRequestTrace(value: unknown): StudioRequestTrace {
   };
 
   for (const key of ['controller', 'finishedAt', 'handler', 'routeId'] as const) {
-    const stringValue = validateOptionalString(value[key], 'Invalid Studio live request trace optional string payload.');
+    const stringValue = validateOptionalString(
+      value[key],
+      'Invalid Studio live request trace optional string payload.',
+    );
     if (stringValue !== undefined) {
       trace[key] = stringValue;
     }
@@ -558,7 +580,13 @@ function validateStudioRestartPayload(value: unknown): StudioRestartPayload {
   }
 
   const phase = value.phase;
-  if (phase !== 'scheduled' && phase !== 'starting' && phase !== 'started' && phase !== 'stopping' && phase !== 'stopped') {
+  if (
+    phase !== 'scheduled' &&
+    phase !== 'starting' &&
+    phase !== 'started' &&
+    phase !== 'stopping' &&
+    phase !== 'stopped'
+  ) {
     throw new Error('Invalid Studio live restart phase payload.');
   }
 
@@ -585,7 +613,13 @@ function validateStudioLiveSnapshot(value: unknown): StudioParsedLiveSnapshot {
     throw new Error('Invalid Studio live snapshot payload.');
   }
 
-  if (!Array.isArray(value.graph.nodes) || !Array.isArray(value.graph.edges) || !Array.isArray(value.routes) || !Array.isArray(value.diagnostics) || !Array.isArray(value.requests)) {
+  if (
+    !Array.isArray(value.graph.nodes) ||
+    !Array.isArray(value.graph.edges) ||
+    !Array.isArray(value.routes) ||
+    !Array.isArray(value.diagnostics) ||
+    !Array.isArray(value.requests)
+  ) {
     throw new Error('Invalid Studio live snapshot payload.');
   }
 
@@ -749,11 +783,11 @@ function validateSnapshot(value: unknown): StudioParsedInspectionSnapshot | null
   }
 
   if (
-    typeof value.generatedAt !== 'string'
-    || !isRecord(value.readiness)
-    || !isRecord(value.health)
-    || !Array.isArray(value.components)
-    || !Array.isArray(value.diagnostics)
+    typeof value.generatedAt !== 'string' ||
+    !isRecord(value.readiness) ||
+    !isRecord(value.health) ||
+    !Array.isArray(value.components) ||
+    !Array.isArray(value.diagnostics)
   ) {
     throw new Error('Invalid platform snapshot payload.');
   }
@@ -772,15 +806,15 @@ function validateSnapshot(value: unknown): StudioParsedInspectionSnapshot | null
     }
 
     if (
-      typeof component.id !== 'string'
-      || typeof component.kind !== 'string'
-      || typeof component.state !== 'string'
-      || !isRecord(component.readiness)
-      || !isRecord(component.health)
-      || !isStringArray(component.dependencies)
-      || !isRecord(component.telemetry)
-      || !isRecord(component.ownership)
-      || !isRecord(component.details)
+      typeof component.id !== 'string' ||
+      typeof component.kind !== 'string' ||
+      typeof component.state !== 'string' ||
+      !isRecord(component.readiness) ||
+      !isRecord(component.health) ||
+      !isStringArray(component.dependencies) ||
+      !isRecord(component.telemetry) ||
+      !isRecord(component.ownership) ||
+      !isRecord(component.details)
     ) {
       throw new Error('Invalid component shape in platform snapshot payload.');
     }
@@ -794,10 +828,10 @@ function validateSnapshot(value: unknown): StudioParsedInspectionSnapshot | null
     }
 
     if (
-      typeof component.telemetry.namespace !== 'string'
-      || !isRecord(component.telemetry.tags)
-      || typeof component.ownership.ownsResources !== 'boolean'
-      || typeof component.ownership.externallyManaged !== 'boolean'
+      typeof component.telemetry.namespace !== 'string' ||
+      !isRecord(component.telemetry.tags) ||
+      typeof component.ownership.ownsResources !== 'boolean' ||
+      typeof component.ownership.externallyManaged !== 'boolean'
     ) {
       throw new Error('Invalid component telemetry/ownership in platform snapshot payload.');
     }
@@ -809,19 +843,19 @@ function validateSnapshot(value: unknown): StudioParsedInspectionSnapshot | null
     }
 
     if (
-      typeof issue.code !== 'string'
-      || !isDiagnosticSeverity(issue.severity)
-      || typeof issue.componentId !== 'string'
-      || typeof issue.message !== 'string'
+      typeof issue.code !== 'string' ||
+      !isDiagnosticSeverity(issue.severity) ||
+      typeof issue.componentId !== 'string' ||
+      typeof issue.message !== 'string'
     ) {
       throw new Error('Invalid diagnostics issue shape in platform snapshot payload.');
     }
 
     if (
-      (issue.cause !== undefined && typeof issue.cause !== 'string')
-      || (issue.fixHint !== undefined && typeof issue.fixHint !== 'string')
-      || (issue.docsUrl !== undefined && typeof issue.docsUrl !== 'string')
-      || (issue.dependsOn !== undefined && !isStringArray(issue.dependsOn))
+      (issue.cause !== undefined && typeof issue.cause !== 'string') ||
+      (issue.fixHint !== undefined && typeof issue.fixHint !== 'string') ||
+      (issue.docsUrl !== undefined && typeof issue.docsUrl !== 'string') ||
+      (issue.dependsOn !== undefined && !isStringArray(issue.dependsOn))
     ) {
       throw new Error('Invalid optional diagnostics issue fields in platform snapshot payload.');
     }
@@ -872,13 +906,13 @@ function validateReportSummary(value: unknown): StudioReportSummary {
   }
 
   if (
-    typeof value.componentCount !== 'number'
-    || typeof value.diagnosticCount !== 'number'
-    || typeof value.errorCount !== 'number'
-    || !isHealthStatus(value.healthStatus)
-    || !isReadinessStatus(value.readinessStatus)
-    || typeof value.timingTotalMs !== 'number'
-    || typeof value.warningCount !== 'number'
+    typeof value.componentCount !== 'number' ||
+    typeof value.diagnosticCount !== 'number' ||
+    typeof value.errorCount !== 'number' ||
+    !isHealthStatus(value.healthStatus) ||
+    !isReadinessStatus(value.readinessStatus) ||
+    typeof value.timingTotalMs !== 'number' ||
+    typeof value.warningCount !== 'number'
   ) {
     throw new Error('Invalid inspect report summary payload.');
   }
@@ -891,33 +925,49 @@ function validateReportSummaryConsistency(
   snapshot: StudioInspectionSnapshot,
   timing: BootstrapTimingDiagnostics,
 ): void {
-  const errorCount = snapshot.diagnostics.filter((diagnostic: PlatformDiagnosticIssue) => diagnostic.severity === 'error').length;
-  const warningCount = snapshot.diagnostics.filter((diagnostic: PlatformDiagnosticIssue) => diagnostic.severity === 'warning').length;
+  const errorCount = snapshot.diagnostics.filter(
+    (diagnostic: PlatformDiagnosticIssue) => diagnostic.severity === 'error',
+  ).length;
+  const warningCount = snapshot.diagnostics.filter(
+    (diagnostic: PlatformDiagnosticIssue) => diagnostic.severity === 'warning',
+  ).length;
 
   if (
-    summary.componentCount !== snapshot.components.length
-    || summary.diagnosticCount !== snapshot.diagnostics.length
-    || summary.errorCount !== errorCount
-    || summary.healthStatus !== snapshot.health.status
-    || summary.readinessStatus !== snapshot.readiness.status
-    || summary.timingTotalMs !== timing.totalMs
-    || summary.warningCount !== warningCount
+    summary.componentCount !== snapshot.components.length ||
+    summary.diagnosticCount !== snapshot.diagnostics.length ||
+    summary.errorCount !== errorCount ||
+    summary.healthStatus !== snapshot.health.status ||
+    summary.readinessStatus !== snapshot.readiness.status ||
+    summary.timingTotalMs !== timing.totalMs ||
+    summary.warningCount !== warningCount
   ) {
     throw new Error('Inspect report summary does not match snapshot and timing payload data.');
   }
 }
 
 function isReportArtifactEnvelope(value: Record<string, unknown>): boolean {
-  return value.summary !== undefined
-    || (hasOwn(value, 'snapshot') && hasOwn(value, 'timing') && (hasOwn(value, 'generatedAt') || hasOwn(value, 'version')));
+  return (
+    value.summary !== undefined ||
+    (hasOwn(value, 'snapshot') && hasOwn(value, 'timing') && (hasOwn(value, 'generatedAt') || hasOwn(value, 'version')))
+  );
 }
 
-function validateReport(value: unknown, snapshot: StudioParsedInspectionSnapshot | null, timing: BootstrapTimingDiagnostics | null): StudioParsedReportArtifact | null {
+function validateReport(
+  value: unknown,
+  snapshot: StudioParsedInspectionSnapshot | null,
+  timing: BootstrapTimingDiagnostics | null,
+): StudioParsedReportArtifact | null {
   if (!isRecord(value) || !isReportArtifactEnvelope(value)) {
     return null;
   }
 
-  if (value.summary === undefined || value.version !== 1 || typeof value.generatedAt !== 'string' || !snapshot || !timing) {
+  if (
+    value.summary === undefined ||
+    value.version !== 1 ||
+    typeof value.generatedAt !== 'string' ||
+    !snapshot ||
+    !timing
+  ) {
     throw new Error('Invalid inspect report artifact payload.');
   }
 
@@ -945,12 +995,13 @@ export function parseStudioPayload(rawJson: string): ParsedPayload {
   const envelope = isRecord(parsed) ? parsed : undefined;
   const hasSnapshotEnvelope = envelope !== undefined && hasOwn(envelope, 'snapshot');
   const hasTimingEnvelope = envelope !== undefined && hasOwn(envelope, 'timing');
-  const standaloneTiming = envelope !== undefined
-    && !hasSnapshotEnvelope
-    && !hasTimingEnvelope
-    && hasOwn(envelope, 'version')
-    && hasOwn(envelope, 'totalMs')
-    && hasOwn(envelope, 'phases');
+  const standaloneTiming =
+    envelope !== undefined &&
+    !hasSnapshotEnvelope &&
+    !hasTimingEnvelope &&
+    hasOwn(envelope, 'version') &&
+    hasOwn(envelope, 'totalMs') &&
+    hasOwn(envelope, 'phases');
 
   const snapshot = validateSnapshot(hasSnapshotEnvelope ? envelope.snapshot : standaloneTiming ? undefined : parsed);
   const timing = validateTiming(hasTimingEnvelope ? envelope.timing : !snapshot ? parsed : undefined);

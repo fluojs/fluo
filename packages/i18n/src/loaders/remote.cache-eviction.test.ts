@@ -31,7 +31,9 @@ describe('CachedRemoteI18nLoader expiration', () => {
     'keeps a replacement under an aliased custom key through a sweep after %s',
     async (replacement) => {
       let now = 0;
-      const provider = vi.fn<RemoteI18nCatalogProvider>(({ locale, namespace }) => ({ title: `${locale}/${namespace}` }));
+      const provider = vi.fn<RemoteI18nCatalogProvider>(({ locale, namespace }) => ({
+        title: `${locale}/${namespace}`,
+      }));
       const loader = RemoteI18nLoader.create({ provider });
       const cached = CachedRemoteI18nLoader.create({
         loader,

@@ -1,12 +1,7 @@
 import { I18nError, isI18nError } from '../errors.js';
 import type { I18nLocale, I18nMessageTree, I18nTranslationKey } from '../types.js';
 import type { I18nLoader, I18nLoaderLoadOptions } from './shared.js';
-import {
-  isPlainObject,
-  snapshotLoaderMessageTree,
-  validateLoaderLocale,
-  validateLoaderNamespace,
-} from './shared.js';
+import { isPlainObject, snapshotLoaderMessageTree, validateLoaderLocale, validateLoaderNamespace } from './shared.js';
 
 export type { I18nLoader, I18nLoaderLoadOptions } from './shared.js';
 
@@ -208,7 +203,11 @@ export class RemoteI18nLoader implements I18nLoader {
    * @returns A detached immutable i18n message tree.
    * @throws {I18nError} When inputs are unsafe, the provider misses/fails, loading times out, JSON is malformed, or catalog shape is invalid.
    */
-  async load(locale: I18nLocale, namespace: I18nTranslationKey, options: I18nLoaderLoadOptions = {}): Promise<I18nMessageTree> {
+  async load(
+    locale: I18nLocale,
+    namespace: I18nTranslationKey,
+    options: I18nLoaderLoadOptions = {},
+  ): Promise<I18nMessageTree> {
     validateLoaderLocale(locale, 'Remote i18n');
     validateLoaderNamespace(namespace, 'Remote i18n');
 
@@ -217,13 +216,17 @@ export class RemoteI18nLoader implements I18nLoader {
     const timeout = setTimeout(() => controller.abort(createTimeoutError()), this.timeoutMs);
     let rejectOnAbort: (() => void) | undefined;
     const abortRace = new Promise<never>((_resolve, reject) => {
-      rejectOnAbort = () => reject(isI18nError(controller.signal.reason) ? controller.signal.reason : createAbortError());
+      rejectOnAbort = () =>
+        reject(isI18nError(controller.signal.reason) ? controller.signal.reason : createAbortError());
       controller.signal.addEventListener('abort', rejectOnAbort, { once: true });
     });
 
     try {
       throwIfAborted(controller.signal);
-      const rawCatalog = await Promise.race([Promise.resolve(this.provider({ locale, namespace, signal: controller.signal })), abortRace]);
+      const rawCatalog = await Promise.race([
+        Promise.resolve(this.provider({ locale, namespace, signal: controller.signal })),
+        abortRace,
+      ]);
       throwIfAborted(controller.signal);
       return parseRemoteCatalog(rawCatalog, locale, namespace);
     } catch (error) {
@@ -301,7 +304,11 @@ export class CachedRemoteI18nLoader implements CachedI18nLoader {
    * @param options Optional per-load cancellation controls for cache misses.
    * @returns A cached or freshly loaded immutable i18n message tree.
    */
-  async load(locale: I18nLocale, namespace: I18nTranslationKey, options: I18nLoaderLoadOptions = {}): Promise<I18nMessageTree> {
+  async load(
+    locale: I18nLocale,
+    namespace: I18nTranslationKey,
+    options: I18nLoaderLoadOptions = {},
+  ): Promise<I18nMessageTree> {
     validateLoaderLocale(locale, 'Cached remote i18n');
     validateLoaderNamespace(namespace, 'Cached remote i18n');
 

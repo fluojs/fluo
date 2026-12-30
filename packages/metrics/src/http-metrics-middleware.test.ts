@@ -76,7 +76,9 @@ describe('HttpMetricsMiddleware', () => {
 
     const metricsText = await registry.metrics();
 
-    expect(metricsText).toContain('http_requests_total{method="GET",path="/users/:userId/orders/:orderId",status="200"} 1');
+    expect(metricsText).toContain(
+      'http_requests_total{method="GET",path="/users/:userId/orders/:orderId",status="200"} 1',
+    );
     expect(metricsText).toContain(
       'http_request_duration_seconds_count{method="GET",path="/users/:userId/orders/:orderId",status="200"} 1',
     );
@@ -146,19 +148,22 @@ describe('HttpMetricsMiddleware', () => {
     ['non-finite', [Number.NaN]],
     ['duplicate', [0.1, 0.1]],
     ['non-strictly-increasing', [0.2, 0.1]],
-  ])('rejects %s duration histogram bucket boundaries before collector registration', (_description, durationHistogramBuckets) => {
-    const registry = new Registry();
+  ])(
+    'rejects %s duration histogram bucket boundaries before collector registration',
+    (_description, durationHistogramBuckets) => {
+      const registry = new Registry();
 
-    expect(() => {
-      new HttpMetricsMiddleware(registry, {
-        durationHistogramBuckets,
-      });
-    }).toThrow('HttpMetricsMiddleware durationHistogramBuckets must contain finite, strictly increasing boundaries.');
+      expect(() => {
+        new HttpMetricsMiddleware(registry, {
+          durationHistogramBuckets,
+        });
+      }).toThrow('HttpMetricsMiddleware durationHistogramBuckets must contain finite, strictly increasing boundaries.');
 
-    expect(registry.getSingleMetric('http_requests_total')).toBeUndefined();
-    expect(registry.getSingleMetric('http_errors_total')).toBeUndefined();
-    expect(registry.getSingleMetric('http_request_duration_seconds')).toBeUndefined();
-  });
+      expect(registry.getSingleMetric('http_requests_total')).toBeUndefined();
+      expect(registry.getSingleMetric('http_errors_total')).toBeUndefined();
+      expect(registry.getSingleMetric('http_request_duration_seconds')).toBeUndefined();
+    },
+  );
 
   it('rejects raw path labels unless explicitly allowed', () => {
     const registry = new Registry();
@@ -271,7 +276,9 @@ describe('HttpMetricsMiddleware', () => {
 
     const metricsText = await registry.metrics();
 
-    expect(metricsText).toContain('http_requests_total{method="GET",path="/users/:orderId/orders/:userId",status="200"} 1');
+    expect(metricsText).toContain(
+      'http_requests_total{method="GET",path="/users/:orderId/orders/:userId",status="200"} 1',
+    );
   });
 
   it('rejects application-owned built-in HTTP counter names', () => {

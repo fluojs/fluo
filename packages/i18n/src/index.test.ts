@@ -130,7 +130,10 @@ describe('@fluojs/i18n root public surface', () => {
     class SiblingModule {}
 
     @Module({
-      imports: [I18nModule.forRoot({ catalogs: { en: { app: { title: 'Global i18n' } } }, defaultLocale: 'en' }), SiblingModule],
+      imports: [
+        I18nModule.forRoot({ catalogs: { en: { app: { title: 'Global i18n' } } }, defaultLocale: 'en' }),
+        SiblingModule,
+      ],
     })
     class DefaultGlobalAppModule {}
 
@@ -143,11 +146,16 @@ describe('@fluojs/i18n root public surface', () => {
     });
 
     @Module({
-      imports: [I18nModule.forRoot({ catalogs: { en: { app: { title: 'Local i18n' } } }, defaultLocale: 'en', global: false }), SiblingModule],
+      imports: [
+        I18nModule.forRoot({ catalogs: { en: { app: { title: 'Local i18n' } } }, defaultLocale: 'en', global: false }),
+        SiblingModule,
+      ],
     })
     class LocalAppModule {}
 
-    await expect(Test.createTestingModule({ rootModule: LocalAppModule }).compile()).rejects.toThrow(/not visible through a global module|I18nService/);
+    await expect(Test.createTestingModule({ rootModule: LocalAppModule }).compile()).rejects.toThrow(
+      /not visible through a global module|I18nService/,
+    );
   });
 
   it('resolves nested keys and namespace-prefixed keys with explicit locales', () => {
@@ -172,7 +180,10 @@ describe('@fluojs/i18n root public surface', () => {
   });
 
   const dottedKeyCollisions: readonly { readonly en: I18nMessageCatalogs['en']; readonly expected: string }[] = [
-    { en: { 'common.action.save': 'Root', common: { action: { save: 'Path' }, 'action.save': 'Literal' } }, expected: 'Root' },
+    {
+      en: { 'common.action.save': 'Root', common: { action: { save: 'Path' }, 'action.save': 'Literal' } },
+      expected: 'Root',
+    },
     { en: { common: { action: { save: 'Path' }, 'action.save': 'Literal' } }, expected: 'Path' },
     { en: { common: { 'action.save': 'Literal' } }, expected: 'Literal' },
     { en: { common: { 'action.save': '' } }, expected: '' },
@@ -183,7 +194,9 @@ describe('@fluojs/i18n root public surface', () => {
       const service = I18nService.create({ catalogs: { en }, defaultLocale: 'en' });
 
       expect(service.translate('common.action.save', { locale: 'en', defaultValue: 'Missing' })).toBe(expected);
-      expect(service.translate('action.save', { locale: 'en', namespace: 'common', defaultValue: 'Missing' })).toBe(expected);
+      expect(service.translate('action.save', { locale: 'en', namespace: 'common', defaultValue: 'Missing' })).toBe(
+        expected,
+      );
     },
   );
 
@@ -196,7 +209,9 @@ describe('@fluojs/i18n root public surface', () => {
     });
     const options = { locale: 'en', namespace: 'admin/common' };
 
-    expect(service.translate('editor.action.save', { ...options, values: { name: 'Mina' }, defaultValue: 'Missing' })).toBe('Save Mina');
+    expect(
+      service.translate('editor.action.save', { ...options, values: { name: 'Mina' }, defaultValue: 'Missing' }),
+    ).toBe('Save Mina');
     expectI18nCode(() => service.translate('editor.action.group', options), 'I18N_MISSING_MESSAGE');
     expectI18nCode(() => service.translate('editor.__proto__.action.save', options), 'I18N_MISSING_MESSAGE');
   });
@@ -221,7 +236,12 @@ describe('@fluojs/i18n root public surface', () => {
             'action.print': 'Configured literal',
           },
         },
-        en: { common: { action: { save: 'Default', update: 'Default', reset: 'Default' }, 'action.cancel': 'Default literal' } },
+        en: {
+          common: {
+            action: { save: 'Default', update: 'Default', reset: 'Default' },
+            'action.cancel': 'Default literal',
+          },
+        },
       },
       defaultLocale: 'en',
       fallbackLocales: { ko: ['fr'] },
@@ -230,8 +250,12 @@ describe('@fluojs/i18n root public surface', () => {
     expect(service.translate('common.action.save', { locale: 'ko' })).toBe('Configured');
     expect(service.translate('common.action.update', { locale: 'ko' })).toBe('Configured');
     expect(service.translate('common.action.reset', { locale: 'ko' })).toBe('Default');
-    expect(service.translate('common.action.print', { locale: 'ko', defaultValue: 'Missing' })).toBe('Requested literal');
-    expect(service.translate('common.action.cancel', { locale: 'ko', defaultValue: 'Missing' })).toBe('Configured literal');
+    expect(service.translate('common.action.print', { locale: 'ko', defaultValue: 'Missing' })).toBe(
+      'Requested literal',
+    );
+    expect(service.translate('common.action.cancel', { locale: 'ko', defaultValue: 'Missing' })).toBe(
+      'Configured literal',
+    );
   });
 
   it('uses deterministic fallback order before default values and missing-message hooks', () => {
@@ -251,9 +275,9 @@ describe('@fluojs/i18n root public surface', () => {
 
     expect(service.resolveLocales('ko')).toEqual(['ko', 'fr', 'en']);
     expect(service.translate('greeting', { locale: 'ko', values: { name: 'Jinho' } })).toBe('Bonjour Jinho');
-    expect(service.translate('missing', { defaultValue: 'Default {{ name }}', locale: 'ko', values: { name: 'Jinho' } })).toBe(
-      'Default Jinho',
-    );
+    expect(
+      service.translate('missing', { defaultValue: 'Default {{ name }}', locale: 'ko', values: { name: 'Jinho' } }),
+    ).toBe('Default Jinho');
     expect(service.translate('missing', { locale: 'ko' })).toBe('missing:ko>fr>en');
   });
 
@@ -330,7 +354,10 @@ describe('@fluojs/i18n root public surface', () => {
     messages.self = messages;
 
     // When/Then: core registration reports the documented catalog error instead of overflowing recursion.
-    expectI18nCode(() => I18nService.create({ catalogs: { en: messages }, defaultLocale: 'en' }), 'I18N_INVALID_CATALOG');
+    expectI18nCode(
+      () => I18nService.create({ catalogs: { en: messages }, defaultLocale: 'en' }),
+      'I18N_INVALID_CATALOG',
+    );
   });
 
   it('fails with stable errors for invalid catalogs, locale config, and translation options', () => {
@@ -340,14 +367,26 @@ describe('@fluojs/i18n root public surface', () => {
       },
     } as unknown as I18nMessageCatalogs;
 
-    expectI18nCode(() => I18nService.create({ catalogs: invalidCatalogs, defaultLocale: 'en' }), 'I18N_INVALID_CATALOG');
-    expectI18nCode(() => I18nService.create({ defaultLocale: 'en', supportedLocales: ['ko'] }), 'I18N_INVALID_LOCALE_CONFIG');
     expectI18nCode(
-      () => I18nService.create({ defaultLocale: 'en', fallbackLocales: { ko: ['fr'] }, supportedLocales: ['en', 'ko'] }),
+      () => I18nService.create({ catalogs: invalidCatalogs, defaultLocale: 'en' }),
+      'I18N_INVALID_CATALOG',
+    );
+    expectI18nCode(
+      () => I18nService.create({ defaultLocale: 'en', supportedLocales: ['ko'] }),
       'I18N_INVALID_LOCALE_CONFIG',
     );
     expectI18nCode(
-      () => I18nService.create({ catalogs: { fr: { greeting: 'Bonjour' } }, defaultLocale: 'en', supportedLocales: ['en'] }),
+      () =>
+        I18nService.create({ defaultLocale: 'en', fallbackLocales: { ko: ['fr'] }, supportedLocales: ['en', 'ko'] }),
+      'I18N_INVALID_LOCALE_CONFIG',
+    );
+    expectI18nCode(
+      () =>
+        I18nService.create({
+          catalogs: { fr: { greeting: 'Bonjour' } },
+          defaultLocale: 'en',
+          supportedLocales: ['en'],
+        }),
       'I18N_INVALID_LOCALE_CONFIG',
     );
     expectI18nCode(() => I18nService.create({ catalogs: { en: { greeting: 'Hello' } } }), 'I18N_INVALID_OPTIONS');
@@ -433,7 +472,9 @@ describe('@fluojs/i18n root public surface', () => {
     formats.number.score.maximumFractionDigits = 4;
 
     expect(service.formatNumber(1.25, { format: 'score', locale: 'en' })).toBe('1.3');
-    expect(service.formatNumber(1.25, { format: 'score', locale: 'en', options: { maximumFractionDigits: 2 } })).toBe('1.25');
+    expect(service.formatNumber(1.25, { format: 'score', locale: 'en', options: { maximumFractionDigits: 2 } })).toBe(
+      '1.25',
+    );
     expect(service.snapshotOptions().formats?.number?.score).toEqual({ maximumFractionDigits: 1 });
   });
 
@@ -443,11 +484,18 @@ describe('@fluojs/i18n root public surface', () => {
       'I18N_INVALID_OPTIONS',
     );
     expectI18nCode(
-      () => I18nService.create({ defaultLocale: 'en', formats: { dateTime: { short: [] as unknown as Intl.DateTimeFormatOptions } } }),
+      () =>
+        I18nService.create({
+          defaultLocale: 'en',
+          formats: { dateTime: { short: [] as unknown as Intl.DateTimeFormatOptions } },
+        }),
       'I18N_INVALID_OPTIONS',
     );
 
-    const service = I18nService.create({ defaultLocale: 'en', formats: { number: { whole: { maximumFractionDigits: 0 } } } });
+    const service = I18nService.create({
+      defaultLocale: 'en',
+      formats: { number: { whole: { maximumFractionDigits: 0 } } },
+    });
 
     expectI18nCode(() => service.formatNumber(1, { format: 'missing', locale: 'en' }), 'I18N_INVALID_OPTIONS');
     expectI18nCode(
@@ -534,7 +582,13 @@ describe('@fluojs/i18n root public surface', () => {
       'I18N_INVALID_OPTIONS',
     );
     expectI18nCode(() => service.formatPercent(0.1, { format: 'invalid', locale: 'en' }), 'I18N_INVALID_OPTIONS');
-    expectI18nCode(() => service.formatList(['red', 'green'], { format: 'invalid', locale: 'en' }), 'I18N_INVALID_OPTIONS');
-    expectI18nCode(() => service.formatRelativeTime(-1, 'day', { format: 'invalid', locale: 'en' }), 'I18N_INVALID_OPTIONS');
+    expectI18nCode(
+      () => service.formatList(['red', 'green'], { format: 'invalid', locale: 'en' }),
+      'I18N_INVALID_OPTIONS',
+    );
+    expectI18nCode(
+      () => service.formatRelativeTime(-1, 'day', { format: 'invalid', locale: 'en' }),
+      'I18N_INVALID_OPTIONS',
+    );
   });
 });

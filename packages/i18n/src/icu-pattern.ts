@@ -8,10 +8,13 @@ function expectsBranch(prefix: string): boolean {
     // that token. Earlier interpolation (including quoting) stays intact.
     new IntlMessageFormat(`${prefix}!`);
   } catch (error) {
-    return error instanceof SyntaxError
-      && (error.message === 'EXPECT_SELECT_ARGUMENT_SELECTOR_FRAGMENT' || error.message === 'EXPECT_PLURAL_ARGUMENT_SELECTOR_FRAGMENT')
-      && 'location' in error
-      && (error.location as { start: { offset: number } }).start.offset === prefix.length;
+    return (
+      error instanceof SyntaxError &&
+      (error.message === 'EXPECT_SELECT_ARGUMENT_SELECTOR_FRAGMENT' ||
+        error.message === 'EXPECT_PLURAL_ARGUMENT_SELECTOR_FRAGMENT') &&
+      'location' in error &&
+      (error.location as { start: { offset: number } }).start.offset === prefix.length
+    );
   }
   return false;
 }

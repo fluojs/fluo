@@ -4,11 +4,7 @@ import { Test } from '@fluojs/testing';
 import { describe, expect, it } from 'vitest';
 
 import { withCleanup } from '../../../tooling/testing/with-cleanup.js';
-import {
-  getHttpLocale,
-  resolveHttpLocale,
-  type HttpLocaleResolver,
-} from './http.js';
+import { getHttpLocale, resolveHttpLocale, type HttpLocaleResolver } from './http.js';
 
 function createDeferred<T>() {
   let resolvePromise: ((value: T | PromiseLike<T>) => void) | undefined;

@@ -117,7 +117,16 @@ const search: HealthIndicator = {
 export class AppModule {}
 ```
 
-Bootstrap와 platform readiness가 성공한 상태에서 초기 `/health`는 `503`, `status: 'error'`, `contributors.down: ['search']`이고 `/ready`는 `200`, `{ status: 'ready' }`입니다. Application이 `acceptingTraffic = false`로 바꾸면 `/ready`는 `503`, `{ status: 'unavailable' }`입니다. `search.readiness`를 생략한 구성은 search 실패만으로도 `/ready`가 `503`입니다. Deployment가 실제 rotation에서 제거하려면 이 HTTP 결과를 읽도록 probe를 설정해야 합니다.
+Bootstrap이 성공하고 platform health가 `healthy`, platform readiness가 `ready`인 상태에서 같은 module은 다음 결과를 반환합니다. `/health` 열에는 집계 report의 일부 필드만, `/ready` 열에는 전체 응답 body를 표시합니다.
+
+| Application 상태 또는 구성 | `GET /health` | `GET /ready` |
+| --- | --- | --- |
+| 초기 상태: `searchAvailable = false`, `acceptingTraffic = true` | `503`; `status: 'error'`, `contributors.down: ['search']` | `200`; `{ status: 'ready' }` |
+| 검색 복구: `searchAvailable = true`, `acceptingTraffic = true` | `200`; `status: 'ok'` | `200`; `{ status: 'ready' }` |
+| 복구 후 트래픽 일시 중단: `searchAvailable = true`, `acceptingTraffic = false` | `200`; `status: 'ok'` | `503`; `{ status: 'unavailable' }` |
+| 초기 상태에서 `search` indicator의 `readiness: false`만 생략 | `503`; `status: 'error'`, `contributors.down: ['search']` | `503`; `{ status: 'unavailable' }` |
+
+Indicator를 readiness에서 제외해도 실패는 `/health`에 표시되며, custom readiness check가 `false`를 반환해도 `/health`는 바뀌지 않습니다. 이 판정을 트래픽 라우팅에 반영하려면 배포 환경에서 트래픽 허용 여부를 검사하는 probe가 `/ready`를 사용하도록 설정합니다.
 
 ## 시작·요청·종료 순서와 자원 소유자
 

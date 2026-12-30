@@ -77,11 +77,7 @@ export function createDownResult(
  * @param indicatorName Indicator name used in the timeout error message.
  * @returns The original promise result when it finishes in time.
  */
-export function withIndicatorTimeout<T>(
-  promise: Promise<T>,
-  timeoutMs: number,
-  indicatorName: string,
-): Promise<T> {
+export function withIndicatorTimeout<T>(promise: Promise<T>, timeoutMs: number, indicatorName: string): Promise<T> {
   let normalizedTimeoutMs: number;
 
   try {
@@ -128,10 +124,7 @@ export function waitForIndicatorProbeSettlement(promise: Promise<unknown>): Prom
  * @param key Optional caller-supplied override.
  * @returns The trimmed override key when present, otherwise the fallback key.
  */
-export function resolveIndicatorKey(
-  fallbackKey: string,
-  key: string | undefined,
-): string {
+export function resolveIndicatorKey(fallbackKey: string, key: string | undefined): string {
   return key && key.trim().length > 0 ? key : fallbackKey;
 }
 

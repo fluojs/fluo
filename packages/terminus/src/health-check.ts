@@ -37,7 +37,8 @@ function createTimeoutMessage(timeoutMs: number): string {
 function createInFlightResult(key: string): HealthIndicatorResult {
   return {
     [key]: {
-      message: 'A previous health indicator probe is still running; Terminus will not start an overlapping probe for the same indicator instance.',
+      message:
+        'A previous health indicator probe is still running; Terminus will not start an overlapping probe for the same indicator instance.',
       status: 'down',
     },
   };
@@ -81,10 +82,7 @@ function startSerializedIndicatorCheck(
     }
   };
 
-  check.then(
-    releaseIndicatorOwnership,
-    releaseIndicatorOwnership,
-  );
+  check.then(releaseIndicatorOwnership, releaseIndicatorOwnership);
 
   return check;
 }
@@ -174,10 +172,13 @@ function createBlankKeyFailure(indicatorKey: string, seenKeys: ReadonlySet<strin
 function normalizeIndicatorResult(key: string, result: unknown): HealthCheckEntry[] {
   if (typeof result !== 'object' || result === null || Array.isArray(result)) {
     return [
-      [key, {
-        message: 'Indicator returned a non-object health result.',
-        status: 'down',
-      }],
+      [
+        key,
+        {
+          message: 'Indicator returned a non-object health result.',
+          status: 'down',
+        },
+      ],
     ];
   }
 
@@ -188,10 +189,13 @@ function normalizeIndicatorResult(key: string, result: unknown): HealthCheckEntr
 
   if (entries.length === 0) {
     return [
-      [key, {
-        message: 'Indicator returned no health result entries.',
-        status: 'down',
-      }],
+      [
+        key,
+        {
+          message: 'Indicator returned no health result entries.',
+          status: 'down',
+        },
+      ],
     ];
   }
 
@@ -217,10 +221,13 @@ function normalizeIndicatorResult(key: string, result: unknown): HealthCheckEntr
       continue;
     }
 
-    normalizedEntries.push([normalizedKey, {
-      message: createUnsupportedEntryMessage(entryKey),
-      status: 'down',
-    }]);
+    normalizedEntries.push([
+      normalizedKey,
+      {
+        message: createUnsupportedEntryMessage(entryKey),
+        status: 'down',
+      },
+    ]);
   }
 
   if (duplicateKeys.length > 0) {
@@ -282,9 +289,8 @@ async function runIndicator(
   }
 
   try {
-    const result = indicatorTimeoutMs === undefined
-      ? await runningCheck
-      : await withTimeout(runningCheck, indicatorTimeoutMs);
+    const result =
+      indicatorTimeoutMs === undefined ? await runningCheck : await withTimeout(runningCheck, indicatorTimeoutMs);
 
     return {
       entries: normalizeIndicatorResult(key, result),
@@ -434,7 +440,8 @@ export class TerminusHealthService {
     const readinessIndicators = this.indicators.filter((indicator) => indicator.readiness !== false);
 
     return (
-      await executeHealthCheck(readinessIndicators, this.executionOptions, this.runningIndicatorChecks)
-    ).status === 'ok';
+      (await executeHealthCheck(readinessIndicators, this.executionOptions, this.runningIndicatorChecks)).status ===
+      'ok'
+    );
   }
 }

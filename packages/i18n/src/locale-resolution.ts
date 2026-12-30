@@ -188,7 +188,9 @@ function parseAcceptLanguageQuality(parameters: readonly string[]): number | und
  * @param header Header value or values to parse.
  * @returns Valid preferences sorted by descending q-value and original header order.
  */
-export function parseLocalePreferences(header: string | readonly string[] | undefined): readonly AcceptLanguagePreferenceInternal[] {
+export function parseLocalePreferences(
+  header: string | readonly string[] | undefined,
+): readonly AcceptLanguagePreferenceInternal[] {
   const rawHeader = typeof header === 'string' ? header : header?.join(',');
 
   if (rawHeader === undefined || rawHeader.trim() === '') {

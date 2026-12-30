@@ -74,9 +74,7 @@ describe('HttpHealthIndicator', () => {
       name: 'HealthCheckError',
     } satisfies Partial<HealthCheckError>);
 
-    vi.spyOn(globalThis, 'fetch').mockImplementation(
-      () => Promise.reject(new Error('network down')),
-    );
+    vi.spyOn(globalThis, 'fetch').mockImplementation(() => Promise.reject(new Error('network down')));
 
     const networkFailure = HttpHealthIndicator.create({ url: 'https://example.com/health' });
     await expect(networkFailure.check('upstream')).rejects.toMatchObject({
@@ -116,9 +114,13 @@ describe('HttpHealthIndicator', () => {
       observedSignal = init?.signal ?? undefined;
 
       return new Promise<Response>((_resolve, reject) => {
-        observedSignal?.addEventListener('abort', () => {
-          reject(observedSignal?.reason instanceof Error ? observedSignal.reason : new Error('HTTP probe aborted.'));
-        }, { once: true });
+        observedSignal?.addEventListener(
+          'abort',
+          () => {
+            reject(observedSignal?.reason instanceof Error ? observedSignal.reason : new Error('HTTP probe aborted.'));
+          },
+          { once: true },
+        );
       });
     });
 
@@ -138,10 +140,13 @@ describe('HttpHealthIndicator', () => {
       name: 'HealthCheckError',
     } satisfies Partial<HealthCheckError>);
 
-    expect(fetch).toHaveBeenCalledWith('https://example.com/slow-health', expect.objectContaining({
-      method: 'GET',
-      signal: observedSignal,
-    }));
+    expect(fetch).toHaveBeenCalledWith(
+      'https://example.com/slow-health',
+      expect.objectContaining({
+        method: 'GET',
+        signal: observedSignal,
+      }),
+    );
     expect(observedSignal?.aborted).toBe(true);
     expect(observedSignal?.reason).toEqual(new Error('HTTP health check timed out after 5ms.'));
   });

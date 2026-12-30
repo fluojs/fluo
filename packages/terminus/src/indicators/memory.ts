@@ -68,22 +68,28 @@ export class MemoryHealthIndicator implements HealthIndicator {
       rss: usage.rss,
     };
 
-    if (
-      this.options.heapUsedThresholdBytes !== undefined
-      && usage.heapUsed >= this.options.heapUsedThresholdBytes
-    ) {
-      throwHealthCheckError('Memory health check failed.', createDownResult(indicatorKey, 'Heap usage exceeded the configured byte threshold.', usageDetails));
+    if (this.options.heapUsedThresholdBytes !== undefined && usage.heapUsed >= this.options.heapUsedThresholdBytes) {
+      throwHealthCheckError(
+        'Memory health check failed.',
+        createDownResult(indicatorKey, 'Heap usage exceeded the configured byte threshold.', usageDetails),
+      );
     }
 
     if (this.options.rssThresholdBytes !== undefined && usage.rss >= this.options.rssThresholdBytes) {
-      throwHealthCheckError('Memory health check failed.', createDownResult(indicatorKey, 'RSS usage exceeded the configured byte threshold.', usageDetails));
+      throwHealthCheckError(
+        'Memory health check failed.',
+        createDownResult(indicatorKey, 'RSS usage exceeded the configured byte threshold.', usageDetails),
+      );
     }
 
     if (exceedsRatioThreshold(usage.heapUsed, usage.heapTotal, heapRatioThreshold)) {
-      throwHealthCheckError('Memory health check failed.', createDownResult(indicatorKey, 'Heap usage exceeded the configured ratio threshold.', {
-        ...usageDetails,
-        heapUsedRatio: usage.heapTotal > 0 ? usage.heapUsed / usage.heapTotal : 0,
-      }));
+      throwHealthCheckError(
+        'Memory health check failed.',
+        createDownResult(indicatorKey, 'Heap usage exceeded the configured ratio threshold.', {
+          ...usageDetails,
+          heapUsedRatio: usage.heapTotal > 0 ? usage.heapUsed / usage.heapTotal : 0,
+        }),
+      );
     }
 
     return createUpResult(indicatorKey, usageDetails);

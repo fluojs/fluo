@@ -1,7 +1,4 @@
-import {
-  MemoryHealthIndicator,
-  type MemoryHealthIndicatorOptions,
-} from '@fluojs/terminus/node';
+import { MemoryHealthIndicator, type MemoryHealthIndicatorOptions } from '@fluojs/terminus/node';
 import {
   createRedisHealthIndicatorProvider,
   RedisHealthIndicator,
@@ -14,34 +11,32 @@ import type * as runtime from '@fluojs/runtime';
 
 type Assert<T extends true> = T;
 type IsAbsent<Namespace, Symbol extends PropertyKey> = Symbol extends keyof Namespace ? false : true;
-type RemovedRootExportsStayAbsent = Assert<IsAbsent<
-  typeof terminusRoot,
-  | 'createHttpHealthIndicator'
-  | 'createHttpHealthIndicatorProvider'
-  | 'createDiskHealthIndicator'
-  | 'createMemoryHealthIndicator'
-  | 'createPrismaHealthIndicator'
-  | 'createDrizzleHealthIndicator'
-  | 'createRedisHealthIndicator'
-  | 'DiskHealthIndicator'
-  | 'MemoryHealthIndicator'
-  | 'RedisHealthIndicator'
->>;
-type RemovedNodeExportsStayAbsent = Assert<IsAbsent<
-  typeof terminusNode,
-  | 'createDiskHealthIndicator'
-  | 'createDiskHealthIndicatorProvider'
-  | 'createMemoryHealthIndicator'
-  | 'createMemoryHealthIndicatorProvider'
->>;
-type RemovedRedisExportsStayAbsent = Assert<IsAbsent<
-  typeof terminusRedis,
-  'createRedisHealthIndicator'
->>;
-type RemovedRuntimeExportsStayAbsent = Assert<IsAbsent<
-  typeof runtime,
-  'createHealthModule'
->>;
+type RemovedRootExportsStayAbsent = Assert<
+  IsAbsent<
+    typeof terminusRoot,
+    | 'createHttpHealthIndicator'
+    | 'createHttpHealthIndicatorProvider'
+    | 'createDiskHealthIndicator'
+    | 'createMemoryHealthIndicator'
+    | 'createPrismaHealthIndicator'
+    | 'createDrizzleHealthIndicator'
+    | 'createRedisHealthIndicator'
+    | 'DiskHealthIndicator'
+    | 'MemoryHealthIndicator'
+    | 'RedisHealthIndicator'
+  >
+>;
+type RemovedNodeExportsStayAbsent = Assert<
+  IsAbsent<
+    typeof terminusNode,
+    | 'createDiskHealthIndicator'
+    | 'createDiskHealthIndicatorProvider'
+    | 'createMemoryHealthIndicator'
+    | 'createMemoryHealthIndicatorProvider'
+  >
+>;
+type RemovedRedisExportsStayAbsent = Assert<IsAbsent<typeof terminusRedis, 'createRedisHealthIndicator'>>;
+type RemovedRuntimeExportsStayAbsent = Assert<IsAbsent<typeof runtime, 'createHealthModule'>>;
 
 const memoryOptions = {
   heapUsedThresholdBytes: 1_024,

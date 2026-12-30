@@ -65,11 +65,17 @@ export class DiskHealthIndicator implements HealthIndicator {
       };
 
       if (this.options.minFreeBytes !== undefined && freeBytes < this.options.minFreeBytes) {
-        throwHealthCheckError('Disk health check failed.', createDownResult(indicatorKey, 'Disk free bytes dropped below the configured threshold.', details));
+        throwHealthCheckError(
+          'Disk health check failed.',
+          createDownResult(indicatorKey, 'Disk free bytes dropped below the configured threshold.', details),
+        );
       }
 
       if (freeRatio < minFreeRatio) {
-        throwHealthCheckError('Disk health check failed.', createDownResult(indicatorKey, 'Disk free ratio dropped below the configured threshold.', details));
+        throwHealthCheckError(
+          'Disk health check failed.',
+          createDownResult(indicatorKey, 'Disk free ratio dropped below the configured threshold.', details),
+        );
       }
 
       return createUpResult(indicatorKey, details);
@@ -78,7 +84,10 @@ export class DiskHealthIndicator implements HealthIndicator {
         throw error;
       }
 
-      throwHealthCheckError('Disk health check failed.', createDownResult(indicatorKey, error instanceof Error ? error.message : 'Disk health check failed.'));
+      throwHealthCheckError(
+        'Disk health check failed.',
+        createDownResult(indicatorKey, error instanceof Error ? error.message : 'Disk health check failed.'),
+      );
     }
   }
 }

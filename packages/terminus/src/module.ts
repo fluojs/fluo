@@ -84,13 +84,14 @@ function createTerminusProviders(options: TerminusModuleOptions = {}): Provider[
       provide: TerminusHealthService,
       useFactory: (resolvedIndicators: unknown, resolvedOptions: unknown) => {
         const indicators = Array.isArray(resolvedIndicators) ? (resolvedIndicators as readonly HealthIndicator[]) : [];
-        const execution = typeof resolvedOptions === 'object'
-          && resolvedOptions !== null
-          && 'execution' in resolvedOptions
-          && typeof (resolvedOptions as { execution?: unknown }).execution === 'object'
-          && (resolvedOptions as { execution?: unknown }).execution !== null
-          ? ((resolvedOptions as { execution?: TerminusModuleOptions['execution'] }).execution ?? {})
-          : {};
+        const execution =
+          typeof resolvedOptions === 'object' &&
+          resolvedOptions !== null &&
+          'execution' in resolvedOptions &&
+          typeof (resolvedOptions as { execution?: unknown }).execution === 'object' &&
+          (resolvedOptions as { execution?: unknown }).execution !== null
+            ? ((resolvedOptions as { execution?: TerminusModuleOptions['execution'] }).execution ?? {})
+            : {};
 
         return new TerminusHealthService(indicators, execution);
       },
@@ -125,10 +126,7 @@ function createPlatformReadinessDiagnostic(readiness: PlatformReadinessReport): 
   };
 }
 
-function createPlatformDiagnosticCollisionKey(
-  diagnosticKey: string,
-  seenKeys: ReadonlySet<string>,
-): string {
+function createPlatformDiagnosticCollisionKey(diagnosticKey: string, seenKeys: ReadonlySet<string>): string {
   const baseKey = `${diagnosticKey}-user-key-collision`;
 
   if (!seenKeys.has(baseKey)) {
@@ -157,10 +155,10 @@ function appendPlatformDiagnostic(
   }
 
   if (diagnosticKey in collisionEntries) {
-    const collisionKey = createPlatformDiagnosticCollisionKey(diagnosticKey, new Set([
-      ...Object.keys(entries),
-      ...Object.keys(collisionEntries),
-    ]));
+    const collisionKey = createPlatformDiagnosticCollisionKey(
+      diagnosticKey,
+      new Set([...Object.keys(entries), ...Object.keys(collisionEntries)]),
+    );
     entries[collisionKey] = {
       message: `User health result key "${diagnosticKey}" is reserved for Terminus platform diagnostics; the platform diagnostic remains available under the reserved key.`,
       status: 'down',

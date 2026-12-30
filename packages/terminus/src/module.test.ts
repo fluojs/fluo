@@ -455,9 +455,10 @@ describe('TerminusModule.forRoot', () => {
     const indicators: HealthIndicator[] = [
       {
         key: 'custom',
-        check: async (key: string) => (healthy
-          ? { [key]: { mode: 'stable', status: 'up' } }
-          : { [key]: { message: 'dependency degraded', status: 'down' } }),
+        check: async (key: string) =>
+          healthy
+            ? { [key]: { mode: 'stable', status: 'up' } }
+            : { [key]: { message: 'dependency degraded', status: 'down' } },
       },
     ];
 
@@ -686,9 +687,7 @@ describe('TerminusModule.forRoot', () => {
       {
         key: 'database',
         check: async (key: string) => ({
-          [key]: dependencyUp
-            ? { latencyMs: 4, status: 'up' }
-            : { message: 'database unavailable', status: 'down' },
+          [key]: dependencyUp ? { latencyMs: 4, status: 'up' } : { message: 'database unavailable', status: 'down' },
         }),
       },
     ];
@@ -921,10 +920,7 @@ describe('TerminusModule.forRoot', () => {
     defineModule(AppModule, {
       imports: [
         TerminusModule.forRoot({
-          indicators: [
-            MemoryHealthIndicator.create({ key: 'heap' }),
-            MemoryHealthIndicator.create({ key: 'rss' }),
-          ],
+          indicators: [MemoryHealthIndicator.create({ key: 'heap' }), MemoryHealthIndicator.create({ key: 'rss' })],
         }),
       ],
     });
@@ -976,8 +972,8 @@ describe('TerminusModule.forRoot', () => {
       defineModule(AppModule, {
         imports: [
           TerminusModule.forRoot({
-          indicators: [
-            DiskHealthIndicator.create({
+            indicators: [
+              DiskHealthIndicator.create({
                 key: 'disk',
                 minFreeBytes: 100_000,
                 minFreeRatio: 0.1,
@@ -1255,15 +1251,17 @@ describe('TerminusModule.forRoot', () => {
 
     class AppModule {}
     defineModule(AppModule, {
-      imports: [TerminusModule.forRoot({
-        indicators: [
-          {
-            key: 'database',
-            check: async (key: string) => ({ [key]: { status: 'up' } }),
-          },
-        ],
-        endpointMiddleware: [HoldAdmittedReadyRequestMiddleware],
-      })],
+      imports: [
+        TerminusModule.forRoot({
+          indicators: [
+            {
+              key: 'database',
+              check: async (key: string) => ({ [key]: { status: 'up' } }),
+            },
+          ],
+          endpointMiddleware: [HoldAdmittedReadyRequestMiddleware],
+        }),
+      ],
       providers: [BlockingShutdownService],
     });
 
@@ -1446,7 +1444,8 @@ describe('TerminusModule.forRoot', () => {
             status: 'down',
           },
           'fluo-platform-health-user-key-collision': {
-            message: 'User health result key "fluo-platform-health" is reserved for Terminus platform diagnostics; the platform diagnostic remains available under the reserved key.',
+            message:
+              'User health result key "fluo-platform-health" is reserved for Terminus platform diagnostics; the platform diagnostic remains available under the reserved key.',
             status: 'down',
           },
           'fluo-platform-readiness': {
@@ -1456,7 +1455,8 @@ describe('TerminusModule.forRoot', () => {
             status: 'down',
           },
           'fluo-platform-readiness-user-key-collision': {
-            message: 'User health result key "fluo-platform-readiness" is reserved for Terminus platform diagnostics; the platform diagnostic remains available under the reserved key.',
+            message:
+              'User health result key "fluo-platform-readiness" is reserved for Terminus platform diagnostics; the platform diagnostic remains available under the reserved key.',
             status: 'down',
           },
         },

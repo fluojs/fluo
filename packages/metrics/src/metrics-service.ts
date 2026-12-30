@@ -1,11 +1,10 @@
-import type {
-  Registry,
-  CounterConfiguration,
-  GaugeConfiguration,
-  HistogramConfiguration,
-} from 'prom-client';
+import type { Registry, CounterConfiguration, GaugeConfiguration, HistogramConfiguration } from 'prom-client';
 
-import { createPrometheusCounter, createPrometheusGauge, createPrometheusHistogram } from './providers/prometheus-metrics-factory.js';
+import {
+  createPrometheusCounter,
+  createPrometheusGauge,
+  createPrometheusHistogram,
+} from './providers/prometheus-metrics-factory.js';
 
 /**
  * Small facade for creating custom Prometheus metrics on its `MetricsModule` registry.

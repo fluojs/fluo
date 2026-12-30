@@ -1,4 +1,10 @@
-import { createDownResult, createUpResult, resolveIndicatorKey, resolveIndicatorTimeoutMs, throwHealthCheckError } from './utils.js';
+import {
+  createDownResult,
+  createUpResult,
+  resolveIndicatorKey,
+  resolveIndicatorTimeoutMs,
+  throwHealthCheckError,
+} from './utils.js';
 import { HealthCheckError } from '../errors.js';
 import type { HealthIndicator, HealthIndicatorResult } from '../types.js';
 
@@ -84,11 +90,18 @@ export class HttpHealthIndicator implements HealthIndicator {
 
         try {
           if (!isExpectedStatus(response.status, this.options.expectedStatus)) {
-            throwHealthCheckError('HTTP health check failed.', createDownResult(indicatorKey, `Unexpected status code ${String(response.status)} from ${this.options.url}.`, {
-              responseTimeMs,
-              statusCode: response.status,
-              url: this.options.url,
-            }));
+            throwHealthCheckError(
+              'HTTP health check failed.',
+              createDownResult(
+                indicatorKey,
+                `Unexpected status code ${String(response.status)} from ${this.options.url}.`,
+                {
+                  responseTimeMs,
+                  statusCode: response.status,
+                  url: this.options.url,
+                },
+              ),
+            );
           }
 
           return createUpResult(indicatorKey, {
@@ -107,10 +120,13 @@ export class HttpHealthIndicator implements HealthIndicator {
         throw error;
       }
 
-      throwHealthCheckError('HTTP health check failed.', createDownResult(
-        indicatorKey,
-        error instanceof Error ? error.message : `HTTP health check failed for ${this.options.url}.`,
-      ));
+      throwHealthCheckError(
+        'HTTP health check failed.',
+        createDownResult(
+          indicatorKey,
+          error instanceof Error ? error.message : `HTTP health check failed for ${this.options.url}.`,
+        ),
+      );
     }
   }
 }

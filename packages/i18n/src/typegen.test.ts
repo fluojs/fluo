@@ -82,7 +82,9 @@ describe('@fluojs/i18n/typegen', () => {
       },
     ]);
 
-    expect(output).toContain('export type I18nCatalogKey = "admin/common.cancel" | "admin/common.nested.save" | "app.title";');
+    expect(output).toContain(
+      'export type I18nCatalogKey = "admin/common.cancel" | "admin/common.nested.save" | "app.title";',
+    );
     expect(output).toContain('export type I18nCatalogNamespace = "admin/common";');
     expect(output).toContain('readonly "admin/common": "cancel" | "nested.save";');
   });
@@ -108,7 +110,9 @@ describe('@fluojs/i18n/typegen', () => {
     expect(output).toContain('export type I18nCatalogKey = "common.action.save";');
     expect(output).toContain('readonly "common": "action.save";');
     expect(service.translate('common.action.save', { locale: 'en', defaultValue: 'Missing' })).toBe('Save');
-    expect(service.translate('action.save', { locale: 'en', namespace: 'common', defaultValue: 'Missing' })).toBe('Save');
+    expect(service.translate('action.save', { locale: 'en', namespace: 'common', defaultValue: 'Missing' })).toBe(
+      'Save',
+    );
   });
 
   it('rejects cyclic in-memory catalogs with the stable invalid catalog code', () => {
@@ -180,8 +184,12 @@ export interface I18nCatalogTypedService {
     );
 
     expect(output).toContain('export type AppI18nKey = "admin/common.dashboard.title";');
-    expect(output).toContain('export type AppI18nNamespaceKey<Namespace extends AppI18nNamespace> = AppI18nKeysByNamespace[Namespace];');
-    expect(output).toContain("export type AppTypedTranslateOptions = Omit<import('@fluojs/i18n').I18nTranslateOptions, 'namespace'>;");
+    expect(output).toContain(
+      'export type AppI18nNamespaceKey<Namespace extends AppI18nNamespace> = AppI18nKeysByNamespace[Namespace];',
+    );
+    expect(output).toContain(
+      "export type AppTypedTranslateOptions = Omit<import('@fluojs/i18n').I18nTranslateOptions, 'namespace'>;",
+    );
     expect(output).toContain('export type AppTypedTranslate = <Key extends AppI18nKey>(');
     expect(output).toContain('options: AppTypedTranslateOptions,');
     expect(output).toContain('readonly translate: AppTypedTranslate;');
@@ -202,9 +210,13 @@ export interface I18nCatalogTypedService {
     { typedServiceTypeName: 'as' },
     { typedServiceTypeName: 'public' },
     {
-      keyTypeName: 'implements', namespaceTypeName: 'interface', keyByNamespaceTypeName: 'static',
-      namespaceKeyTypeName: 'yield', typedTranslateOptionsTypeName: 'private',
-      typedTranslateTypeName: 'await', typedServiceTypeName: 'package',
+      keyTypeName: 'implements',
+      namespaceTypeName: 'interface',
+      keyByNamespaceTypeName: 'static',
+      namespaceKeyTypeName: 'yield',
+      typedTranslateOptionsTypeName: 'private',
+      typedTranslateTypeName: 'await',
+      typedServiceTypeName: 'package',
     },
     { keyTypeName: 'let', keyByNamespaceTypeName: 'protected' },
     { keyTypeName: 'keyof' },
@@ -219,60 +231,64 @@ export interface I18nCatalogTypedService {
       typedTranslateTypeName: 'unique',
       typedServiceTypeName: '$readonly',
     },
-  ] satisfies readonly I18nCatalogTypegenOptions[])('compiles declarations and consumers with custom names %j', async (options: I18nCatalogTypegenOptions) => {
-    // Given: valid and invalid consumers import the declaration text emitted by the production type generator.
-    const inputs = [
-      { locale: 'en', messages: { dashboard: { title: 'Dashboard' } }, namespace: 'admin/common' },
-      { locale: 'en', messages: { cancel: 'Cancel' }, namespace: 'common' },
-    ] as const satisfies readonly I18nCatalogTypegenInput[];
-    await writeCatalog('en', 'admin/common', inputs[0].messages);
-    await writeCatalog('en', 'common', inputs[1].messages);
-    let declarations = '';
-    expect(() => { declarations = generateI18nCatalogTypes(inputs, options); }).not.toThrow();
-    const serviceName = options.typedServiceTypeName ?? 'I18nCatalogTypedService';
-    const i18nModulePath = join(rootDir, 'i18n-module.d.ts');
-    const validConsumerPath = join(rootDir, 'valid-consumer.ts');
-    const invalidConsumerPath = join(rootDir, 'invalid-consumer.ts');
-    const facade = [
-      "import type { I18nTranslateOptions } from '@fluojs/i18n';",
-      `import type { ${serviceName} as CatalogService } from './generated-i18n-catalog.d.ts';`,
-      'declare const i18n: { translate(key: string, options: I18nTranslateOptions): string };',
-      'const typedI18n: CatalogService = {',
-      '  translate: i18n.translate.bind(i18n),',
-      '  translateInNamespace: (namespace, key, options) => i18n.translate(key, { ...options, namespace }),',
-      '};',
-    ].join('\n');
-    await Promise.all([
-      writeFile(join(rootDir, 'generated-i18n-catalog.d.ts'), declarations, 'utf8'),
-      writeFile(
-        i18nModulePath,
-        "declare module '@fluojs/i18n' { export interface I18nTranslateOptions { readonly locale: string; readonly namespace?: string; } }",
-        'utf8',
-      ),
-      writeFile(
-        validConsumerPath,
-        [
-          facade,
-          "typedI18n.translate('admin/common.dashboard.title', { locale: 'en' });",
-          "typedI18n.translate('common.cancel', { locale: 'en' });",
-          "typedI18n.translateInNamespace('admin/common', 'dashboard.title', { locale: 'en' });",
-          "typedI18n.translateInNamespace('common', 'cancel', { locale: 'en' });",
-        ].join('\n'),
-        'utf8',
-      ),
-      writeFile(
-        invalidConsumerPath,
-        [
-          facade,
-          "typedI18n.translate('admin/common.dashboard.missing', { locale: 'en' });",
-          "typedI18n.translateInNamespace('common', 'dashboard.title', { locale: 'en' });",
-        ].join('\n'),
-        'utf8',
-      ),
-    ]);
+  ] satisfies readonly I18nCatalogTypegenOptions[])(
+    'compiles declarations and consumers with custom names %j',
+    async (options: I18nCatalogTypegenOptions) => {
+      // Given: valid and invalid consumers import the declaration text emitted by the production type generator.
+      const inputs = [
+        { locale: 'en', messages: { dashboard: { title: 'Dashboard' } }, namespace: 'admin/common' },
+        { locale: 'en', messages: { cancel: 'Cancel' }, namespace: 'common' },
+      ] as const satisfies readonly I18nCatalogTypegenInput[];
+      await writeCatalog('en', 'admin/common', inputs[0].messages);
+      await writeCatalog('en', 'common', inputs[1].messages);
+      let declarations = '';
+      expect(() => {
+        declarations = generateI18nCatalogTypes(inputs, options);
+      }).not.toThrow();
+      const serviceName = options.typedServiceTypeName ?? 'I18nCatalogTypedService';
+      const i18nModulePath = join(rootDir, 'i18n-module.d.ts');
+      const validConsumerPath = join(rootDir, 'valid-consumer.ts');
+      const invalidConsumerPath = join(rootDir, 'invalid-consumer.ts');
+      const facade = [
+        "import type { I18nTranslateOptions } from '@fluojs/i18n';",
+        `import type { ${serviceName} as CatalogService } from './generated-i18n-catalog.d.ts';`,
+        'declare const i18n: { translate(key: string, options: I18nTranslateOptions): string };',
+        'const typedI18n: CatalogService = {',
+        '  translate: i18n.translate.bind(i18n),',
+        '  translateInNamespace: (namespace, key, options) => i18n.translate(key, { ...options, namespace }),',
+        '};',
+      ].join('\n');
+      await Promise.all([
+        writeFile(join(rootDir, 'generated-i18n-catalog.d.ts'), declarations, 'utf8'),
+        writeFile(
+          i18nModulePath,
+          "declare module '@fluojs/i18n' { export interface I18nTranslateOptions { readonly locale: string; readonly namespace?: string; } }",
+          'utf8',
+        ),
+        writeFile(
+          validConsumerPath,
+          [
+            facade,
+            "typedI18n.translate('admin/common.dashboard.title', { locale: 'en' });",
+            "typedI18n.translate('common.cancel', { locale: 'en' });",
+            "typedI18n.translateInNamespace('admin/common', 'dashboard.title', { locale: 'en' });",
+            "typedI18n.translateInNamespace('common', 'cancel', { locale: 'en' });",
+          ].join('\n'),
+          'utf8',
+        ),
+        writeFile(
+          invalidConsumerPath,
+          [
+            facade,
+            "typedI18n.translate('admin/common.dashboard.missing', { locale: 'en' });",
+            "typedI18n.translateInNamespace('common', 'dashboard.title', { locale: 'en' });",
+          ].join('\n'),
+          'utf8',
+        ),
+      ]);
 
-    // When: strict checking includes the generated declaration and all valid consumer diagnostics.
-    const compilerOptions: ts.CompilerOptions = {
+      // When: strict checking includes the generated declaration and all valid consumer diagnostics.
+      const compilerOptions: ts.CompilerOptions = {
         lib: ['lib.es5.d.ts'],
         module: ts.ModuleKind.ESNext,
         moduleResolution: ts.ModuleResolutionKind.Bundler,
@@ -282,41 +298,52 @@ export interface I18nCatalogTypedService {
         target: ts.ScriptTarget.ES2022,
         types: [],
         verbatimModuleSyntax: true,
-    };
-    const validProgram = ts.createProgram({
-      options: compilerOptions,
-      rootNames: [i18nModulePath, join(rootDir, 'generated-i18n-catalog.d.ts'), validConsumerPath],
-    });
-    expect(ts.getPreEmitDiagnostics(validProgram)).toEqual([]);
-    const checker = validProgram.getTypeChecker();
-    const declarationFile = validProgram.getSourceFile(join(rootDir, 'generated-i18n-catalog.d.ts'));
-    const catalogModule = declarationFile && checker.getSymbolAtLocation(declarationFile);
-    expect(catalogModule && checker.getExportsOfModule(catalogModule).map(({ name }) => name).sort()).toEqual([
-      options.keyTypeName ?? 'I18nCatalogKey',
-      options.namespaceTypeName ?? 'I18nCatalogNamespace',
-      options.keyByNamespaceTypeName ?? 'I18nCatalogKeyByNamespace',
-      options.namespaceKeyTypeName ?? 'I18nCatalogNamespaceKey',
-      options.typedTranslateOptionsTypeName ?? 'I18nCatalogTypedTranslateOptions',
-      options.typedTranslateTypeName ?? 'I18nCatalogTypedTranslate',
-      serviceName,
-    ].sort());
-    expect(await generateI18nCatalogTypesFromDirectory({ rootDir, ...options })).toBe(declarations);
-    const program = ts.createProgram({
-      options: compilerOptions,
-      rootNames: [i18nModulePath, validConsumerPath, invalidConsumerPath],
-    });
-    const diagnostics = ts.getPreEmitDiagnostics(program);
+      };
+      const validProgram = ts.createProgram({
+        options: compilerOptions,
+        rootNames: [i18nModulePath, join(rootDir, 'generated-i18n-catalog.d.ts'), validConsumerPath],
+      });
+      expect(ts.getPreEmitDiagnostics(validProgram)).toEqual([]);
+      const checker = validProgram.getTypeChecker();
+      const declarationFile = validProgram.getSourceFile(join(rootDir, 'generated-i18n-catalog.d.ts'));
+      const catalogModule = declarationFile && checker.getSymbolAtLocation(declarationFile);
+      expect(
+        catalogModule &&
+          checker
+            .getExportsOfModule(catalogModule)
+            .map(({ name }) => name)
+            .sort(),
+      ).toEqual(
+        [
+          options.keyTypeName ?? 'I18nCatalogKey',
+          options.namespaceTypeName ?? 'I18nCatalogNamespace',
+          options.keyByNamespaceTypeName ?? 'I18nCatalogKeyByNamespace',
+          options.namespaceKeyTypeName ?? 'I18nCatalogNamespaceKey',
+          options.typedTranslateOptionsTypeName ?? 'I18nCatalogTypedTranslateOptions',
+          options.typedTranslateTypeName ?? 'I18nCatalogTypedTranslate',
+          serviceName,
+        ].sort(),
+      );
+      expect(await generateI18nCatalogTypesFromDirectory({ rootDir, ...options })).toBe(declarations);
+      const program = ts.createProgram({
+        options: compilerOptions,
+        rootNames: [i18nModulePath, validConsumerPath, invalidConsumerPath],
+      });
+      const diagnostics = ts.getPreEmitDiagnostics(program);
 
-    // Then: only invalid fully qualified and namespace-scoped keys produce diagnostics.
-    expect(diagnostics.map((diagnostic) => ({
-      code: diagnostic.code,
-      file: diagnostic.file?.fileName,
-      argument: diagnostic.file?.text.slice(diagnostic.start, (diagnostic.start ?? 0) + (diagnostic.length ?? 0)),
-    }))).toEqual([
-      { code: 2345, file: invalidConsumerPath, argument: "'admin/common.dashboard.missing'" },
-      { code: 2345, file: invalidConsumerPath, argument: "'dashboard.title'" },
-    ]);
-  });
+      // Then: only invalid fully qualified and namespace-scoped keys produce diagnostics.
+      expect(
+        diagnostics.map((diagnostic) => ({
+          code: diagnostic.code,
+          file: diagnostic.file?.fileName,
+          argument: diagnostic.file?.text.slice(diagnostic.start, (diagnostic.start ?? 0) + (diagnostic.length ?? 0)),
+        })),
+      ).toEqual([
+        { code: 2345, file: invalidConsumerPath, argument: "'admin/common.dashboard.missing'" },
+        { code: 2345, file: invalidConsumerPath, argument: "'dashboard.title'" },
+      ]);
+    },
+  );
 
   it('keeps generated output stable regardless of input order and duplicate locale leaves', () => {
     const first = generateI18nCatalogTypes([
@@ -339,10 +366,17 @@ export interface I18nCatalogTypedService {
     const declarationPath = join(rootDir, 'empty.d.ts');
     const modulePath = join(rootDir, 'module.d.ts');
     await writeFile(declarationPath, declarations);
-    await writeFile(modulePath, "declare module '@fluojs/i18n' { export interface I18nTranslateOptions { locale: string; namespace?: string; } }");
+    await writeFile(
+      modulePath,
+      "declare module '@fluojs/i18n' { export interface I18nTranslateOptions { locale: string; namespace?: string; } }",
+    );
 
     const program = ts.createProgram([declarationPath, modulePath], {
-      strict: true, skipLibCheck: false, noEmit: true, types: [], lib: ['lib.es5.d.ts'],
+      strict: true,
+      skipLibCheck: false,
+      noEmit: true,
+      types: [],
+      lib: ['lib.es5.d.ts'],
     });
 
     expect(ts.getPreEmitDiagnostics(program)).toEqual([]);
@@ -360,8 +394,13 @@ export interface I18nCatalogTypedService {
   });
 
   it.each([
-    'keyTypeName', 'namespaceTypeName', 'keyByNamespaceTypeName', 'namespaceKeyTypeName',
-    'typedTranslateOptionsTypeName', 'typedTranslateTypeName', 'typedServiceTypeName',
+    'keyTypeName',
+    'namespaceTypeName',
+    'keyByNamespaceTypeName',
+    'namespaceKeyTypeName',
+    'typedTranslateOptionsTypeName',
+    'typedTranslateTypeName',
+    'typedServiceTypeName',
   ] as const)('rejects reserved declaration names for %s through both entry points', async (option) => {
     const messages = { title: 'Welcome' };
     await writeCatalog('en', 'common', messages);
@@ -372,8 +411,14 @@ export interface I18nCatalogTypedService {
     }
     for (const name of names) {
       const options = { [option]: name };
-      expectI18nThrow(() => generateI18nCatalogTypes([{ locale: 'en', namespace: 'common', messages }], options), 'I18N_INVALID_OPTIONS');
-      await expectI18nRejection(() => generateI18nCatalogTypesFromDirectory({ rootDir, ...options }), 'I18N_INVALID_OPTIONS');
+      expectI18nThrow(
+        () => generateI18nCatalogTypes([{ locale: 'en', namespace: 'common', messages }], options),
+        'I18N_INVALID_OPTIONS',
+      );
+      await expectI18nRejection(
+        () => generateI18nCatalogTypesFromDirectory({ rootDir, ...options }),
+        'I18N_INVALID_OPTIONS',
+      );
     }
   });
 
@@ -381,7 +426,10 @@ export interface I18nCatalogTypedService {
     const options = { keyByNamespaceTypeName: 'as' };
 
     expectI18nThrow(() => generateI18nCatalogTypes([], options), 'I18N_INVALID_OPTIONS');
-    await expectI18nRejection(() => generateI18nCatalogTypesFromDirectory({ rootDir, ...options }), 'I18N_INVALID_OPTIONS');
+    await expectI18nRejection(
+      () => generateI18nCatalogTypesFromDirectory({ rootDir, ...options }),
+      'I18N_INVALID_OPTIONS',
+    );
   });
 
   it.each([
@@ -392,7 +440,10 @@ export interface I18nCatalogTypedService {
     await writeCatalog('en', 'common', { title: 'Welcome' });
 
     expectI18nThrow(() => generateI18nCatalogTypes([], options), 'I18N_INVALID_OPTIONS');
-    await expectI18nRejection(() => generateI18nCatalogTypesFromDirectory({ rootDir, ...options }), 'I18N_INVALID_OPTIONS');
+    await expectI18nRejection(
+      () => generateI18nCatalogTypesFromDirectory({ rootDir, ...options }),
+      'I18N_INVALID_OPTIONS',
+    );
   });
 
   it('fails with stable errors for invalid inputs, catalogs, namespaces, and options', async () => {

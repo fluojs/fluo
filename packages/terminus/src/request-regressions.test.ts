@@ -129,13 +129,7 @@ describe('Terminus request regressions', () => {
       expect(healthResponse.status).toBe(503);
       expect(healthResponse.body).toMatchObject({
         contributors: {
-          down: [
-            'redis',
-            'empty',
-            'blank-blank-key-error',
-            'malformed',
-            'duplicate-duplicate-key-error',
-          ],
+          down: ['redis', 'empty', 'blank-blank-key-error', 'malformed', 'duplicate-duplicate-key-error'],
           up: ['database', 'blank'],
         },
         details: {

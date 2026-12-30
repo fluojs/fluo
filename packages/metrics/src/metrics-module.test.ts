@@ -415,8 +415,16 @@ describe('MetricsModule', () => {
       expect(response.statusCode).toBe(200);
       expect(response.headers['content-type']).toBe(Registry.PROMETHEUS_CONTENT_TYPE);
       expect(response.body).toEqual(expect.stringContaining('fluo_metrics_registry_mode{mode="isolated"} 1'));
-      expect(response.body).toEqual(expect.stringContaining('fluo_component_ready{component_id="runtime.shell",component_kind="runtime",operation="readiness",result="ready",env="unknown",instance="local"} 1'));
-      expect(response.body).toEqual(expect.stringContaining('fluo_component_health{component_id="runtime.shell",component_kind="runtime",operation="health",result="healthy",env="unknown",instance="local"} 1'));
+      expect(response.body).toEqual(
+        expect.stringContaining(
+          'fluo_component_ready{component_id="runtime.shell",component_kind="runtime",operation="readiness",result="ready",env="unknown",instance="local"} 1',
+        ),
+      );
+      expect(response.body).toEqual(
+        expect.stringContaining(
+          'fluo_component_health{component_id="runtime.shell",component_kind="runtime",operation="health",result="healthy",env="unknown",instance="local"} 1',
+        ),
+      );
       expect(response.body).toEqual(expect.stringContaining('process_cpu_seconds_total'));
       expect(response.body).toEqual(expect.stringContaining('nodejs_heap_size_total_bytes'));
     } finally {
@@ -475,10 +483,7 @@ describe('MetricsModule', () => {
     class AppModule {}
 
     defineModule(AppModule, {
-      imports: [
-        MetricsModule.forRoot({ path: '/metrics-a' }),
-        MetricsModule.forRoot({ path: '/metrics-b' }),
-      ],
+      imports: [MetricsModule.forRoot({ path: '/metrics-a' }), MetricsModule.forRoot({ path: '/metrics-b' })],
     });
 
     const app = await FluoFactory.create(AppModule, {
@@ -517,11 +522,11 @@ describe('MetricsModule', () => {
       imports: [MetricsModule.forRoot({ path: false })],
     });
 
-    await expect(FluoFactory.create(FailedAppModule, {
-      providers: [{ provide: METRICS_REGISTRY, useValue: sharedRegistry }],
-    })).rejects.toThrow(
-      'A metric with the name process_cpu_seconds_total has already been registered.',
-    );
+    await expect(
+      FluoFactory.create(FailedAppModule, {
+        providers: [{ provide: METRICS_REGISTRY, useValue: sharedRegistry }],
+      }),
+    ).rejects.toThrow('A metric with the name process_cpu_seconds_total has already been registered.');
 
     expect(sharedRegistry.getSingleMetric('process_cpu_seconds_total')).toBe(conflictingCollector);
     expect(sharedRegistry.getSingleMetric('app_unrelated_metric')).toBe(unrelatedCollector);
@@ -567,11 +572,11 @@ describe('MetricsModule', () => {
     });
 
     try {
-      await expect(FluoFactory.create(AppModule, {
-        providers: [{ provide: METRICS_REGISTRY, useValue: sharedRegistry }],
-      })).rejects.toThrow(
-        'A metric with the name nodejs_eventloop_lag_seconds has already been registered.',
-      );
+      await expect(
+        FluoFactory.create(AppModule, {
+          providers: [{ provide: METRICS_REGISTRY, useValue: sharedRegistry }],
+        }),
+      ).rejects.toThrow('A metric with the name nodejs_eventloop_lag_seconds has already been registered.');
 
       expect(monitorEventLoopDelay).not.toHaveBeenCalled();
       expect(eventLoopMonitor.enable).not.toHaveBeenCalled();
@@ -700,11 +705,11 @@ describe('MetricsModule', () => {
     });
 
     try {
-      await expect(FluoFactory.create(AppModule, {
-        providers: [{ provide: METRICS_REGISTRY, useValue: sharedRegistry }],
-      })).rejects.toThrow(
-        'A metric with the name process_open_fds has already been registered.',
-      );
+      await expect(
+        FluoFactory.create(AppModule, {
+          providers: [{ provide: METRICS_REGISTRY, useValue: sharedRegistry }],
+        }),
+      ).rejects.toThrow('A metric with the name process_open_fds has already been registered.');
     } finally {
       if (platformDescriptor) {
         Object.defineProperty(process, 'platform', platformDescriptor);
@@ -885,7 +890,9 @@ describe('MetricsModule', () => {
       const metricsText = String(metricsResponse.body);
       expect(metricsResponse.statusCode).toBe(200);
       expect(metricsText).toContain('http_requests_total{method="GET",path="/orders/:orderId",status="200"} 1');
-      expect(metricsText).toContain('http_request_duration_seconds_count{method="GET",path="/orders/:orderId",status="200"} 1');
+      expect(metricsText).toContain(
+        'http_request_duration_seconds_count{method="GET",path="/orders/:orderId",status="200"} 1',
+      );
       expect(metricsText).not.toContain('http_errors_total{method="GET",path="/orders/:orderId",status="200"}');
     } finally {
       await app.close();
@@ -943,7 +950,7 @@ describe('MetricsModule', () => {
     const app = await FluoFactory.create(AppModule);
 
     const metricsService = (await app.container.resolve(MetricsService)) as MetricsService;
-    const meterProvider = await app.container.resolve(METER_PROVIDER) as PrometheusMeterProvider;
+    const meterProvider = (await app.container.resolve(METER_PROVIDER)) as PrometheusMeterProvider;
 
     metricsService.counter({
       help: 'dup check service first',
@@ -1067,7 +1074,9 @@ describe('MetricsModule', () => {
     }
 
     try {
-      const physicalPromClient = createRequire(join(fixtureRoot, 'fixture.cjs'))('prom-client') as typeof import('prom-client');
+      const physicalPromClient = createRequire(join(fixtureRoot, 'fixture.cjs'))(
+        'prom-client',
+      ) as typeof import('prom-client');
       const sharedRegistry = new physicalPromClient.Registry();
 
       expect(physicalPromClient.Registry).not.toBe(Registry);
@@ -1133,9 +1142,11 @@ describe('MetricsModule', () => {
       imports: [MetricsModule.forRoot({ defaultMetrics: false, path: false })],
     });
 
-    await expect(FluoFactory.create(AppModule, {
-      providers: [{ provide: METRICS_REGISTRY, useValue: incompleteRegistry as unknown as Registry }],
-    })).rejects.toThrow('MetricsModule registry provider resolved an invalid Prometheus registry.');
+    await expect(
+      FluoFactory.create(AppModule, {
+        providers: [{ provide: METRICS_REGISTRY, useValue: incompleteRegistry as unknown as Registry }],
+      }),
+    ).rejects.toThrow('MetricsModule registry provider resolved an invalid Prometheus registry.');
 
     for (const mutationMethod of Object.values(mutationMethods)) {
       expect(mutationMethod).not.toHaveBeenCalled();
@@ -1167,8 +1178,12 @@ describe('MetricsModule', () => {
       const metricsText = await metricsService.getRegistry().metrics();
 
       expect(metricsText).toContain('fluo_metrics_registry_mode{mode="shared"} 1');
-      expect(metricsText).toContain('fluo_component_ready{component_id="queue.direct",component_kind="queue",operation="readiness",result="degraded"');
-      expect(metricsText).toContain('fluo_component_health{component_id="queue.direct",component_kind="queue",operation="health",result="degraded"');
+      expect(metricsText).toContain(
+        'fluo_component_ready{component_id="queue.direct",component_kind="queue",operation="readiness",result="degraded"',
+      );
+      expect(metricsText).toContain(
+        'fluo_component_health{component_id="queue.direct",component_kind="queue",operation="health",result="degraded"',
+      );
     } finally {
       await app.close();
     }
@@ -1363,7 +1378,9 @@ describe('MetricsModule', () => {
     });
 
     await withCleanup(async (defer) => {
-      defer(() => { sharedRegistry.metrics = originalMetrics; });
+      defer(() => {
+        sharedRegistry.metrics = originalMetrics;
+      });
       defer(() => enqueue.mockRestore());
       const app = await FluoFactory.create(AppModule, {
         providers: [{ provide: METRICS_REGISTRY, useValue: sharedRegistry }],
@@ -1426,7 +1443,9 @@ describe('MetricsModule', () => {
     });
 
     await withCleanup(async (defer) => {
-      defer(() => { sharedRegistry.metrics = registryMetrics; });
+      defer(() => {
+        sharedRegistry.metrics = registryMetrics;
+      });
       defer(() => drain.mockRestore());
       const firstApp = await FluoFactory.create(FirstAppModule, {
         providers: [{ provide: METRICS_REGISTRY, useValue: sharedRegistry }],
@@ -1511,7 +1530,9 @@ describe('MetricsModule', () => {
     });
 
     await withCleanup(async (defer) => {
-      defer(() => { sharedRegistry.metrics = registryMetrics; });
+      defer(() => {
+        sharedRegistry.metrics = registryMetrics;
+      });
       defer(() => drain.mockRestore());
       const app = await FluoFactory.create(AppModule, {
         providers: [{ provide: METRICS_REGISTRY, useValue: sharedRegistry }],
@@ -1527,13 +1548,15 @@ describe('MetricsModule', () => {
         'fluo_metrics_registry_mode',
       ]);
       const originalRemoveSingleMetric = sharedRegistry.removeSingleMetric.bind(sharedRegistry);
-      const removeSingleMetric = vi.spyOn(sharedRegistry, 'removeSingleMetric').mockImplementation((metricName: string) => {
-        if (frameworkMetricNames.has(metricName)) {
-          cleanupRenderers.push(sharedRegistry.metrics);
-        }
+      const removeSingleMetric = vi
+        .spyOn(sharedRegistry, 'removeSingleMetric')
+        .mockImplementation((metricName: string) => {
+          if (frameworkMetricNames.has(metricName)) {
+            cleanupRenderers.push(sharedRegistry.metrics);
+          }
 
-        originalRemoveSingleMetric(metricName);
-      });
+          originalRemoveSingleMetric(metricName);
+        });
 
       let closing: Promise<void> | undefined;
       const scrapes: Promise<string>[] = [];
@@ -1795,7 +1818,9 @@ describe('MetricsModule', () => {
     const firstApp = await FluoFactory.create(FirstAppModule, {
       providers: [{ provide: METRICS_REGISTRY, useValue: sharedRegistry }],
     });
-    const requestsCounter = sharedRegistry.getSingleMetric('http_requests_total') as Counter<string> & { labelNames: string[] };
+    const requestsCounter = sharedRegistry.getSingleMetric('http_requests_total') as Counter<string> & {
+      labelNames: string[];
+    };
     requestsCounter.labelNames = ['method'];
 
     await firstApp.close();
@@ -1806,9 +1831,11 @@ describe('MetricsModule', () => {
       imports: [MetricsModule.forRoot({ defaultMetrics: false, http: true, path: '/metrics-b' })],
     });
 
-    await expect(FluoFactory.create(SecondAppModule, {
-      providers: [{ provide: METRICS_REGISTRY, useValue: sharedRegistry }],
-    })).rejects.toThrow(
+    await expect(
+      FluoFactory.create(SecondAppModule, {
+        providers: [{ provide: METRICS_REGISTRY, useValue: sharedRegistry }],
+      }),
+    ).rejects.toThrow(
       'Metric name "http_requests_total" is already registered with labels [method]. Built-in HTTP metrics require labels [method,path,status].',
     );
   });
@@ -1825,7 +1852,9 @@ describe('MetricsModule', () => {
     const firstApp = await FluoFactory.create(FirstAppModule, {
       providers: [{ provide: METRICS_REGISTRY, useValue: sharedRegistry }],
     });
-    const durationHistogram = sharedRegistry.getSingleMetric('http_request_duration_seconds') as Histogram<string> & { labelNames: string[] };
+    const durationHistogram = sharedRegistry.getSingleMetric('http_request_duration_seconds') as Histogram<string> & {
+      labelNames: string[];
+    };
     durationHistogram.labelNames = ['method', 'path'];
 
     await firstApp.close();
@@ -1836,9 +1865,11 @@ describe('MetricsModule', () => {
       imports: [MetricsModule.forRoot({ defaultMetrics: false, http: true, path: '/metrics-b' })],
     });
 
-    await expect(FluoFactory.create(SecondAppModule, {
-      providers: [{ provide: METRICS_REGISTRY, useValue: sharedRegistry }],
-    })).rejects.toThrow(
+    await expect(
+      FluoFactory.create(SecondAppModule, {
+        providers: [{ provide: METRICS_REGISTRY, useValue: sharedRegistry }],
+      }),
+    ).rejects.toThrow(
       'Metric name "http_request_duration_seconds" is already registered with labels [method,path]. Built-in HTTP metrics require labels [method,path,status].',
     );
   });
@@ -1879,9 +1910,11 @@ describe('MetricsModule', () => {
       ],
     });
 
-    await expect(FluoFactory.create(SecondAppModule, {
-      providers: [{ provide: METRICS_REGISTRY, useValue: sharedRegistry }],
-    })).rejects.toThrow(
+    await expect(
+      FluoFactory.create(SecondAppModule, {
+        providers: [{ provide: METRICS_REGISTRY, useValue: sharedRegistry }],
+      }),
+    ).rejects.toThrow(
       'Metric name "http_requests_total" is already registered with framework HTTP collector configuration pathLabelMode="template", pathLabelNormalizer=none, unknownPathLabel="FIRST_UNKNOWN". Built-in HTTP metrics require matching HTTP collector configuration before reuse; received pathLabelMode="template", pathLabelNormalizer=none, unknownPathLabel="SECOND_UNKNOWN".',
     );
   });
@@ -1918,9 +1951,11 @@ describe('MetricsModule', () => {
       ],
     });
 
-    await expect(FluoFactory.create(SecondAppModule, {
-      providers: [{ provide: METRICS_REGISTRY, useValue: sharedRegistry }],
-    })).rejects.toThrow(
+    await expect(
+      FluoFactory.create(SecondAppModule, {
+        providers: [{ provide: METRICS_REGISTRY, useValue: sharedRegistry }],
+      }),
+    ).rejects.toThrow(
       'Metric name "http_requests_total" is already registered with framework HTTP collector configuration pathLabelMode="template", pathLabelNormalizer=none, unknownPathLabel="UNKNOWN", durationHistogramBuckets=[0.001,0.002]. Built-in HTTP metrics require matching HTTP collector configuration before reuse; received pathLabelMode="template", pathLabelNormalizer=none, unknownPathLabel="UNKNOWN", durationHistogramBuckets=[0.002,0.003].',
     );
   });
@@ -2006,8 +2041,12 @@ describe('MetricsModule', () => {
 
       expect(secondResponse.statusCode).toBe(200);
       expect(metricsText).not.toContain('component_id="cache.previous"');
-      expect(metricsText).toContain('fluo_component_ready{component_id="queue.current",component_kind="queue",operation="readiness",result="degraded"');
-      expect(metricsText).toContain('fluo_component_health{component_id="queue.current",component_kind="queue",operation="health",result="degraded"');
+      expect(metricsText).toContain(
+        'fluo_component_ready{component_id="queue.current",component_kind="queue",operation="readiness",result="degraded"',
+      );
+      expect(metricsText).toContain(
+        'fluo_component_health{component_id="queue.current",component_kind="queue",operation="health",result="degraded"',
+      );
     } finally {
       await secondApp.close();
     }
@@ -2029,9 +2068,11 @@ describe('MetricsModule', () => {
       imports: [MetricsModule.forRoot({ defaultMetrics: false })],
     });
 
-    await expect(FluoFactory.create(AppModule, {
-      providers: [{ provide: METRICS_REGISTRY, useValue: sharedRegistry }],
-    })).rejects.toThrow(
+    await expect(
+      FluoFactory.create(AppModule, {
+        providers: [{ provide: METRICS_REGISTRY, useValue: sharedRegistry }],
+      }),
+    ).rejects.toThrow(
       'Metric name "fluo_component_ready" is already registered by the application. Built-in platform telemetry requires framework-owned gauges.',
     );
   });
@@ -2050,7 +2091,9 @@ describe('MetricsModule', () => {
     });
 
     try {
-      const readinessGauge = sharedRegistry.getSingleMetric('fluo_component_ready') as Gauge<string> & { labelNames: string[] };
+      const readinessGauge = sharedRegistry.getSingleMetric('fluo_component_ready') as Gauge<string> & {
+        labelNames: string[];
+      };
       readinessGauge.labelNames = ['component_id'];
 
       class SecondAppModule {}
@@ -2059,9 +2102,11 @@ describe('MetricsModule', () => {
         imports: [MetricsModule.forRoot({ defaultMetrics: false, path: '/metrics-b' })],
       });
 
-      await expect(FluoFactory.create(SecondAppModule, {
-        providers: [{ provide: METRICS_REGISTRY, useValue: sharedRegistry }],
-      })).rejects.toThrow(
+      await expect(
+        FluoFactory.create(SecondAppModule, {
+          providers: [{ provide: METRICS_REGISTRY, useValue: sharedRegistry }],
+        }),
+      ).rejects.toThrow(
         'Metric name "fluo_component_ready" is already registered with labels [component_id]. Built-in platform telemetry requires labels [component_id,component_kind,operation,result,env,instance].',
       );
     } finally {
@@ -2118,8 +2163,12 @@ describe('MetricsModule', () => {
 
       const metricsText = String(response.body);
       expect(response.statusCode).toBe(200);
-      expect(metricsText).toContain('fluo_component_ready{component_id="cache.default",component_kind="cache",operation="readiness",result="degraded"');
-      expect(metricsText).toContain('fluo_component_health{component_id="cache.default",component_kind="cache",operation="health",result="degraded"');
+      expect(metricsText).toContain(
+        'fluo_component_ready{component_id="cache.default",component_kind="cache",operation="readiness",result="degraded"',
+      );
+      expect(metricsText).toContain(
+        'fluo_component_health{component_id="cache.default",component_kind="cache",operation="health",result="degraded"',
+      );
     } finally {
       await app.close();
     }
@@ -2153,10 +2202,18 @@ describe('MetricsModule', () => {
 
       const metricsText = String(response.body);
       expect(response.statusCode).toBe(200);
-      expect(metricsText).toContain('fluo_component_ready{component_id="cache::default",component_kind="redis",operation="readiness",result="ready"');
-      expect(metricsText).toContain('fluo_component_health{component_id="cache::default",component_kind="redis",operation="health",result="healthy"');
-      expect(metricsText).toContain('fluo_component_ready{component_id="cache",component_kind="default::redis",operation="readiness",result="degraded"');
-      expect(metricsText).toContain('fluo_component_health{component_id="cache",component_kind="default::redis",operation="health",result="degraded"');
+      expect(metricsText).toContain(
+        'fluo_component_ready{component_id="cache::default",component_kind="redis",operation="readiness",result="ready"',
+      );
+      expect(metricsText).toContain(
+        'fluo_component_health{component_id="cache::default",component_kind="redis",operation="health",result="healthy"',
+      );
+      expect(metricsText).toContain(
+        'fluo_component_ready{component_id="cache",component_kind="default::redis",operation="readiness",result="degraded"',
+      );
+      expect(metricsText).toContain(
+        'fluo_component_health{component_id="cache",component_kind="default::redis",operation="health",result="degraded"',
+      );
     } finally {
       await app.close();
     }
@@ -2174,7 +2231,8 @@ describe('MetricsModule', () => {
     try {
       const container = app.container as typeof app.container & { has: (token: unknown) => boolean };
       const originalHas = container.has.bind(container);
-      container.has = (token: unknown) => token !== PLATFORM_SHELL && originalHas(token as Parameters<typeof originalHas>[0]);
+      container.has = (token: unknown) =>
+        token !== PLATFORM_SHELL && originalHas(token as Parameters<typeof originalHas>[0]);
 
       const response = createResponse();
       await app.dispatch(createRequest('/metrics'), response);
@@ -2235,7 +2293,7 @@ describe('MetricsModule', () => {
     const resolutionFailure = new ContainerResolutionError(
       'Structured missing provider context should not be treated as absence when the token is registered.',
       {
-        hint: 'Ensure the provider is registered in a module\'s providers array, or that the module exporting it is imported by the consuming module.',
+        hint: "Ensure the provider is registered in a module's providers array, or that the module exporting it is imported by the consuming module.",
         token: PLATFORM_SHELL,
       },
     );
@@ -2489,9 +2547,11 @@ describe('MetricsModule', () => {
       imports: [MetricsModule.forRoot({ defaultMetrics: false, http: true })],
     });
 
-    await expect(FluoFactory.create(AppModule, {
-      providers: [{ provide: METRICS_REGISTRY, useValue: sharedRegistry }],
-    })).rejects.toThrow(
+    await expect(
+      FluoFactory.create(AppModule, {
+        providers: [{ provide: METRICS_REGISTRY, useValue: sharedRegistry }],
+      }),
+    ).rejects.toThrow(
       'Metric name "http_requests_total" is already registered by the application. Built-in HTTP metrics require framework-owned collectors.',
     );
   });
@@ -2511,9 +2571,11 @@ describe('MetricsModule', () => {
       imports: [MetricsModule.forRoot({ defaultMetrics: false, http: true })],
     });
 
-    await expect(FluoFactory.create(AppModule, {
-      providers: [{ provide: METRICS_REGISTRY, useValue: sharedRegistry }],
-    })).rejects.toThrow(
+    await expect(
+      FluoFactory.create(AppModule, {
+        providers: [{ provide: METRICS_REGISTRY, useValue: sharedRegistry }],
+      }),
+    ).rejects.toThrow(
       'Metric name "http_errors_total" is already registered by the application. Built-in HTTP metrics require framework-owned collectors.',
     );
   });
@@ -2533,9 +2595,11 @@ describe('MetricsModule', () => {
       imports: [MetricsModule.forRoot({ defaultMetrics: false, http: true })],
     });
 
-    await expect(FluoFactory.create(AppModule, {
-      providers: [{ provide: METRICS_REGISTRY, useValue: sharedRegistry }],
-    })).rejects.toThrow(
+    await expect(
+      FluoFactory.create(AppModule, {
+        providers: [{ provide: METRICS_REGISTRY, useValue: sharedRegistry }],
+      }),
+    ).rejects.toThrow(
       'Metric name "http_request_duration_seconds" is already registered by the application. Built-in HTTP metrics require framework-owned collectors.',
     );
   });
@@ -2751,9 +2815,7 @@ describe('MetricsModule', () => {
       expect(response.statusCode).toBe(200);
       expect(telemetryResponse.statusCode).toBe(200);
       const metricsText = await registry.metrics();
-      expect(metricsText).toContain(
-        'http_requests_total{method="GET",path="/orders/:orderId",status="200"} 1',
-      );
+      expect(metricsText).toContain('http_requests_total{method="GET",path="/orders/:orderId",status="200"} 1');
       expect(metricsText).toContain('fluo_metrics_registry_mode{mode="shared"} 1');
       expect(metricsText).toContain('fluo_component_ready{component_id="runtime.shell"');
       expect(metricsText).toContain('fluo_component_health{component_id="runtime.shell"');
@@ -2807,11 +2869,13 @@ describe('MetricsModule', () => {
 
     let dispatchError: unknown;
     const app = await FluoFactory.create(AppModule, {
-      observers: [{
-        onRequestError(_context, error) {
-          dispatchError = error;
+      observers: [
+        {
+          onRequestError(_context, error) {
+            dispatchError = error;
+          },
         },
-      }],
+      ],
       providers: [{ provide: METRICS_REGISTRY, useValue: registry }],
     });
 

@@ -71,9 +71,11 @@ describe('SerializedScrapeQueue', () => {
     const queue = new SerializedScrapeQueue();
     const failure = new Error('refresh failed');
 
-    await expect(queue.enqueue(async () => {
-      throw failure;
-    })).rejects.toBe(failure);
+    await expect(
+      queue.enqueue(async () => {
+        throw failure;
+      }),
+    ).rejects.toBe(failure);
 
     await expect(queue.enqueue(async () => 'retry')).resolves.toBe('retry');
     expect(queue.state).toEqual({ isRunning: false, queued: 0 });
