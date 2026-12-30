@@ -136,14 +136,18 @@ describe('JWT async registration source contract', () => {
 
   it('requires global visibility to flow through the createModule global argument', () => {
     // Given
-    const readWithGlobalDecoy = withJwtModule((source) =>
-      source
-        .replace('return this.createModule({', 'void options.global;\n    return this.createModule({')
-        .replace(
-          "}, true, true, 'transient', true, options.global ?? false);",
-          "}, true, true, 'transient', true, false);",
-        ),
+    const source = read(jwtModulePath);
+    const withGlobalDecoy = source.replace(
+      /(static forRootAsync\([^)]*\): ModuleType \{\s*)(return this\.createModule\()/u,
+      '$1void options.global;\n    $2',
     );
+    expect(withGlobalDecoy).not.toBe(source);
+    const withoutGlobalForwarding = withGlobalDecoy.replace(
+      /('transient',\s*true,\s*)options\.global \?\? false/u,
+      '$1false',
+    );
+    expect(withoutGlobalForwarding).not.toBe(withGlobalDecoy);
+    const readWithGlobalDecoy = withJwtModule(() => withoutGlobalForwarding);
 
     // When
     const runGovernanceGuard = () => enforceJwtAsyncRegistrationSourceContract(readWithGlobalDecoy);

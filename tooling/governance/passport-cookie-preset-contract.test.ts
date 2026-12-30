@@ -13,6 +13,13 @@ function read(relativePath: string): string {
   return readFileSync(join(repoRoot, relativePath), 'utf8');
 }
 
+function readWithoutAdditionalStrategies(): (relativePath: string) => string {
+  const source = read(cookieAuthModulePath);
+  const withoutAdditionalStrategies = source.replace(/,\s*\.\.\.additionalStrategies(?=\s*,?\s*\])/u, '');
+  expect(withoutAdditionalStrategies).not.toBe(source);
+  return (relativePath) => (relativePath === cookieAuthModulePath ? withoutAdditionalStrategies : read(relativePath));
+}
+
 describe('Passport cookie preset contract', () => {
   it('accepts the executable single-registry recipe', () => {
     // Given
@@ -24,16 +31,15 @@ describe('Passport cookie preset contract', () => {
 
   it('rejects source drift that removes composed additional strategies', () => {
     // Given
-    const readWithMissingComposition = (relativePath: string): string =>
-      relativePath === cookieAuthModulePath
-        ? read(relativePath).replace('            ...additionalStrategies,\n', '')
-        : read(relativePath);
+    const readWithMissingComposition = readWithoutAdditionalStrategies();
 
     // When
     const runGovernanceGuard = () => enforcePassportCookiePresetContract(readWithMissingComposition);
 
     // Then
-    expect(runGovernanceGuard).toThrowError(/additionalStrategies/u);
+    expect(runGovernanceGuard).toThrowError(
+      /the cookie strategy and additionalStrategies must share one Passport registry/u,
+    );
   });
 
   it('rejects source drift that removes passport option forwarding', () => {
@@ -125,16 +131,13 @@ describe('Passport cookie preset contract', () => {
     const source = readFileSync(sourceUrl, 'utf8');
     const target =
       '!hasCookieRegistration(strategies) || !hasAdditionalStrategiesSpread(strategies, additionalStrategiesParameter)';
-    const mutated = source
-      .replace(target, 'false')
+    const withoutComparison = source.replace(target, 'false');
+    expect(withoutComparison).not.toBe(source);
+    const mutated = withoutComparison
       .replace("import ts from 'typescript';", `import ts from '${import.meta.resolve('typescript')}';`)
       .replaceAll('import.meta.url', JSON.stringify(sourceUrl.href));
-    const readWithMissingComposition = (relativePath: string): string =>
-      relativePath === cookieAuthModulePath
-        ? read(relativePath).replace('            ...additionalStrategies,\n', '')
-        : read(relativePath);
+    const readWithMissingComposition = readWithoutAdditionalStrategies();
 
-    expect(mutated).not.toBe(source);
     const governance: Pick<
       typeof import('./passport-cookie-preset-contract.mjs'),
       'enforcePassportCookiePresetContract'
