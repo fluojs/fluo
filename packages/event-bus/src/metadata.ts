@@ -53,7 +53,10 @@ export function defineEventHandlerMetadata(
  * @param propertyKey The property key.
  * @returns The get event handler metadata result.
  */
-export function getEventHandlerMetadata(target: object, propertyKey: MetadataPropertyKey): EventHandlerMetadata | undefined {
+export function getEventHandlerMetadata(
+  target: object,
+  propertyKey: MetadataPropertyKey,
+): EventHandlerMetadata | undefined {
   const stored = eventHandlerMetadataStore.get(target)?.get(propertyKey);
   const standard = getStandardEventHandlerMap(target)?.get(propertyKey);
 
@@ -82,7 +85,10 @@ export function getEventHandlerMetadataEntries(
       metadata: getEventHandlerMetadata(target, propertyKey),
       propertyKey,
     }))
-    .filter((entry): entry is { metadata: EventHandlerMetadata; propertyKey: MetadataPropertyKey } => entry.metadata !== undefined);
+    .filter(
+      (entry): entry is { metadata: EventHandlerMetadata; propertyKey: MetadataPropertyKey } =>
+        entry.metadata !== undefined,
+    );
 }
 
 /**

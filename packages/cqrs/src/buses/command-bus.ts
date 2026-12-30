@@ -3,7 +3,12 @@ import { FrameworkService } from '@fluojs/core/internal';
 import type { Container } from '@fluojs/di';
 import type { OnApplicationBootstrap, OnApplicationShutdown } from '@fluojs/core';
 import type { ApplicationLogger, CompiledModule, RuntimeCleanupRegistration } from '@fluojs/runtime';
-import { APPLICATION_LOGGER, COMPILED_MODULES, RUNTIME_CLEANUP_REGISTRATION, RUNTIME_CONTAINER } from '@fluojs/runtime/internal';
+import {
+  APPLICATION_LOGGER,
+  COMPILED_MODULES,
+  RUNTIME_CLEANUP_REGISTRATION,
+  RUNTIME_CONTAINER,
+} from '@fluojs/runtime/internal';
 import { CqrsBusBase, createDuplicateHandlerMessage, isSameHandlerRegistration } from '../discovery.js';
 import { CommandHandlerNotFoundException, DuplicateCommandHandlerError } from '../errors.js';
 import { getCommandHandlerMetadata } from '../metadata.js';
@@ -32,7 +37,10 @@ function isCommandHandler(value: unknown): value is ICommandHandler<ICommand, un
  */
 @FrameworkService({ id: '@fluojs/cqrs/CommandBusLifecycleService', version: 1 })
 @Inject(RUNTIME_CONTAINER, COMPILED_MODULES, APPLICATION_LOGGER, RUNTIME_CLEANUP_REGISTRATION)
-export class CommandBusLifecycleService extends CqrsBusBase implements CommandBus, OnApplicationBootstrap, OnApplicationShutdown {
+export class CommandBusLifecycleService
+  extends CqrsBusBase
+  implements CommandBus, OnApplicationBootstrap, OnApplicationShutdown
+{
   private descriptors = new Map<CommandType, CommandHandlerDescriptor>();
   private discoveryPromise: Promise<void> | undefined;
   private discovered = false;
@@ -104,7 +112,10 @@ export class CommandBusLifecycleService extends CqrsBusBase implements CommandBu
    * @throws {CommandHandlerNotFoundException} When no handler is registered for the command type.
    * @throws {InvariantError} When the resolved provider does not implement `execute(command)`.
    */
-  async execute<TCommand extends ICommand, TResult = void>(command: TCommand, context?: CqrsDispatchContext): Promise<TResult> {
+  async execute<TCommand extends ICommand, TResult = void>(
+    command: TCommand,
+    context?: CqrsDispatchContext,
+  ): Promise<TResult> {
     this.assertAcceptingNewWork('execute');
     await this.ensureDiscovered();
 
@@ -121,7 +132,7 @@ export class CommandBusLifecycleService extends CqrsBusBase implements CommandBu
       throw new InvariantError(`Command handler ${descriptor.targetType.name} must implement execute(command).`);
     }
 
-    return await instance.execute(command, context) as TResult;
+    return (await instance.execute(command, context)) as TResult;
   }
 
   private assertAcceptingNewWork(operation: 'execute'): void {

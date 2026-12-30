@@ -130,12 +130,7 @@ describe('CQRS dispatch topology contracts', () => {
       await eventBus.publish(new FirstEvent());
 
       // Then
-      expect(handledEvents).toEqual([
-        'FirstEvent:start',
-        'FirstEvent:end',
-        'SecondEvent:start',
-        'SecondEvent:end',
-      ]);
+      expect(handledEvents).toEqual(['FirstEvent:start', 'FirstEvent:end', 'SecondEvent:start', 'SecondEvent:end']);
       expect(maximumActiveHandles).toBe(1);
     } finally {
       await app.close();
@@ -159,10 +154,7 @@ describe('CQRS dispatch topology contracts', () => {
     class InheritedRouteSaga implements ISaga<TriggerEvent | ParentEvent | ChildEvent> {
       constructor(private readonly eventBus: CqrsEventBus) {}
 
-      async handle(
-        event: TriggerEvent | ParentEvent | ChildEvent,
-        context?: CqrsDispatchContext,
-      ): Promise<void> {
+      async handle(event: TriggerEvent | ParentEvent | ChildEvent, context?: CqrsDispatchContext): Promise<void> {
         activeHandles += 1;
         maximumActiveHandles = Math.max(maximumActiveHandles, activeHandles);
         handledEvents.push(`${event.constructor.name}:start`);

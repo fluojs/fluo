@@ -10,7 +10,13 @@ import { getSchedulingTaskMetadataEntries } from './metadata.js';
 import { CronModule, normalizeCronModuleOptions } from './module.js';
 import type { CronLifecycleService } from './service.js';
 import { SCHEDULING_REGISTRY } from './tokens.js';
-import type { CronModuleOptions, CronScheduledJob, CronScheduleOptions, CronScheduler, SchedulingRegistry } from './types.js';
+import type {
+  CronModuleOptions,
+  CronScheduledJob,
+  CronScheduleOptions,
+  CronScheduler,
+  SchedulingRegistry,
+} from './types.js';
 
 interface Deferred<T> {
   promise: Promise<T>;
@@ -502,9 +508,7 @@ describe('@fluojs/cron', () => {
       providers: [BlankTimeoutNameTask],
     });
 
-    await expect(FluoFactory.create(CronAppModule)).rejects.toThrow(
-      'Scheduling task name must be a non-empty string.',
-    );
+    await expect(FluoFactory.create(CronAppModule)).rejects.toThrow('Scheduling task name must be a non-empty string.');
     await expect(FluoFactory.create(IntervalAppModule)).rejects.toThrow(
       'Scheduling task name must be a non-empty string.',
     );
@@ -659,9 +663,7 @@ describe('@fluojs/cron', () => {
       providers: [PartialScheduleTaskService],
     });
 
-    await expect(
-      FluoFactory.create(AppModule),
-    ).rejects.toThrow('scheduler boom');
+    await expect(FluoFactory.create(AppModule)).rejects.toThrow('scheduler boom');
 
     expect(firstStop).toHaveBeenCalledTimes(2);
   });
@@ -1195,7 +1197,9 @@ describe('@fluojs/cron', () => {
       FluoFactory.create(AppModule, {
         providers: [{ provide: REDIS_CLIENT, useValue: {} }],
       }),
-    ).rejects.toThrow('Cron distributed mode requires the configured Redis client to implement set/eval lock operations.');
+    ).rejects.toThrow(
+      'Cron distributed mode requires the configured Redis client to implement set/eval lock operations.',
+    );
     expect(scheduler.records).toHaveLength(0);
   });
 
@@ -1815,11 +1819,7 @@ describe('@fluojs/cron', () => {
     release.resolve();
     await tickPromise;
 
-    expect(events).toEqual([
-      'run',
-      'error:Distributed cron lock ownership lost for lock-loss-task.',
-      'after',
-    ]);
+    expect(events).toEqual(['run', 'error:Distributed cron lock ownership lost for lock-loss-task.', 'after']);
 
     await closeApplication(app);
   });
@@ -1881,11 +1881,7 @@ describe('@fluojs/cron', () => {
     release.resolve();
     await tickPromise;
 
-    expect(events).toEqual([
-      'run',
-      'error:Distributed cron lock renewal failed for lock-renew-error-task.',
-      'after',
-    ]);
+    expect(events).toEqual(['run', 'error:Distributed cron lock renewal failed for lock-renew-error-task.', 'after']);
 
     await closeApplication(app);
   });
@@ -1938,8 +1934,16 @@ describe('@fluojs/cron', () => {
     release.resolve();
     await tickPromise;
 
-    expect(loggerEvents.some((event) => event.includes('log:CronLifecycleService:Renewed distributed cron lock for lock-trace-task.'))).toBe(true);
-    expect(loggerEvents.some((event) => event.includes('log:CronLifecycleService:Released distributed cron lock for lock-trace-task.'))).toBe(true);
+    expect(
+      loggerEvents.some((event) =>
+        event.includes('log:CronLifecycleService:Renewed distributed cron lock for lock-trace-task.'),
+      ),
+    ).toBe(true);
+    expect(
+      loggerEvents.some((event) =>
+        event.includes('log:CronLifecycleService:Released distributed cron lock for lock-trace-task.'),
+      ),
+    ).toBe(true);
 
     await closeApplication(app);
   });
@@ -1983,7 +1987,9 @@ describe('@fluojs/cron', () => {
     await scheduled.records[0]!.tick();
 
     expect(statusService.createPlatformStatusSnapshot().details.ownedLocks).toBe(1);
-    expect(loggerEvents.some((event) => event.includes('Failed to release distributed cron lock for release-retry-task.'))).toBe(true);
+    expect(
+      loggerEvents.some((event) => event.includes('Failed to release distributed cron lock for release-retry-task.')),
+    ).toBe(true);
 
     await closeApplication(app);
 
@@ -1994,93 +2000,100 @@ describe('@fluojs/cron', () => {
   it.each([
     [0, ['run', 'error:Distributed cron lock ownership lost for lock-overlap-task.', 'after']],
     [1, ['run', 'success', 'after']],
-  ] as const)('awaits in-flight lock renewal result %s before deciding task success', async (renewalResult, expectedEvents) => {
-    vi.useFakeTimers();
-    vi.setSystemTime(new Date('2026-03-20T00:00:00.000Z'));
+  ] as const)(
+    'awaits in-flight lock renewal result %s before deciding task success',
+    async (renewalResult, expectedEvents) => {
+      vi.useFakeTimers();
+      vi.setSystemTime(new Date('2026-03-20T00:00:00.000Z'));
 
-    const scheduled = createManualScheduler();
-    const firstRenewalResult = createDeferred<number>();
-    const redis = new OverlappingRenewalRedisClient(firstRenewalResult);
-    const started = createDeferred<void>();
-    const release = createDeferred<void>();
-    const lockKey = 'cron-lock-overlap:lock-overlap-task';
-    const events: string[] = [];
+      const scheduled = createManualScheduler();
+      const firstRenewalResult = createDeferred<number>();
+      const redis = new OverlappingRenewalRedisClient(firstRenewalResult);
+      const started = createDeferred<void>();
+      const release = createDeferred<void>();
+      const lockKey = 'cron-lock-overlap:lock-overlap-task';
+      const events: string[] = [];
 
-    class DistributedTaskService {
-      @Cron(CronExpression.EVERY_SECOND, {
-        afterRun: () => {
-          events.push('after');
-        },
-        distributed: true,
-        lockTtlMs: 2_000,
-        name: 'lock-overlap-task',
-        onError: (error) => {
-          events.push(`error:${error instanceof Error ? error.message : 'unknown'}`);
-        },
-        onSuccess: () => {
-          events.push('success');
-        },
-      })
-      async run() {
-        events.push('run');
-        started.resolve();
-        await release.promise;
-      }
-    }
-
-    class AppModule {}
-    defineModule(AppModule, {
-      imports: [
-        CronModule.forRoot({
-          distributed: {
-            enabled: true,
-            keyPrefix: 'cron-lock-overlap',
-            lockTtlMs: 2_000,
+      class DistributedTaskService {
+        @Cron(CronExpression.EVERY_SECOND, {
+          afterRun: () => {
+            events.push('after');
           },
-          scheduler: scheduled.scheduler,
-        }),
-      ],
-      providers: [DistributedTaskService],
-    });
+          distributed: true,
+          lockTtlMs: 2_000,
+          name: 'lock-overlap-task',
+          onError: (error) => {
+            events.push(`error:${error instanceof Error ? error.message : 'unknown'}`);
+          },
+          onSuccess: () => {
+            events.push('success');
+          },
+        })
+        async run() {
+          events.push('run');
+          started.resolve();
+          await release.promise;
+        }
+      }
 
-    const app = await FluoFactory.create(AppModule, {
-      providers: [{ provide: REDIS_CLIENT, useValue: redis }],
-    });
+      class AppModule {}
+      defineModule(AppModule, {
+        imports: [
+          CronModule.forRoot({
+            distributed: {
+              enabled: true,
+              keyPrefix: 'cron-lock-overlap',
+              lockTtlMs: 2_000,
+            },
+            scheduler: scheduled.scheduler,
+          }),
+        ],
+        providers: [DistributedTaskService],
+      });
 
-    const tickPromise = scheduled.records[0]!.tick();
-    let tickSettled = false;
-    void tickPromise.then(
-      () => { tickSettled = true; },
-      () => { tickSettled = true; },
-    );
-    try {
-      await started.promise;
-      await vi.advanceTimersByTimeAsync(1_000);
-      await redis.firstRenewalStarted.promise;
-      await vi.advanceTimersByTimeAsync(1_000);
-      release.resolve();
-      await vi.advanceTimersByTimeAsync(0);
+      const app = await FluoFactory.create(AppModule, {
+        providers: [{ provide: REDIS_CLIENT, useValue: redis }],
+      });
 
-      expect(tickSettled).toBe(false);
-      expect(events).toEqual(['run']);
-      expect(redis.hasLock(lockKey)).toBe(true);
-      expect(redis.renewalCalls).toBe(1);
-      expect(redis.releaseCalls).toBe(0);
+      const tickPromise = scheduled.records[0]!.tick();
+      let tickSettled = false;
+      void tickPromise.then(
+        () => {
+          tickSettled = true;
+        },
+        () => {
+          tickSettled = true;
+        },
+      );
+      try {
+        await started.promise;
+        await vi.advanceTimersByTimeAsync(1_000);
+        await redis.firstRenewalStarted.promise;
+        await vi.advanceTimersByTimeAsync(1_000);
+        release.resolve();
+        await vi.advanceTimersByTimeAsync(0);
 
-      firstRenewalResult.resolve(renewalResult);
-      await tickPromise;
+        expect(tickSettled).toBe(false);
+        expect(events).toEqual(['run']);
+        expect(redis.hasLock(lockKey)).toBe(true);
+        expect(redis.renewalCalls).toBe(1);
+        expect(redis.releaseCalls).toBe(0);
 
-      expect(events).toEqual(expectedEvents);
-      expect(redis.renewalCalls).toBe(2);
-      expect(redis.releaseCalls).toBe(1);
-      expect(redis.hasLock(lockKey)).toBe(false);
-    } finally {
-      release.resolve();
-      firstRenewalResult.resolve(renewalResult);
-      await tickPromise;
-      await closeApplication(app);
-    }
-  });
+        firstRenewalResult.resolve(renewalResult);
+        await tickPromise;
+
+        expect(events).toEqual(expectedEvents);
+        expect(redis.renewalCalls).toBe(2);
+        expect(redis.releaseCalls).toBe(1);
+        expect(redis.hasLock(lockKey)).toBe(false);
+      } finally {
+        release.resolve();
+        firstRenewalResult.resolve(renewalResult);
+        await tickPromise;
+        await closeApplication(app);
+      }
+    },
+  );
 
   it('evaluates due lock renewal even when interval callback has not fired yet', async () => {
     vi.useFakeTimers();
@@ -2139,11 +2152,7 @@ describe('@fluojs/cron', () => {
     release.resolve();
     await tickPromise;
 
-    expect(events).toEqual([
-      'run',
-      'error:Distributed cron lock ownership lost for lock-due-renewal-task.',
-      'after',
-    ]);
+    expect(events).toEqual(['run', 'error:Distributed cron lock ownership lost for lock-due-renewal-task.', 'after']);
 
     await closeApplication(app);
   });
@@ -2327,11 +2336,12 @@ describe('@fluojs/cron', () => {
       events.push('timeout');
     });
 
-    expect(registry.getAll().map((task: { name: string }) => task.name).sort()).toEqual([
-      'dynamic-cron',
-      'dynamic-interval',
-      'dynamic-timeout',
-    ]);
+    expect(
+      registry
+        .getAll()
+        .map((task: { name: string }) => task.name)
+        .sort(),
+    ).toEqual(['dynamic-cron', 'dynamic-interval', 'dynamic-timeout']);
 
     expect(() => registry.updateCronExpression('dynamic-interval', CronExpression.EVERY_10_SECONDS)).toThrow(
       /supports only cron tasks/i,
@@ -2373,12 +2383,9 @@ describe('@fluojs/cron', () => {
     const registry = await app.container.resolve<SchedulingRegistry>(SCHEDULING_REGISTRY);
 
     try {
-      registry.addCron(
-        'positional-identity',
-        CronExpression.EVERY_SECOND,
-        () => {},
-        { name: 'legacy-options-name' } as unknown as Parameters<SchedulingRegistry['addCron']>[3],
-      );
+      registry.addCron('positional-identity', CronExpression.EVERY_SECOND, () => {}, {
+        name: 'legacy-options-name',
+      } as unknown as Parameters<SchedulingRegistry['addCron']>[3]);
 
       expect(registry.get('positional-identity')).toMatchObject({
         lockKey: 'dynamic-identity:positional-identity',
@@ -2670,24 +2677,15 @@ describe('@fluojs/cron', () => {
     const app = await FluoFactory.create(AppModule);
     const registry = await app.container.resolve<SchedulingRegistry>(SCHEDULING_REGISTRY);
 
-    registry.addCron(
-      'dynamic-cron',
-      CronExpression.EVERY_SECOND,
-      () => {},
-      { name: 'named-dynamic-cron' } as unknown as Parameters<SchedulingRegistry['addCron']>[3],
-    );
-    registry.addInterval(
-      'dynamic-interval',
-      1_000,
-      () => {},
-      { name: 'named-dynamic-interval' } as unknown as Parameters<SchedulingRegistry['addInterval']>[3],
-    );
-    registry.addTimeout(
-      'dynamic-timeout',
-      5_000,
-      () => {},
-      { name: 'named-dynamic-timeout' } as unknown as Parameters<SchedulingRegistry['addTimeout']>[3],
-    );
+    registry.addCron('dynamic-cron', CronExpression.EVERY_SECOND, () => {}, {
+      name: 'named-dynamic-cron',
+    } as unknown as Parameters<SchedulingRegistry['addCron']>[3]);
+    registry.addInterval('dynamic-interval', 1_000, () => {}, {
+      name: 'named-dynamic-interval',
+    } as unknown as Parameters<SchedulingRegistry['addInterval']>[3]);
+    registry.addTimeout('dynamic-timeout', 5_000, () => {}, { name: 'named-dynamic-timeout' } as unknown as Parameters<
+      SchedulingRegistry['addTimeout']
+    >[3]);
 
     expect(registry.get('dynamic-cron')).toMatchObject({
       lockKey: 'dynamic-option-name:dynamic-cron',
@@ -3332,7 +3330,11 @@ describe('@fluojs/cron', () => {
 
       expect(redis.releaseAttempts).toBe(0);
       expect(statusService.createPlatformStatusSnapshot().details.ownedLocks).toBe(1);
-      expect(loggerEvents.some((event) => event.includes('Failed to release distributed cron lock for distributed-timeout-release-retry.'))).toBe(false);
+      expect(
+        loggerEvents.some((event) =>
+          event.includes('Failed to release distributed cron lock for distributed-timeout-release-retry.'),
+        ),
+      ).toBe(false);
 
       await app.close();
 
@@ -3403,7 +3405,9 @@ describe('@fluojs/cron', () => {
     expect(statusService.createPlatformStatusSnapshot().details.ownedLocks).toBe(1);
     expect(
       loggerEvents.some((event) =>
-        event.includes('Failed to release distributed cron lock for cron-release-io-timeout:distributed-release-io-timeout.'),
+        event.includes(
+          'Failed to release distributed cron lock for cron-release-io-timeout:distributed-release-io-timeout.',
+        ),
       ),
     ).toBe(true);
   });
@@ -3465,14 +3469,24 @@ describe('@fluojs/cron', () => {
     const storeOne = await appOne.container.resolve(Store);
     const storeTwo = await appTwo.container.resolve(Store);
 
-    registryOne.addCron(taskName, CronExpression.EVERY_SECOND, async () => {
-      storeOne.count += 1;
-      started.resolve();
-      await release.promise;
-    }, { distributed: true });
-    registryTwo.addCron(taskName, CronExpression.EVERY_SECOND, () => {
-      storeTwo.count += 1;
-    }, { distributed: true });
+    registryOne.addCron(
+      taskName,
+      CronExpression.EVERY_SECOND,
+      async () => {
+        storeOne.count += 1;
+        started.resolve();
+        await release.promise;
+      },
+      { distributed: true },
+    );
+    registryTwo.addCron(
+      taskName,
+      CronExpression.EVERY_SECOND,
+      () => {
+        storeTwo.count += 1;
+      },
+      { distributed: true },
+    );
 
     const firstTick = firstScheduler.records[0]!.tick();
     await started.promise;
@@ -3544,14 +3558,24 @@ describe('@fluojs/cron', () => {
     const storeOne = await appOne.container.resolve(Store);
     const storeTwo = await appTwo.container.resolve(Store);
 
-    registryOne.addInterval('dynamic-distributed-task', 100, async () => {
-      storeOne.count += 1;
-      started.resolve();
-      await release.promise;
-    }, { distributed: true });
-    registryTwo.addInterval('dynamic-distributed-task', 100, () => {
-      storeTwo.count += 1;
-    }, { distributed: true });
+    registryOne.addInterval(
+      'dynamic-distributed-task',
+      100,
+      async () => {
+        storeOne.count += 1;
+        started.resolve();
+        await release.promise;
+      },
+      { distributed: true },
+    );
+    registryTwo.addInterval(
+      'dynamic-distributed-task',
+      100,
+      () => {
+        storeTwo.count += 1;
+      },
+      { distributed: true },
+    );
 
     await vi.advanceTimersByTimeAsync(100);
     await started.promise;
@@ -3629,5 +3653,4 @@ describe('@fluojs/cron', () => {
 
     await app.close();
   });
-
-  });
+});

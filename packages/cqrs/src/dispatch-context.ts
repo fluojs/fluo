@@ -105,8 +105,10 @@ function createInternalContextStates(): SharedInternalContextStates {
 }
 
 function isCompatibleInternalContextStates(value: unknown): value is SharedInternalContextStates {
-  return typeof value === 'object'
-    && value !== null
-    && Reflect.get(value, 'version') === INTERNAL_CONTEXT_STATES_VERSION
-    && Reflect.get(value, 'states') instanceof WeakMap;
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    Reflect.get(value, 'version') === INTERNAL_CONTEXT_STATES_VERSION &&
+    Reflect.get(value, 'states') instanceof WeakMap
+  );
 }

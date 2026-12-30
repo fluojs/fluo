@@ -28,27 +28,44 @@ describe('task hook failure reasons', () => {
           defineModule(App, { imports: [CronModule.forRoot({ scheduler })] });
           const context = await FluoFactory.createApplicationContext(App);
           const registry = await context.get<SchedulingRegistry>(SCHEDULING_REGISTRY);
-          registry.addCron('falsy', '* * * * *', () => {
-            events.push('body');
-            if (phase === 'body') { return fail(); }
-          }, {
-            beforeRun() {
-              events.push('before');
-              if (phase === 'before') { return fail(); }
+          registry.addCron(
+            'falsy',
+            '* * * * *',
+            () => {
+              events.push('body');
+              if (phase === 'body') {
+                return fail();
+              }
             },
-            onSuccess() {
-              events.push('success');
-              if (phase === 'success') { return fail(); }
+            {
+              beforeRun() {
+                events.push('before');
+                if (phase === 'before') {
+                  return fail();
+                }
+              },
+              onSuccess() {
+                events.push('success');
+                if (phase === 'success') {
+                  return fail();
+                }
+              },
+              onError(error) {
+                events.push(['error', error]);
+              },
+              afterRun() {
+                events.push('after');
+              },
             },
-            onError(error) { events.push(['error', error]); },
-            afterRun() { events.push('after'); },
-          });
+          );
 
           try {
-            if (!tick) { throw new Error('Expected a scheduled tick'); }
+            if (!tick) {
+              throw new Error('Expected a scheduled tick');
+            }
             await tick();
-            const expected = phase === 'before' ? ['before']
-              : phase === 'body' ? ['before', 'body'] : ['before', 'body', 'success'];
+            const expected =
+              phase === 'before' ? ['before'] : phase === 'body' ? ['before', 'body'] : ['before', 'body', 'success'];
             expect(events).toEqual([...expected, ['error', reason], 'after']);
           } finally {
             await context.close();

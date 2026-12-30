@@ -13,7 +13,10 @@ describe('CQRS saga decorator boundary contracts', () => {
     ['a null event input', null],
     ['a string event input', 'not-a-constructor'],
     ['a non-constructable callable event input', () => undefined],
-    ['an event list containing a non-constructable value', [class ValidEvent implements IEvent {}, 'not-a-constructor']],
+    [
+      'an event list containing a non-constructable value',
+      [class ValidEvent implements IEvent {}, 'not-a-constructor'],
+    ],
   ];
 
   it.each(invalidSagaInputs)('rejects %s when creating the decorator', (_scenario, invalidInput) => {

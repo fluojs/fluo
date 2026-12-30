@@ -47,13 +47,15 @@ describe('createQueuePlatformStatusSnapshot', () => {
   });
 
   it('marks shutdown drain as degraded health and not-ready readiness', () => {
-    const snapshot = createQueuePlatformStatusSnapshot(createQueueInput({
-      lifecycleState: 'stopping',
-      pendingDeadLetterWrites: 1,
-      queuesReady: 1,
-      workersDiscovered: 1,
-      workersReady: 1,
-    }));
+    const snapshot = createQueuePlatformStatusSnapshot(
+      createQueueInput({
+        lifecycleState: 'stopping',
+        pendingDeadLetterWrites: 1,
+        queuesReady: 1,
+        workersDiscovered: 1,
+        workersReady: 1,
+      }),
+    );
 
     expect(snapshot.readiness.status).toBe('not-ready');
     expect(snapshot.health.status).toBe('degraded');
@@ -77,13 +79,15 @@ describe('createQueuePlatformStatusSnapshot', () => {
   });
 
   it('keeps started queues ready while dead-letter writes are still draining', () => {
-    const snapshot = createQueuePlatformStatusSnapshot(createQueueInput({
-      lifecycleState: 'started',
-      pendingDeadLetterWrites: 2,
-      queuesReady: 1,
-      workersDiscovered: 1,
-      workersReady: 1,
-    }));
+    const snapshot = createQueuePlatformStatusSnapshot(
+      createQueueInput({
+        lifecycleState: 'started',
+        pendingDeadLetterWrites: 2,
+        queuesReady: 1,
+        workersDiscovered: 1,
+        workersReady: 1,
+      }),
+    );
 
     expect(snapshot.readiness).toEqual({ critical: true, status: 'ready' });
     expect(snapshot.health).toEqual({
@@ -93,12 +97,14 @@ describe('createQueuePlatformStatusSnapshot', () => {
   });
 
   it('keeps started queues degraded until discovered BullMQ processors have started', () => {
-    const snapshot = createQueuePlatformStatusSnapshot(createQueueInput({
-      lifecycleState: 'started',
-      queuesReady: 1,
-      workersDiscovered: 1,
-      workersReady: 0,
-    }));
+    const snapshot = createQueuePlatformStatusSnapshot(
+      createQueueInput({
+        lifecycleState: 'started',
+        queuesReady: 1,
+        workersDiscovered: 1,
+        workersReady: 0,
+      }),
+    );
 
     expect(snapshot.readiness).toEqual({
       critical: true,
@@ -117,14 +123,16 @@ describe('createQueuePlatformStatusSnapshot', () => {
   });
 
   it('reports worker startup failures as not-ready and unhealthy status details', () => {
-    const snapshot = createQueuePlatformStatusSnapshot(createQueueInput({
-      lastWorkerStartFailure: 'worker run fail:EmailJob',
-      lifecycleState: 'failed',
-      queuesReady: 1,
-      workerStartFailures: 1,
-      workersDiscovered: 1,
-      workersReady: 0,
-    }));
+    const snapshot = createQueuePlatformStatusSnapshot(
+      createQueueInput({
+        lastWorkerStartFailure: 'worker run fail:EmailJob',
+        lifecycleState: 'failed',
+        queuesReady: 1,
+        workerStartFailures: 1,
+        workersDiscovered: 1,
+        workersReady: 0,
+      }),
+    );
 
     expect(snapshot.readiness).toEqual({
       critical: true,

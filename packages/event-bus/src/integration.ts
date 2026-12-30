@@ -15,5 +15,6 @@ export interface EventBusShutdownCoordinator {
 /**
  * Injection token for the first-party event bus shutdown deadline coordinator.
  */
-export const EVENT_BUS_SHUTDOWN_COORDINATOR: Token<EventBusShutdownCoordinator> =
-  Symbol.for('fluo.event-bus.shutdown-coordinator');
+export const EVENT_BUS_SHUTDOWN_COORDINATOR: Token<EventBusShutdownCoordinator> = Symbol.for(
+  'fluo.event-bus.shutdown-coordinator',
+);

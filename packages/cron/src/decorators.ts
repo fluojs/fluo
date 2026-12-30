@@ -47,7 +47,10 @@ function assertValidIntervalMs(ms: number, decoratorName: '@Interval' | '@Timeou
   }
 }
 
-function assertMethodIsPublic(context: ClassMethodDecoratorContext, decoratorName: '@Cron' | '@Interval' | '@Timeout'): void {
+function assertMethodIsPublic(
+  context: ClassMethodDecoratorContext,
+  decoratorName: '@Cron' | '@Interval' | '@Timeout',
+): void {
   if (context.private) {
     throw new Error(`${decoratorName}() cannot be used on private methods.`);
   }

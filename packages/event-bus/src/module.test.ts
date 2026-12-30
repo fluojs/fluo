@@ -63,7 +63,10 @@ class UserCreatedEvent {
 }
 
 class UserPromotedEvent extends UserCreatedEvent {
-  constructor(userId: string, public readonly role: string) {
+  constructor(
+    userId: string,
+    public readonly role: string,
+  ) {
     super(userId);
   }
 }
@@ -378,7 +381,9 @@ describe('@fluojs/event-bus', () => {
     expect(timeoutResult.status).toBe('settled');
 
     expect(store.successCalls).toBe(1);
-    expect(loggerEvents.some((event) => event.includes('Event handler FailingHandler.onUserCreated failed.'))).toBe(true);
+    expect(loggerEvents.some((event) => event.includes('Event handler FailingHandler.onUserCreated failed.'))).toBe(
+      true,
+    );
     expect(loggerEvents.some((event) => event.includes('exceeded publish timeout of 20ms.'))).toBe(true);
 
     gate.resolve();
@@ -568,7 +573,9 @@ describe('@fluojs/event-bus', () => {
     const eventBus = await app.container.resolve(EventBusService);
     const store = await app.container.resolve(EventStore);
 
-    const nonBlockingResult = await eventBus.publish(new UserCreatedEvent('user-non-blocking'), { waitForHandlers: false });
+    const nonBlockingResult = await eventBus.publish(new UserCreatedEvent('user-non-blocking'), {
+      waitForHandlers: false,
+    });
     expect(nonBlockingResult.status).toBe('background');
 
     await started.promise;
@@ -665,7 +672,9 @@ describe('@fluojs/event-bus', () => {
 
     controller.abort();
 
-    const cancelledResult = await eventBus.publish(new UserCreatedEvent('user-cancelled'), { signal: controller.signal });
+    const cancelledResult = await eventBus.publish(new UserCreatedEvent('user-cancelled'), {
+      signal: controller.signal,
+    });
     expect(cancelledResult.status).toBe('settled');
 
     expect(store.calls).toBe(0);
@@ -1060,9 +1069,10 @@ describe('@fluojs/event-bus', () => {
 
     await eventBus.publish(new UserCreatedEvent('user-8'));
 
-    const scopeWarnings = loggerEvents.filter((event) =>
-      event.startsWith('warn:EventBusLifecycleService:')
-      && event.includes('declares @OnEvent() methods but is registered with'),
+    const scopeWarnings = loggerEvents.filter(
+      (event) =>
+        event.startsWith('warn:EventBusLifecycleService:') &&
+        event.includes('declares @OnEvent() methods but is registered with'),
     );
 
     expect(scopeWarnings).toEqual([
@@ -1112,9 +1122,10 @@ describe('@fluojs/event-bus', () => {
 
     await eventBus.publish(new UserCreatedEvent('user-normalized-class'));
 
-    const scopeWarnings = loggerEvents.filter((event) =>
-      event.startsWith('warn:EventBusLifecycleService:')
-      && event.includes('declares @OnEvent() methods but is registered with'),
+    const scopeWarnings = loggerEvents.filter(
+      (event) =>
+        event.startsWith('warn:EventBusLifecycleService:') &&
+        event.includes('declares @OnEvent() methods but is registered with'),
     );
 
     expect(calls).toEqual([]);
@@ -1134,9 +1145,8 @@ describe('@fluojs/event-bus', () => {
     await service.publish(new UserCreatedEvent('user-9'));
 
     expect(
-      loggerEvents.some((e) =>
-        e.includes('warn:EventBusLifecycleService') &&
-        e.includes('called before onApplicationBootstrap'),
+      loggerEvents.some(
+        (e) => e.includes('warn:EventBusLifecycleService') && e.includes('called before onApplicationBootstrap'),
       ),
     ).toBe(true);
   });
@@ -1214,11 +1224,7 @@ describe('@fluojs/event-bus', () => {
     class AppModule {}
     defineModule(AppModule, {
       imports: [EventBusModule.forRoot()],
-      providers: [
-        EventStore,
-        MultiTokenHandler,
-        { provide: ALIAS_TOKEN, useClass: MultiTokenHandler },
-      ],
+      providers: [EventStore, MultiTokenHandler, { provide: ALIAS_TOKEN, useClass: MultiTokenHandler }],
     });
 
     const app = await FluoFactory.create(AppModule);
@@ -1359,7 +1365,9 @@ describe('@fluojs/event-bus', () => {
       const app = await FluoFactory.create(AppModule);
       const eventBus = await app.container.resolve(EventBusService);
 
-      const transportNowaitResult = await eventBus.publish(new UserCreatedEvent('transport-user-nowait'), { waitForHandlers: false });
+      const transportNowaitResult = await eventBus.publish(new UserCreatedEvent('transport-user-nowait'), {
+        waitForHandlers: false,
+      });
       expect(transportNowaitResult.status).toBe('background');
 
       expect(transport.published).toHaveLength(1);
@@ -1491,7 +1499,9 @@ describe('@fluojs/event-bus', () => {
       const controller = new AbortController();
       controller.abort();
 
-      const transportAbortResult = await eventBus.publish(new UserCreatedEvent('transport-user-abort'), { signal: controller.signal });
+      const transportAbortResult = await eventBus.publish(new UserCreatedEvent('transport-user-abort'), {
+        signal: controller.signal,
+      });
       expect(transportAbortResult.status).toBe('settled');
 
       expect(transport.publishCalls).toBe(0);
@@ -1656,7 +1666,9 @@ describe('@fluojs/event-bus', () => {
       expect(store.calls).toBe(0);
       expect(transport.published).toHaveLength(0);
       expect(
-        loggerEvents.some((event) => event.includes('EventBus.publish() was ignored because the event bus is stopped.')),
+        loggerEvents.some((event) =>
+          event.includes('EventBus.publish() was ignored because the event bus is stopped.'),
+        ),
       ).toBe(true);
     });
 
@@ -1751,12 +1763,14 @@ describe('@fluojs/event-bus', () => {
         providers: [Handler],
       });
 
-      await expect(
-        FluoFactory.create(AppModule, { logger: createLogger(loggerEvents) }),
-      ).rejects.toThrow('subscribe failed');
+      await expect(FluoFactory.create(AppModule, { logger: createLogger(loggerEvents) })).rejects.toThrow(
+        'subscribe failed',
+      );
 
       expect(
-        loggerEvents.some((event) => event.includes('EventBusTransport failed to subscribe to channel "UserCreatedEvent".')),
+        loggerEvents.some((event) =>
+          event.includes('EventBusTransport failed to subscribe to channel "UserCreatedEvent".'),
+        ),
       ).toBe(true);
     });
 
@@ -1798,15 +1812,17 @@ describe('@fluojs/event-bus', () => {
         providers: [UserCreatedHandler, PasswordResetHandler],
       });
 
-      await expect(
-        FluoFactory.create(AppModule, { logger: createLogger(loggerEvents) }),
-      ).rejects.toThrow('second subscribe failed');
+      await expect(FluoFactory.create(AppModule, { logger: createLogger(loggerEvents) })).rejects.toThrow(
+        'second subscribe failed',
+      );
 
       expect(subscribedChannels).toHaveLength(2);
       expect(closeCalls).toBe(1);
       expect(openedChannels.size).toBe(0);
       expect(
-        loggerEvents.some((event) => event.includes('EventBusTransport failed to subscribe to channel "PasswordResetEvent".')),
+        loggerEvents.some((event) =>
+          event.includes('EventBusTransport failed to subscribe to channel "PasswordResetEvent".'),
+        ),
       ).toBe(true);
     });
 
@@ -2032,7 +2048,10 @@ describe('@fluojs/event-bus', () => {
       }
 
       class DetailedIntegrationEvent extends BaseIntegrationEvent {
-        constructor(id: string, public readonly detail: string) {
+        constructor(
+          id: string,
+          public readonly detail: string,
+        ) {
           super(id);
         }
       }
@@ -2065,7 +2084,10 @@ describe('@fluojs/event-bus', () => {
       class DetailedInventoryEvent extends BaseInventoryEvent {
         static readonly eventKey = 'inventory.shared.v1';
 
-        constructor(sku: string, public readonly warehouse: string) {
+        constructor(
+          sku: string,
+          public readonly warehouse: string,
+        ) {
           super(sku);
         }
       }
@@ -2272,7 +2294,9 @@ describe('@fluojs/event-bus', () => {
       expect(store.calls).toBe(0);
       expect(
         loggerEvents.some((event) =>
-          event.includes('EventBusTransport message on channel "UserCreatedEvent" was ignored because the event bus is stopping.'),
+          event.includes(
+            'EventBusTransport message on channel "UserCreatedEvent" was ignored because the event bus is stopping.',
+          ),
         ),
       ).toBe(true);
 

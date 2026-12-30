@@ -34,9 +34,7 @@ describe('@fluojs/event-bus root barrel public surface', () => {
     expect(eventBus).not.toHaveProperty('EVENT_BUS_SHUTDOWN_COORDINATOR');
     expect(integration).toHaveProperty('EVENT_BUS_SHUTDOWN_COORDINATOR');
 
-    const packageJson = JSON.parse(
-      readFileSync(resolve(import.meta.dirname, '../package.json'), 'utf8'),
-    ) as {
+    const packageJson = JSON.parse(readFileSync(resolve(import.meta.dirname, '../package.json'), 'utf8')) as {
       exports: Record<string, { import: string; types: string }>;
     };
 
@@ -65,18 +63,31 @@ describe('@fluojs/event-bus root barrel public surface', () => {
     ] as const;
     const fixture = resolve(packageRoot, 'public-surface-consumer.ts');
     const options: ts.CompilerOptions = {
-      module: ts.ModuleKind.NodeNext, moduleResolution: ts.ModuleResolutionKind.NodeNext,
-      noEmit: true, strict: true, target: ts.ScriptTarget.ESNext,
+      module: ts.ModuleKind.NodeNext,
+      moduleResolution: ts.ModuleResolutionKind.NodeNext,
+      noEmit: true,
+      strict: true,
+      target: ts.ScriptTarget.ESNext,
     };
     const host = ts.createCompilerHost(options);
     for (const [specifier, target, names] of entries) {
-      const output = execFileSync(process.execPath, ['--input-type=module', '--eval', `
+      const output = execFileSync(
+        process.execPath,
+        [
+          '--input-type=module',
+          '--eval',
+          `
         const api = await import(${JSON.stringify(specifier)});
         process.stdout.write(JSON.stringify({ url: import.meta.resolve(${JSON.stringify(specifier)}), names: Object.keys(api).sort() }));
-      `], { cwd: packageRoot, encoding: 'utf8', env: { ...process.env, NODE_PATH: '', NODE_OPTIONS: '' } });
+      `,
+        ],
+        { cwd: packageRoot, encoding: 'utf8', env: { ...process.env, NODE_PATH: '', NODE_OPTIONS: '' } },
+      );
       expect(JSON.parse(output)).toEqual({ url: pathToFileURL(resolve(packageRoot, `${target}.js`)).href, names });
-      expect(ts.resolveModuleName(specifier, fixture, options, host, undefined, undefined, ts.ModuleKind.ESNext)
-        .resolvedModule?.resolvedFileName).toBe(resolve(packageRoot, `${target}.d.ts`));
+      expect(
+        ts.resolveModuleName(specifier, fixture, options, host, undefined, undefined, ts.ModuleKind.ESNext)
+          .resolvedModule?.resolvedFileName,
+      ).toBe(resolve(packageRoot, `${target}.d.ts`));
     }
     const source = `
       import type {
@@ -110,10 +121,14 @@ describe('@fluojs/event-bus root barrel public surface', () => {
       import type { EventBusWithResults } from '@fluojs/event-bus';
     `;
     const original = host.getSourceFile;
-    host.getSourceFile = (path, languageVersion, onError, shouldCreateNewSourceFile) => path === fixture
-      ? ts.createSourceFile(path, source, languageVersion, true)
-      : original(path, languageVersion, onError, shouldCreateNewSourceFile);
-    expect(ts.getPreEmitDiagnostics(ts.createProgram([fixture], options, host))
-      .map((d) => ts.flattenDiagnosticMessageText(d.messageText, '\n'))).toEqual([]);
+    host.getSourceFile = (path, languageVersion, onError, shouldCreateNewSourceFile) =>
+      path === fixture
+        ? ts.createSourceFile(path, source, languageVersion, true)
+        : original(path, languageVersion, onError, shouldCreateNewSourceFile);
+    expect(
+      ts
+        .getPreEmitDiagnostics(ts.createProgram([fixture], options, host))
+        .map((d) => ts.flattenDiagnosticMessageText(d.messageText, '\n')),
+    ).toEqual([]);
   }, 30_000);
 });

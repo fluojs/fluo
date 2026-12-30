@@ -47,7 +47,9 @@ function normalizeDistributedOwnerId(ownerId: string | undefined): string {
   return normalizedOwnerId;
 }
 
-function normalizeDistributedOptions(distributed: CronModuleOptions['distributed']): NormalizedCronModuleOptions['distributed'] {
+function normalizeDistributedOptions(
+  distributed: CronModuleOptions['distributed'],
+): NormalizedCronModuleOptions['distributed'] {
   if (distributed === undefined) {
     return {
       clientName: undefined,

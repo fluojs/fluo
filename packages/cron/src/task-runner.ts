@@ -57,7 +57,9 @@ export class CronTaskRunner {
     return taskError;
   }
 
-  private async resolveTaskInvocation(descriptor: CronTaskInvocationDescriptor): Promise<ResolvedTaskInvocation | undefined> {
+  private async resolveTaskInvocation(
+    descriptor: CronTaskInvocationDescriptor,
+  ): Promise<ResolvedTaskInvocation | undefined> {
     if (descriptor.callback) {
       return {
         callable: descriptor.callback as (this: unknown) => Promise<void>,
@@ -65,7 +67,13 @@ export class CronTaskRunner {
       };
     }
 
-    if (!descriptor.token || descriptor.methodKey === undefined || !descriptor.targetName || !descriptor.moduleName || !descriptor.methodName) {
+    if (
+      !descriptor.token ||
+      descriptor.methodKey === undefined ||
+      !descriptor.targetName ||
+      !descriptor.moduleName ||
+      !descriptor.methodName
+    ) {
       this.logger.error(
         `Scheduling task ${descriptor.taskName} is missing invocation metadata and was skipped.`,
         undefined,
@@ -77,9 +85,10 @@ export class CronTaskRunner {
     let instance: unknown;
 
     try {
-      instance = descriptor.contributionIndex === undefined
-        ? await this.runtimeContainer.resolve(descriptor.token)
-        : await resolveMultiContribution(this.runtimeContainer, descriptor.token, descriptor.contributionIndex);
+      instance =
+        descriptor.contributionIndex === undefined
+          ? await this.runtimeContainer.resolve(descriptor.token)
+          : await resolveMultiContribution(this.runtimeContainer, descriptor.token, descriptor.contributionIndex);
     } catch (error) {
       this.logger.error(
         `Failed to resolve cron task target ${descriptor.targetName} from module ${descriptor.moduleName}.`,

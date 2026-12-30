@@ -55,7 +55,7 @@ interface MockRedisDuplicateOptions {
   maxRetriesPerRequest?: number | null;
 }
 
-type FailedListener = (job: MockQueueJob | undefined, error: Error) => void
+type FailedListener = (job: MockQueueJob | undefined, error: Error) => void;
 
 const bullmqState = vi.hoisted(() => {
   const queues = new Map<string, MockQueueState>();
@@ -174,7 +174,13 @@ const bullmqState = vi.hoisted(() => {
     describeQueues(): MockQueueConnection[] {
       return Array.from(queues.values()).map((queue) => ({
         closeCalls: queue.closeCalls,
-        connection: { connect: async () => undefined, disconnect: () => undefined, id: '', quit: async () => 'OK', status: 'ready' },
+        connection: {
+          connect: async () => undefined,
+          disconnect: () => undefined,
+          id: '',
+          quit: async () => 'OK',
+          status: 'ready',
+        },
         name: queue.name,
       }));
     },
@@ -264,7 +270,10 @@ vi.mock('bullmq', () => ({
   Queue: class MockBullQueue {
     private readonly queue;
 
-    constructor(private readonly name: string, _options: { connection: MockRedisConnection }) {
+    constructor(
+      private readonly name: string,
+      _options: { connection: MockRedisConnection },
+    ) {
       if (bullmqState.failQueueCreation.has(name)) {
         throw new Error(`queue construct fail:${name}`);
       }
@@ -274,7 +283,11 @@ vi.mock('bullmq', () => ({
 
     async waitUntilReady(): Promise<void> {}
 
-    async add(_jobName: string, data: Record<string, unknown>, opts: MockQueueJob['opts'] = {}): Promise<{ id: string }> {
+    async add(
+      _jobName: string,
+      data: Record<string, unknown>,
+      opts: MockQueueJob['opts'] = {},
+    ): Promise<{ id: string }> {
       this.queue.addCalls += 1;
 
       if (opts.jobId !== undefined && `${parseInt(opts.jobId, 10)}` === opts.jobId) {
@@ -305,7 +318,11 @@ vi.mock('bullmq', () => ({
     }
 
     async addBulk(
-      jobs: readonly { readonly data: Record<string, unknown>; readonly name: string; readonly opts: MockQueueJob['opts'] }[],
+      jobs: readonly {
+        readonly data: Record<string, unknown>;
+        readonly name: string;
+        readonly opts: MockQueueJob['opts'];
+      }[],
     ): Promise<readonly { id: string }[]> {
       this.queue.addBulkCalls += 1;
 
@@ -323,9 +340,10 @@ vi.mock('bullmq', () => ({
       const results: Array<{ id: string }> = [];
 
       for (const { data, opts } of jobs) {
-        const existing = opts.jobId === undefined
-          ? undefined
-          : [...this.queue.jobs, ...stagedJobs].find((job) => job.id === opts.jobId);
+        const existing =
+          opts.jobId === undefined
+            ? undefined
+            : [...this.queue.jobs, ...stagedJobs].find((job) => job.id === opts.jobId);
 
         if (existing?.id) {
           results.push({ id: existing.id });
@@ -638,7 +656,9 @@ async function waitForQueueWorkers(service: QueueLifecycleService): Promise<void
   throw new Error('Queue workers did not reach started readiness.');
 }
 
-async function waitForApplicationQueueWorkers(app: { container: { resolve<T>(token: unknown): Promise<T> } }): Promise<void> {
+async function waitForApplicationQueueWorkers(app: {
+  container: { resolve<T>(token: unknown): Promise<T> };
+}): Promise<void> {
   await waitForQueueWorkers(await app.container.resolve(QueueLifecycleService));
 }
 
@@ -1135,10 +1155,7 @@ describe('@fluojs/queue', () => {
         ownsResources: true,
       },
     });
-    expect(redis.duplicateOptions).toEqual([
-      { maxRetriesPerRequest: null },
-      { maxRetriesPerRequest: null },
-    ]);
+    expect(redis.duplicateOptions).toEqual([{ maxRetriesPerRequest: null }, { maxRetriesPerRequest: null }]);
     expect(redis.duplicates.every((connection) => connection.maxRetriesPerRequest === null)).toBe(true);
 
     await app.close();
@@ -1281,7 +1298,9 @@ describe('@fluojs/queue', () => {
       FluoFactory.create(AppModule, {
         providers: [{ provide: REDIS_CLIENT, useValue: redis }],
       }),
-    ).rejects.toThrow('Duplicate @fluojs/queue scope "default" registered. Provide a unique QueueModule.forRoot({ scope }) value for each scoped queue registration.');
+    ).rejects.toThrow(
+      'Duplicate @fluojs/queue scope "default" registered. Provide a unique QueueModule.forRoot({ scope }) value for each scoped queue registration.',
+    );
   });
 
   it('allows one scoped registration module to be re-imported through multiple feature modules', async () => {
@@ -1350,7 +1369,9 @@ describe('@fluojs/queue', () => {
       FluoFactory.create(AppModule, {
         providers: [{ provide: REDIS_CLIENT, useValue: redis }],
       }),
-    ).rejects.toThrow('Duplicate @fluojs/queue scope "jobs" registered. Provide a unique QueueModule.forRoot({ scope }) value for each scoped queue registration.');
+    ).rejects.toThrow(
+      'Duplicate @fluojs/queue scope "jobs" registered. Provide a unique QueueModule.forRoot({ scope }) value for each scoped queue registration.',
+    );
   });
 
   it('ignores unrelated application values that structurally resemble queue registration metadata', async () => {
@@ -1554,7 +1575,10 @@ describe('@fluojs/queue', () => {
 
     class AppModule {}
     defineModule(AppModule, {
-      imports: [RedisModule.forRoot({ name: 'jobs' }), QueueModule.forRoot({ clientName: 'jobs', global: false, scope: 'jobs' })],
+      imports: [
+        RedisModule.forRoot({ name: 'jobs' }),
+        QueueModule.forRoot({ clientName: 'jobs', global: false, scope: 'jobs' }),
+      ],
       providers: [ScopedRedisWorker, ScopedRedisUserService, ScopedRedisWorkerStore],
     });
 
@@ -1663,7 +1687,9 @@ describe('@fluojs/queue', () => {
     await waitForApplicationQueueWorkers(app);
 
     await expect(queue.enqueue(new VisibleJob('1'))).resolves.toBe('1');
-    await expect(queue.enqueue(new HiddenJob('2'))).rejects.toThrow('No @QueueWorker() registered for job type HiddenJob.');
+    await expect(queue.enqueue(new HiddenJob('2'))).rejects.toThrow(
+      'No @QueueWorker() registered for job type HiddenJob.',
+    );
     expect(workerStore.handled).toEqual(['visible:1']);
     expect(service.createPlatformStatusSnapshot().details).toMatchObject({
       queuesReady: 1,
@@ -1710,7 +1736,9 @@ describe('@fluojs/queue', () => {
     });
     const queue = await app.container.resolve<Queue>(QUEUE);
 
-    await expect(queue.enqueue(new ScopedJob('x'))).rejects.toThrow('No @QueueWorker() registered for job type ScopedJob.');
+    await expect(queue.enqueue(new ScopedJob('x'))).rejects.toThrow(
+      'No @QueueWorker() registered for job type ScopedJob.',
+    );
     expect(
       loggerEvents.some((event) =>
         event.includes(
@@ -2314,14 +2342,18 @@ describe('@fluojs/queue', () => {
     });
     expect(
       loggerEvents.some((event) =>
-        event.includes('error:QueueLifecycleService:Failed to start queue worker RunFailureWorker after application bootstrap.'),
+        event.includes(
+          'error:QueueLifecycleService:Failed to start queue worker RunFailureWorker after application bootstrap.',
+        ),
       ),
     ).toBe(true);
     expect(bullmqState.queues.get('RunFailureJob')?.closeCalls).toBe(1);
     expect(bullmqState.workers.get('RunFailureJob')?.closeCalls).toBe(1);
     await waitForRedisDuplicatesClosed(redis);
     expect(redis.duplicates.every((connection) => connection.status === 'end')).toBe(true);
-    await expect(service.enqueue(new RunFailureJob('after-failure'))).rejects.toThrow('Queue lifecycle state is failed.');
+    await expect(service.enqueue(new RunFailureJob('after-failure'))).rejects.toThrow(
+      'Queue lifecycle state is failed.',
+    );
 
     await app.close();
   });
@@ -2367,7 +2399,11 @@ describe('@fluojs/queue', () => {
     bullmqState.rejectWorkerRun('AsyncRunFailureJob', new Error('worker run rejected:AsyncRunFailureJob'));
 
     await expect(
-      withTimeout(rollbackCompleted, 1_000, () => new Error('Queue startup failure did not roll back initialized resources.')),
+      withTimeout(
+        rollbackCompleted,
+        1_000,
+        () => new Error('Queue startup failure did not roll back initialized resources.'),
+      ),
     ).resolves.toBeUndefined();
 
     expect(service.createPlatformStatusSnapshot()).toMatchObject({
@@ -2503,8 +2539,12 @@ describe('@fluojs/queue', () => {
       await deadLetterStarted.promise;
       closePromise = app.close();
       void closePromise.then(
-        () => { closeSettled = true; },
-        () => { closeSettled = true; },
+        () => {
+          closeSettled = true;
+        },
+        () => {
+          closeSettled = true;
+        },
       );
       await redis.whenAllDuplicatesClosed();
       // Let the close chain settle if it incorrectly skipped the pending write.
@@ -2852,7 +2892,9 @@ describe('@fluojs/queue', () => {
     expect(service.createPlatformStatusSnapshot().details).toMatchObject({ lifecycleState: 'stopped' });
     expect(redis.duplicates).toHaveLength(1);
     expect(redis.duplicates.every((connection) => connection.status === 'end')).toBe(true);
-    await expect(service.enqueue(new FailingStartupOverlapJob('after-stop'))).rejects.toThrow('Queue lifecycle state is stopped.');
+    await expect(service.enqueue(new FailingStartupOverlapJob('after-stop'))).rejects.toThrow(
+      'Queue lifecycle state is stopped.',
+    );
   });
 
   it('returns deterministic state-aware errors for enqueue after shutdown', async () => {
@@ -2963,7 +3005,9 @@ describe('@fluojs/queue', () => {
     const closePromise = app.close();
     await vi.advanceTimersByTimeAsync(0);
     expect(service.createPlatformStatusSnapshot().details).toMatchObject({ lifecycleState: 'stopping' });
-    await expect(queue.enqueue(new HangingProcessorJob('job-while-stopping'))).rejects.toThrow('Queue lifecycle state is stopping.');
+    await expect(queue.enqueue(new HangingProcessorJob('job-while-stopping'))).rejects.toThrow(
+      'Queue lifecycle state is stopping.',
+    );
     await Promise.resolve();
     await vi.advanceTimersByTimeAsync(26);
     await closePromise;
@@ -2975,7 +3019,9 @@ describe('@fluojs/queue', () => {
     expect(redis.duplicates.every((connection) => connection.status === 'end')).toBe(true);
     expect(redis.quitCalls).toEqual([]);
     expect(redis.disconnectCalls).toEqual([]);
-    expect(loggerEvents.some((event) => event.includes('Failed to close queue worker within shutdown timeout.'))).toBe(true);
+    expect(loggerEvents.some((event) => event.includes('Failed to close queue worker within shutdown timeout.'))).toBe(
+      true,
+    );
   });
 
   it('bounds a hanging force-close and continues owned resource cleanup', async () => {
@@ -3026,7 +3072,9 @@ describe('@fluojs/queue', () => {
       expect(bullmqState.queues.get('hanging-force-close-job')?.closeCalls).toBe(1);
       await closePromise;
       expect(redis.duplicates.every((connection) => connection.status === 'end')).toBe(true);
-      expect(loggerEvents.some((event) => event.includes('Failed to force close queue worker during shutdown.'))).toBe(true);
+      expect(loggerEvents.some((event) => event.includes('Failed to force close queue worker during shutdown.'))).toBe(
+        true,
+      );
     } finally {
       bullmqState.releaseForceClose('hanging-force-close-job');
       await closePromise;
@@ -3081,7 +3129,9 @@ describe('@fluojs/queue', () => {
       await closePromise;
 
       expect(worker?.closeCalls).toBe(2);
-      expect(loggerEvents.some((event) => event.includes('Failed to close queue worker within shutdown timeout.'))).toBe(true);
+      expect(
+        loggerEvents.some((event) => event.includes('Failed to close queue worker within shutdown timeout.')),
+      ).toBe(true);
     } finally {
       const shutdown = app.close();
       await vi.advanceTimersByTimeAsync(30_001);

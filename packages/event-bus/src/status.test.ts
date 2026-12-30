@@ -110,20 +110,22 @@ describe('createEventBusPlatformStatusSnapshot', () => {
 
   it.each<{
     field: 'transportCloseFailures' | 'transportPublishFailures';
-  }>([
-    { field: 'transportCloseFailures' },
-    { field: 'transportPublishFailures' },
-  ])('surfaces $field as degraded health while keeping ready subscriptions ready', ({ field }) => {
-    const snapshot = createEventBusPlatformStatusSnapshot(createEventBusInput({
-      [field]: 1,
-      lifecycleState: 'ready',
-      transportConfigured: true,
-    }));
+  }>([{ field: 'transportCloseFailures' }, { field: 'transportPublishFailures' }])(
+    'surfaces $field as degraded health while keeping ready subscriptions ready',
+    ({ field }) => {
+      const snapshot = createEventBusPlatformStatusSnapshot(
+        createEventBusInput({
+          [field]: 1,
+          lifecycleState: 'ready',
+          transportConfigured: true,
+        }),
+      );
 
-    expect(snapshot.readiness).toEqual({ critical: true, status: 'ready' });
-    expect(snapshot.health).toEqual({
-      reason: 'Event bus reported recoverable runtime failures.',
-      status: 'degraded',
-    });
-  });
+      expect(snapshot.readiness).toEqual({ critical: true, status: 'ready' });
+      expect(snapshot.health).toEqual({
+        reason: 'Event bus reported recoverable runtime failures.',
+        status: 'degraded',
+      });
+    },
+  );
 });

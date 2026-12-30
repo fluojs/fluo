@@ -53,12 +53,14 @@ describe('createCqrsPlatformStatusSnapshot', () => {
   });
 
   it('preserves independent command and query lifecycle states', () => {
-    const snapshot = createCqrsPlatformStatusSnapshot(createCqrsInput({
-      commandLifecycleState: 'stopping',
-      lifecycleState: 'ready',
-      queryLifecycleState: 'failed',
-      sagaLifecycleState: 'ready',
-    }));
+    const snapshot = createCqrsPlatformStatusSnapshot(
+      createCqrsInput({
+        commandLifecycleState: 'stopping',
+        lifecycleState: 'ready',
+        queryLifecycleState: 'failed',
+        sagaLifecycleState: 'ready',
+      }),
+    );
 
     expect(snapshot.details).toMatchObject({
       commandLifecycleState: 'stopping',
@@ -116,20 +118,21 @@ describe('createCqrsPlatformStatusSnapshot', () => {
     { healthStatus: 'degraded', lifecycleState: 'stopping', readinessStatus: 'not-ready' },
     { healthStatus: 'unhealthy', lifecycleState: 'stopped', readinessStatus: 'not-ready' },
     { healthStatus: 'unhealthy', lifecycleState: 'failed', readinessStatus: 'not-ready' },
-  ])('reports $lifecycleState event-bus lifecycle readiness and health', ({
-    healthStatus,
-    lifecycleState,
-    readinessStatus,
-  }) => {
-    const snapshot = createCqrsPlatformStatusSnapshot(createCqrsInput({
-      lifecycleState,
-      sagaLifecycleState: 'ready',
-    }));
+  ])(
+    'reports $lifecycleState event-bus lifecycle readiness and health',
+    ({ healthStatus, lifecycleState, readinessStatus }) => {
+      const snapshot = createCqrsPlatformStatusSnapshot(
+        createCqrsInput({
+          lifecycleState,
+          sagaLifecycleState: 'ready',
+        }),
+      );
 
-    expect(snapshot.readiness.status).toBe(readinessStatus);
-    expect(snapshot.health.status).toBe(healthStatus);
-    expect(snapshot.details.lifecycleState).toBe(lifecycleState);
-  });
+      expect(snapshot.readiness.status).toBe(readinessStatus);
+      expect(snapshot.health.status).toBe(healthStatus);
+      expect(snapshot.details.lifecycleState).toBe(lifecycleState);
+    },
+  );
 
   it.each<{
     healthStatus: 'degraded' | 'unhealthy';
@@ -140,18 +143,19 @@ describe('createCqrsPlatformStatusSnapshot', () => {
     { healthStatus: 'degraded', readinessStatus: 'not-ready', sagaLifecycleState: 'stopping' },
     { healthStatus: 'unhealthy', readinessStatus: 'not-ready', sagaLifecycleState: 'stopped' },
     { healthStatus: 'unhealthy', readinessStatus: 'not-ready', sagaLifecycleState: 'failed' },
-  ])('reports $sagaLifecycleState saga lifecycle readiness and health', ({
-    healthStatus,
-    readinessStatus,
-    sagaLifecycleState,
-  }) => {
-    const snapshot = createCqrsPlatformStatusSnapshot(createCqrsInput({
-      lifecycleState: 'ready',
-      sagaLifecycleState,
-    }));
+  ])(
+    'reports $sagaLifecycleState saga lifecycle readiness and health',
+    ({ healthStatus, readinessStatus, sagaLifecycleState }) => {
+      const snapshot = createCqrsPlatformStatusSnapshot(
+        createCqrsInput({
+          lifecycleState: 'ready',
+          sagaLifecycleState,
+        }),
+      );
 
-    expect(snapshot.readiness.status).toBe(readinessStatus);
-    expect(snapshot.health.status).toBe(healthStatus);
-    expect(snapshot.details.sagaLifecycleState).toBe(sagaLifecycleState);
-  });
+      expect(snapshot.readiness.status).toBe(readinessStatus);
+      expect(snapshot.health.status).toBe(healthStatus);
+      expect(snapshot.details.sagaLifecycleState).toBe(sagaLifecycleState);
+    },
+  );
 });

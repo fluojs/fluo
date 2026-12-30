@@ -19,8 +19,9 @@ describe('@fluojs/event-bus public API surface', () => {
     expectTypeOf<EventBusService['createPlatformStatusSnapshot']>().toBeFunction();
     expectTypeOf<EventDeliveryTarget['kind']>().toEqualTypeOf<'handler' | 'transport'>();
     expectTypeOf<EventDeliveryOutcome>().toExtend<EventDeliveryStatus>();
-    expectTypeOf<Extract<EventPublishResult, { status: 'background' }>['completion']>()
-      .toEqualTypeOf<Promise<EventPublishSettlement>>();
+    expectTypeOf<Extract<EventPublishResult, { status: 'background' }>['completion']>().toEqualTypeOf<
+      Promise<EventPublishSettlement>
+    >();
     expectTypeOf<Extract<EventDeliveryStatus, { status: 'timed-out' }>['timeoutMs']>().toEqualTypeOf<number>();
     expectTypeOf<Extract<EventDeliveryStatus, { status: 'cancelled' }>['started']>().toEqualTypeOf<boolean>();
   });

@@ -14,17 +14,21 @@ function createMissingRedisPeerError(): Error {
 }
 
 describe('optional Redis peer contract', () => {
-  it('keeps the root barrel importable when Redis peers are absent', async () => {
-    vi.doMock('@fluojs/redis', () => {
-      throw createMissingRedisPeerError();
-    });
+  it(
+    'keeps the root barrel importable when Redis peers are absent',
+    async () => {
+      vi.doMock('@fluojs/redis', () => {
+        throw createMissingRedisPeerError();
+      });
 
-    const cronPublicApi = await import('./index.js');
+      const cronPublicApi = await import('./index.js');
 
-    expect(cronPublicApi).toHaveProperty('CronModule');
-    expect(cronPublicApi).toHaveProperty('Cron');
-    expect(cronPublicApi).toHaveProperty('SCHEDULING_REGISTRY');
-  }, OPTIONAL_PEER_IMPORT_TIMEOUT_MS);
+      expect(cronPublicApi).toHaveProperty('CronModule');
+      expect(cronPublicApi).toHaveProperty('Cron');
+      expect(cronPublicApi).toHaveProperty('SCHEDULING_REGISTRY');
+    },
+    OPTIONAL_PEER_IMPORT_TIMEOUT_MS,
+  );
 
   it('does not load Redis while bootstrapping non-distributed scheduling', async () => {
     vi.doMock('@fluojs/redis', () => {
@@ -51,17 +55,13 @@ describe('optional Redis peer contract', () => {
       throw createMissingRedisPeerError();
     });
 
-    const [
-      { FluoFactory, defineModule },
-      { CronModule },
-      { CronLifecycleService },
-      { SCHEDULING_REGISTRY },
-    ] = await Promise.all([
-      import('@fluojs/runtime'),
-      import('./module.js'),
-      import('./service.js'),
-      import('./tokens.js'),
-    ]);
+    const [{ FluoFactory, defineModule }, { CronModule }, { CronLifecycleService }, { SCHEDULING_REGISTRY }] =
+      await Promise.all([
+        import('@fluojs/runtime'),
+        import('./module.js'),
+        import('./service.js'),
+        import('./tokens.js'),
+      ]);
 
     class AppModule {}
     defineModule(AppModule, {

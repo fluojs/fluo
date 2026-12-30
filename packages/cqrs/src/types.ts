@@ -145,7 +145,10 @@ export interface CommandBus {
    * @param context Optional CQRS dispatch context to pass through a nested dispatch.
    * @returns The handler result.
    */
-  execute<TCommand extends ICommand, TResult = void>(command: TCommand, context?: CqrsDispatchContext): Promise<TResult>;
+  execute<TCommand extends ICommand, TResult = void>(
+    command: TCommand,
+    context?: CqrsDispatchContext,
+  ): Promise<TResult>;
 }
 
 /** Query dispatch facade exposed by the CQRS module. */
@@ -157,7 +160,10 @@ export interface QueryBus {
    * @param context Optional CQRS dispatch context to pass through a nested dispatch.
    * @returns The handler result.
    */
-  execute<TQuery extends IQuery<TResult>, TResult = unknown>(query: TQuery, context?: CqrsDispatchContext): Promise<TResult>;
+  execute<TQuery extends IQuery<TResult>, TResult = unknown>(
+    query: TQuery,
+    context?: CqrsDispatchContext,
+  ): Promise<TResult>;
 }
 
 /** Event publishing facade exposed by the CQRS module. */

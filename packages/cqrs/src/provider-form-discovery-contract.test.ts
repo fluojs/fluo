@@ -187,5 +187,4 @@ describe('CQRS provider-form discovery contracts', () => {
 
     await app.close();
   });
-
 });

@@ -129,8 +129,8 @@ describe('queue worker ownership', () => {
       } satisfies ApplicationLogger,
       providers: [{ provide: REDIS_CLIENT, useValue: new MockRedisClient() }],
     }).then(
-      (app) => ({ app, kind: 'started' } as const),
-      (error: unknown) => ({ error, kind: 'failed' } as const),
+      (app) => ({ app, kind: 'started' }) as const,
+      (error: unknown) => ({ error, kind: 'failed' }) as const,
     );
 
     try {
@@ -203,8 +203,8 @@ describe('queue worker ownership', () => {
       } satisfies ApplicationLogger,
       providers: [{ provide: REDIS_CLIENT, useValue: new MockRedisClient() }],
     }).then(
-      (app) => ({ app, kind: 'started' } as const),
-      (error: unknown) => ({ error, kind: 'failed' } as const),
+      (app) => ({ app, kind: 'started' }) as const,
+      (error: unknown) => ({ error, kind: 'failed' }) as const,
     );
 
     try {
@@ -263,8 +263,8 @@ describe('queue worker ownership', () => {
     const result = await FluoFactory.create(AppModule, {
       providers: [{ provide: REDIS_CLIENT, useValue: new MockRedisClient() }],
     }).then(
-      (app) => ({ app, kind: 'started' } as const),
-      (error: unknown) => ({ error, kind: 'failed' } as const),
+      (app) => ({ app, kind: 'started' }) as const,
+      (error: unknown) => ({ error, kind: 'failed' }) as const,
     );
 
     try {
@@ -346,8 +346,8 @@ describe('queue worker ownership', () => {
     const result = await FluoFactory.create(AppModule, {
       providers: [{ provide: REDIS_CLIENT, useValue: new MockRedisClient() }],
     }).then(
-      (app) => ({ app, kind: 'started' } as const),
-      (error: unknown) => ({ error, kind: 'failed' } as const),
+      (app) => ({ app, kind: 'started' }) as const,
+      (error: unknown) => ({ error, kind: 'failed' }) as const,
     );
 
     try {
@@ -480,8 +480,8 @@ describe('queue worker ownership', () => {
 
     // When
     const result = await FluoFactory.create(AppModule).then(
-      (app) => ({ app, kind: 'started' } as const),
-      (error: unknown) => ({ error, kind: 'failed' } as const),
+      (app) => ({ app, kind: 'started' }) as const,
+      (error: unknown) => ({ error, kind: 'failed' }) as const,
     );
 
     try {

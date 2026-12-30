@@ -55,10 +55,18 @@ export function createTimerSchedule(ms: number, callback: () => void, repeat: bo
   if (ms <= hostLimit) {
     if (repeat) {
       const timer = setInterval(callback, ms);
-      return { stop: () => { clearInterval(timer); } };
+      return {
+        stop: () => {
+          clearInterval(timer);
+        },
+      };
     }
     const timer = setTimeout(callback, ms);
-    return { stop: () => { clearTimeout(timer); } };
+    return {
+      stop: () => {
+        clearTimeout(timer);
+      },
+    };
   }
 
   let timer: ReturnType<typeof setTimeout>;

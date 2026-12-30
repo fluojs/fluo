@@ -1,10 +1,7 @@
 import { Inject } from '@fluojs/core';
 import type { Container } from '@fluojs/di';
 import type { OnApplicationBootstrap, OnApplicationShutdown, OnModuleDestroy } from '@fluojs/core';
-import type {
-  ApplicationLogger,
-  CompiledModule,
-} from '@fluojs/runtime';
+import type { ApplicationLogger, CompiledModule } from '@fluojs/runtime';
 import { APPLICATION_LOGGER, COMPILED_MODULES, RUNTIME_CONTAINER } from '@fluojs/runtime/internal';
 
 import { CronDistributedLockManager } from './distributed-lock-manager.js';
@@ -112,7 +109,12 @@ export class CronLifecycleService
    * @param callback Task body executed on matching cron ticks.
    * @param options Optional hooks, distributed lock overrides, and timezone.
    */
-  addCron(name: string, expression: string, callback: SchedulingTaskCallback, options: DynamicCronTaskOptions = {}): void {
+  addCron(
+    name: string,
+    expression: string,
+    callback: SchedulingTaskCallback,
+    options: DynamicCronTaskOptions = {},
+  ): void {
     assertValidCronExpression(expression);
     assertValidSchedulingTaskName(name);
     const taskName = name;
@@ -144,7 +146,12 @@ export class CronLifecycleService
    * @param callback Task body executed on each interval.
    * @param options Optional hooks and distributed lock overrides.
    */
-  addInterval(name: string, ms: number, callback: SchedulingTaskCallback, options: DynamicIntervalTaskOptions = {}): void {
+  addInterval(
+    name: string,
+    ms: number,
+    callback: SchedulingTaskCallback,
+    options: DynamicIntervalTaskOptions = {},
+  ): void {
     assertValidMs(ms, 'scheduling registry');
     assertValidSchedulingTaskName(name);
     const taskName = name;
@@ -175,7 +182,12 @@ export class CronLifecycleService
    * @param callback Task body executed once after the delay.
    * @param options Optional hooks and distributed lock overrides.
    */
-  addTimeout(name: string, ms: number, callback: SchedulingTaskCallback, options: DynamicTimeoutTaskOptions = {}): void {
+  addTimeout(
+    name: string,
+    ms: number,
+    callback: SchedulingTaskCallback,
+    options: DynamicTimeoutTaskOptions = {},
+  ): void {
     assertValidMs(ms, 'scheduling registry');
     assertValidSchedulingTaskName(name);
     const taskName = name;
@@ -312,7 +324,9 @@ export class CronLifecycleService
     }
 
     if (task.descriptor.kind !== 'cron') {
-      throw new Error(`updateCronExpression() supports only cron tasks. Received ${task.descriptor.kind} task "${name}".`);
+      throw new Error(
+        `updateCronExpression() supports only cron tasks. Received ${task.descriptor.kind} task "${name}".`,
+      );
     }
 
     if (!task.enabled || !this.started) {
@@ -365,7 +379,9 @@ export class CronLifecycleService
     }
 
     if (task.descriptor.kind !== 'interval') {
-      throw new Error(`updateIntervalMs() supports only interval tasks. Received ${task.descriptor.kind} task "${name}".`);
+      throw new Error(
+        `updateIntervalMs() supports only interval tasks. Received ${task.descriptor.kind} task "${name}".`,
+      );
     }
 
     if (!task.enabled || !this.started) {
@@ -442,7 +458,9 @@ export class CronLifecycleService
 
     return createCronPlatformStatusSnapshot({
       activeTicks: this.activeTasks.size,
-      dependencyId: this.options.distributed.enabled ? createRedisDependencyId(this.options.distributed.clientName) : undefined,
+      dependencyId: this.options.distributed.enabled
+        ? createRedisDependencyId(this.options.distributed.clientName)
+        : undefined,
       distributedEnabled: this.options.distributed.enabled,
       enabledTasks,
       lifecycleState: this.lifecycleState,
@@ -686,9 +704,13 @@ export class CronLifecycleService
     }
 
     if (task.descriptor.kind === 'interval') {
-      const timer = createTimerSchedule(ms, () => {
-        void this.handleTaskTick(taskName, token);
-      }, true);
+      const timer = createTimerSchedule(
+        ms,
+        () => {
+          void this.handleTaskTick(taskName, token);
+        },
+        true,
+      );
 
       return {
         stop: () => {
@@ -698,11 +720,15 @@ export class CronLifecycleService
       };
     }
 
-    const timer = createTimerSchedule(ms, () => {
-      void this.handleTaskTick(taskName, token).finally(() => {
-        this.completeTimeoutTask(taskName, token);
-      });
-    }, false);
+    const timer = createTimerSchedule(
+      ms,
+      () => {
+        void this.handleTaskTick(taskName, token).finally(() => {
+          this.completeTimeoutTask(taskName, token);
+        });
+      },
+      false,
+    );
 
     return {
       stop: () => {
@@ -805,7 +831,9 @@ export class CronLifecycleService
   }
 
   private shouldUseDistributedExecution(descriptor: CronTaskInvocationDescriptor): boolean {
-    return this.options.distributed.enabled && descriptor.distributed && this.distributedLocks.resolvedClient !== undefined;
+    return (
+      this.options.distributed.enabled && descriptor.distributed && this.distributedLocks.resolvedClient !== undefined
+    );
   }
 
   private async runDistributedTaskTick(
@@ -854,7 +882,10 @@ export class CronLifecycleService
       );
 
       if (!released && this.lifecycleState === 'stopped') {
-        await this.distributedLocks.releaseOwnedLocks(this.getRunningDistributedLockKeys(), this.getRemainingShutdownTimeoutMs());
+        await this.distributedLocks.releaseOwnedLocks(
+          this.getRunningDistributedLockKeys(),
+          this.getRemainingShutdownTimeoutMs(),
+        );
       }
     }
   }

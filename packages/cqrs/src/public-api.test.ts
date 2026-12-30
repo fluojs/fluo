@@ -65,14 +65,25 @@ describe('@fluojs/cqrs public API surface', () => {
       target: ts.ScriptTarget.ESNext,
     };
     const host = ts.createCompilerHost(options);
-    const resolved = ts.resolveModuleName('@fluojs/cqrs', fixture, options, host, undefined, undefined, ts.ModuleKind.ESNext);
+    const resolved = ts.resolveModuleName(
+      '@fluojs/cqrs',
+      fixture,
+      options,
+      host,
+      undefined,
+      undefined,
+      ts.ModuleKind.ESNext,
+    );
     expect(resolved.resolvedModule?.resolvedFileName).toBe(resolve(packageRoot, 'dist/index.d.ts'));
     const original = host.getSourceFile;
-    host.getSourceFile = (path, languageVersion, onError, shouldCreateNewSourceFile) => path === fixture
-      ? ts.createSourceFile(path, source, languageVersion, true)
-      : original(path, languageVersion, onError, shouldCreateNewSourceFile);
+    host.getSourceFile = (path, languageVersion, onError, shouldCreateNewSourceFile) =>
+      path === fixture
+        ? ts.createSourceFile(path, source, languageVersion, true)
+        : original(path, languageVersion, onError, shouldCreateNewSourceFile);
     const program = ts.createProgram([fixture], options, host);
-    expect(ts.getPreEmitDiagnostics(program).map((d) => ts.flattenDiagnosticMessageText(d.messageText, '\n'))).toEqual([]);
+    expect(ts.getPreEmitDiagnostics(program).map((d) => ts.flattenDiagnosticMessageText(d.messageText, '\n'))).toEqual(
+      [],
+    );
   });
 
   it('does not expose removed legacy error aliases', () => {

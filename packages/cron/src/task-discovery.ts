@@ -159,7 +159,10 @@ export function discoverCronTaskDescriptors(
   return descriptors;
 }
 
-function collectDiscoveryCandidates(container: Container, compiledModules: readonly CompiledModule[]): DiscoveryCandidate[] {
+function collectDiscoveryCandidates(
+  container: Container,
+  compiledModules: readonly CompiledModule[],
+): DiscoveryCandidate[] {
   const candidates: DiscoveryCandidate[] = [];
   const state = container.inspectResolutionState();
   const append = (provider: NormalizedProvider, contributionIndex?: number) => {
@@ -168,13 +171,14 @@ function collectDiscoveryCandidates(container: Container, compiledModules: reado
     }
     const targetType = provider.useClass;
     // Compiled declarations supply labels only; scope and invocation belong to DI.
-    const module = compiledModules.find((compiled) =>
-      compiled.definition.controllers?.includes(targetType)
-      || compiled.definition.providers?.some((declared) =>
-        typeof declared === 'function'
-          ? declared === provider.provide && declared === targetType
-          : declared.provide === provider.provide && 'useClass' in declared && declared.useClass === targetType,
-      ),
+    const module = compiledModules.find(
+      (compiled) =>
+        compiled.definition.controllers?.includes(targetType) ||
+        compiled.definition.providers?.some((declared) =>
+          typeof declared === 'function'
+            ? declared === provider.provide && declared === targetType
+            : declared.provide === provider.provide && 'useClass' in declared && declared.useClass === targetType,
+        ),
     );
     candidates.push({
       contributionIndex,

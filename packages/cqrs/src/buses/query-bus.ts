@@ -2,12 +2,13 @@ import { Inject, InvariantError } from '@fluojs/core';
 import { FrameworkService } from '@fluojs/core/internal';
 import type { Container } from '@fluojs/di';
 import type { OnApplicationBootstrap, OnApplicationShutdown } from '@fluojs/core';
-import type {
-  ApplicationLogger,
-  CompiledModule,
-  RuntimeCleanupRegistration,
-} from '@fluojs/runtime';
-import { APPLICATION_LOGGER, COMPILED_MODULES, RUNTIME_CLEANUP_REGISTRATION, RUNTIME_CONTAINER } from '@fluojs/runtime/internal';
+import type { ApplicationLogger, CompiledModule, RuntimeCleanupRegistration } from '@fluojs/runtime';
+import {
+  APPLICATION_LOGGER,
+  COMPILED_MODULES,
+  RUNTIME_CLEANUP_REGISTRATION,
+  RUNTIME_CONTAINER,
+} from '@fluojs/runtime/internal';
 import { CqrsBusBase, createDuplicateHandlerMessage, isSameHandlerRegistration } from '../discovery.js';
 import { DuplicateQueryHandlerError, QueryHandlerNotFoundException } from '../errors.js';
 import { getQueryHandlerMetadata } from '../metadata.js';
@@ -36,7 +37,10 @@ function isQueryHandler(value: unknown): value is IQueryHandler<IQuery<unknown>,
  */
 @FrameworkService({ id: '@fluojs/cqrs/QueryBusLifecycleService', version: 1 })
 @Inject(RUNTIME_CONTAINER, COMPILED_MODULES, APPLICATION_LOGGER, RUNTIME_CLEANUP_REGISTRATION)
-export class QueryBusLifecycleService extends CqrsBusBase implements QueryBus, OnApplicationBootstrap, OnApplicationShutdown {
+export class QueryBusLifecycleService
+  extends CqrsBusBase
+  implements QueryBus, OnApplicationBootstrap, OnApplicationShutdown
+{
   private descriptors = new Map<QueryType, QueryHandlerDescriptor>();
   private discoveryPromise: Promise<void> | undefined;
   private discovered = false;
@@ -108,7 +112,10 @@ export class QueryBusLifecycleService extends CqrsBusBase implements QueryBus, O
    * @throws {QueryHandlerNotFoundException} When no handler is registered for the query type.
    * @throws {InvariantError} When the resolved provider does not implement `execute(query)`.
    */
-  async execute<TQuery extends IQuery<TResult>, TResult = unknown>(query: TQuery, context?: CqrsDispatchContext): Promise<TResult> {
+  async execute<TQuery extends IQuery<TResult>, TResult = unknown>(
+    query: TQuery,
+    context?: CqrsDispatchContext,
+  ): Promise<TResult> {
     this.assertAcceptingNewWork('execute');
     await this.ensureDiscovered();
 
@@ -125,7 +132,7 @@ export class QueryBusLifecycleService extends CqrsBusBase implements QueryBus, O
       throw new InvariantError(`Query handler ${descriptor.targetType.name} must implement execute(query).`);
     }
 
-    return await instance.execute(query, context) as TResult;
+    return (await instance.execute(query, context)) as TResult;
   }
 
   private assertAcceptingNewWork(operation: 'execute'): void {

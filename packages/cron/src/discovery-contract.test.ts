@@ -25,11 +25,15 @@ describe('effective scheduled registration identity', () => {
       const token = Symbol('job');
       class Loser {
         @Cron('* * * * *', { name: 'loser' })
-        run() { events.push('loser'); }
+        run() {
+          events.push('loser');
+        }
       }
       class Winner {
         @Cron('* * * * *', { name: 'winner' })
-        run() { events.push('winner'); }
+        run() {
+          events.push('winner');
+        }
       }
       class First {}
       defineModule(First, { providers: [{ provide: token, useClass: Loser }] });
@@ -42,7 +46,9 @@ describe('effective scheduled registration identity', () => {
       try {
         const registry = await context.get<SchedulingRegistry>(SCHEDULING_REGISTRY);
         expect(registry.getAll().map((task) => task.name)).toEqual(['winner']);
-        for (const tick of scheduled.ticks) { await tick(); }
+        for (const tick of scheduled.ticks) {
+          await tick();
+        }
         expect(events).toEqual(['winner']);
       } finally {
         await context.close();
@@ -61,13 +67,20 @@ describe('effective scheduled registration identity', () => {
       class Task {
         constructor(private readonly dependency: unknown) {}
         @Cron('* * * * *', { name: 'same-class' })
-        run() { events.push(this.dependency); }
+        run() {
+          events.push(this.dependency);
+        }
       }
       class First {}
       defineModule(First, {
         providers: [
           { provide: firstDependency, useValue: 'loser' },
-          { provide: token, useClass: Task, scope: scope === 'singleton' ? 'request' : 'singleton', inject: [firstDependency] },
+          {
+            provide: token,
+            useClass: Task,
+            scope: scope === 'singleton' ? 'request' : 'singleton',
+            inject: [firstDependency],
+          },
         ],
       });
       class Second {}
@@ -84,7 +97,9 @@ describe('effective scheduled registration identity', () => {
       try {
         const registry = await context.get<SchedulingRegistry>(SCHEDULING_REGISTRY);
         expect(registry.getAll().map((task) => task.name)).toEqual(scope === 'singleton' ? ['same-class'] : []);
-        for (const tick of scheduled.ticks) { await tick(); }
+        for (const tick of scheduled.ticks) {
+          await tick();
+        }
         expect(events).toEqual(scope === 'singleton' ? ['winner'] : []);
       } finally {
         await context.close();
@@ -99,33 +114,60 @@ describe('effective scheduled registration identity', () => {
     const token = Symbol('multi');
     class First {
       @Cron('* * * * *', { name: 'first' })
-      run() { events.push('first'); }
+      run() {
+        events.push('first');
+      }
     }
     class Second {
       @Cron('* * * * *', { name: 'second' })
-      run() { events.push('second'); }
+      run() {
+        events.push('second');
+      }
     }
     @Scope('request')
     class RequestTask {
-      constructor() { constructed.push('request'); }
+      constructor() {
+        constructed.push('request');
+      }
       @Cron('* * * * *', { name: 'request' })
-      run() { events.push('request'); }
+      run() {
+        events.push('request');
+      }
     }
     @Scope('transient')
     class TransientTask {
-      constructor() { constructed.push('transient'); }
+      constructor() {
+        constructed.push('transient');
+      }
       @Cron('* * * * *', { name: 'transient' })
-      run() { events.push('transient'); }
+      run() {
+        events.push('transient');
+      }
     }
     class App {}
     defineModule(App, {
       imports: [CronModule.forRoot({ scheduler: scheduled.scheduler })],
       providers: [
-        { provide: 'alias-target', useFactory: () => { constructed.push('alias'); return {}; }, scope: 'request' },
+        {
+          provide: 'alias-target',
+          useFactory: () => {
+            constructed.push('alias');
+            return {};
+          },
+          scope: 'request',
+        },
         { provide: token, useValue: {}, multi: true },
         { provide: token, useClass: RequestTask, multi: true },
         { provide: token, useClass: First, multi: true },
-        { provide: token, useFactory: () => { constructed.push('factory'); return {}; }, scope: 'request', multi: true },
+        {
+          provide: token,
+          useFactory: () => {
+            constructed.push('factory');
+            return {};
+          },
+          scope: 'request',
+          multi: true,
+        },
         { provide: token, useExisting: 'alias-target', multi: true },
         { provide: token, useClass: TransientTask, multi: true },
         { provide: token, useClass: Second, multi: true },
@@ -136,7 +178,9 @@ describe('effective scheduled registration identity', () => {
     try {
       const registry = await context.get<SchedulingRegistry>(SCHEDULING_REGISTRY);
       expect(registry.getAll().map((task) => task.name)).toEqual(['first', 'second']);
-      for (const tick of scheduled.ticks) { await tick(); }
+      for (const tick of scheduled.ticks) {
+        await tick();
+      }
       expect(events).toEqual(['first', 'second']);
       expect(constructed).toEqual([]);
     } finally {
@@ -151,9 +195,13 @@ describe('effective scheduled registration identity', () => {
     const scheduled = manualScheduler();
     class Tasks {
       @Cron('* * * * *', { name: 'poll.one' })
-      [one]() { events.push('one'); }
+      [one]() {
+        events.push('one');
+      }
       @Cron('* * * * *', { name: 'poll.two' })
-      [two]() { events.push('two'); }
+      [two]() {
+        events.push('two');
+      }
     }
     class App {}
     defineModule(App, { imports: [CronModule.forRoot({ scheduler: scheduled.scheduler })], providers: [Tasks] });
@@ -162,7 +210,9 @@ describe('effective scheduled registration identity', () => {
     try {
       const registry = await context.get<SchedulingRegistry>(SCHEDULING_REGISTRY);
       expect(registry.getAll().map((task) => task.name)).toEqual(['poll.one', 'poll.two']);
-      for (const tick of scheduled.ticks) { await tick(); }
+      for (const tick of scheduled.ticks) {
+        await tick();
+      }
       expect(events).toEqual(['one', 'two']);
     } finally {
       await context.close();

@@ -8,7 +8,9 @@ import type { CronScheduler, SchedulingRegistry } from './types.js';
 
 function deferred() {
   let resolve: () => void = () => {};
-  const promise = new Promise<void>((settle) => { resolve = settle; });
+  const promise = new Promise<void>((settle) => {
+    resolve = settle;
+  });
   return { promise, resolve };
 }
 
@@ -17,14 +19,18 @@ class ExpiringRedis {
 
   async set(key: string, token: string, _mode: 'PX', ttl: number, _existence: 'NX') {
     const current = this.leases.get(key);
-    if (current && current.expires > Date.now()) { return null; }
+    if (current && current.expires > Date.now()) {
+      return null;
+    }
     this.leases.set(key, { token, expires: Date.now() + ttl });
     return 'OK' as const;
   }
 
   async eval(script: string, _keys: number, key: string, token: string, ttl?: string) {
     const current = this.leases.get(key);
-    if (!current || current.token !== token || current.expires <= Date.now()) { return 0; }
+    if (!current || current.token !== token || current.expires <= Date.now()) {
+      return 0;
+    }
     if (script.includes('PEXPIRE')) {
       current.expires = Date.now() + Number(ttl);
       return 1;
@@ -35,7 +41,9 @@ class ExpiringRedis {
 }
 
 describe('lease lifetime through follow-up hooks', () => {
-  afterEach(() => { vi.useRealTimers(); });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
 
   it.each(['onSuccess', 'afterRun'] as const)(
     'distributed tick: pending %s beyond TTL -> competing instance cannot enter',
@@ -67,20 +75,37 @@ describe('lease lifetime through follow-up hooks', () => {
       const body = vi.fn();
       const registry = await first.get<SchedulingRegistry>(SCHEDULING_REGISTRY);
       const competitor = await second.get<SchedulingRegistry>(SCHEDULING_REGISTRY);
-      registry.addCron('shared', '* * * * *', () => { events.push('body'); }, {
-        beforeRun() { events.push('before'); },
-        async onSuccess() {
-          events.push('success');
-          if (hook === 'onSuccess') { entered.resolve(); await finish.promise; }
+      registry.addCron(
+        'shared',
+        '* * * * *',
+        () => {
+          events.push('body');
         },
-        async afterRun() {
-          events.push('after');
-          if (hook === 'afterRun') { entered.resolve(); await finish.promise; }
+        {
+          beforeRun() {
+            events.push('before');
+          },
+          async onSuccess() {
+            events.push('success');
+            if (hook === 'onSuccess') {
+              entered.resolve();
+              await finish.promise;
+            }
+          },
+          async afterRun() {
+            events.push('after');
+            if (hook === 'afterRun') {
+              entered.resolve();
+              await finish.promise;
+            }
+          },
         },
-      });
+      );
       competitor.addCron('shared', '* * * * *', body);
       const [firstTick, secondTick] = ticks;
-      if (!firstTick || !secondTick) { throw new Error('Expected both schedulers'); }
+      if (!firstTick || !secondTick) {
+        throw new Error('Expected both schedulers');
+      }
       const active = firstTick();
 
       try {

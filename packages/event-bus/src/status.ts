@@ -123,7 +123,9 @@ function resolveOperationMode(input: EventBusStatusAdapterInput): 'local-only' |
  * @param input The input.
  * @returns The create event bus platform status snapshot result.
  */
-export function createEventBusPlatformStatusSnapshot(input: EventBusStatusAdapterInput): EventBusPlatformStatusSnapshot {
+export function createEventBusPlatformStatusSnapshot(
+  input: EventBusStatusAdapterInput,
+): EventBusPlatformStatusSnapshot {
   return {
     details: {
       dependencies: input.transportConfigured ? ['transport.external'] : [],

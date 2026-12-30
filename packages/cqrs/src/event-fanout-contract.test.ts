@@ -144,14 +144,7 @@ describe('CQRS event fan-out contracts', () => {
       await eventBus.publishAll([new PipelineEvent(1), new PipelineEvent(2)]);
 
       // Then
-      expect(store.steps).toEqual([
-        'handler:1',
-        'saga:1',
-        'delegated:1',
-        'handler:2',
-        'saga:2',
-        'delegated:2',
-      ]);
+      expect(store.steps).toEqual(['handler:1', 'saga:1', 'delegated:1', 'handler:2', 'saga:2', 'delegated:2']);
     } finally {
       await app.close();
     }
@@ -180,7 +173,9 @@ describe('CQRS event fan-out contracts', () => {
 
       // Then
       expect(error).toBeInstanceOf(InvariantError);
-      expect(error).toEqual(expect.objectContaining({ message: expect.stringContaining('must implement handle(event)') }));
+      expect(error).toEqual(
+        expect.objectContaining({ message: expect.stringContaining('must implement handle(event)') }),
+      );
     } finally {
       await app.close();
     }
@@ -209,7 +204,9 @@ describe('CQRS event fan-out contracts', () => {
 
       // Then
       expect(error).toBeInstanceOf(InvariantError);
-      expect(error).toEqual(expect.objectContaining({ message: expect.stringContaining('must implement handle(event)') }));
+      expect(error).toEqual(
+        expect.objectContaining({ message: expect.stringContaining('must implement handle(event)') }),
+      );
     } finally {
       await app.close();
     }

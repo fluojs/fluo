@@ -30,7 +30,13 @@ describe('CQRS asynchronous ordering contracts', () => {
 
     const stages = ['handler', 'saga', 'delegated'] as const;
     type Stage = (typeof stages)[number];
-    const gates: Record<Stage, { readonly started: ReturnType<typeof createDeferred<void>>; readonly release: ReturnType<typeof createDeferred<void>> }> = {
+    const gates: Record<
+      Stage,
+      {
+        readonly started: ReturnType<typeof createDeferred<void>>;
+        readonly release: ReturnType<typeof createDeferred<void>>;
+      }
+    > = {
       delegated: { started: createDeferred<void>(), release: createDeferred<void>() },
       handler: { started: createDeferred<void>(), release: createDeferred<void>() },
       saga: { started: createDeferred<void>(), release: createDeferred<void>() },
