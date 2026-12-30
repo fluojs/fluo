@@ -14,8 +14,10 @@ export function generateInterceptorFiles(name: string): GeneratedFile[] {
   const resource = toPascalCase(name);
   const pascal = `${resource}Interceptor`;
 
-  return [{
-    content: renderTemplate('interceptor.ts.ejs', { kebab, resource, pascal }),
-    path: `${kebab}.interceptor.ts`,
-  }];
+  return [
+    {
+      content: renderTemplate('interceptor.ts.ejs', { kebab, resource, pascal }),
+      path: `${kebab}.interceptor.ts`,
+    },
+  ];
 }

@@ -27,11 +27,7 @@ import {
 
 const tempDirectories: string[] = [];
 const cliPackageDirectory = dirname(fileURLToPath(import.meta.url));
-const inspectFixtureModulePath = join(
-  dirname(fileURLToPath(import.meta.url)),
-  'fixtures',
-  'inspect-app.module.mjs',
-);
+const inspectFixtureModulePath = join(dirname(fileURLToPath(import.meta.url)), 'fixtures', 'inspect-app.module.mjs');
 const inspectBootstrapFailureFixtureModulePath = join(
   dirname(fileURLToPath(import.meta.url)),
   'fixtures',
@@ -225,39 +221,42 @@ describe('public CLI package API', () => {
     expect(payload.health.status).toBe('healthy');
   });
 
-  it.each(['file', 'stdout'])('keeps injected inspect payload stdout empty and closes once when bootstrap fails (%s)', async (destination) => {
-    const workspaceDirectory = mkdtempSync(join(tmpdir(), 'fluo-cli-public-api-'));
-    tempDirectories.push(workspaceDirectory);
-    const lifecycleLogPath = join(workspaceDirectory, 'close.log');
-    const reportPath = join(workspaceDirectory, 'bootstrap-report.json');
-    const injectedPayloadStdoutBuffer: string[] = [];
-    const stderrBuffer: string[] = [];
-    const lifecycleFixture = await import(pathToFileURL(inspectBootstrapFailureFixtureModulePath).href) as {
-      configureInspectLifecycleLogPath(logPath: string): void;
-      resetInspectLifecycleLogPath(): void;
-    };
-    lifecycleFixture.configureInspectLifecycleLogPath(lifecycleLogPath);
-    let exitCode: number;
+  it.each(['file', 'stdout'])(
+    'keeps injected inspect payload stdout empty and closes once when bootstrap fails (%s)',
+    async (destination) => {
+      const workspaceDirectory = mkdtempSync(join(tmpdir(), 'fluo-cli-public-api-'));
+      tempDirectories.push(workspaceDirectory);
+      const lifecycleLogPath = join(workspaceDirectory, 'close.log');
+      const reportPath = join(workspaceDirectory, 'bootstrap-report.json');
+      const injectedPayloadStdoutBuffer: string[] = [];
+      const stderrBuffer: string[] = [];
+      const lifecycleFixture = (await import(pathToFileURL(inspectBootstrapFailureFixtureModulePath).href)) as {
+        configureInspectLifecycleLogPath(logPath: string): void;
+        resetInspectLifecycleLogPath(): void;
+      };
+      lifecycleFixture.configureInspectLifecycleLogPath(lifecycleLogPath);
+      let exitCode: number;
 
-    try {
-      const args = [inspectBootstrapFailureFixtureModulePath, '--report'];
-      if (destination === 'file') args.push('--output', reportPath);
-      exitCode = await runInspectCommand(args, {
-        cwd: process.cwd(),
-        loadRuntimeInspectionModule,
-        stderr: { write: (message) => stderrBuffer.push(message) },
-        stdout: { write: (message) => injectedPayloadStdoutBuffer.push(message) },
-      });
-    } finally {
-      lifecycleFixture.resetInspectLifecycleLogPath();
-    }
+      try {
+        const args = [inspectBootstrapFailureFixtureModulePath, '--report'];
+        if (destination === 'file') args.push('--output', reportPath);
+        exitCode = await runInspectCommand(args, {
+          cwd: process.cwd(),
+          loadRuntimeInspectionModule,
+          stderr: { write: (message) => stderrBuffer.push(message) },
+          stdout: { write: (message) => injectedPayloadStdoutBuffer.push(message) },
+        });
+      } finally {
+        lifecycleFixture.resetInspectLifecycleLogPath();
+      }
 
-    expect(exitCode).toBe(1);
-    expect(injectedPayloadStdoutBuffer.join('')).toBe('');
-    expect(stderrBuffer.join('')).toContain('inspect bootstrap fixture failed');
-    expect(existsSync(reportPath)).toBe(false);
-    expect(readFileSync(lifecycleLogPath, 'utf8')).toBe('close\n');
-  });
+      expect(exitCode).toBe(1);
+      expect(injectedPayloadStdoutBuffer.join('')).toBe('');
+      expect(stderrBuffer.join('')).toContain('inspect bootstrap fixture failed');
+      expect(existsSync(reportPath)).toBe(false);
+      expect(readFileSync(lifecycleLogPath, 'utf8')).toBe('close\n');
+    },
+  );
 
   it('reports the command-scoped runtime dependency when inspection requires it', async () => {
     const stdoutBuffer: string[] = [];

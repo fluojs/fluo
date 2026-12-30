@@ -9,7 +9,8 @@ export type SupportedShape = {
 };
 
 /** Supported discriminated union fixture. */
-export type SupportedUnion = { readonly kind: 'ready'; readonly value: string }
+export type SupportedUnion =
+  | { readonly kind: 'ready'; readonly value: string }
   | { readonly kind: 'missing'; readonly value: null };
 /** Unknown input must remain untrusted rather than become a concrete decoder. */
 export type UnknownShape = unknown;

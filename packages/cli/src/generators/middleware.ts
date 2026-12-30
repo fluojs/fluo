@@ -14,8 +14,10 @@ export function generateMiddlewareFiles(name: string): GeneratedFile[] {
   const resource = toPascalCase(name);
   const pascal = `${resource}Middleware`;
 
-  return [{
-    content: renderTemplate('middleware.ts.ejs', { kebab, resource, pascal }),
-    path: `${kebab}.middleware.ts`,
-  }];
+  return [
+    {
+      content: renderTemplate('middleware.ts.ejs', { kebab, resource, pascal }),
+      path: `${kebab}.middleware.ts`,
+    },
+  ];
 }

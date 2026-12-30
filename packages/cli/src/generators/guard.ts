@@ -14,8 +14,10 @@ export function generateGuardFiles(name: string): GeneratedFile[] {
   const resource = toPascalCase(name);
   const pascal = `${resource}Guard`;
 
-  return [{
-    content: renderTemplate('guard.ts.ejs', { kebab, resource, pascal }),
-    path: `${kebab}.guard.ts`,
-  }];
+  return [
+    {
+      content: renderTemplate('guard.ts.ejs', { kebab, resource, pascal }),
+      path: `${kebab}.guard.ts`,
+    },
+  ];
 }

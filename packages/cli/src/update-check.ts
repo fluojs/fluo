@@ -109,9 +109,11 @@ function isReadableStream(value: CliReadableStream | undefined): value is CliRea
   }
 
   const candidate = value as Record<string, unknown>;
-  return typeof candidate.on === 'function'
-    && typeof candidate.pause === 'function'
-    && typeof candidate.resume === 'function';
+  return (
+    typeof candidate.on === 'function' &&
+    typeof candidate.pause === 'function' &&
+    typeof candidate.resume === 'function'
+  );
 }
 
 function isWritableStream(value: CliStream | undefined): value is CliStream & Writable {
@@ -120,11 +122,13 @@ function isWritableStream(value: CliStream | undefined): value is CliStream & Wr
   }
 
   const candidate = value as Record<string, unknown>;
-  return typeof candidate.write === 'function'
-    && typeof candidate.on === 'function'
-    && typeof candidate.once === 'function'
-    && typeof candidate.emit === 'function'
-    && typeof candidate.removeListener === 'function';
+  return (
+    typeof candidate.write === 'function' &&
+    typeof candidate.on === 'function' &&
+    typeof candidate.once === 'function' &&
+    typeof candidate.emit === 'function' &&
+    typeof candidate.removeListener === 'function'
+  );
 }
 
 function isTruthyEnvValue(value: string | undefined): boolean {
@@ -278,7 +282,11 @@ function resolveCacheFile(env: NodeJS.ProcessEnv): string {
   return join(cacheRoot, 'fluo', 'cli-update-check.json');
 }
 
-async function readCachedLatestVersion(cacheFile: string, nowMs: number, cacheTtlMs: number): Promise<string | undefined> {
+async function readCachedLatestVersion(
+  cacheFile: string,
+  nowMs: number,
+  cacheTtlMs: number,
+): Promise<string | undefined> {
   try {
     const cache = parseCache(await readFile(cacheFile, 'utf8'));
     if (!cache) {
@@ -456,11 +464,13 @@ function parsePackageManagerFromPackageRoot(packageRoot: string): UpdatePackageM
 }
 
 function resolveUpdatePackageManager(env: NodeJS.ProcessEnv, packageRoot: string): UpdatePackageManager {
-  return parsePackageManagerName(env.FLUO_UPDATE_PACKAGE_MANAGER)
-    ?? parsePackageManagerFromPackageRoot(packageRoot)
-    ?? parsePackageManagerFromUserAgent(env.npm_config_user_agent)
-    ?? parsePackageManagerFromExecPath(env.npm_execpath)
-    ?? 'npm';
+  return (
+    parsePackageManagerName(env.FLUO_UPDATE_PACKAGE_MANAGER) ??
+    parsePackageManagerFromPackageRoot(packageRoot) ??
+    parsePackageManagerFromUserAgent(env.npm_config_user_agent) ??
+    parsePackageManagerFromExecPath(env.npm_execpath) ??
+    'npm'
+  );
 }
 
 function resolveInstallCommand(
@@ -501,7 +511,11 @@ function resolveInstallCommand(
   };
 }
 
-async function defaultPromptConfirm(message: string, defaultValue: boolean, io: { stdin?: CliReadableStream; stdout?: CliStream } = {}): Promise<boolean> {
+async function defaultPromptConfirm(
+  message: string,
+  defaultValue: boolean,
+  io: { stdin?: CliReadableStream; stdout?: CliStream } = {},
+): Promise<boolean> {
   const promptSuffix = defaultValue ? 'Y/n' : 'y/N';
   const readline = createInterface({
     input: isReadableStream(io.stdin) ? io.stdin : process.stdin,
@@ -520,7 +534,10 @@ async function defaultPromptConfirm(message: string, defaultValue: boolean, io: 
   }
 }
 
-async function defaultInstallPackage(installCommand: UpdateInstallCommand, runtime: UpdateCommandRuntime): Promise<number> {
+async function defaultInstallPackage(
+  installCommand: UpdateInstallCommand,
+  runtime: UpdateCommandRuntime,
+): Promise<number> {
   const result = spawnSync(installCommand.command, installCommand.args, {
     env: runtime.env,
     stdio: 'inherit',
@@ -553,14 +570,16 @@ async function defaultRerunCli(argv: string[], runtime: UpdateCommandRuntime): P
 }
 
 function shouldSkipForEnvironment(env: NodeJS.ProcessEnv, ci: boolean | undefined): boolean {
-  return Boolean(ci)
-    || isTruthyEnvValue(env.CI)
-    || isTruthyEnvValue(env.GITHUB_ACTIONS)
-    || isTruthyEnvValue(env.FLUO_NO_UPDATE_CHECK)
-    || isTruthyEnvValue(env.NO_UPDATE_NOTIFIER)
-    || isTruthyEnvValue(env.FLUO_UPDATE_CHECK_REEXEC)
-    || Boolean(env.npm_lifecycle_event)
-    || Boolean(env.npm_lifecycle_script);
+  return (
+    Boolean(ci) ||
+    isTruthyEnvValue(env.CI) ||
+    isTruthyEnvValue(env.GITHUB_ACTIONS) ||
+    isTruthyEnvValue(env.FLUO_NO_UPDATE_CHECK) ||
+    isTruthyEnvValue(env.NO_UPDATE_NOTIFIER) ||
+    isTruthyEnvValue(env.FLUO_UPDATE_CHECK_REEXEC) ||
+    Boolean(env.npm_lifecycle_event) ||
+    Boolean(env.npm_lifecycle_script)
+  );
 }
 
 function shouldRunInteractiveUpdateCheck(options: CliUpdateCheckRuntimeOptions, env: NodeJS.ProcessEnv): boolean {
@@ -568,8 +587,7 @@ function shouldRunInteractiveUpdateCheck(options: CliUpdateCheckRuntimeOptions, 
     return false;
   }
 
-  return Boolean(options.stdin?.isTTY ?? process.stdin.isTTY)
-    && Boolean(options.stdout?.isTTY ?? process.stdout.isTTY);
+  return Boolean(options.stdin?.isTTY ?? process.stdin.isTTY) && Boolean(options.stdout?.isTTY ?? process.stdout.isTTY);
 }
 
 /**
@@ -604,7 +622,10 @@ export function removeUpdateCheckFlags(argv: string[]): { argv: string[]; skipUp
  * @param options The options.
  * @returns The run cli update check result.
  */
-export async function runCliUpdateCheck(argv: string[], options: CliUpdateCheckRuntimeOptions = {}): Promise<CliUpdateCheckResult> {
+export async function runCliUpdateCheck(
+  argv: string[],
+  options: CliUpdateCheckRuntimeOptions = {},
+): Promise<CliUpdateCheckResult> {
   const env = options.env ?? {};
   const stderr = options.stderr ?? process.stderr;
   const stdout = options.stdout ?? process.stdout;
@@ -618,7 +639,7 @@ export async function runCliUpdateCheck(argv: string[], options: CliUpdateCheckR
   const nowMs = now().getTime();
   const cacheFile = options.cacheFile ?? resolveCacheFile(env);
   const cacheTtlMs = options.cacheTtlMs ?? DEFAULT_CACHE_TTL_MS;
-  const currentVersion = options.currentVersion ?? await readOwnPackageVersion();
+  const currentVersion = options.currentVersion ?? (await readOwnPackageVersion());
   const packageRoot = options.packageRoot ?? dirname(fileURLToPath(new URL('../package.json', import.meta.url)));
 
   if (!currentVersion) {
@@ -639,8 +660,13 @@ export async function runCliUpdateCheck(argv: string[], options: CliUpdateCheckR
   }
 
   stderr.write(`A newer ${packageName} version is available: ${currentVersion} -> ${latestVersion}.\n`);
-  const prompt = options.prompt ?? { confirm: (message, defaultValue) => defaultPromptConfirm(message, defaultValue, { stdin: options.stdin, stdout }) };
-  const shouldInstall = await prompt.confirm(`Install ${packageName}@${latestVersion} now and restart this command?`, false);
+  const prompt = options.prompt ?? {
+    confirm: (message, defaultValue) => defaultPromptConfirm(message, defaultValue, { stdin: options.stdin, stdout }),
+  };
+  const shouldInstall = await prompt.confirm(
+    `Install ${packageName}@${latestVersion} now and restart this command?`,
+    false,
+  );
 
   if (!shouldInstall) {
     stderr.write(`Continuing with ${packageName}@${currentVersion}.\n`);
@@ -654,7 +680,9 @@ export async function runCliUpdateCheck(argv: string[], options: CliUpdateCheckR
   const commandRuntime = { env, stderr };
   const installExitCode = await (options.installPackage ?? defaultInstallPackage)(installCommand, commandRuntime);
   if (installExitCode !== 0) {
-    stderr.write(`Update install failed with exit code ${installExitCode}; continuing with ${packageName}@${currentVersion}.\n`);
+    stderr.write(
+      `Update install failed with exit code ${installExitCode}; continuing with ${packageName}@${currentVersion}.\n`,
+    );
     return { action: 'continue' };
   }
 

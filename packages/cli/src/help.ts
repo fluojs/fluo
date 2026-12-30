@@ -36,9 +36,17 @@ export function renderHelpTable<Row>(rows: Row[], columns: HelpTableColumn<Row>[
 
   return [
     border(widths),
-    renderRow(columns.map((column) => column.header), widths),
+    renderRow(
+      columns.map((column) => column.header),
+      widths,
+    ),
     border(widths),
-    ...rows.map((row) => renderRow(columns.map((column) => column.render(row)), widths)),
+    ...rows.map((row) =>
+      renderRow(
+        columns.map((column) => column.render(row)),
+        widths,
+      ),
+    ),
     border(widths),
   ].join('\n');
 }

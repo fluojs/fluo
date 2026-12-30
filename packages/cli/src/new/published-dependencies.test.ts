@@ -36,13 +36,15 @@ describe('published starter dependency ranges', () => {
     expect(manifest).not.toHaveProperty('resolutions');
     for (const section of ['dependencies', 'devDependencies'] as const) {
       const internalNames = profile.dependencies[section].filter((name) => name.startsWith('@fluojs/'));
-      expect(Object.keys(manifest[section]).filter((name) => name.startsWith('@fluojs/')).sort())
-        .toEqual([...internalNames].sort());
+      expect(
+        Object.keys(manifest[section])
+          .filter((name) => name.startsWith('@fluojs/'))
+          .sort(),
+      ).toEqual([...internalNames].sort());
       for (const name of internalNames) {
-        const releaseManifest = JSON.parse(readFileSync(
-          new URL(`../../../${name.slice('@fluojs/'.length)}/package.json`, import.meta.url),
-          'utf8',
-        ));
+        const releaseManifest = JSON.parse(
+          readFileSync(new URL(`../../../${name.slice('@fluojs/'.length)}/package.json`, import.meta.url), 'utf8'),
+        );
         expect(manifest[section][name], `${profile.id} ${section}.${name}`).toBe(`^${releaseManifest.version}`);
       }
     }

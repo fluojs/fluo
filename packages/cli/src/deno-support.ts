@@ -13,8 +13,10 @@ export const RETIRED_DENO_PLATFORM_PACKAGE = '@fluojs/platform-deno';
  * @returns Diagnostic containing the migration URL.
  */
 export function denoSupportEndedMessage(surface: string): string {
-  return `Deno support has ended: ${surface}. `
-    + 'Deno starters and Deno dev/build/start lifecycle routing were removed from the fluo CLI '
-    + 'and Deno requests never fall back to another runtime. '
-    + `Migrate existing Deno projects to Node.js, Bun, or Cloudflare Workers: ${DENO_MIGRATION_URL}`;
+  return (
+    `Deno support has ended: ${surface}. ` +
+    'Deno starters and Deno dev/build/start lifecycle routing were removed from the fluo CLI ' +
+    'and Deno requests never fall back to another runtime. ' +
+    `Migrate existing Deno projects to Node.js, Bun, or Cloudflare Workers: ${DENO_MIGRATION_URL}`
+  );
 }

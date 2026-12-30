@@ -17,7 +17,14 @@ function writeFileIfChanged(filePath: string, content: string): boolean {
 }
 
 /** Describes how one generated artifact would interact with the workspace. */
-export type GeneratePlanAction = 'create' | 'module-create' | 'module-unchanged' | 'module-update' | 'overwrite' | 'skip' | 'unchanged';
+export type GeneratePlanAction =
+  | 'create'
+  | 'module-create'
+  | 'module-unchanged'
+  | 'module-update'
+  | 'overwrite'
+  | 'skip'
+  | 'unchanged';
 
 /** One path-level action reported by generate dry-run previews and structured results. */
 export type GeneratePlanEntry = {
@@ -64,9 +71,14 @@ function createGeneratorOptions(
 ): GenerateOptions {
   return {
     ...options,
-    e2eRootModuleImport: options.e2eRootModuleImport ?? (kind === 'e2e' ? resolveE2eRootModuleImport(domainDirectory, resolvedBase) : undefined),
-    hasRepo: options.hasRepo ?? (kind === 'service' ? existsSync(join(domainDirectory, `${kebab}.repo.ts`)) : undefined),
-    hasService: options.hasService ?? (kind === 'controller' ? existsSync(join(domainDirectory, `${kebab}.service.ts`)) : undefined),
+    e2eRootModuleImport:
+      options.e2eRootModuleImport ??
+      (kind === 'e2e' ? resolveE2eRootModuleImport(domainDirectory, resolvedBase) : undefined),
+    hasRepo:
+      options.hasRepo ?? (kind === 'service' ? existsSync(join(domainDirectory, `${kebab}.repo.ts`)) : undefined),
+    hasService:
+      options.hasService ??
+      (kind === 'controller' ? existsSync(join(domainDirectory, `${kebab}.service.ts`)) : undefined),
   };
 }
 
@@ -79,7 +91,12 @@ function resolveE2eRootModuleImport(domainDirectory: string, resolvedBase: strin
   return toImportSpecifier(relative(domainDirectory, join(resolvedBase, 'app')));
 }
 
-function resolveDomainDirectory(kind: GeneratorKind, resolvedBase: string, kebab: string, options: GenerateOptions): string {
+function resolveDomainDirectory(
+  kind: GeneratorKind,
+  resolvedBase: string,
+  kebab: string,
+  options: GenerateOptions,
+): string {
   if (kind === 'e2e') {
     return basename(resolvedBase) === 'src' ? join(dirname(resolvedBase), 'test') : join(resolvedBase, 'test');
   }
@@ -131,7 +148,12 @@ function readOrCreateModuleSource(modulePath: string, name: string): string {
   return moduleFile.content;
 }
 
-function buildUpdatedModuleSource(moduleSource: string, arrayKey: ModuleArrayKey, className: string, importPath: string): string {
+function buildUpdatedModuleSource(
+  moduleSource: string,
+  arrayKey: ModuleArrayKey,
+  className: string,
+  importPath: string,
+): string {
   let source = moduleSource;
   source = ensureModuleImport(source, className, importPath);
   source = registerInModule(source, arrayKey, className);
@@ -200,7 +222,12 @@ export type GenerateResult = {
  * @returns Structured file and wiring metadata for the completed generation run.
  * @throws {Error} When the resource name is invalid, the generator kind is unknown, or the target module source cannot be updated safely.
  */
-export function runGenerateCommand(kind: GeneratorKind, name: string, baseDirectory: string, options: GenerateOptions = {}): GenerateResult {
+export function runGenerateCommand(
+  kind: GeneratorKind,
+  name: string,
+  baseDirectory: string,
+  options: GenerateOptions = {},
+): GenerateResult {
   const normalizedName = name.trim();
   const kebab = assertValidResourceName(normalizedName);
   const generator = findGeneratorDefinition(kind);
@@ -212,7 +239,13 @@ export function runGenerateCommand(kind: GeneratorKind, name: string, baseDirect
   const moduleRegistration = 'moduleRegistration' in generator ? generator.moduleRegistration : undefined;
 
   const moduleUpdate = moduleRegistration
-    ? prepareModuleUpdate(domainDirectory, normalizedName, kind, moduleRegistration.classSuffix, moduleRegistration.arrayKey)
+    ? prepareModuleUpdate(
+        domainDirectory,
+        normalizedName,
+        kind,
+        moduleRegistration.classSuffix,
+        moduleRegistration.arrayKey,
+      )
     : undefined;
 
   const plannedFiles = files.map((file) => planFileWrite(join(domainDirectory, file.path), file.content, options));
@@ -231,15 +264,17 @@ export function runGenerateCommand(kind: GeneratorKind, name: string, baseDirect
 
   mkdirSync(domainDirectory, { recursive: true });
 
-  const writtenPaths = files.map((file) => {
-    const filePath = join(domainDirectory, file.path);
+  const writtenPaths = files
+    .map((file) => {
+      const filePath = join(domainDirectory, file.path);
 
-    if (!options.force && existsSync(filePath)) {
-      return null;
-    }
+      if (!options.force && existsSync(filePath)) {
+        return null;
+      }
 
-    return writeFileIfChanged(filePath, file.content) ? filePath : null;
-  }).filter((filePath): filePath is string => filePath !== null);
+      return writeFileIfChanged(filePath, file.content) ? filePath : null;
+    })
+    .filter((filePath): filePath is string => filePath !== null);
 
   let moduleRegistered = false;
   let resolvedModulePath: string | undefined;

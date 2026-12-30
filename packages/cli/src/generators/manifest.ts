@@ -43,10 +43,25 @@ export type GeneratorCollection = {
 
 /** Option metadata shared by generate-command parsing, help output, docs, and tests. */
 export const generatorOptionSchemas = [
-  { aliases: ['-o'], description: 'Write generated files under a specific source directory.', name: '--target-directory <path>', value: 'path' },
+  {
+    aliases: ['-o'],
+    description: 'Write generated files under a specific source directory.',
+    name: '--target-directory <path>',
+    value: 'path',
+  },
   { aliases: ['-f'], description: 'Overwrite files that already exist.', name: '--force', value: 'boolean' },
-  { aliases: [], description: 'Preview planned writes, skips, and module wiring without touching files.', name: '--dry-run', value: 'boolean' },
-  { aliases: [], description: 'Emit a generator-specific slice test for module or resource schematics.', name: '--with-slice-test', value: 'boolean' },
+  {
+    aliases: [],
+    description: 'Preview planned writes, skips, and module wiring without touching files.',
+    name: '--dry-run',
+    value: 'boolean',
+  },
+  {
+    aliases: [],
+    description: 'Emit a generator-specific slice test for module or resource schematics.',
+    name: '--with-slice-test',
+    value: 'boolean',
+  },
   { aliases: ['-h'], description: 'Show help for the generate command.', name: '--help', value: 'boolean' },
 ] as const satisfies readonly GeneratorOptionSchema[];
 
@@ -66,7 +81,8 @@ const builtInGeneratorDefinitions = [
     description: 'Generate an app-level e2e-style test with Test.createApp({ rootModule }).',
     factory: (name, options) => generateE2eFiles(name, options),
     kind: 'e2e',
-    nextStepHint: "Run 'pnpm test:e2e' after wiring the route into AppModule, or update the generated path expectation first.",
+    nextStepHint:
+      "Run 'pnpm test:e2e' after wiring the route into AppModule, or update the generated path expectation first.",
     schematic: 'e2e',
     wiringBehavior: 'files-only',
   },
@@ -122,7 +138,8 @@ const builtInGeneratorDefinitions = [
   },
   {
     aliases: ['req'],
-    description: 'Generate a request DTO for route-level data binding and validation (files only — wire it into a controller manually).',
+    description:
+      'Generate a request DTO for route-level data binding and validation (files only — wire it into a controller manually).',
     factory: (name) => generateRequestDtoFiles(name),
     kind: 'request-dto',
     nextStepHint: 'Import the DTO in a controller and add it as a parameter with @FromBody or @FromQuery.',
@@ -131,7 +148,8 @@ const builtInGeneratorDefinitions = [
   },
   {
     aliases: ['resrc'],
-    description: 'Generate a full resource slice with module, controller, service, repository, DTO stubs, and optional --with-slice-test.',
+    description:
+      'Generate a full resource slice with module, controller, service, repository, DTO stubs, and optional --with-slice-test.',
     factory: (name, options) => generateResourceFiles(name, options),
     kind: 'resource',
     nextStepHint: "Run 'pnpm typecheck' and wire the resource module into a parent module when ready.",
@@ -140,7 +158,8 @@ const builtInGeneratorDefinitions = [
   },
   {
     aliases: ['res'],
-    description: 'Generate a response DTO for typed response payloads (files only — use it as a controller return type).',
+    description:
+      'Generate a response DTO for typed response payloads (files only — use it as a controller return type).',
     factory: (name) => generateResponseDtoFiles(name),
     kind: 'response-dto',
     nextStepHint: 'Import the DTO in a controller and use it as the return type for route handlers.',
@@ -221,7 +240,9 @@ export function listGeneratorCollections(): readonly GeneratorCollection[] {
  * @param collectionId Collection identifier to read, defaulting to the built-in collection.
  * @returns Generator definitions owned by the requested collection.
  */
-export function listGeneratorDefinitions(collectionId: string = builtInGeneratorCollection.id): readonly GeneratorDefinition[] {
+export function listGeneratorDefinitions(
+  collectionId: string = builtInGeneratorCollection.id,
+): readonly GeneratorDefinition[] {
   const collection = generatorCollections.find((entry) => entry.id === collectionId);
   if (!collection) {
     throw new Error(`Unknown generator collection: ${collectionId}`);

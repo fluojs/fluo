@@ -19,22 +19,26 @@ const NEW_OPTION_HELP: CommandOptionHelpEntry[] = [
   },
   {
     aliases: [],
-    description: 'Select the scaffold shape explicitly (application for HTTP, microservice for the transport-driven starter path, mixed for the API + microservice starter).',
+    description:
+      'Select the scaffold shape explicitly (application for HTTP, microservice for the transport-driven starter path, mixed for the API + microservice starter).',
     option: '--shape <application|microservice|mixed>',
   },
   {
     aliases: [],
-    description: 'Select the transport path explicitly (http for applications, tcp for the runnable microservice starter, plus shipped microservice starter transports).',
+    description:
+      'Select the transport path explicitly (http for applications, tcp for the runnable microservice starter, plus shipped microservice starter transports).',
     option: '--transport <http|tcp|redis-streams|nats|kafka|rabbitmq|mqtt|grpc>',
   },
   {
     aliases: [],
-    description: 'Select the runtime explicitly (node, bun, or cloudflare-workers for application starters; node for microservice and mixed starters).',
+    description:
+      'Select the runtime explicitly (node, bun, or cloudflare-workers for application starters; node for microservice and mixed starters).',
     option: '--runtime <node|bun|cloudflare-workers>',
   },
   {
     aliases: [],
-    description: 'Select the platform adapter explicitly (fastify, express, or nodejs on node; bun/cloudflare-workers on their native runtimes; none for microservices).',
+    description:
+      'Select the platform adapter explicitly (fastify, express, or nodejs on node; bun/cloudflare-workers on their native runtimes; none for microservices).',
     option: '--platform <fastify|express|nodejs|bun|cloudflare-workers|none>',
   },
   {
@@ -84,7 +88,8 @@ const NEW_OPTION_HELP: CommandOptionHelpEntry[] = [
   },
   {
     aliases: [],
-    description: 'Preview the resolved scaffold plan without writing files, installing dependencies, or initializing git.',
+    description:
+      'Preview the resolved scaffold plan without writing files, installing dependencies, or initializing git.',
     option: '--dry-run',
   },
   {
@@ -97,7 +102,8 @@ const NEW_OPTION_HELP: CommandOptionHelpEntry[] = [
 const INSPECT_OPTION_HELP: CommandOptionHelpEntry[] = [
   {
     aliases: [],
-    description: 'Emit the runtime platform snapshot/diagnostics payload as JSON (default when no output mode is selected).',
+    description:
+      'Emit the runtime platform snapshot/diagnostics payload as JSON (default when no output mode is selected).',
     option: '--json',
   },
   {
