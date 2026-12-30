@@ -117,7 +117,16 @@ const search: HealthIndicator = {
 export class AppModule {}
 ```
 
-After successful bootstrap and platform readiness, the initial `/health` returns `503`, `status: 'error'`, and `contributors.down: ['search']`, while `/ready` returns `200` and `{ status: 'ready' }`. If the application sets `acceptingTraffic = false`, `/ready` returns `503` and `{ status: 'unavailable' }`. A configuration omitting `search.readiness` returns `503` on `/ready` for the search failure alone. Configure deployment probes to consume these HTTP results before expecting removal from rotation.
+After successful bootstrap, with platform health `healthy` and platform readiness `ready`, the same module produces these results. The `/health` column shows selected fields from the aggregated report; the `/ready` column shows the entire response body.
+
+| Application state or configuration | `GET /health` | `GET /ready` |
+| --- | --- | --- |
+| Initial: `searchAvailable = false`, `acceptingTraffic = true` | `503`; `status: 'error'`, `contributors.down: ['search']` | `200`; `{ status: 'ready' }` |
+| Search recovers: `searchAvailable = true`, `acceptingTraffic = true` | `200`; `status: 'ok'` | `200`; `{ status: 'ready' }` |
+| Pause traffic after recovery: `searchAvailable = true`, `acceptingTraffic = false` | `200`; `status: 'ok'` | `503`; `{ status: 'unavailable' }` |
+| Initial state, but omit `readiness: false` from the `search` indicator | `503`; `status: 'error'`, `contributors.down: ['search']` | `503`; `{ status: 'unavailable' }` |
+
+Opting out of readiness does not hide a failed indicator from `/health`, and returning `false` from the custom readiness check does not change `/health`. Point the deployment's traffic-admission probe at `/ready` to use that decision for rotation.
 
 ## Startup, request, shutdown order, and resource owners
 
