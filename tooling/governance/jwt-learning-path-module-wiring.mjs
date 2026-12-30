@@ -20,9 +20,7 @@ const workspacePublicSources = join(repoRoot, 'packages', '*', 'src', 'index.ts'
 const workspaceSourceFileCache = new Map();
 
 function fail(relativePath, message) {
-  throw new Error(
-    `JWT learning-path module wiring check failed: ${relativePath} ${message}.`,
-  );
+  throw new Error(`JWT learning-path module wiring check failed: ${relativePath} ${message}.`);
 }
 
 function extractLearningFiles(relativePath, markdown) {
@@ -70,11 +68,7 @@ function enforceExplicitModuleWiring(relativePath, files) {
   const serviceSource = files.get('src/auth/auth.service.ts');
   const moduleSource = files.get('src/auth/auth.module.ts');
 
-  if (
-    persistenceSource === undefined
-    || serviceSource === undefined
-    || moduleSource === undefined
-  ) {
+  if (persistenceSource === undefined || serviceSource === undefined || moduleSource === undefined) {
     fail(relativePath, 'must include every JWT learning-path source block before checking DI wiring');
   }
 
@@ -124,9 +118,7 @@ function collectDiagnostics(files) {
     target: ts.ScriptTarget.ES2022,
     types: ['node'],
   };
-  const virtualFiles = new Map(
-    [...files].map(([filePath, sourceText]) => [join(virtualRoot, filePath), sourceText]),
-  );
+  const virtualFiles = new Map([...files].map(([filePath, sourceText]) => [join(virtualRoot, filePath), sourceText]));
   const virtualDirectories = new Set(
     [...virtualFiles.keys()].flatMap((fileName) => [
       dirname(fileName),
@@ -156,30 +148,16 @@ function collectDiagnostics(files) {
     const cachedSourceFile = workspaceSourceFileCache.get(cacheKey);
 
     if (cachedSourceFile !== undefined && !shouldCreateNewSourceFile) {
-      return ts.createSourceFile(
-        fileName,
-        cachedSourceFile.text,
-        languageVersion,
-        true,
-        cachedSourceFile.scriptKind,
-      );
+      return ts.createSourceFile(fileName, cachedSourceFile.text, languageVersion, true, cachedSourceFile.scriptKind);
     }
 
-    const sourceFile = defaultGetSourceFile(
-      fileName,
-      languageVersion,
-      onError,
-      shouldCreateNewSourceFile,
-    );
+    const sourceFile = defaultGetSourceFile(fileName, languageVersion, onError, shouldCreateNewSourceFile);
 
     if (sourceFile !== undefined) {
-      workspaceSourceFileCache.set(cacheKey, ts.createSourceFile(
-        fileName,
-        sourceFile.text,
-        languageVersion,
-        true,
-        sourceFile.scriptKind,
-      ));
+      workspaceSourceFileCache.set(
+        cacheKey,
+        ts.createSourceFile(fileName, sourceFile.text, languageVersion, true, sourceFile.scriptKind),
+      );
     }
 
     return sourceFile;
@@ -187,7 +165,8 @@ function collectDiagnostics(files) {
 
   const program = ts.createProgram([...virtualFiles.keys()], compilerOptions, host);
 
-  return ts.getPreEmitDiagnostics(program)
+  return ts
+    .getPreEmitDiagnostics(program)
     .filter((diagnostic) => diagnostic.category === ts.DiagnosticCategory.Error)
     .filter((diagnostic) => diagnostic.file === undefined || isVirtualFile(diagnostic.file.fileName))
     .map((diagnostic) => {
@@ -221,10 +200,7 @@ export async function enforceJwtLearningPathModuleWiring(
   const diagnostics = collectDiagnostics(files);
 
   if (diagnostics.length > 0) {
-    fail(
-      relativePath,
-      `must typecheck as the complete virtual JWT learning path:\n${diagnostics.join('\n')}`,
-    );
+    fail(relativePath, `must typecheck as the complete virtual JWT learning path:\n${diagnostics.join('\n')}`);
   }
 
   await probeJwtLearningPathRuntimeGraph(relativePath, files, runtime);

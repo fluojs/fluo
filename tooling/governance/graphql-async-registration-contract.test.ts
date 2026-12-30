@@ -6,9 +6,17 @@ import { enforceGraphqlAsyncRegistrationContract } from './graphql-async-registr
 const localizedAsyncRegistrationSections = [
   ['packages/graphql/README.md', '# Public API', 'synchronous-only registration'],
   ['packages/graphql/README.ko.md', '# 공개 API', '동기 전용 등록'],
-  ['docs/getting-started/migrate-from-nestjs.md', '## GraphQL async registration migration', 'synchronous-only registration'],
+  [
+    'docs/getting-started/migrate-from-nestjs.md',
+    '## GraphQL async registration migration',
+    'synchronous-only registration',
+  ],
   ['docs/getting-started/migrate-from-nestjs.ko.md', '## GraphQL 비동기 등록 마이그레이션', '동기 전용 등록'],
-  ['docs/guides/graphql-registration.md', '### Resolving Module Options Asynchronously', 'synchronous-only registration'],
+  [
+    'docs/guides/graphql-registration.md',
+    '### Resolving Module Options Asynchronously',
+    'synchronous-only registration',
+  ],
   ['docs/guides/graphql-registration.ko.md', '### 비동기 Module Option 해석', '동기 전용 등록'],
   ['docs/reference/package-surface.md', '## GraphQL async module registration', 'synchronous-only registration'],
   ['docs/reference/package-surface.ko.md', '## GraphQL 비동기 module 등록', '동기 전용 등록'],
@@ -62,9 +70,7 @@ describe('GraphQL async registration contract', () => {
         ? read(relativePath).replace('GraphqlModule.forRootAsync', 'GraphqlModule.forRootDeferred')
         : read(relativePath);
 
-    expect(() => enforceGraphqlAsyncRegistrationContract(readWithoutEntryPoint)).toThrow(
-      'docs/CONTEXT.md',
-    );
+    expect(() => enforceGraphqlAsyncRegistrationContract(readWithoutEntryPoint)).toThrow('docs/CONTEXT.md');
   });
 
   it.each(localizedAsyncRegistrationSections)(
@@ -72,10 +78,7 @@ describe('GraphQL async registration contract', () => {
     (documentationPath, sectionHeading, contradiction) => {
       const readWithContradictoryClaim = (relativePath: string): string =>
         relativePath === documentationPath
-          ? read(relativePath).replace(
-            sectionHeading,
-            `${sectionHeading}\n\n${contradiction}`,
-          )
+          ? read(relativePath).replace(sectionHeading, `${sectionHeading}\n\n${contradiction}`)
           : read(relativePath);
 
       expect(() => enforceGraphqlAsyncRegistrationContract(readWithContradictoryClaim)).toThrow(

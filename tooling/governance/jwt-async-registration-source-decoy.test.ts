@@ -14,7 +14,7 @@ function read(relativePath: string): string {
 }
 
 function withSource(relativePath: string, transform: (source: string) => string): (path: string) => string {
-  return (path) => path === relativePath ? transform(read(path)) : read(path);
+  return (path) => (path === relativePath ? transform(read(path)) : read(path));
 }
 
 describe('JWT async registration source guard decoys', () => {
@@ -28,20 +28,22 @@ describe('JWT async registration source guard decoys', () => {
 
   it('rejects ConfigModule metadata drift hidden behind a decoy metadata call', () => {
     // Given
-    const readWithMetadataDecoy = withSource(configModulePath, (source) => source
-      .replace('global: loadOptions.global ?? true,', 'global: false,')
-      .replace(
-        'defineModuleMetadata(ConfigModuleImpl, {',
-        [
-          'defineModuleMetadata(ConfigModule, {',
-          '      exports: [ConfigService],',
-          '      global: loadOptions.global ?? true,',
-          '      providers,',
-          '    });',
-          '',
-          '    defineModuleMetadata(ConfigModuleImpl, {',
-        ].join('\n'),
-      ));
+    const readWithMetadataDecoy = withSource(configModulePath, (source) =>
+      source
+        .replace('global: loadOptions.global ?? true,', 'global: false,')
+        .replace(
+          'defineModuleMetadata(ConfigModuleImpl, {',
+          [
+            'defineModuleMetadata(ConfigModule, {',
+            '      exports: [ConfigService],',
+            '      global: loadOptions.global ?? true,',
+            '      providers,',
+            '    });',
+            '',
+            '    defineModuleMetadata(ConfigModuleImpl, {',
+          ].join('\n'),
+        ),
+    );
 
     // When
     const runGovernanceGuard = () => enforceJwtAsyncRegistrationSourceContract(readWithMetadataDecoy);
@@ -52,10 +54,12 @@ describe('JWT async registration source guard decoys', () => {
 
   it('rejects a trailing same-target ConfigModule metadata overwrite', () => {
     // Given
-    const readWithTrailingMetadataOverwrite = withSource(configModulePath, (source) => source.replace(
-      '    return ConfigModuleImpl;',
-      '    defineModuleMetadata(ConfigModuleImpl, { global: false });\n\n    return ConfigModuleImpl;',
-    ));
+    const readWithTrailingMetadataOverwrite = withSource(configModulePath, (source) =>
+      source.replace(
+        '    return ConfigModuleImpl;',
+        '    defineModuleMetadata(ConfigModuleImpl, { global: false });\n\n    return ConfigModuleImpl;',
+      ),
+    );
 
     // When
     const runGovernanceGuard = () => enforceJwtAsyncRegistrationSourceContract(readWithTrailingMetadataOverwrite);
@@ -86,10 +90,9 @@ describe('JWT async registration source guard decoys', () => {
     ['hardcodes final metadata global', 'global: false,'],
   ] as const)('%s instead of propagating the createModule parameter', (_name, replacement) => {
     // Given
-    const readWithBrokenFinalMetadata = withSource(jwtModulePath, (source) => source.replace(
-      '      global,\n',
-      replacement === '' ? '' : `      ${replacement}\n`,
-    ));
+    const readWithBrokenFinalMetadata = withSource(jwtModulePath, (source) =>
+      source.replace('      global,\n', replacement === '' ? '' : `      ${replacement}\n`),
+    );
 
     // When
     const runGovernanceGuard = () => enforceJwtAsyncRegistrationSourceContract(readWithBrokenFinalMetadata);
@@ -100,10 +103,12 @@ describe('JWT async registration source guard decoys', () => {
 
   it('rejects a trailing same-target JwtRuntimeModule metadata overwrite', () => {
     // Given
-    const readWithTrailingMetadataOverwrite = withSource(jwtModulePath, (source) => source.replace(
-      '    return JwtRuntimeModule;',
-      '    defineModuleMetadata(JwtRuntimeModule, { global: false });\n\n    return JwtRuntimeModule;',
-    ));
+    const readWithTrailingMetadataOverwrite = withSource(jwtModulePath, (source) =>
+      source.replace(
+        '    return JwtRuntimeModule;',
+        '    defineModuleMetadata(JwtRuntimeModule, { global: false });\n\n    return JwtRuntimeModule;',
+      ),
+    );
 
     // When
     const runGovernanceGuard = () => enforceJwtAsyncRegistrationSourceContract(readWithTrailingMetadataOverwrite);

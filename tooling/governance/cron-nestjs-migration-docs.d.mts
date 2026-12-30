@@ -9,6 +9,4 @@ export const cronNestjsMigrationOverlapProseClauses: Readonly<
   Record<'en' | 'ko', readonly CronNestjsMigrationOverlapProseClause[]>
 >;
 
-export function enforceCronNestjsMigrationDocs(
-  readText?: (relativePath: string) => string,
-): void;
+export function enforceCronNestjsMigrationDocs(readText?: (relativePath: string) => string): void;

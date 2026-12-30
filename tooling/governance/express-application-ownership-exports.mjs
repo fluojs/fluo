@@ -9,9 +9,7 @@ function relativeModulePath(containingPath, moduleSpecifier) {
     return undefined;
   }
   const resolved = path.normalize(path.join(path.dirname(containingPath), moduleSpecifier));
-  return /\.(?:c|m)?js$/u.test(resolved)
-    ? resolved.replace(/\.(?:c|m)?js$/u, '.ts')
-    : `${resolved}.ts`;
+  return /\.(?:c|m)?js$/u.test(resolved) ? resolved.replace(/\.(?:c|m)?js$/u, '.ts') : `${resolved}.ts`;
 }
 
 function collectModule(sourceFile, sourcePath) {
@@ -48,9 +46,12 @@ function collectModule(sourceFile, sourcePath) {
         : undefined;
     for (const element of statement.exportClause.elements) {
       const localName = element.propertyName?.text ?? element.name.text;
-      exports.set(element.name.text, reexportPath
-        ? { name: localName, sourcePath: reexportPath }
-        : imports.get(localName) ?? { name: localName, sourcePath });
+      exports.set(
+        element.name.text,
+        reexportPath
+          ? { name: localName, sourcePath: reexportPath }
+          : (imports.get(localName) ?? { name: localName, sourcePath }),
+      );
     }
   }
   return { declarations, exports, imports, sourcePath };
@@ -100,15 +101,17 @@ export function findExportedApplicationOptions({ content, readText, sourcePath }
     if (declaration.members.some((member) => containsApplication(module, member, visiting))) {
       return true;
     }
-    return declaration.heritageClauses?.some((clause) =>
-      clause.types.some((type) => {
-        const name = ts.isIdentifier(type.expression) ? type.expression.text : undefined;
-        return (
-          (name !== undefined && referenceContainsApplication(module, name, visiting)) ||
-          containsApplication(module, type, visiting)
-        );
-      }),
-    ) ?? false;
+    return (
+      declaration.heritageClauses?.some((clause) =>
+        clause.types.some((type) => {
+          const name = ts.isIdentifier(type.expression) ? type.expression.text : undefined;
+          return (
+            (name !== undefined && referenceContainsApplication(module, name, visiting)) ||
+            containsApplication(module, type, visiting)
+          );
+        }),
+      ) ?? false
+    );
   }
 
   function referenceContainsApplication(module, name, visiting) {

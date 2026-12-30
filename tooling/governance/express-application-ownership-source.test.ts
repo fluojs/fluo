@@ -95,13 +95,15 @@ describe('Express application ownership source contract', () => {
 
   it('rejects a statically named computed public use surface', () => {
     const readFixture = withAdapterSource((source) =>
-      source.replace(
-        'export class ExpressHttpApplicationAdapter',
-        "const methodName = 'use';\n\nexport class ExpressHttpApplicationAdapter",
-      ).replace(
-        '  getServer(): ExpressServer {',
-        '  [methodName] = (_middleware: ExpressNativeMiddleware): void => {};\n\n  getServer(): ExpressServer {',
-      ),
+      source
+        .replace(
+          'export class ExpressHttpApplicationAdapter',
+          "const methodName = 'use';\n\nexport class ExpressHttpApplicationAdapter",
+        )
+        .replace(
+          '  getServer(): ExpressServer {',
+          '  [methodName] = (_middleware: ExpressNativeMiddleware): void => {};\n\n  getServer(): ExpressServer {',
+        ),
     );
 
     expect(() => enforceExpressApplicationOwnershipDocs(readFixture)).toThrow(
@@ -119,17 +121,17 @@ describe('Express application ownership source contract', () => {
         .replace('    this.app = express();', '    this.app = sharedExpressApplication; // this.app = express();'),
     );
 
-    expect(() => enforceExpressApplicationOwnershipDocs(readFixture)).toThrow(
-      /construct its own Express application/,
-    );
+    expect(() => enforceExpressApplicationOwnershipDocs(readFixture)).toThrow(/construct its own Express application/);
   });
 
   it('rejects marker comments that hide missing mounts', () => {
     const readFixture = withAdapterSource((source) =>
-      source.replace(
-        '    for (const middleware of nativeMiddleware) {\n      this.app.use(middleware);\n    }',
-        '    // for (const middleware of nativeMiddleware)\n    // this.app.use(middleware);',
-      ).replace('    this.app.use(this.router);', '    // this.app.use(this.router);'),
+      source
+        .replace(
+          '    for (const middleware of nativeMiddleware) {\n      this.app.use(middleware);\n    }',
+          '    // for (const middleware of nativeMiddleware)\n    // this.app.use(middleware);',
+        )
+        .replace('    this.app.use(this.router);', '    // this.app.use(this.router);'),
     );
 
     expect(() => enforceExpressApplicationOwnershipDocs(readFixture)).toThrow(
@@ -178,10 +180,12 @@ describe('Express application ownership source contract', () => {
 
   it('rejects native middleware mounted after router setup', () => {
     const readFixture = withAdapterSource((source) =>
-      source.replace(
-        '    for (const middleware of nativeMiddleware) {\n      this.app.use(middleware);\n    }',
-        '    // for (const middleware of nativeMiddleware)\n    // this.app.use(middleware);\n    // this.app.use(this.router);\n    this.app[\'use\'](this.router);\n    for (const middleware of nativeMiddleware) {\n      this.app[\'use\'](middleware);\n    }',
-      ).replace('    this.app.use(this.router);', ''),
+      source
+        .replace(
+          '    for (const middleware of nativeMiddleware) {\n      this.app.use(middleware);\n    }',
+          "    // for (const middleware of nativeMiddleware)\n    // this.app.use(middleware);\n    // this.app.use(this.router);\n    this.app['use'](this.router);\n    for (const middleware of nativeMiddleware) {\n      this.app['use'](middleware);\n    }",
+        )
+        .replace('    this.app.use(this.router);', ''),
     );
 
     expect(() => enforceExpressApplicationOwnershipDocs(readFixture)).toThrow(

@@ -66,10 +66,15 @@ export function enforceCoreReferenceBoundaryCompanions(changedFiles, readText = 
       hasChanged(changedFiles, englishPath) && hasChanged(changedFiles, koreanPath),
       `${englishPath} and ${koreanPath} must change together so core reference boundary guidance preserves EN/KO companion scope.`,
     );
-
   }
 
-  for (const { englishPath, koreanPath, requiredEnglishSnippets, requiredKoreanSnippets, requiredSharedSnippets } of coreReferenceBoundaryPairs) {
+  for (const {
+    englishPath,
+    koreanPath,
+    requiredEnglishSnippets,
+    requiredKoreanSnippets,
+    requiredSharedSnippets,
+  } of coreReferenceBoundaryPairs) {
     const englishMarkdown = readText(englishPath);
     const koreanMarkdown = readText(koreanPath);
 

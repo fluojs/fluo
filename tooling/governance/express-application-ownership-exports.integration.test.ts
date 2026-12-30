@@ -40,7 +40,8 @@ describe('Express application ownership exported option integration', () => {
           "import type { ImportedAdapterOptions as HiddenOptions } from './ownership-options-fixture.js';\nexport type ImportedExpressOptions = HiddenOptions;\n\nexport type ExpressNativeMiddleware",
         ),
       {
-        [fixturePath]: "import type { Express } from 'express';\nexport interface ImportedAdapterOptions { instance: Express; }\n",
+        [fixturePath]:
+          "import type { Express } from 'express';\nexport interface ImportedAdapterOptions { instance: Express; }\n",
       },
     );
 

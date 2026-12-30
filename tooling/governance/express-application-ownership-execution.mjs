@@ -11,12 +11,7 @@ function functionBody(node) {
   return node.body && ts.isBlock(node.body) ? node.body : undefined;
 }
 
-export function inspectConstructorExecution({
-  constructor,
-  helperNames,
-  isOwnedFactoryCall,
-  nativeParameterNames,
-}) {
+export function inspectConstructorExecution({ constructor, helperNames, isOwnedFactoryCall, nativeParameterNames }) {
   const appAssignments = [];
   const localFunctions = new Map();
   const nativeMounts = [];
@@ -30,8 +25,7 @@ export function inspectConstructorExecution({
       if (isThisMember(node.left, 'app')) {
         const value = unwrapExpression(node.right);
         appAssignments.push(
-          isOwnedFactoryCall(value, helperNames) ||
-            (ts.isIdentifier(value) && ownedLocals.has(value.text)),
+          isOwnedFactoryCall(value, helperNames) || (ts.isIdentifier(value) && ownedLocals.has(value.text)),
         );
       }
       return;
@@ -57,16 +51,13 @@ export function inspectConstructorExecution({
       return;
     }
 
-    const methodName =
-      ts.isPropertyAccessExpression(target)
-        ? target.name.text
-        : ts.isElementAccessExpression(target)
-          ? staticName(target.argumentExpression)
-          : undefined;
-    const receiver =
-      ts.isPropertyAccessExpression(target) || ts.isElementAccessExpression(target)
-        ? target.expression
+    const methodName = ts.isPropertyAccessExpression(target)
+      ? target.name.text
+      : ts.isElementAccessExpression(target)
+        ? staticName(target.argumentExpression)
         : undefined;
+    const receiver =
+      ts.isPropertyAccessExpression(target) || ts.isElementAccessExpression(target) ? target.expression : undefined;
     if (methodName !== 'use' || !receiver || !isThisMember(receiver, 'app')) {
       return;
     }

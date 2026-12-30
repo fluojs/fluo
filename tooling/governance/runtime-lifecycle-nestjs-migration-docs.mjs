@@ -42,27 +42,115 @@ const runtimeRequirements = [
   ],
   [
     'packages/runtime/src/application.test.ts',
-    [
-      "'module:init'",
-      "'app:bootstrap'",
-      "'module:destroy'",
-      "'app:shutdown:SIGTERM'",
-      "'adapter:close:SIGTERM'",
-    ],
+    ["'module:init'", "'app:bootstrap'", "'module:destroy'", "'app:shutdown:SIGTERM'", "'adapter:close:SIGTERM'"],
   ],
 ];
 
 const documentationRequirements = [
-  ['packages/runtime/README.md', ['beforeApplicationShutdown', 'unsupported', 'onModuleDestroy()', 'onApplicationShutdown(signal?)', 'compatibility shim']],
-  ['packages/runtime/README.ko.md', ['beforeApplicationShutdown', '지원하지', 'onModuleDestroy()', 'onApplicationShutdown(signal?)', 'compatibility shim']],
-  ['docs/getting-started/migrate-from-nestjs.md', ['beforeApplicationShutdown', 'unsupported', 'onModuleDestroy()', 'onApplicationShutdown(signal?)', 'compatibility shim']],
-  ['docs/getting-started/migrate-from-nestjs.ko.md', ['beforeApplicationShutdown', '지원하지', 'onModuleDestroy()', 'onApplicationShutdown(signal?)', 'compatibility shim']],
-  ['docs/architecture/di-and-modules.md', ['beforeApplicationShutdown', 'unsupported', 'onModuleDestroy()', 'onApplicationShutdown(signal?)', 'compatibility shim']],
-  ['docs/architecture/di-and-modules.ko.md', ['beforeApplicationShutdown', '지원하지', 'onModuleDestroy()', 'onApplicationShutdown(signal?)', 'compatibility shim']],
-  ['docs/CONTEXT.md', ['beforeApplicationShutdown', 'unsupported', 'onModuleDestroy()', 'onApplicationShutdown(signal?)', 'compatibility shim']],
-  ['docs/CONTEXT.ko.md', ['beforeApplicationShutdown', '지원하지', 'onModuleDestroy()', 'onApplicationShutdown(signal?)', 'compatibility shim']],
-  ['docs/architecture/lifecycle-and-shutdown.md', ['beforeApplicationShutdown', 'unsupported', 'compatibility shim', 'onModuleInit()', 'onApplicationBootstrap()', 'onModuleDestroy()', 'onApplicationShutdown(signal?)']],
-  ['docs/architecture/lifecycle-and-shutdown.ko.md', ['beforeApplicationShutdown', '지원하지', 'compatibility shim', 'onModuleInit()', 'onApplicationBootstrap()', 'onModuleDestroy()', 'onApplicationShutdown(signal?)']],
+  [
+    'packages/runtime/README.md',
+    [
+      'beforeApplicationShutdown',
+      'unsupported',
+      'onModuleDestroy()',
+      'onApplicationShutdown(signal?)',
+      'compatibility shim',
+    ],
+  ],
+  [
+    'packages/runtime/README.ko.md',
+    [
+      'beforeApplicationShutdown',
+      '지원하지',
+      'onModuleDestroy()',
+      'onApplicationShutdown(signal?)',
+      'compatibility shim',
+    ],
+  ],
+  [
+    'docs/getting-started/migrate-from-nestjs.md',
+    [
+      'beforeApplicationShutdown',
+      'unsupported',
+      'onModuleDestroy()',
+      'onApplicationShutdown(signal?)',
+      'compatibility shim',
+    ],
+  ],
+  [
+    'docs/getting-started/migrate-from-nestjs.ko.md',
+    [
+      'beforeApplicationShutdown',
+      '지원하지',
+      'onModuleDestroy()',
+      'onApplicationShutdown(signal?)',
+      'compatibility shim',
+    ],
+  ],
+  [
+    'docs/architecture/di-and-modules.md',
+    [
+      'beforeApplicationShutdown',
+      'unsupported',
+      'onModuleDestroy()',
+      'onApplicationShutdown(signal?)',
+      'compatibility shim',
+    ],
+  ],
+  [
+    'docs/architecture/di-and-modules.ko.md',
+    [
+      'beforeApplicationShutdown',
+      '지원하지',
+      'onModuleDestroy()',
+      'onApplicationShutdown(signal?)',
+      'compatibility shim',
+    ],
+  ],
+  [
+    'docs/CONTEXT.md',
+    [
+      'beforeApplicationShutdown',
+      'unsupported',
+      'onModuleDestroy()',
+      'onApplicationShutdown(signal?)',
+      'compatibility shim',
+    ],
+  ],
+  [
+    'docs/CONTEXT.ko.md',
+    [
+      'beforeApplicationShutdown',
+      '지원하지',
+      'onModuleDestroy()',
+      'onApplicationShutdown(signal?)',
+      'compatibility shim',
+    ],
+  ],
+  [
+    'docs/architecture/lifecycle-and-shutdown.md',
+    [
+      'beforeApplicationShutdown',
+      'unsupported',
+      'compatibility shim',
+      'onModuleInit()',
+      'onApplicationBootstrap()',
+      'onModuleDestroy()',
+      'onApplicationShutdown(signal?)',
+    ],
+  ],
+  [
+    'docs/architecture/lifecycle-and-shutdown.ko.md',
+    [
+      'beforeApplicationShutdown',
+      '지원하지',
+      'compatibility shim',
+      'onModuleInit()',
+      'onApplicationBootstrap()',
+      'onModuleDestroy()',
+      'onApplicationShutdown(signal?)',
+    ],
+  ],
 ];
 
 const unsupportedHookPattern = /beforeApplicationShutdown(?:\s*\([^)]*\))?/iu;
@@ -181,9 +269,24 @@ function enforceLifecycleTypeAllowlist(relativePath, content) {
     }
   }
 
-  assertExactNames({ relativePath, kind: 'interface methods', actualNames: interfaceMethodNames, allowedNames: lifecycleMethodNames });
-  assertExactNames({ relativePath, kind: 'interface declarations', actualNames: interfaceNames, allowedNames: lifecycleInterfaceNames });
-  assertExactNames({ relativePath, kind: 'LifecycleHooks union', actualNames: lifecycleUnionNames, allowedNames: lifecycleInterfaceNames });
+  assertExactNames({
+    relativePath,
+    kind: 'interface methods',
+    actualNames: interfaceMethodNames,
+    allowedNames: lifecycleMethodNames,
+  });
+  assertExactNames({
+    relativePath,
+    kind: 'interface declarations',
+    actualNames: interfaceNames,
+    allowedNames: lifecycleInterfaceNames,
+  });
+  assertExactNames({
+    relativePath,
+    kind: 'LifecycleHooks union',
+    actualNames: lifecycleUnionNames,
+    allowedNames: lifecycleInterfaceNames,
+  });
 }
 
 function enforceLifecycleBootstrapAllowlist(sources) {
@@ -226,17 +329,24 @@ function enforceLifecycleBootstrapAllowlist(sources) {
       ts.forEachChild(node, visit);
     }
     visit(sourceFile);
-
   }
 
   const relativePath = sources.map(([sourcePath]) => sourcePath).join(', ');
-  assertExactNames({ relativePath, kind: 'method probes', actualNames: probedMethodNames, allowedNames: lifecycleMethodNames });
-  assertExactNames({ relativePath, kind: 'method invocations', actualNames: invokedMethodNames, allowedNames: lifecycleMethodNames });
+  assertExactNames({
+    relativePath,
+    kind: 'method probes',
+    actualNames: probedMethodNames,
+    allowedNames: lifecycleMethodNames,
+  });
+  assertExactNames({
+    relativePath,
+    kind: 'method invocations',
+    actualNames: invokedMethodNames,
+    allowedNames: lifecycleMethodNames,
+  });
 }
 
-export function enforceRuntimeLifecycleNestjsMigrationDocs(
-  readText = readGovernanceText,
-) {
+export function enforceRuntimeLifecycleNestjsMigrationDocs(readText = readGovernanceText) {
   for (const [relativePath, requiredMarkers] of runtimeRequirements) {
     const content = readText(relativePath);
     const missingMarkers = requiredMarkers.filter((marker) => !content.includes(marker));
@@ -261,7 +371,9 @@ export function enforceRuntimeLifecycleNestjsMigrationDocs(
       (ts.isInterfaceDeclaration(statement) || ts.isTypeAliasDeclaration(statement)) &&
       lifecycleExports.has(statement.name.text)
     ) {
-      throw new Error(`Runtime lifecycle migration contract check failed: ${runtimeTypesPath} must use direct type re-exports, not local lifecycle declarations.`);
+      throw new Error(
+        `Runtime lifecycle migration contract check failed: ${runtimeTypesPath} must use direct type re-exports, not local lifecycle declarations.`,
+      );
     }
     if (!ts.isExportDeclaration(statement) || !statement.exportClause || !ts.isNamedExports(statement.exportClause)) {
       continue;
@@ -269,17 +381,23 @@ export function enforceRuntimeLifecycleNestjsMigrationDocs(
     for (const specifier of statement.exportClause.elements) {
       if (!lifecycleExports.has(specifier.name.text)) continue;
       if (
-        !statement.isTypeOnly || !statement.moduleSpecifier ||
-        !ts.isStringLiteral(statement.moduleSpecifier) || statement.moduleSpecifier.text !== '@fluojs/core' ||
+        !statement.isTypeOnly ||
+        !statement.moduleSpecifier ||
+        !ts.isStringLiteral(statement.moduleSpecifier) ||
+        statement.moduleSpecifier.text !== '@fluojs/core' ||
         (specifier.propertyName && specifier.propertyName.text !== specifier.name.text)
       ) {
-        throw new Error(`Runtime lifecycle migration contract check failed: ${runtimeTypesPath} must preserve direct type re-exports from @fluojs/core for ${specifier.name.text}.`);
+        throw new Error(
+          `Runtime lifecycle migration contract check failed: ${runtimeTypesPath} must preserve direct type re-exports from @fluojs/core for ${specifier.name.text}.`,
+        );
       }
       directReexports.add(specifier.name.text);
     }
   }
   if (directReexports.size !== lifecycleExports.size) {
-    throw new Error(`Runtime lifecycle migration contract check failed: ${runtimeTypesPath} must preserve all five direct type re-exports from @fluojs/core.`);
+    throw new Error(
+      `Runtime lifecycle migration contract check failed: ${runtimeTypesPath} must preserve all five direct type re-exports from @fluojs/core.`,
+    );
   }
 
   enforceLifecycleBootstrapAllowlist([

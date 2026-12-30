@@ -41,7 +41,11 @@ const expectedPublicServiceIdentities = [
   { path: 'packages/jwt/src/service.ts', id: '@fluojs/jwt/JwtService', version: 1 },
   { path: 'packages/jwt/src/signing/signer.ts', id: '@fluojs/jwt/DefaultJwtSigner', version: 1 },
   { path: 'packages/jwt/src/signing/verifier.ts', id: '@fluojs/jwt/DefaultJwtVerifier', version: 1 },
-  { path: 'packages/microservices/src/service.ts', id: '@fluojs/microservices/MicroserviceLifecycleService', version: 1 },
+  {
+    path: 'packages/microservices/src/service.ts',
+    id: '@fluojs/microservices/MicroserviceLifecycleService',
+    version: 1,
+  },
   { path: 'packages/mongoose/src/connection.ts', id: '@fluojs/mongoose/MongooseConnection', version: 1 },
   { path: 'packages/notifications/src/service.ts', id: '@fluojs/notifications/NotificationsService', version: 1 },
   { path: 'packages/auth-http/src/guard.ts', id: '@fluojs/passport/AuthGuard', version: 1 },
@@ -104,9 +108,7 @@ function discoverServiceIdentities(sourceFiles: readonly SourceFile[]): readonly
     .sort(compareIdentities);
 }
 
-function createServiceIdentityDiscoveryContext(
-  sourceFiles: readonly SourceFile[],
-): ServiceIdentityDiscoveryContext {
+function createServiceIdentityDiscoveryContext(sourceFiles: readonly SourceFile[]): ServiceIdentityDiscoveryContext {
   const sourceTextsByPath = new Map(sourceFiles.map((sourceFile) => [sourceFile.path, sourceFile.source]));
   const compilerHost: ts.CompilerHost = {
     fileExists: (path) => sourceTextsByPath.has(path),
@@ -201,7 +203,11 @@ function namedImportMarker(
   checker: ts.TypeChecker,
 ): 'FrameworkService' | 'defineFrameworkServiceIdentity' | undefined {
   for (const statement of sourceFile.statements) {
-    if (!ts.isImportDeclaration(statement) || !statement.importClause || !ts.isStringLiteral(statement.moduleSpecifier)) {
+    if (
+      !ts.isImportDeclaration(statement) ||
+      !statement.importClause ||
+      !ts.isStringLiteral(statement.moduleSpecifier)
+    ) {
       continue;
     }
 
@@ -215,9 +221,14 @@ function namedImportMarker(
       const marker = markerName(element.propertyName?.text ?? element.name.text);
 
       if (
-        marker
-        && identifierResolvesToImportBinding(identifier, element.name, checker)
-        && moduleExportOriginatesFromCoreInternal(statement.moduleSpecifier.text, element.propertyName?.text ?? element.name.text, marker, sourceFiles)
+        marker &&
+        identifierResolvesToImportBinding(identifier, element.name, checker) &&
+        moduleExportOriginatesFromCoreInternal(
+          statement.moduleSpecifier.text,
+          element.propertyName?.text ?? element.name.text,
+          marker,
+          sourceFiles,
+        )
       ) {
         return marker;
       }
@@ -234,15 +245,16 @@ function namespaceImportProvidesMarker(
   sourceFiles: readonly SourceFile[],
   checker: ts.TypeChecker,
 ): boolean {
-  return sourceFile.statements.some((statement) => (
-    ts.isImportDeclaration(statement)
-    && statement.importClause
-    && ts.isStringLiteral(statement.moduleSpecifier)
-    && statement.importClause.namedBindings
-    && ts.isNamespaceImport(statement.importClause.namedBindings)
-    && identifierResolvesToImportBinding(identifier, statement.importClause.namedBindings.name, checker)
-    && moduleExportOriginatesFromCoreInternal(statement.moduleSpecifier.text, marker, marker, sourceFiles)
-  ));
+  return sourceFile.statements.some(
+    (statement) =>
+      ts.isImportDeclaration(statement) &&
+      statement.importClause &&
+      ts.isStringLiteral(statement.moduleSpecifier) &&
+      statement.importClause.namedBindings &&
+      ts.isNamespaceImport(statement.importClause.namedBindings) &&
+      identifierResolvesToImportBinding(identifier, statement.importClause.namedBindings.name, checker) &&
+      moduleExportOriginatesFromCoreInternal(statement.moduleSpecifier.text, marker, marker, sourceFiles),
+  );
 }
 
 function identifierResolvesToImportBinding(
@@ -284,27 +296,28 @@ function moduleExportOriginatesFromCoreInternal(
 
   return parsedSource.statements.some((statement) => {
     if (
-      !ts.isExportDeclaration(statement)
-      || !statement.exportClause
-      || !ts.isNamedExports(statement.exportClause)
-      || !statement.moduleSpecifier
-      || !ts.isStringLiteral(statement.moduleSpecifier)
+      !ts.isExportDeclaration(statement) ||
+      !statement.exportClause ||
+      !ts.isNamedExports(statement.exportClause) ||
+      !statement.moduleSpecifier ||
+      !ts.isStringLiteral(statement.moduleSpecifier)
     ) {
       return false;
     }
 
     const moduleSpecifier = statement.moduleSpecifier;
 
-    return statement.exportClause.elements.some((element) => (
-      element.name.text === exportName
-      && moduleExportOriginatesFromCoreInternal(
-        moduleSpecifier.text,
-        element.propertyName?.text ?? element.name.text,
-        marker,
-        sourceFiles,
-        visited,
-      )
-    ));
+    return statement.exportClause.elements.some(
+      (element) =>
+        element.name.text === exportName &&
+        moduleExportOriginatesFromCoreInternal(
+          moduleSpecifier.text,
+          element.propertyName?.text ?? element.name.text,
+          marker,
+          sourceFiles,
+          visited,
+        ),
+    );
   });
 }
 
@@ -315,15 +328,15 @@ function isFrameworkServiceImplementationRelay(call: ts.CallExpression, sourcePa
     }
 
     if (
-      sourcePath === 'packages/core/src/metadata/framework-service.ts'
-      && (parent.name.text === 'FrameworkService' || parent.name.text === 'defineFrameworkServiceIdentity')
+      sourcePath === 'packages/core/src/metadata/framework-service.ts' &&
+      (parent.name.text === 'FrameworkService' || parent.name.text === 'defineFrameworkServiceIdentity')
     ) {
       return true;
     }
 
     if (
-      sourcePath === 'packages/runtime/src/internal/core-metadata.ts'
-      && parent.name.text === 'defineRuntimeFrameworkServiceIdentity'
+      sourcePath === 'packages/runtime/src/internal/core-metadata.ts' &&
+      parent.name.text === 'defineRuntimeFrameworkServiceIdentity'
     ) {
       return true;
     }
@@ -413,10 +426,7 @@ function assertUniqueOwnership(identities: readonly ServiceIdentity[]): void {
   }
 }
 
-function assertExactDiscoveredSet(
-  expected: readonly ServiceIdentity[],
-  discovered: readonly ServiceIdentity[],
-): void {
+function assertExactDiscoveredSet(expected: readonly ServiceIdentity[], discovered: readonly ServiceIdentity[]): void {
   assertUniqueOwnership(expected);
   assertUniqueOwnership(discovered);
 
@@ -455,7 +465,7 @@ describe('duplicate-copy service token inventory', () => {
     const replacement = { path, source };
     // An internal re-export can change marker resolution in other files.
     if (path.endsWith('/internal.ts')) {
-      return discoverServiceIdentities(governedSourceFiles.map((file) => file.path === path ? replacement : file));
+      return discoverServiceIdentities(governedSourceFiles.map((file) => (file.path === path ? replacement : file)));
     }
 
     // With noResolve, import bindings are local; keep the full source set for re-export lookup.
@@ -478,8 +488,9 @@ describe('duplicate-copy service token inventory', () => {
     const discovered = discoverWithReplacement('packages/di/src/internal.ts', 'export {};');
 
     expect(discovered).not.toContainEqual(expectedPublicServiceIdentities[0]);
-    expect(() => assertExactDiscoveredSet(expectedPublicServiceIdentities, discovered))
-      .toThrowError(new Error(inventoryMismatchError));
+    expect(() => assertExactDiscoveredSet(expectedPublicServiceIdentities, discovered)).toThrowError(
+      new Error(inventoryMismatchError),
+    );
   });
 
   it('rejects dropped expected, version-drifted, duplicate, and unlisted service markers', () => {
@@ -506,14 +517,11 @@ describe('duplicate-copy service token inventory', () => {
     expect(() => {
       assertExactDiscoveredSet(
         expectedPublicServiceIdentities,
-        discoverWithReplacement(
-          sourceFile.path,
-          `${sourceFile.source}\n${marker}`,
-        ),
+        discoverWithReplacement(sourceFile.path, `${sourceFile.source}\n${marker}`),
       );
-    }).toThrowError(new Error(
-      'Framework service identity has more than one owner: @fluojs/cache-manager/CacheInterceptor\u00001',
-    ));
+    }).toThrowError(
+      new Error('Framework service identity has more than one owner: @fluojs/cache-manager/CacheInterceptor\u00001'),
+    );
     expect(() => {
       assertExactDiscoveredSet(
         expectedPublicServiceIdentities,

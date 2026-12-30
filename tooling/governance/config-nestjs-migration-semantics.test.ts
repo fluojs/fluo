@@ -35,19 +35,23 @@ describe('NestJS config migration semantics', () => {
       };
 
       // Only the child process sees the fixture as its ambient cwd.
-      const stdout = execFileSync(process.execPath, [
-        '--input-type=module',
-        '-e',
-        `
+      const stdout = execFileSync(
+        process.execPath,
+        [
+          '--input-type=module',
+          '-e',
+          `
           const [entry, loads] = process.argv.slice(1);
           const { ConfigModule } = await import(entry);
           const snapshots = Object.entries(JSON.parse(loads))
             .map(([scenario, options]) => [scenario, ConfigModule.load(options)]);
           process.stdout.write(JSON.stringify(Object.fromEntries(snapshots)));
         `,
-        new URL('../../packages/config/dist/index.js', import.meta.url).href,
-        JSON.stringify(loads),
-      ], { cwd: directory, encoding: 'utf8', timeout: 5_000 });
+          new URL('../../packages/config/dist/index.js', import.meta.url).href,
+          JSON.stringify(loads),
+        ],
+        { cwd: directory, encoding: 'utf8', timeout: 5_000 },
+      );
 
       expect(JSON.parse(stdout)).toEqual({
         orderedList: { FILE_SOURCE: 'overlay', BASE_ONLY: 'retained' },
@@ -136,30 +140,37 @@ describe('NestJS config migration semantics', () => {
       '동기 `forRoot(...)` registration만 노출하며',
       '`forRoot(...)` registration을 노출하며',
     ],
-  ] as const)('requires the ConfigModule-scoped synchronous boundary in %s', (relativePath, scopedClaim, weakenedClaim) => {
-    // Given
-    const readWithWeakenedScope = (requestedPath: string): string =>
-      requestedPath === relativePath ? read(requestedPath).replace(scopedClaim, weakenedClaim) : read(requestedPath);
+  ] as const)(
+    'requires the ConfigModule-scoped synchronous boundary in %s',
+    (relativePath, scopedClaim, weakenedClaim) => {
+      // Given
+      const readWithWeakenedScope = (requestedPath: string): string =>
+        requestedPath === relativePath ? read(requestedPath).replace(scopedClaim, weakenedClaim) : read(requestedPath);
 
-    // When
-    const runGovernanceGuard = () => enforceConfigNestjsMigrationDocs(readWithWeakenedScope);
+      // When
+      const runGovernanceGuard = () => enforceConfigNestjsMigrationDocs(readWithWeakenedScope);
 
-    // Then
-    expect(runGovernanceGuard).toThrow(/must state that ConfigModule exposes synchronous forRoot without forRootAsync/);
-  });
+      // Then
+      expect(runGovernanceGuard).toThrow(
+        /must state that ConfigModule exposes synchronous forRoot without forRootAsync/,
+      );
+    },
+  );
 
-  it.each([
-    ['packages/config/README.md'],
-    ['packages/config/README.ko.md'],
-  ] as const)('preserves the ConfigModule watch registration contract in %s', (relativePath) => {
-    // Given
-    const readWithoutReloadRegistration = (requestedPath: string): string =>
-      requestedPath === relativePath ? read(requestedPath).replace('ConfigModule.forRoot({ watch: true })', '') : read(requestedPath);
+  it.each([['packages/config/README.md'], ['packages/config/README.ko.md']] as const)(
+    'preserves the ConfigModule watch registration contract in %s',
+    (relativePath) => {
+      // Given
+      const readWithoutReloadRegistration = (requestedPath: string): string =>
+        requestedPath === relativePath
+          ? read(requestedPath).replace('ConfigModule.forRoot({ watch: true })', '')
+          : read(requestedPath);
 
-    // When
-    const runGovernanceGuard = () => enforceConfigNestjsMigrationDocs(readWithoutReloadRegistration);
+      // When
+      const runGovernanceGuard = () => enforceConfigNestjsMigrationDocs(readWithoutReloadRegistration);
 
-    // Then
-    expect(runGovernanceGuard).toThrow(/ConfigModule\.forRoot\(\{ watch: true \}\)/);
-  });
+      // Then
+      expect(runGovernanceGuard).toThrow(/ConfigModule\.forRoot\(\{ watch: true \}\)/);
+    },
+  );
 });

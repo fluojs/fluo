@@ -46,12 +46,15 @@ describe('NestJS parity contract companions', () => {
     // Then: governance rejects the incomplete set and accepts the complete set.
     expect(() => enforceContractCompanionUpdates(changedFiles, snapshots)).toThrow(/docs\/CONTEXT\.md/u);
     expect(() =>
-      enforceContractCompanionUpdates([
-        ...changedFiles,
-        'docs/CONTEXT.md',
-        'docs/CONTEXT.ko.md',
-        'tooling/governance/nestjs-parity-contract-companions.test.ts',
-      ], snapshots),
+      enforceContractCompanionUpdates(
+        [
+          ...changedFiles,
+          'docs/CONTEXT.md',
+          'docs/CONTEXT.ko.md',
+          'tooling/governance/nestjs-parity-contract-companions.test.ts',
+        ],
+        snapshots,
+      ),
     ).not.toThrow();
   });
 });

@@ -1,3 +1,1 @@
-export function enforceGraphqlNestjsMigrationBoundaries(
-  readText?: (relativePath: string) => string,
-): void;
+export function enforceGraphqlNestjsMigrationBoundaries(readText?: (relativePath: string) => string): void;

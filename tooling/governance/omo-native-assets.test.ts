@@ -32,8 +32,7 @@ type OmoProjectConfig = Readonly<{
 }>;
 
 const repoRoot = resolve(import.meta.dirname, '..', '..');
-const read = (relativePath: string): string =>
-  readFileSync(resolve(repoRoot, relativePath), 'utf8');
+const read = (relativePath: string): string => readFileSync(resolve(repoRoot, relativePath), 'utf8');
 
 async function readProjectConfig(): Promise<OmoProjectConfig> {
   const { parseRegistration } = await import(
@@ -48,15 +47,13 @@ function parseFrontmatter(source: string): Readonly<Record<string, string>> {
   const lines = (match?.[1] ?? '').split('\n').filter(Boolean);
 
   return Object.fromEntries(
-    lines
-      .map((line) => {
-        expect(
-          line,
-          'SKILL.md frontmatter fields must be complete single-line YAML mappings',
-        ).toMatch(/^[A-Za-z][A-Za-z0-9_-]*:\s*\S/u);
-        const separator = line.indexOf(':');
-        return [line.slice(0, separator), line.slice(separator + 1).trim()];
-      }),
+    lines.map((line) => {
+      expect(line, 'SKILL.md frontmatter fields must be complete single-line YAML mappings').toMatch(
+        /^[A-Za-z][A-Za-z0-9_-]*:\s*\S/u,
+      );
+      const separator = line.indexOf(':');
+      return [line.slice(0, separator), line.slice(separator + 1).trim()];
+    }),
   );
 }
 
@@ -67,19 +64,8 @@ function parseNativeAssetManifest(): NativeAssetManifest {
   return JSON.parse(match?.[1] ?? '{}') as NativeAssetManifest;
 }
 
-const expectedEntrypoints = [
-  'create-ledger',
-  'docs-sync-guardian',
-  'execute-lane',
-  'search-issue',
-] as const;
-const expectedStageSkills = [
-  'issue-implement',
-  'issue-preflight',
-  'review-head',
-  'sync-pr',
-  'verify-local',
-] as const;
+const expectedEntrypoints = ['create-ledger', 'docs-sync-guardian', 'execute-lane', 'search-issue'] as const;
+const expectedStageSkills = ['issue-implement', 'issue-preflight', 'review-head', 'sync-pr', 'verify-local'] as const;
 const expectedKnowledgeSkills = [
   'fluo-contract-governance',
   'fluo-docs-governance',
@@ -112,21 +98,26 @@ describe('OMO native asset manifest', () => {
     const agents = config.agents ?? {};
 
     expect(() => validateDispatchRegistration(agents)).not.toThrow();
-    const targets = new Set([
-      ...Object.values<Readonly<{ subagent_type: string }>>(stageTargets),
-      ...Object.values<Readonly<{ subagent_type: string }>>(reviewerTargets),
-    ]
-      .map((route) => route.subagent_type));
+    const targets = new Set(
+      [
+        ...Object.values<Readonly<{ subagent_type: string }>>(stageTargets),
+        ...Object.values<Readonly<{ subagent_type: string }>>(reviewerTargets),
+      ].map((route) => route.subagent_type),
+    );
     for (const target of targets) {
       const missing = Object.fromEntries(Object.entries(agents).filter(([name]) => name !== target));
       for (const validate of [
         () => validateDispatchRegistration(missing),
         () => validateDispatchRegistration(agents, [target]),
       ]) {
-        expect(validate).toThrow(expect.objectContaining({
-          kind: 'input-preparation', code: 'dispatch-target-unavailable',
-          subagent_type: target, fix_back_eligible: false,
-        }));
+        expect(validate).toThrow(
+          expect.objectContaining({
+            kind: 'input-preparation',
+            code: 'dispatch-target-unavailable',
+            subagent_type: target,
+            fix_back_eligible: false,
+          }),
+        );
       }
     }
   });
@@ -220,9 +211,7 @@ describe('OMO native asset manifest', () => {
   it('ships every declared workflow contract and operating document', () => {
     const manifest = parseNativeAssetManifest();
 
-    expect([...manifest.shippedContractPaths].sort()).toEqual(
-      [...requiredShippedContractPaths].sort(),
-    );
+    expect([...manifest.shippedContractPaths].sort()).toEqual([...requiredShippedContractPaths].sort());
     for (const path of manifest.shippedContractPaths) {
       expect(existsSync(resolve(repoRoot, path)), `${path} must exist`).toBe(true);
     }

@@ -72,7 +72,11 @@ function collectTypeSurface(typeNode, state) {
     addMembers(typeNode.members, state.surface, state.assert, state.relativePath);
     return;
   }
-  state.assert(ts.isTypeReferenceNode(typeNode), state.relativePath, 'must use resolvable async options type composition');
+  state.assert(
+    ts.isTypeReferenceNode(typeNode),
+    state.relativePath,
+    'must use resolvable async options type composition',
+  );
   collectNamedSurface(typeNode.typeName.getText(), state);
 }
 
@@ -84,13 +88,10 @@ function referencesJwtAsyncOptions(typeNode, declarations, seen = new Set()) {
     return typeNode.types.some((memberType) => referencesJwtAsyncOptions(memberType, declarations, seen));
   }
   if (!ts.isTypeReferenceNode(typeNode)) {
-    return ts.isExpressionWithTypeArguments(typeNode)
-      && referencesNamedJwtAsyncOptions(
-        typeNode.expression.getText(),
-        typeNode.typeArguments,
-        declarations,
-        seen,
-      );
+    return (
+      ts.isExpressionWithTypeArguments(typeNode) &&
+      referencesNamedJwtAsyncOptions(typeNode.expression.getText(), typeNode.typeArguments, declarations, seen)
+    );
   }
   return referencesNamedJwtAsyncOptions(typeNode.typeName.getText(), typeNode.typeArguments, declarations, seen);
 }
@@ -106,8 +107,9 @@ function referencesNamedJwtAsyncOptions(name, typeArguments, declarations, seen)
     seen.add(declaration);
     return ts.isTypeAliasDeclaration(declaration)
       ? referencesJwtAsyncOptions(declaration.type, declarations, seen)
-      : (declaration.heritageClauses ?? []).some((clause) => clause.types.some((heritageType) =>
-        referencesJwtAsyncOptions(heritageType, declarations, seen)));
+      : (declaration.heritageClauses ?? []).some((clause) =>
+          clause.types.some((heritageType) => referencesJwtAsyncOptions(heritageType, declarations, seen)),
+        );
   });
 }
 
@@ -118,18 +120,29 @@ function matchesSupportedMember(name, member) {
   if (name === 'inject') {
     return member.questionToken !== undefined && member.type?.getText() === 'InjectionToken[]';
   }
-  if (name !== 'useFactory' || member.questionToken !== undefined || !member.type || !ts.isFunctionTypeNode(member.type)) {
+  if (
+    name !== 'useFactory' ||
+    member.questionToken !== undefined ||
+    !member.type ||
+    !ts.isFunctionTypeNode(member.type)
+  ) {
     return false;
   }
   const parameter = member.type.parameters[0];
-  return member.type.parameters.length === 1
-    && parameter.dotDotDotToken !== undefined
-    && parameter.type?.getText() === 'unknown[]'
-    && /^(?:MaybePromise<T>|MaybePromise<JwtVerifierOptions>)$/u.test(member.type.type.getText());
+  return (
+    member.type.parameters.length === 1 &&
+    parameter.dotDotDotToken !== undefined &&
+    parameter.type?.getText() === 'unknown[]' &&
+    /^(?:MaybePromise<T>|MaybePromise<JwtVerifierOptions>)$/u.test(member.type.type.getText())
+  );
 }
 
 export function validateJwtAsyncOptions(optionsType, declarations, assert, relativePath) {
-  assert(referencesJwtAsyncOptions(optionsType, declarations), relativePath, 'must keep useFactory returning final JwtVerifierOptions');
+  assert(
+    referencesJwtAsyncOptions(optionsType, declarations),
+    relativePath,
+    'must keep useFactory returning final JwtVerifierOptions',
+  );
   const surface = new Map();
   collectTypeSurface(optionsType, { assert, declarations, relativePath, seen: new Set(), surface });
   const optionNames = [...surface.keys()].sort();

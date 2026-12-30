@@ -14,9 +14,7 @@ import {
 } from 'typescript';
 import { describe, expect, it } from 'vitest';
 
-import {
-  enforceMetricsRegistryIntegrationBoundary,
-} from './metrics-registry-integration-boundary.mjs';
+import { enforceMetricsRegistryIntegrationBoundary } from './metrics-registry-integration-boundary.mjs';
 
 const boundaryFiles = {
   integration: readFileSync(new URL('../../packages/metrics/src/integration.ts', import.meta.url), 'utf8'),
@@ -37,25 +35,28 @@ function hasGuardRegistration(sourceText: string): boolean {
     true,
     ScriptKind.JS,
   );
-  const hasImport = source.statements.some((statement) =>
-    isImportDeclaration(statement)
-    && isStringLiteral(statement.moduleSpecifier)
-    && statement.moduleSpecifier.text === './metrics-registry-integration-boundary.mjs'
-    && statement.importClause?.namedBindings
-    && isNamedImports(statement.importClause.namedBindings)
-    && statement.importClause.namedBindings.elements.some(
-      (element) => element.name.text === 'enforceMetricsRegistryIntegrationBoundary',
-    ),
+  const hasImport = source.statements.some(
+    (statement) =>
+      isImportDeclaration(statement) &&
+      isStringLiteral(statement.moduleSpecifier) &&
+      statement.moduleSpecifier.text === './metrics-registry-integration-boundary.mjs' &&
+      statement.importClause?.namedBindings &&
+      isNamedImports(statement.importClause.namedBindings) &&
+      statement.importClause.namedBindings.elements.some(
+        (element) => element.name.text === 'enforceMetricsRegistryIntegrationBoundary',
+      ),
   );
-  const hasMainCall = source.statements.some((statement) =>
-    isFunctionDeclaration(statement)
-    && statement.name?.text === 'main'
-    && statement.body?.statements.some((bodyStatement) =>
-      isExpressionStatement(bodyStatement)
-      && isCallExpression(bodyStatement.expression)
-      && isIdentifier(bodyStatement.expression.expression)
-      && bodyStatement.expression.expression.text === 'enforceMetricsRegistryIntegrationBoundary',
-    ),
+  const hasMainCall = source.statements.some(
+    (statement) =>
+      isFunctionDeclaration(statement) &&
+      statement.name?.text === 'main' &&
+      statement.body?.statements.some(
+        (bodyStatement) =>
+          isExpressionStatement(bodyStatement) &&
+          isCallExpression(bodyStatement.expression) &&
+          isIdentifier(bodyStatement.expression.expression) &&
+          bodyStatement.expression.expression.text === 'enforceMetricsRegistryIntegrationBoundary',
+      ),
   );
 
   return hasImport && hasMainCall;
@@ -77,12 +78,21 @@ describe('Metrics registry integration boundary', () => {
     ],
     [
       'the Registry constructor removed from the integration entrypoint',
-      { ...boundaryFiles, integration: boundaryFiles.integration.replace("export { Registry } from 'prom-client';\n", '') },
+      {
+        ...boundaryFiles,
+        integration: boundaryFiles.integration.replace("export { Registry } from 'prom-client';\n", ''),
+      },
       'the integration entrypoint must export the prom-client Registry constructor.',
     ],
     [
       'the removed module registry option restored',
-      { ...boundaryFiles, module: boundaryFiles.module.replace('  path?: string | false;\n', '  path?: string | false;\n  registry?: Registry;\n') },
+      {
+        ...boundaryFiles,
+        module: boundaryFiles.module.replace(
+          '  path?: string | false;\n',
+          '  path?: string | false;\n  registry?: Registry;\n',
+        ),
+      },
       'MetricsModuleOptions must not restore the removed registry module option.',
     ],
     [
@@ -130,7 +140,13 @@ describe('Metrics registry integration boundary', () => {
       'removed registry option comparison',
       "!optionNames.includes('registry')",
       'true',
-      { ...boundaryFiles, module: boundaryFiles.module.replace('  path?: string | false;\n', '  path?: string | false;\n  registry?: Registry;\n') },
+      {
+        ...boundaryFiles,
+        module: boundaryFiles.module.replace(
+          '  path?: string | false;\n',
+          '  path?: string | false;\n  registry?: Registry;\n',
+        ),
+      },
       'MetricsModuleOptions must not restore the removed registry module option.',
     ],
     [
@@ -154,7 +170,10 @@ describe('Metrics registry integration boundary', () => {
       'integration export target comparison',
       'hasExactTargets(integrationWildcards, metricsIntegrationWildcardTargets)',
       'true',
-      { ...boundaryFiles, integration: boundaryFiles.integration.replace("export * from './providers/meter-provider.js';\n", '') },
+      {
+        ...boundaryFiles,
+        integration: boundaryFiles.integration.replace("export * from './providers/meter-provider.js';\n", ''),
+      },
       'the integration entrypoint must own the direct middleware and meter-provider exports.',
     ],
   ])('fails its negative expectation when the %s is removed', async (_label, target, replacement, files, message) => {
@@ -162,10 +181,13 @@ describe('Metrics registry integration boundary', () => {
     const sourceUrl = new URL('./metrics-registry-integration-boundary.mjs', import.meta.url);
     const source = readFileSync(sourceUrl, 'utf8');
     expect(source.split(target)).toHaveLength(2);
-    const mutated = source.replace(target, replacement)
+    const mutated = source
+      .replace(target, replacement)
       .replace("from 'typescript'", `from '${import.meta.resolve('typescript')}'`);
-    const governance: Pick<typeof import('./metrics-registry-integration-boundary.mjs'), 'enforceMetricsRegistryIntegrationBoundary'> =
-      await import(`data:text/javascript;base64,${Buffer.from(mutated).toString('base64')}`);
+    const governance: Pick<
+      typeof import('./metrics-registry-integration-boundary.mjs'),
+      'enforceMetricsRegistryIntegrationBoundary'
+    > = await import(`data:text/javascript;base64,${Buffer.from(mutated).toString('base64')}`);
     const run = () => governance.enforceMetricsRegistryIntegrationBoundary(files);
 
     // When a matching artifact regression reaches the mutated guard.

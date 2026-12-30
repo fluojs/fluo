@@ -15,7 +15,7 @@ function read(relativePath: string): string {
 }
 
 function withSource(relativePath: string, transform: (source: string) => string): (path: string) => string {
-  return (path) => path === relativePath ? transform(read(path)) : read(path);
+  return (path) => (path === relativePath ? transform(read(path)) : read(path));
 }
 
 describe('JWT verified claims contract', () => {
@@ -32,10 +32,9 @@ describe('JWT verified claims contract', () => {
 
   it('rejects JwtService.verify returning claims instead of the normalized principal', () => {
     // Given
-    const readWithClaimsReturn = withSource(serviceSourcePath, (source) => source.replace(
-      'return this.verifier.verifyAccessToken(token, options);',
-      'return principal.claims;',
-    ));
+    const readWithClaimsReturn = withSource(serviceSourcePath, (source) =>
+      source.replace('return this.verifier.verifyAccessToken(token, options);', 'return principal.claims;'),
+    );
 
     // When
     const runGovernanceGuard = () => enforceJwtVerifiedClaimsContract(readWithClaimsReturn);
@@ -46,10 +45,12 @@ describe('JWT verified claims contract', () => {
 
   it('rejects JwtService.verify dropping the optional policy path', () => {
     // Given
-    const readWithoutOverrides = withSource(serviceSourcePath, (source) => source.replace(
-      'return this.verifier.verifyAccessToken(token, options);',
-      'return this.verifier.verifyAccessToken(token);',
-    ));
+    const readWithoutOverrides = withSource(serviceSourcePath, (source) =>
+      source.replace(
+        'return this.verifier.verifyAccessToken(token, options);',
+        'return this.verifier.verifyAccessToken(token);',
+      ),
+    );
 
     // When
     const runGovernanceGuard = () => enforceJwtVerifiedClaimsContract(readWithoutOverrides);
@@ -58,34 +59,29 @@ describe('JWT verified claims contract', () => {
     expect(runGovernanceGuard).toThrow(/must return the normalized JwtPrincipal/);
   });
 
-  it.each([
-    'algorithms',
-    'audience',
-    'clockSkewSeconds',
-    'issuer',
-    'maxAge',
-    'requireExp',
-  ])('rejects a verifier that discards the per-call %s policy', (option) => {
-    // Given
-    const readWithoutOverride = withSource(verifierSourcePath, (source) => {
-      const policyAccess = `policy?.${option}`;
-      expect(source).toContain(policyAccess);
-      return source.replaceAll(policyAccess, 'undefined');
-    });
+  it.each(['algorithms', 'audience', 'clockSkewSeconds', 'issuer', 'maxAge', 'requireExp'])(
+    'rejects a verifier that discards the per-call %s policy',
+    (option) => {
+      // Given
+      const readWithoutOverride = withSource(verifierSourcePath, (source) => {
+        const policyAccess = `policy?.${option}`;
+        expect(source).toContain(policyAccess);
+        return source.replaceAll(policyAccess, 'undefined');
+      });
 
-    // When
-    const runGovernanceGuard = () => enforceJwtVerifiedClaimsContract(readWithoutOverride);
+      // When
+      const runGovernanceGuard = () => enforceJwtVerifiedClaimsContract(readWithoutOverride);
 
-    // Then
-    expect(runGovernanceGuard).toThrow(`must preserve the per-call ${option} policy`);
-  });
+      // Then
+      expect(runGovernanceGuard).toThrow(`must preserve the per-call ${option} policy`);
+    },
+  );
 
   it('rejects a signer that fills iat from a module option instead of the signing timestamp', () => {
     // Given
-    const readWithModuleIat = withSource(signerSourcePath, (source) => source.replace(
-      'iat: claims.iat ?? now,',
-      'iat: claims.iat ?? options.issuedAt,',
-    ));
+    const readWithModuleIat = withSource(signerSourcePath, (source) =>
+      source.replace('iat: claims.iat ?? now,', 'iat: claims.iat ?? options.issuedAt,'),
+    );
 
     // When
     const runGovernanceGuard = () => enforceJwtVerifiedClaimsContract(readWithModuleIat);

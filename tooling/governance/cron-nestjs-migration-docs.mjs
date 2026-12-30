@@ -28,20 +28,24 @@ export const cronNestjsMigrationDocumentationSurfaces = [
 export const cronNestjsMigrationVisibleGuidance = {
   en: {
     'timezone-mapping': '`timeZone` maps to `timezone`; `CronTaskOptions.timezone` is a string.',
-    'wait-for-completion': '`protect: true` prevents overlapping Croner invocations, and `CronLifecycleService` rejects a tick while its task is running.',
+    'wait-for-completion':
+      '`protect: true` prevents overlapping Croner invocations, and `CronLifecycleService` rejects a tick while its task is running.',
     'unsupported-options': 'NestJS scheduler options other than the documented fluo options are unsupported.',
     'absolute-time': '`@Cron` accepts a cron-expression string only; `Date` and `DateTime` overloads are unsupported.',
-    'named-interval-timeout': '`@Interval(ms, options)` and `@Timeout(ms, options)` accept milliseconds and optional named task options.',
+    'named-interval-timeout':
+      '`@Interval(ms, options)` and `@Timeout(ms, options)` accept milliseconds and optional named task options.',
     'async-configuration': '`CronModule.forRoot(...)` is synchronous; resolve async configuration before calling it.',
     'global-visibility': '`CronModule.forRoot(...)` is local by default; pass `global: true` explicitly when needed.',
     'category-switches': '`cronJobs`, `intervals`, and `timeouts` category switches are unsupported.',
   },
   ko: {
     'timezone-mapping': '`timeZone`은 `timezone`으로 매핑되며 `CronTaskOptions.timezone`은 문자열입니다.',
-    'wait-for-completion': '`protect: true`가 Croner 호출의 중복을 막고 `CronLifecycleService`는 작업 실행 중 tick을 거부합니다.',
+    'wait-for-completion':
+      '`protect: true`가 Croner 호출의 중복을 막고 `CronLifecycleService`는 작업 실행 중 tick을 거부합니다.',
     'unsupported-options': '문서화된 fluo 옵션 외 NestJS scheduler 옵션은 지원되지 않습니다.',
     'absolute-time': '`@Cron`은 cron-expression 문자열만 받고 `Date`와 `DateTime` overload는 지원되지 않습니다.',
-    'named-interval-timeout': '`@Interval(ms, options)`와 `@Timeout(ms, options)`는 millisecond와 선택적 named task option을 받습니다.',
+    'named-interval-timeout':
+      '`@Interval(ms, options)`와 `@Timeout(ms, options)`는 millisecond와 선택적 named task option을 받습니다.',
     'async-configuration': '`CronModule.forRoot(...)`는 동기식이며 async configuration은 호출 전에 해석합니다.',
     'global-visibility': '`CronModule.forRoot(...)`는 기본적으로 local이고 필요할 때 `global: true`를 명시합니다.',
     'category-switches': '`cronJobs`, `intervals`, `timeouts` category switch는 지원되지 않습니다.',
@@ -113,9 +117,9 @@ function assertFunctionSignature(source, name, parameters, returnType, propositi
     const hasEmptyObjectDefault = parameter.initializer?.getText() === '{}';
 
     if (
-      parameter.name.getText() !== expected.name
-      || typeText(parameter.type) !== expected.type
-      || hasEmptyObjectDefault !== expected.hasEmptyObjectDefault
+      parameter.name.getText() !== expected.name ||
+      typeText(parameter.type) !== expected.type ||
+      hasEmptyObjectDefault !== expected.hasEmptyObjectDefault
     ) {
       fail(proposition, `${name} parameter ${index + 1} must keep its documented shape`);
     }
@@ -133,7 +137,9 @@ function propertyAccessMatches(node, root, properties) {
     current = current.expression;
   }
 
-  return root === 'this' ? current.kind === ts.SyntaxKind.ThisKeyword : ts.isIdentifier(current) && current.text === root;
+  return root === 'this'
+    ? current.kind === ts.SyntaxKind.ThisKeyword
+    : ts.isIdentifier(current) && current.text === root;
 }
 
 function containsNode(node, predicate) {
@@ -145,10 +151,12 @@ function containsNode(node, predicate) {
 }
 
 function isRunningAssignment(node, value) {
-  return ts.isBinaryExpression(node)
-    && node.operatorToken.kind === ts.SyntaxKind.EqualsToken
-    && propertyAccessMatches(node.left, 'taskState', ['running'])
-    && node.right.kind === (value ? ts.SyntaxKind.TrueKeyword : ts.SyntaxKind.FalseKeyword);
+  return (
+    ts.isBinaryExpression(node) &&
+    node.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
+    propertyAccessMatches(node.left, 'taskState', ['running']) &&
+    node.right.kind === (value ? ts.SyntaxKind.TrueKeyword : ts.SyntaxKind.FalseKeyword)
+  );
 }
 
 function assertNoOverlapSemantics(readText) {
@@ -173,13 +181,15 @@ function assertNoOverlapSemantics(readText) {
 
   const passesProtectTrue = containsNode(
     scheduledHandle.body,
-    (node) => ts.isCallExpression(node)
-      && propertyAccessMatches(node.expression, 'this', ['options', 'scheduler'])
-      && ts.isObjectLiteralExpression(node.arguments[1])
-      && node.arguments[1].properties.some(
-        (property) => ts.isPropertyAssignment(property)
-          && propertyName(property) === 'protect'
-          && property.initializer.kind === ts.SyntaxKind.TrueKeyword,
+    (node) =>
+      ts.isCallExpression(node) &&
+      propertyAccessMatches(node.expression, 'this', ['options', 'scheduler']) &&
+      ts.isObjectLiteralExpression(node.arguments[1]) &&
+      node.arguments[1].properties.some(
+        (property) =>
+          ts.isPropertyAssignment(property) &&
+          propertyName(property) === 'protect' &&
+          property.initializer.kind === ts.SyntaxKind.TrueKeyword,
       ),
   );
 
@@ -189,16 +199,18 @@ function assertNoOverlapSemantics(readText) {
 
   const hasRunningAdmissionGuard = containsNode(
     taskTick.body,
-    (node) => ts.isIfStatement(node)
-      && containsNode(node.expression, (expression) => propertyAccessMatches(expression, 'taskState', ['running']))
-      && containsNode(node.thenStatement, ts.isReturnStatement),
+    (node) =>
+      ts.isIfStatement(node) &&
+      containsNode(node.expression, (expression) => propertyAccessMatches(expression, 'taskState', ['running'])) &&
+      containsNode(node.thenStatement, ts.isReturnStatement),
   );
   const marksTaskRunning = containsNode(taskTick.body, (node) => isRunningAssignment(node, true));
   const clearsTaskRunningInFinally = containsNode(
     taskTick.body,
-    (node) => ts.isTryStatement(node)
-      && node.finallyBlock !== undefined
-      && containsNode(node.finallyBlock, (child) => isRunningAssignment(child, false)),
+    (node) =>
+      ts.isTryStatement(node) &&
+      node.finallyBlock !== undefined &&
+      containsNode(node.finallyBlock, (child) => isRunningAssignment(child, false)),
   );
 
   if (!hasRunningAdmissionGuard || !marksTaskRunning || !clearsTaskRunningInFinally) {
@@ -281,13 +293,13 @@ function assertSourceContracts(readText) {
   const forRoot = moduleMethods.find((member) => declarationName(member) === 'forRoot');
 
   if (
-    !forRoot?.body
-    || forRoot.parameters.length !== 1
-    || forRoot.parameters[0].name.getText() !== 'options'
-    || typeText(forRoot.parameters[0].type) !== 'CronModuleOptions'
-    || forRoot.parameters[0].initializer?.getText() !== '{}'
-    || typeText(forRoot.type) !== 'ModuleType'
-    || moduleMethods.some((member) => declarationName(member) === 'forRootAsync')
+    !forRoot?.body ||
+    forRoot.parameters.length !== 1 ||
+    forRoot.parameters[0].name.getText() !== 'options' ||
+    typeText(forRoot.parameters[0].type) !== 'CronModuleOptions' ||
+    forRoot.parameters[0].initializer?.getText() !== '{}' ||
+    typeText(forRoot.type) !== 'ModuleType' ||
+    moduleMethods.some((member) => declarationName(member) === 'forRootAsync')
   ) {
     fail('async-configuration', 'must expose synchronous CronModule.forRoot only');
   }
@@ -296,20 +308,21 @@ function assertSourceContracts(readText) {
     .filter(ts.isReturnStatement)
     .map((statement) => statement.expression)
     .find((expression) => ts.isCallExpression(expression) && expression.expression.getText() === 'defineModule');
-  const moduleDefinition = ts.isCallExpression(defineModuleCall) && ts.isObjectLiteralExpression(defineModuleCall.arguments[1])
-    ? defineModuleCall.arguments[1]
-    : undefined;
+  const moduleDefinition =
+    ts.isCallExpression(defineModuleCall) && ts.isObjectLiteralExpression(defineModuleCall.arguments[1])
+      ? defineModuleCall.arguments[1]
+      : undefined;
   const globalOption = moduleDefinition?.properties.find(
     (property) => ts.isPropertyAssignment(property) && propertyName(property) === 'global',
   );
 
   if (
-    !globalOption
-    || !ts.isPropertyAssignment(globalOption)
-    || !ts.isBinaryExpression(globalOption.initializer)
-    || globalOption.initializer.operatorToken.kind !== ts.SyntaxKind.QuestionQuestionToken
-    || !propertyAccessMatches(globalOption.initializer.left, 'options', ['global'])
-    || globalOption.initializer.right.kind !== ts.SyntaxKind.FalseKeyword
+    !globalOption ||
+    !ts.isPropertyAssignment(globalOption) ||
+    !ts.isBinaryExpression(globalOption.initializer) ||
+    globalOption.initializer.operatorToken.kind !== ts.SyntaxKind.QuestionQuestionToken ||
+    !propertyAccessMatches(globalOption.initializer.left, 'options', ['global']) ||
+    globalOption.initializer.right.kind !== ts.SyntaxKind.FalseKeyword
   ) {
     fail('global-visibility', 'must pass global: options.global ?? false to defineModule');
   }
@@ -362,9 +375,19 @@ export const cronNestjsMigrationOverlapProseSurfaces = [
 
 export const cronNestjsMigrationOverlapProseClauses = {
   en: [
-    { name: 'no-overlap-option', pattern: /no `?waitForCompletion`?|not carry `?waitForCompletion`?|`?waitForCompletion`? (?:is omitted|has no (?:direct )?fluo option)|(?:Do not (?:copy|carry)) `?waitForCompletion`?/i },
-    { name: 'skips-overlapping-tick', pattern: /(?:skip(?:s|ped)?|skipping)[^.]*\b(?:tick|run)\b|\b(?:tick|run)\b[^.]*(?:skip(?:s|ped)?|skipping)/i },
-    { name: 'rejects-queueing', pattern: /(?:instead of|rather than|not) queue(?:ing|d)?|queue(?:ing|d)?[^.]*(?:instead|rather than)/i },
+    {
+      name: 'no-overlap-option',
+      pattern:
+        /no `?waitForCompletion`?|not carry `?waitForCompletion`?|`?waitForCompletion`? (?:is omitted|has no (?:direct )?fluo option)|(?:Do not (?:copy|carry)) `?waitForCompletion`?/i,
+    },
+    {
+      name: 'skips-overlapping-tick',
+      pattern: /(?:skip(?:s|ped)?|skipping)[^.]*\b(?:tick|run)\b|\b(?:tick|run)\b[^.]*(?:skip(?:s|ped)?|skipping)/i,
+    },
+    {
+      name: 'rejects-queueing',
+      pattern: /(?:instead of|rather than|not) queue(?:ing|d)?|queue(?:ing|d)?[^.]*(?:instead|rather than)/i,
+    },
     { name: 'application-owned-overlap-alternative', pattern: /application-owned queue|queue or worker/i },
   ],
   ko: [
@@ -404,7 +427,9 @@ function assertDocumentationContracts(readText) {
         );
       }
 
-      if (!visibleContent.includes(visibleRuleRow(proposition, cronNestjsMigrationVisibleGuidance[locale][proposition]))) {
+      if (
+        !visibleContent.includes(visibleRuleRow(proposition, cronNestjsMigrationVisibleGuidance[locale][proposition]))
+      ) {
         throw new Error(
           `Platform consistency governance check failed: ${relativePath} must visibly state the @nestjs/schedule migration proposition ${proposition}.`,
         );
@@ -417,9 +442,7 @@ function assertDocumentationContracts(readText) {
   }
 }
 
-export function enforceCronNestjsMigrationDocs(
-  readText = readGovernanceText,
-) {
+export function enforceCronNestjsMigrationDocs(readText = readGovernanceText) {
   assertSourceContracts(readText);
   assertDocumentationContracts(readText);
 }

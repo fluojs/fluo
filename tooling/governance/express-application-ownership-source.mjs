@@ -89,19 +89,14 @@ function isFunctionValuedProperty(member) {
 }
 
 export function enforceAdapterOwnedApplicationSource(content, adapterSourcePath) {
-  const sourceFile = ts.createSourceFile(
-    adapterSourcePath,
-    content,
-    ts.ScriptTarget.Latest,
-    true,
-    ts.ScriptKind.TS,
-  );
+  const sourceFile = ts.createSourceFile(adapterSourcePath, content, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
   assert(sourceFile.parseDiagnostics.length === 0, `${adapterSourcePath} must remain valid TypeScript.`);
 
   const typeInspector = createApplicationTypeInspector(sourceFile);
   const exposedOptions = sourceFile.statements
-    .filter((statement) =>
-      (ts.isInterfaceDeclaration(statement) || ts.isTypeAliasDeclaration(statement)) && isExported(statement),
+    .filter(
+      (statement) =>
+        (ts.isInterfaceDeclaration(statement) || ts.isTypeAliasDeclaration(statement)) && isExported(statement),
     )
     .filter((declaration) => typeInspector.declarationContainsApplication(declaration))
     .map((declaration) => declaration.name.text);
@@ -120,10 +115,7 @@ export function enforceAdapterOwnedApplicationSource(content, adapterSourcePath)
   const injectedApplication = constructor.parameters.some(
     (parameter) => parameter.type && typeInspector.containsApplicationType(parameter.type),
   );
-  assert(
-    !injectedApplication,
-    `${adapterSourcePath} constructor must not accept an existing Express application.`,
-  );
+  assert(!injectedApplication, `${adapterSourcePath} constructor must not accept an existing Express application.`);
 
   const staticStrings = collectStaticStrings(sourceFile);
   const publicUseSurface = adapterClass.members.some((member) => {
@@ -141,9 +133,10 @@ export function enforceAdapterOwnedApplicationSource(content, adapterSourcePath)
   const helperNames = collectOwnedFactoryNames(sourceFile);
   const nativeParameterNames = new Set(
     constructor.parameters
-      .filter((parameter) =>
-        (parameter.type && containsNamedTypeReference(parameter.type, 'ExpressNativeMiddleware')) ||
-        (ts.isIdentifier(parameter.name) && parameter.name.text === 'nativeMiddleware'),
+      .filter(
+        (parameter) =>
+          (parameter.type && containsNamedTypeReference(parameter.type, 'ExpressNativeMiddleware')) ||
+          (ts.isIdentifier(parameter.name) && parameter.name.text === 'nativeMiddleware'),
       )
       .flatMap((parameter) => (ts.isIdentifier(parameter.name) ? [parameter.name.text] : [])),
   );
@@ -159,9 +152,7 @@ export function enforceAdapterOwnedApplicationSource(content, adapterSourcePath)
   );
 
   assert(
-    nativeMounts.length > 0 &&
-      routerMounts.length > 0 &&
-      Math.max(...nativeMounts) < Math.min(...routerMounts),
+    nativeMounts.length > 0 && routerMounts.length > 0 && Math.max(...nativeMounts) < Math.min(...routerMounts),
     `${adapterSourcePath} must mount nativeMiddleware before its router during adapter construction.`,
   );
 }

@@ -93,10 +93,7 @@ function assert(condition, message) {
 
 function enforceUniqueLine(content, line, relativePath) {
   const matches = content.split('\n').filter((candidate) => candidate === line);
-  assert(
-    matches.length === 1,
-    `${relativePath} must include exactly one ${line}; found ${matches.length}.`,
-  );
+  assert(matches.length === 1, `${relativePath} must include exactly one ${line}; found ${matches.length}.`);
 }
 
 function enforceMongooseContractMarker(content, relativePath) {
@@ -128,9 +125,7 @@ function enforceExplicitDiExample(content, relativePath) {
   const repositoryMatches = [
     ...example.matchAll(/@Inject\(MongooseConnection\)\s*\n(?:export\s+)?class UserRepository\b/gu),
   ];
-  const serviceMatches = [
-    ...example.matchAll(/@Inject\(UserRepository\)\s*\n(?:export\s+)?class UserService\b/gu),
-  ];
+  const serviceMatches = [...example.matchAll(/@Inject\(UserRepository\)\s*\n(?:export\s+)?class UserService\b/gu)];
   assert(
     repositoryMatches.length === 1 && serviceMatches.length === 1,
     `${relativePath} must declare explicit MongooseConnection and UserRepository constructor tokens.`,
@@ -143,9 +138,7 @@ function enforceExplicitDiExample(content, relativePath) {
 
 function enforceSaveDocumentContract(content, requirement) {
   enforceUniqueLine(content, saveDocumentContractMarker, requirement.path);
-  const typeConstraints = content
-    .split('\n')
-    .filter((candidate) => candidate === requirement.typeConstraint);
+  const typeConstraints = content.split('\n').filter((candidate) => candidate === requirement.typeConstraint);
   assert(
     typeConstraints.length === 1,
     `${requirement.path} must include exactly one save-compatible document type constraint; found ${typeConstraints.length}.`,
@@ -183,9 +176,7 @@ function enforceMongooseRemovalClaim(content, requirement) {
 
   const entries = markers[0][1].split('; ').map((field) => field.split('='));
   const fieldKeys = entries.map(([field]) => field);
-  const duplicateFieldKeys = [
-    ...new Set(fieldKeys.filter((field, index) => fieldKeys.indexOf(field) !== index)),
-  ];
+  const duplicateFieldKeys = [...new Set(fieldKeys.filter((field, index) => fieldKeys.indexOf(field) !== index))];
   assert(
     duplicateFieldKeys.length === 0,
     `${requirement.path} fluo-mongoose-removal marker must not declare duplicate field keys: ${duplicateFieldKeys.join(', ')}.`,
@@ -240,9 +231,7 @@ function enforceMongooseModuleRemovalSourceStructure(readText) {
   }
 }
 
-export function enforceMongooseNestjsMigrationDocs(
-  readText = readGovernanceText,
-) {
+export function enforceMongooseNestjsMigrationDocs(readText = readGovernanceText) {
   for (const requirement of documentationRequirements) {
     const content = readText(requirement.path);
     enforceMongooseContractMarker(content, requirement.path);

@@ -55,9 +55,7 @@ describe('shared transaction error identity', () => {
     expect(PrismaTransactionRollbackUnconfirmedError).toBe(MongooseTransactionRollbackUnconfirmedError);
 
     expect(new PrismaAfterCommitError([])).toBeInstanceOf(MongooseAfterCommitError);
-    expect(new PrismaTransactionRollbackOnlyError('rejected')).toBeInstanceOf(
-      DrizzleTransactionRollbackOnlyError,
-    );
+    expect(new PrismaTransactionRollbackOnlyError('rejected')).toBeInstanceOf(DrizzleTransactionRollbackOnlyError);
   });
 });
 
@@ -65,7 +63,9 @@ describe('shared transaction error identity', () => {
 // The companion packages/prisma/fixtures/after-commit harness runs native drivers.
 function barrier() {
   let release = () => {};
-  const promise = new Promise<void>((resolve) => { release = resolve; });
+  const promise = new Promise<void>((resolve) => {
+    release = resolve;
+  });
   return { promise, release };
 }
 
@@ -96,10 +96,16 @@ class NativeBoundary {
 
   session() {
     return {
-      startTransaction: async () => { this.events.push('start'); },
+      startTransaction: async () => {
+        this.events.push('start');
+      },
       commitTransaction: () => this.commit(),
-      abortTransaction: async () => { this.events.push('rollback'); },
-      endSession: async () => { this.events.push('end'); },
+      abortTransaction: async () => {
+        this.events.push('rollback');
+      },
+      endSession: async () => {
+        this.events.push('end');
+      },
     };
   }
 }
@@ -118,7 +124,9 @@ const factories: readonly { readonly name: string; readonly create: (native: Nat
     create(native) {
       const root = {
         $transaction: <T>(callback: (client: object) => Promise<T>) => native.run(() => callback({})),
-        $disconnect: async () => { native.events.push('dispose'); },
+        $disconnect: async () => {
+          native.events.push('dispose');
+        },
       };
       const wrapper = new PrismaService(root);
       return {
@@ -136,7 +144,9 @@ const factories: readonly { readonly name: string; readonly create: (native: Nat
       const root = {
         transaction: <T>(callback: (client: object) => Promise<T>) => native.run(() => callback({})),
       };
-      const wrapper = new DrizzleDatabase<typeof root, object>(root, async () => { native.events.push('dispose'); });
+      const wrapper = new DrizzleDatabase<typeof root, object>(root, async () => {
+        native.events.push('dispose');
+      });
       return {
         afterCommit: (callback) => wrapper.afterCommit(callback),
         transaction: (callback) => wrapper.transaction(callback),
@@ -149,19 +159,24 @@ const factories: readonly { readonly name: string; readonly create: (native: Nat
   ...['manual', 'delegated'].map((strategy) => ({
     name: `Mongoose ${strategy}`,
     create(native: NativeBoundary): Boundary {
-      const root = strategy === 'manual'
-        ? { startSession: async () => native.session() }
-        : {
-          async transaction<T>(callback: (session: ReturnType<NativeBoundary['session']>) => Promise<T>): Promise<T> {
-            const session = native.session();
-            try {
-              return await native.run(() => callback(session));
-            } finally {
-              await session.endSession();
-            }
-          },
-        };
-      const wrapper = new MongooseConnection(root, async () => { native.events.push('dispose'); });
+      const root =
+        strategy === 'manual'
+          ? { startSession: async () => native.session() }
+          : {
+              async transaction<T>(
+                callback: (session: ReturnType<NativeBoundary['session']>) => Promise<T>,
+              ): Promise<T> {
+                const session = native.session();
+                try {
+                  return await native.run(() => callback(session));
+                } finally {
+                  await session.endSession();
+                }
+              },
+            };
+      const wrapper = new MongooseConnection(root, async () => {
+        native.events.push('dispose');
+      });
       return {
         afterCommit: (callback) => wrapper.afterCommit(callback),
         transaction: (callback) => wrapper.transaction(callback),
@@ -185,7 +200,9 @@ describe.each(factories)('$name shared afterCommit contract', ({ create }) => {
       await commitReleased.promise;
     };
     const transaction = wrapper.requestTransaction(async () => {
-      wrapper.afterCommit(() => { native.events.push('hook'); });
+      wrapper.afterCommit(() => {
+        native.events.push('hook');
+      });
       return 'committed';
     }, controller.signal);
     const observed = transaction.then(
@@ -227,7 +244,9 @@ describe.each(factories)('$name shared afterCommit contract', ({ create }) => {
         native.events.push('first-done');
       });
       await wrapper.requestTransaction(async () => {
-        wrapper.afterCommit(() => { native.events.push('second'); });
+        wrapper.afterCommit(() => {
+          native.events.push('second');
+        });
       });
       expect(native.events).toEqual(['start']);
       return 42;
@@ -237,7 +256,13 @@ describe.each(factories)('$name shared afterCommit contract', ({ create }) => {
       expect(native.events.filter((event) => event !== 'end')).toEqual(['start', 'commit', 'first']);
       hookReleased.release();
       expect(await transaction).toBe(42);
-      expect(native.events.filter((event) => event !== 'end')).toEqual(['start', 'commit', 'first', 'first-done', 'second']);
+      expect(native.events.filter((event) => event !== 'end')).toEqual([
+        'start',
+        'commit',
+        'first',
+        'first-done',
+        'second',
+      ]);
     } finally {
       hookReleased.release();
       await Promise.allSettled([transaction]);
@@ -249,10 +274,14 @@ describe.each(factories)('$name shared afterCommit contract', ({ create }) => {
     const wrapper = create(native);
     const failure = new Error('callback failure');
 
-    await expect(wrapper.transaction(async () => {
-      wrapper.afterCommit(() => { native.events.push('hook'); });
-      throw failure;
-    })).rejects.toBe(failure);
+    await expect(
+      wrapper.transaction(async () => {
+        wrapper.afterCommit(() => {
+          native.events.push('hook');
+        });
+        throw failure;
+      }),
+    ).rejects.toBe(failure);
 
     expect(native.events.filter((event) => event !== 'end')).toEqual(['start', 'rollback']);
     expect(wrapper.isRoot()).toBe(true);
@@ -266,13 +295,17 @@ describe.each(factories)('$name shared afterCommit contract', ({ create }) => {
     await wrapper.transaction(async () => {
       try {
         await wrapper.transaction(async () => {
-          wrapper.afterCommit(() => { native.events.push('nested-hook'); });
+          wrapper.afterCommit(() => {
+            native.events.push('nested-hook');
+          });
           throw nestedFailure;
         });
       } catch (error) {
         expect(error).toBe(nestedFailure);
       }
-      wrapper.afterCommit(() => { native.events.push('outer-hook'); });
+      wrapper.afterCommit(() => {
+        native.events.push('outer-hook');
+      });
     });
 
     expect(native.events.filter((event) => event !== 'end')).toEqual(['start', 'commit', 'nested-hook', 'outer-hook']);
@@ -285,14 +318,18 @@ describe.each(factories)('$name shared afterCommit contract', ({ create }) => {
     const firstReleased = barrier();
     const hooks: string[] = [];
     const first = wrapper.transaction(async () => {
-      wrapper.afterCommit(() => { hooks.push('first'); });
+      wrapper.afterCommit(() => {
+        hooks.push('first');
+      });
       firstStarted.release();
       await firstReleased.promise;
     });
     try {
       await firstStarted.promise;
       await wrapper.transaction(async () => {
-        wrapper.afterCommit(() => { hooks.push('second'); });
+        wrapper.afterCommit(() => {
+          hooks.push('second');
+        });
       });
       expect(hooks).toEqual(['second']);
       firstReleased.release();
@@ -309,9 +346,13 @@ describe.each(factories)('$name shared afterCommit contract', ({ create }) => {
     native.commitError = new Error('native commit failure');
     const wrapper = create(native);
 
-    await expect(wrapper.transaction(async () => {
-      wrapper.afterCommit(() => { native.events.push('hook'); });
-    })).rejects.toBe(native.commitError);
+    await expect(
+      wrapper.transaction(async () => {
+        wrapper.afterCommit(() => {
+          native.events.push('hook');
+        });
+      }),
+    ).rejects.toBe(native.commitError);
 
     expect(native.events).not.toContain('hook');
     expect(native.events).not.toContain('commit');
@@ -325,7 +366,9 @@ describe.each(factories)('$name shared afterCommit contract', ({ create }) => {
     const started = barrier();
     const released = barrier();
     const transaction = wrapper.requestTransaction(async () => {
-      wrapper.afterCommit(() => { native.events.push('hook'); });
+      wrapper.afterCommit(() => {
+        native.events.push('hook');
+      });
       started.release();
       await released.promise;
     }, controller.signal);
@@ -349,11 +392,19 @@ describe.each(factories)('$name shared afterCommit contract', ({ create }) => {
     const firstError = new Error('first hook failure');
     const lastError = new Error('last hook failure');
 
-    await expect(wrapper.transaction(async () => {
-      wrapper.afterCommit(() => { throw firstError; });
-      wrapper.afterCommit(async () => { native.events.push('middle-hook'); });
-      wrapper.afterCommit(async () => { throw lastError; });
-    })).rejects.toMatchObject({
+    await expect(
+      wrapper.transaction(async () => {
+        wrapper.afterCommit(() => {
+          throw firstError;
+        });
+        wrapper.afterCommit(async () => {
+          native.events.push('middle-hook');
+        });
+        wrapper.afterCommit(async () => {
+          throw lastError;
+        });
+      }),
+    ).rejects.toMatchObject({
       name: 'AfterCommitError',
       committed: true,
       errors: [firstError, lastError],
@@ -404,14 +455,24 @@ describe.each(factories)('$name shared afterCommit contract', ({ create }) => {
     const released = barrier();
     let late: Promise<void> | undefined;
     await wrapper.transaction(async () => {
-      late = released.promise.then(() => wrapper.transaction(async () => {
-        expect(wrapper.isRoot()).toBe(false);
-        wrapper.afterCommit(() => { native.events.push('fresh-hook'); });
-      }));
+      late = released.promise.then(() =>
+        wrapper.transaction(async () => {
+          expect(wrapper.isRoot()).toBe(false);
+          wrapper.afterCommit(() => {
+            native.events.push('fresh-hook');
+          });
+        }),
+      );
     });
     released.release();
     await late;
-    expect(native.events.filter((event) => event !== 'end')).toEqual(['start', 'commit', 'start', 'commit', 'fresh-hook']);
+    expect(native.events.filter((event) => event !== 'end')).toEqual([
+      'start',
+      'commit',
+      'start',
+      'commit',
+      'fresh-hook',
+    ]);
   });
 
   it('rejects late registration in inherited contexts and creates a fresh owner from a hook', async () => {
@@ -428,12 +489,20 @@ describe.each(factories)('$name shared afterCommit contract', ({ create }) => {
         expect(wrapper.isRoot()).toBe(true);
         expect(() => wrapper.afterCommit(() => {})).toThrow();
         await wrapper.transaction(async () => {
-          wrapper.afterCommit(() => { native.events.push('fresh-hook'); });
+          wrapper.afterCommit(() => {
+            native.events.push('fresh-hook');
+          });
         });
       });
     });
     released.release();
     await late;
-    expect(native.events.filter((event) => event !== 'end')).toEqual(['start', 'commit', 'start', 'commit', 'fresh-hook']);
+    expect(native.events.filter((event) => event !== 'end')).toEqual([
+      'start',
+      'commit',
+      'start',
+      'commit',
+      'fresh-hook',
+    ]);
   });
 });

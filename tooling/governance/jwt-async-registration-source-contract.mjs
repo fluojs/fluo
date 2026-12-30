@@ -38,9 +38,11 @@ function propertyName(node) {
 }
 
 function propertyInitializer(object, name) {
-  const property = object.properties.find((candidate) =>
-    (ts.isPropertyAssignment(candidate) || ts.isShorthandPropertyAssignment(candidate))
-    && propertyName(candidate.name) === name);
+  const property = object.properties.find(
+    (candidate) =>
+      (ts.isPropertyAssignment(candidate) || ts.isShorthandPropertyAssignment(candidate)) &&
+      propertyName(candidate.name) === name,
+  );
   if (property && ts.isPropertyAssignment(property)) {
     return property.initializer;
   }
@@ -48,12 +50,14 @@ function propertyInitializer(object, name) {
 }
 
 function moduleMetadataInitializer(body, targetName) {
-  const statements = body?.statements.filter((candidate) =>
-    ts.isExpressionStatement(candidate)
-    && ts.isCallExpression(candidate.expression)
-    && candidate.expression.expression.getText() === 'defineModuleMetadata'
-    && ts.isIdentifier(candidate.expression.arguments[0])
-    && candidate.expression.arguments[0].text === targetName);
+  const statements = body?.statements.filter(
+    (candidate) =>
+      ts.isExpressionStatement(candidate) &&
+      ts.isCallExpression(candidate.expression) &&
+      candidate.expression.expression.getText() === 'defineModuleMetadata' &&
+      ts.isIdentifier(candidate.expression.arguments[0]) &&
+      candidate.expression.arguments[0].text === targetName,
+  );
 
   return statements?.length === 1 && ts.isCallExpression(statements[0].expression)
     ? statements[0].expression.arguments[1]
@@ -74,40 +78,53 @@ export function enforceJwtAsyncRegistrationSourceContract(readText) {
     'must keep useFactory responsible for returning the final typed module options',
   );
 
-  const configModule = configModuleSource.statements.find((statement) =>
-    ts.isClassDeclaration(statement) && statement.name?.text === 'ConfigModule');
-  const configForRoot = configModule?.members.find((member) =>
-    ts.isMethodDeclaration(member) && propertyName(member.name) === 'forRoot');
+  const configModule = configModuleSource.statements.find(
+    (statement) => ts.isClassDeclaration(statement) && statement.name?.text === 'ConfigModule',
+  );
+  const configForRoot = configModule?.members.find(
+    (member) => ts.isMethodDeclaration(member) && propertyName(member.name) === 'forRoot',
+  );
   const configMetadata = moduleMetadataInitializer(configForRoot?.body, 'ConfigModuleImpl');
-  const configExports = configMetadata && ts.isObjectLiteralExpression(configMetadata)
-    ? propertyInitializer(configMetadata, 'exports')
-    : undefined;
-  assert(
+  const configExports =
     configMetadata && ts.isObjectLiteralExpression(configMetadata)
-      && propertyInitializer(configMetadata, 'global')?.getText() === 'loadOptions.global ?? true'
-      && configExports && ts.isArrayLiteralExpression(configExports)
-      && configExports.elements.some((element) => ts.isIdentifier(element) && element.text === 'ConfigService'),
+      ? propertyInitializer(configMetadata, 'exports')
+      : undefined;
+  assert(
+    configMetadata &&
+      ts.isObjectLiteralExpression(configMetadata) &&
+      propertyInitializer(configMetadata, 'global')?.getText() === 'loadOptions.global ?? true' &&
+      configExports &&
+      ts.isArrayLiteralExpression(configExports) &&
+      configExports.elements.some((element) => ts.isIdentifier(element) && element.text === 'ConfigService'),
     configModulePath,
     'must export ConfigService globally by default for async module factories',
   );
 
-  const jwtModule = jwtModuleSource.statements.find((statement) =>
-    ts.isClassDeclaration(statement) && statement.name?.text === 'JwtModule');
-  const forRootAsync = jwtModule?.members.find((member) =>
-    ts.isMethodDeclaration(member) && propertyName(member.name) === 'forRootAsync');
-  assert(forRootAsync && ts.isMethodDeclaration(forRootAsync), jwtModulePath, 'must declare JwtModule.forRootAsync(...)');
+  const jwtModule = jwtModuleSource.statements.find(
+    (statement) => ts.isClassDeclaration(statement) && statement.name?.text === 'JwtModule',
+  );
+  const forRootAsync = jwtModule?.members.find(
+    (member) => ts.isMethodDeclaration(member) && propertyName(member.name) === 'forRootAsync',
+  );
+  assert(
+    forRootAsync && ts.isMethodDeclaration(forRootAsync),
+    jwtModulePath,
+    'must declare JwtModule.forRootAsync(...)',
+  );
   const optionsType = forRootAsync.parameters[0]?.type;
   assert(optionsType, jwtModulePath, 'must type JwtModule.forRootAsync(...) options');
   validateJwtAsyncOptions(optionsType, declarations, assert, jwtModulePath);
 
   const returnStatement = forRootAsync.body?.statements.find(ts.isReturnStatement);
-  const createModuleCall = returnStatement?.expression && ts.isCallExpression(returnStatement.expression)
-    ? returnStatement.expression
-    : undefined;
+  const createModuleCall =
+    returnStatement?.expression && ts.isCallExpression(returnStatement.expression)
+      ? returnStatement.expression
+      : undefined;
   const optionsProvider = createModuleCall?.arguments[0];
   assert(
     createModuleCall?.expression.getText() === 'this.createModule' &&
-      optionsProvider !== undefined && ts.isObjectLiteralExpression(optionsProvider),
+      optionsProvider !== undefined &&
+      ts.isObjectLiteralExpression(optionsProvider),
     jwtModulePath,
     'must pass one explicit options provider into createModule(...)',
   );
@@ -129,12 +146,14 @@ export function enforceJwtAsyncRegistrationSourceContract(readText) {
     'must forward top-level global to module visibility',
   );
 
-  const createModule = jwtModule?.members.find((member) =>
-    ts.isMethodDeclaration(member) && propertyName(member.name) === 'createModule');
+  const createModule = jwtModule?.members.find(
+    (member) => ts.isMethodDeclaration(member) && propertyName(member.name) === 'createModule',
+  );
   const jwtRuntimeMetadata = moduleMetadataInitializer(createModule?.body, 'JwtRuntimeModule');
   assert(
-    jwtRuntimeMetadata && ts.isObjectLiteralExpression(jwtRuntimeMetadata)
-      && propertyInitializer(jwtRuntimeMetadata, 'global')?.getText() === 'global',
+    jwtRuntimeMetadata &&
+      ts.isObjectLiteralExpression(jwtRuntimeMetadata) &&
+      propertyInitializer(jwtRuntimeMetadata, 'global')?.getText() === 'global',
     jwtModulePath,
     'must propagate the createModule global parameter to JwtRuntimeModule metadata',
   );

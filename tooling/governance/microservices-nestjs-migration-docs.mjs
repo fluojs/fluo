@@ -93,14 +93,19 @@ export function hasDirectMainBodyMigrationGuardCall(source) {
     true,
     ScriptKind.JS,
   );
-  const main = sourceFile.statements.find((statement) =>
-    isFunctionDeclaration(statement) && statement.name?.text === 'main');
+  const main = sourceFile.statements.find(
+    (statement) => isFunctionDeclaration(statement) && statement.name?.text === 'main',
+  );
 
-  return main?.body?.statements.some((statement) =>
-    isExpressionStatement(statement) &&
-    isCallExpression(statement.expression) &&
-    isIdentifier(statement.expression.expression) &&
-    statement.expression.expression.text === 'enforceMicroservicesNestjsMigrationDocs') ?? false;
+  return (
+    main?.body?.statements.some(
+      (statement) =>
+        isExpressionStatement(statement) &&
+        isCallExpression(statement.expression) &&
+        isIdentifier(statement.expression.expression) &&
+        statement.expression.expression.text === 'enforceMicroservicesNestjsMigrationDocs',
+    ) ?? false
+  );
 }
 
 export function enforceMicroservicesNestjsMigrationDocs(

@@ -29,16 +29,28 @@ export function publishAndRead(
     writeFileSync(resolve(root, path), JSON.stringify(artifact));
     const additions = plan.confirmed_issues.slice(artifact.selected_issues.length);
     const approvals = ['confirmed-issues', 'suggested-additions', 'lane-plan'].map((gate) => {
-      const approval = { gate, approval_id: `approval-${plan.lane_id}-${gate}`, approved: true,
-        ...(gate === 'lane-plan' ? { release_handoff_attestations: [] }
-          : { issue_numbers: gate === 'confirmed-issues' ? artifact.selected_issues : additions }) };
+      const approval = {
+        gate,
+        approval_id: `approval-${plan.lane_id}-${gate}`,
+        approved: true,
+        ...(gate === 'lane-plan'
+          ? { release_handoff_attestations: [] }
+          : { issue_numbers: gate === 'confirmed-issues' ? artifact.selected_issues : additions }),
+      };
       return { ...approval, binding_sha256: approvalBinding(approval, artifact, plan) };
     });
     const scenario = resolve(root, 'scenario.json');
-    writeFileSync(scenario, JSON.stringify({
-      intake: { mode: 'artifact', artifact_path: path }, artifacts: { [path]: artifact },
-      recommend_issues: true, recommended_issue_numbers: additions, approvals, plan,
-    }));
+    writeFileSync(
+      scenario,
+      JSON.stringify({
+        intake: { mode: 'artifact', artifact_path: path },
+        artifacts: { [path]: artifact },
+        recommend_issues: true,
+        recommended_issue_numbers: additions,
+        approvals,
+        plan,
+      }),
+    );
     const prepared = prepareScenario(scenario);
     const result = publishPreparedLane(root, prepared);
     if (result.status !== 'ready') {

@@ -15,7 +15,9 @@ function isAdditiveNavigation(snapshot) {
     return false;
   }
 
-  const block = /^<!-- fluo:docs-navigation:start -->\n([\s\S]*?)^<!-- fluo:docs-navigation:end -->\n/mu.exec(snapshot.head);
+  const block = /^<!-- fluo:docs-navigation:start -->\n([\s\S]*?)^<!-- fluo:docs-navigation:end -->\n/mu.exec(
+    snapshot.head,
+  );
   if (!block) {
     return false;
   }
@@ -25,16 +27,17 @@ function isAdditiveNavigation(snapshot) {
   // Status/navigation belongs in a standalone introductory paragraph or
   // blockquote, never inside a code fence, HTML block, or existing paragraph.
   if (
-    (before !== '' && !before.endsWith('\n\n'))
-    || /```|~~~/u.test(before)
-    || before.replace(/<!--[\s\S]*?-->/gu, '').includes('<')
-    || !body.endsWith('\n\n')
-    || !/\[[^\]\n]+\]\([^\n)]+\)/u.test(body)
-    || body.includes('<')
-    || body.split('\n').some((line) =>
-      /^(?:[ \t]|#{1,6}(?:\s|$)|`{3,}|~{3,}|\[[^\]]+\]:|[-=]+\s*$)/u.test(
-        line.replace(/^(?:> ?)+/u, ''),
-      ))
+    (before !== '' && !before.endsWith('\n\n')) ||
+    /```|~~~/u.test(before) ||
+    before.replace(/<!--[\s\S]*?-->/gu, '').includes('<') ||
+    !body.endsWith('\n\n') ||
+    !/\[[^\]\n]+\]\([^\n)]+\)/u.test(body) ||
+    body.includes('<') ||
+    body
+      .split('\n')
+      .some((line) =>
+        /^(?:[ \t]|#{1,6}(?:\s|$)|`{3,}|~{3,}|\[[^\]]+\]:|[-=]+\s*$)/u.test(line.replace(/^(?:> ?)+/u, '')),
+      )
   ) {
     return false;
   }
@@ -48,11 +51,11 @@ export function behavioralChangedFiles(changedFiles, documentSnapshots) {
       return true;
     }
 
-    const counterpart = path.endsWith('.ko.md')
-      ? path.replace(/\.ko\.md$/u, '.md')
-      : path.replace(/\.md$/u, '.ko.md');
+    const counterpart = path.endsWith('.ko.md') ? path.replace(/\.ko\.md$/u, '.md') : path.replace(/\.md$/u, '.ko.md');
     if (!changedFiles.includes(counterpart)) {
-      throw new Error(`Navigation-only documentation updates must preserve EN/KO companions: ${path} and ${counterpart}.`);
+      throw new Error(
+        `Navigation-only documentation updates must preserve EN/KO companions: ${path} and ${counterpart}.`,
+      );
     }
     return false;
   });

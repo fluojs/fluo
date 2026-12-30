@@ -1,9 +1,6 @@
 import ts from 'typescript';
 
-const metricsRootExportTargets = [
-  './metrics-module.js',
-  './metrics-service.js',
-];
+const metricsRootExportTargets = ['./metrics-module.js', './metrics-service.js'];
 const metricsIntegrationWildcardTargets = [
   './http-metrics-middleware.js',
   './providers/meter-provider.js',
@@ -23,30 +20,30 @@ function sourceFile(path, sourceText) {
 function exportDeclarations(path, sourceText) {
   return sourceFile(path, sourceText).statements.flatMap((statement) => {
     if (
-      !ts.isExportDeclaration(statement)
-      || !statement.moduleSpecifier
-      || !ts.isStringLiteral(statement.moduleSpecifier)
+      !ts.isExportDeclaration(statement) ||
+      !statement.moduleSpecifier ||
+      !ts.isStringLiteral(statement.moduleSpecifier)
     ) {
       return [];
     }
 
-    return [{
-      exportClause: statement.exportClause,
-      target: statement.moduleSpecifier.text,
-    }];
+    return [
+      {
+        exportClause: statement.exportClause,
+        target: statement.moduleSpecifier.text,
+      },
+    ];
   });
 }
 
 function hasExactTargets(declarations, expectedTargets) {
   const actualTargets = declarations.map(({ target }) => target).sort();
   const expected = [...expectedTargets].sort();
-  return actualTargets.length === expected.length &&
-    actualTargets.every((target, index) => target === expected[index]);
+  return actualTargets.length === expected.length && actualTargets.every((target, index) => target === expected[index]);
 }
 
 function findInterface(source, name) {
-  return source.statements.find((statement) =>
-    ts.isInterfaceDeclaration(statement) && statement.name.text === name);
+  return source.statements.find((statement) => ts.isInterfaceDeclaration(statement) && statement.name.text === name);
 }
 
 function hasIdentifier(node, expectedName) {
@@ -64,18 +61,21 @@ function hasIdentifier(node, expectedName) {
 }
 
 function findStaticMethod(source, className, methodName) {
-  const declaration = source.statements.find((statement) =>
-    ts.isClassDeclaration(statement) && statement.name?.text === className);
+  const declaration = source.statements.find(
+    (statement) => ts.isClassDeclaration(statement) && statement.name?.text === className,
+  );
   if (!declaration) {
     return undefined;
   }
 
-  return declaration.members.find((member) =>
-    ts.isMethodDeclaration(member)
-    && member.name
-    && ts.isIdentifier(member.name)
-    && member.name.text === methodName &&
-      member.modifiers?.some((modifier) => modifier.kind === ts.SyntaxKind.StaticKeyword));
+  return declaration.members.find(
+    (member) =>
+      ts.isMethodDeclaration(member) &&
+      member.name &&
+      ts.isIdentifier(member.name) &&
+      member.name.text === methodName &&
+      member.modifiers?.some((modifier) => modifier.kind === ts.SyntaxKind.StaticKeyword),
+  );
 }
 
 function hasBootstrapRegistryProvider(forRoot) {
@@ -99,15 +99,20 @@ function hasBootstrapRegistryProvider(forRoot) {
     return false;
   }
 
-  const property = (name) => registryProvider.properties.find((candidate) =>
-    ts.isPropertyAssignment(candidate) &&
-      ts.isIdentifier(candidate.name) &&
-      candidate.name.text === name)?.initializer;
+  const property = (name) =>
+    registryProvider.properties.find(
+      (candidate) =>
+        ts.isPropertyAssignment(candidate) && ts.isIdentifier(candidate.name) && candidate.name.text === name,
+    )?.initializer;
   const inject = property('inject');
   const useFactory = property('useFactory');
 
-  return Boolean(inject && useFactory && hasIdentifier(inject, 'BOOTSTRAP_PROVIDER_TOKENS') &&
-    hasIdentifier(useFactory, 'METRICS_REGISTRY'));
+  return Boolean(
+    inject &&
+    useFactory &&
+    hasIdentifier(inject, 'BOOTSTRAP_PROVIDER_TOKENS') &&
+    hasIdentifier(useFactory, 'METRICS_REGISTRY'),
+  );
 }
 
 /**
@@ -132,8 +137,9 @@ export function enforceMetricsRegistryIntegrationBoundary(files) {
       registryExport.exportClause.elements[0]?.name.text === 'Registry',
     'the integration entrypoint must export the prom-client Registry constructor.',
   );
-  const integrationWildcards = integrationExports.filter(({ target }) =>
-    target !== 'prom-client' && target !== undefined);
+  const integrationWildcards = integrationExports.filter(
+    ({ target }) => target !== 'prom-client' && target !== undefined,
+  );
   assert(
     integrationWildcards.every(({ exportClause }) => exportClause === undefined) &&
       hasExactTargets(integrationWildcards, metricsIntegrationWildcardTargets),
@@ -145,7 +151,7 @@ export function enforceMetricsRegistryIntegrationBoundary(files) {
   assert(options, 'MetricsModuleOptions must remain a declared public options interface.');
   const optionNames = options.members
     .filter(ts.isPropertySignature)
-    .map((member) => member.name && ts.isIdentifier(member.name) ? member.name.text : undefined);
+    .map((member) => (member.name && ts.isIdentifier(member.name) ? member.name.text : undefined));
   assert(
     !optionNames.includes('registry'),
     'MetricsModuleOptions must not restore the removed registry module option.',

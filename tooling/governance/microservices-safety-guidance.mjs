@@ -37,13 +37,7 @@ const ingressGuidancePaths = [
   'docs/reference/package-surface.ko.md',
 ];
 
-const ingressGuidanceAnchors = [
-  'terminal',
-  '`listen()`',
-  '`send()`',
-  '`emit()`',
-  'transport handoff',
-];
+const ingressGuidanceAnchors = ['terminal', '`listen()`', '`send()`', '`emit()`', 'transport handoff'];
 
 const streamIngressGuidancePaths = [
   'packages/microservices/README.md',
@@ -60,11 +54,7 @@ const streamIngressGuidancePaths = [
   'docs/reference/package-surface.ko.md',
 ];
 
-const streamIngressGuidanceAnchors = [
-  '`serverStream()`',
-  '`clientStream()`',
-  '`bidiStream()`',
-];
+const streamIngressGuidanceAnchors = ['`serverStream()`', '`clientStream()`', '`bidiStream()`'];
 
 const ingressRegressionClaims = [
   [
@@ -293,12 +283,7 @@ const natsRequestCallbackGuidance = [
 const runtimeEvidence = [
   [
     'packages/microservices/src/types.ts',
-    [
-      'export interface ServerStreamWriter',
-      'write(data: unknown): void;',
-      'end(): void;',
-      'error(err: Error): void;',
-    ],
+    ['export interface ServerStreamWriter', 'write(data: unknown): void;', 'end(): void;', 'error(err: Error): void;'],
   ],
   [
     'packages/microservices/src/transports/tcp-transport.ts',
@@ -401,7 +386,10 @@ export function enforceMicroservicesSafetyGuidanceParity() {
     const source = read(relativePath);
 
     for (const requiredClaim of requiredClaims) {
-      assert(source.includes(requiredClaim), `${relativePath} must keep the Microservices ingress regression ${requiredClaim}.`);
+      assert(
+        source.includes(requiredClaim),
+        `${relativePath} must keep the Microservices ingress regression ${requiredClaim}.`,
+      );
     }
   }
 

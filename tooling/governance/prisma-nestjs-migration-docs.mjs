@@ -195,7 +195,8 @@ function enforceDocumentationClaims(readText) {
     }
 
     const completeVisibilityExamples = extractCodeBlocks(section).filter((codeBlock) =>
-      codeAnchors.every((anchor) => countExactLineOccurrences(codeBlock, anchor) === 1));
+      codeAnchors.every((anchor) => countExactLineOccurrences(codeBlock, anchor) === 1),
+    );
 
     assert(
       completeVisibilityExamples.length === 1,
@@ -220,14 +221,19 @@ export function hasDirectMainBodyPrismaMigrationGuardCall(source) {
     true,
     ScriptKind.JS,
   );
-  const main = sourceFile.statements.find((statement) =>
-    isFunctionDeclaration(statement) && statement.name?.text === 'main');
+  const main = sourceFile.statements.find(
+    (statement) => isFunctionDeclaration(statement) && statement.name?.text === 'main',
+  );
 
-  return main?.body?.statements.some((statement) =>
-    isExpressionStatement(statement) &&
-    isCallExpression(statement.expression) &&
-    isIdentifier(statement.expression.expression) &&
-    statement.expression.expression.text === 'enforcePrismaNestjsMigrationDocs') ?? false;
+  return (
+    main?.body?.statements.some(
+      (statement) =>
+        isExpressionStatement(statement) &&
+        isCallExpression(statement.expression) &&
+        isIdentifier(statement.expression.expression) &&
+        statement.expression.expression.text === 'enforcePrismaNestjsMigrationDocs',
+    ) ?? false
+  );
 }
 
 export function hasPrismaRegistrationContractFieldComparison(source) {
@@ -238,9 +244,10 @@ export function hasPrismaRegistrationContractFieldComparison(source) {
     true,
     ScriptKind.JS,
   );
-  const registrationGuard = sourceFile.statements.find((statement) =>
-    isFunctionDeclaration(statement) &&
-    statement.name?.text === 'enforcePrismaRegistrationContractMarker');
+  const registrationGuard = sourceFile.statements.find(
+    (statement) =>
+      isFunctionDeclaration(statement) && statement.name?.text === 'enforcePrismaRegistrationContractMarker',
+  );
   let found = false;
 
   const visit = (node) => {

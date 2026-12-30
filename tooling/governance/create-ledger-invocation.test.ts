@@ -3,17 +3,9 @@ import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 const root = process.cwd();
-const intakeContracts = await import(
-  resolve(
-    root,
-    '.agents/skills/create-ledger/scripts/intake-contracts.mjs',
-  )
-);
+const intakeContracts = await import(resolve(root, '.agents/skills/create-ledger/scripts/intake-contracts.mjs'));
 
-const parseInvocation: unknown = Reflect.get(
-  intakeContracts,
-  'parseCreateLaneInvocation',
-);
+const parseInvocation: unknown = Reflect.get(intakeContracts, 'parseCreateLaneInvocation');
 
 describe('$create-ledger invocation', () => {
   it('artifact intake: nested path -> rejected instead of a verbal query', () => {

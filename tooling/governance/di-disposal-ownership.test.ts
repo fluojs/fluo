@@ -20,13 +20,16 @@ class SourceExcerptGuardError extends Error {
 }
 
 function sourceRange(source: string, start: number, end: number): string {
-  return source.split('\n').slice(start - 1, end).join('\n');
+  return source
+    .split('\n')
+    .slice(start - 1, end)
+    .join('\n');
 }
 
 function sourceExcerpt(document: string, citation: string): string {
   const lines = document.split('\n');
   const anchor = `\`${citation}\``;
-  const citationLineIndexes = lines.flatMap((line, index) => line === anchor ? [index] : []);
+  const citationLineIndexes = lines.flatMap((line, index) => (line === anchor ? [index] : []));
 
   if (citationLineIndexes.length === 0) {
     throw new SourceExcerptGuardError('missing-anchor', citation);
@@ -63,10 +66,7 @@ function assertSourceExcerpt(document: string, citation: string, expected: strin
   }
 }
 
-function expectSourceExcerptGuardFailure(
-  action: () => void,
-  expectedReason: SourceExcerptGuardReason,
-): void {
+function expectSourceExcerptGuardFailure(action: () => void, expectedReason: SourceExcerptGuardReason): void {
   try {
     action();
   } catch (error) {
@@ -117,10 +117,7 @@ describe('source excerpt guard', () => {
     const duplicate = `${excerpt}\n\n${excerpt}`;
 
     // When / Then
-    expectSourceExcerptGuardFailure(
-      () => assertSourceExcerpt(duplicate, citation, expected),
-      'duplicate-anchor',
-    );
+    expectSourceExcerptGuardFailure(() => assertSourceExcerpt(duplicate, citation, expected), 'duplicate-anchor');
   });
 
   it('rejects a missing line-exact citation anchor', () => {
@@ -128,10 +125,7 @@ describe('source excerpt guard', () => {
     const missing = excerpt.replace(citation, 'path:packages/di/src/container.ts:2-2');
 
     // When / Then
-    expectSourceExcerptGuardFailure(
-      () => assertSourceExcerpt(missing, citation, expected),
-      'missing-anchor',
-    );
+    expectSourceExcerptGuardFailure(() => assertSourceExcerpt(missing, citation, expected), 'missing-anchor');
   });
 
   it('rejects source excerpt drift', () => {
@@ -139,10 +133,7 @@ describe('source excerpt guard', () => {
     const drifted = excerpt.replace(expected, 'const value = false;');
 
     // When / Then
-    expectSourceExcerptGuardFailure(
-      () => assertSourceExcerpt(drifted, citation, expected),
-      'excerpt-drift',
-    );
+    expectSourceExcerptGuardFailure(() => assertSourceExcerpt(drifted, citation, expected), 'excerpt-drift');
   });
 });
 
@@ -173,8 +164,9 @@ describe('DI disposal ownership governance', () => {
 
   it('keeps current origin-aware source excerpts and executable evidence discoverable', () => {
     // Given
-    const chapters = ['docs/architecture/di-and-modules.md', 'docs/architecture/di-and-modules.ko.md']
-      .map((owner) => verifiedSourceFixture(owner, 'disposal'));
+    const chapters = ['docs/architecture/di-and-modules.md', 'docs/architecture/di-and-modules.ko.md'].map((owner) =>
+      verifiedSourceFixture(owner, 'disposal'),
+    );
     const packageReadmes = [read('packages/di/README.md'), read('packages/di/README.ko.md')];
     const containerSource = read('packages/di/src/container.ts');
     const ownershipEvidence = read('packages/di/src/container-disposal-ownership.test.ts');
