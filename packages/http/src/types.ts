@@ -179,10 +179,7 @@ export interface FrameworkResponseEarlyHints {
 
 /** Compression writer used when a platform can stream encoded response bodies. */
 export interface FrameworkResponseCompression {
-  write(
-    body: Uint8Array,
-    options?: FrameworkResponseCompressionWriteOptions,
-  ): MaybePromise<boolean>;
+  write(body: Uint8Array, options?: FrameworkResponseCompressionWriteOptions): MaybePromise<boolean>;
 }
 
 /** Additional metadata passed to a response compression writer. */

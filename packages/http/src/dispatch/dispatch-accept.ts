@@ -154,9 +154,9 @@ export function selectMostSpecificAcceptToken(
     }
 
     if (
-      !selected
-      || token.specificity > selected.specificity
-      || (token.specificity === selected.specificity && token.order < selected.order)
+      !selected ||
+      token.specificity > selected.specificity ||
+      (token.specificity === selected.specificity && token.order < selected.order)
     ) {
       selected = token;
     }

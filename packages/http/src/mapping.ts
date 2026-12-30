@@ -131,10 +131,7 @@ function readHeaderValue(request: FrameworkRequest, headerName: string): string 
   return undefined;
 }
 
-function readCombinedHeaderValue(
-  request: FrameworkRequest,
-  headerName: string,
-): string | undefined {
+function readCombinedHeaderValue(request: FrameworkRequest, headerName: string): string | undefined {
   const matches = getMatchingRequestHeaderValues(request, headerName);
   const values: string[] = [];
 
@@ -166,7 +163,10 @@ function extractVersionFromMediaType(request: FrameworkRequest, key: string): st
 
   const escapedKey = escapeRegExp(key);
   const matcher = new RegExp(`${escapedKey}([^;,+\\s]+)`, 'i');
-  const mediaTypes = accept.split(',').map((value) => value.trim()).filter(Boolean);
+  const mediaTypes = accept
+    .split(',')
+    .map((value) => value.trim())
+    .filter(Boolean);
 
   for (const mediaType of mediaTypes) {
     const match = mediaType.match(matcher);
@@ -236,10 +236,7 @@ function resolveRequestVersion(request: FrameworkRequest, versioning: ResolvedVe
   return undefined;
 }
 
-function matchesRouteVersion(
-  descriptor: HandlerDescriptor,
-  requestVersion: string | undefined,
-): boolean {
+function matchesRouteVersion(descriptor: HandlerDescriptor, requestVersion: string | undefined): boolean {
   const routeVersion = descriptor.route.version;
 
   if (!routeVersion) {
@@ -391,36 +388,42 @@ function createHandlerDescriptors(
 
     const effectiveVersion = routeMetadata.version ?? controllerMetadata.version;
     const routePath = joinPaths(controllerMetadata.basePath, routeMetadata.path);
-    const effectivePath = versioning.type === VersioningType.URI ? applyVersionPrefix(routePath, effectiveVersion) : routePath;
+    const effectivePath =
+      versioning.type === VersioningType.URI ? applyVersionPrefix(routePath, effectiveVersion) : routePath;
     const produces = getRouteProducesMetadata(source.controllerToken, propertyKey);
 
-    descriptors.push(attachCompiledRouteIdentity({
-      controllerToken: source.controllerToken,
-        metadata: {
-          controllerPath: controllerMetadata.basePath,
-          effectivePath,
-          effectiveVersion,
-          versionSelection: versioning.type,
-          moduleMiddleware: [...(source.moduleMiddleware ?? [])],
-          moduleType: source.moduleType,
-          pathParams: extractRoutePathParams(effectivePath),
+    descriptors.push(
+      attachCompiledRouteIdentity(
+        {
+          controllerToken: source.controllerToken,
+          metadata: {
+            controllerPath: controllerMetadata.basePath,
+            effectivePath,
+            effectiveVersion,
+            versionSelection: versioning.type,
+            moduleMiddleware: [...(source.moduleMiddleware ?? [])],
+            moduleType: source.moduleType,
+            pathParams: extractRoutePathParams(effectivePath),
+          },
+          methodName: String(propertyKey),
+          route: {
+            ...routeMetadata,
+            ...(produces ? { produces } : {}),
+            guards: [
+              ...((controllerMetadata.guards ?? []) as GuardLike[]),
+              ...((routeMetadata.guards ?? []) as GuardLike[]),
+            ],
+            interceptors: [
+              ...((controllerMetadata.interceptors ?? []) as InterceptorLike[]),
+              ...((routeMetadata.interceptors ?? []) as InterceptorLike[]),
+            ],
+            path: effectivePath,
+            version: effectiveVersion,
+          },
         },
-      methodName: String(propertyKey),
-      route: {
-        ...routeMetadata,
-        ...(produces ? { produces } : {}),
-        guards: [
-          ...((controllerMetadata.guards ?? []) as GuardLike[]),
-          ...((routeMetadata.guards ?? []) as GuardLike[]),
-        ],
-        interceptors: [
-          ...((controllerMetadata.interceptors ?? []) as InterceptorLike[]),
-          ...((routeMetadata.interceptors ?? []) as InterceptorLike[]),
-        ],
-        path: effectivePath,
-        version: effectiveVersion,
-      },
-    }, `v1:${sourceIndex}:${methodIndex}`));
+        `v1:${sourceIndex}:${methodIndex}`,
+      ),
+    );
   }
 
   return descriptors;
@@ -428,11 +431,13 @@ function createHandlerDescriptors(
 
 function buildDescriptorList(sources: HandlerSource[], versioning: ResolvedVersioning): MutableHandlerDescriptor[] {
   const descriptors = sources.flatMap((source, sourceIndex) =>
-    createHandlerDescriptors(source, versioning, sourceIndex));
+    createHandlerDescriptors(source, versioning, sourceIndex),
+  );
   const seen = new Set<string>();
 
   for (const descriptor of descriptors) {
-    const routeVersion = descriptor.route.version === undefined ? '<none>' : normalizeVersionValue(descriptor.route.version);
+    const routeVersion =
+      descriptor.route.version === undefined ? '<none>' : normalizeVersionValue(descriptor.route.version);
     const routeKey = `${descriptor.route.method}:${descriptor.route.path}:${routeVersion}`;
 
     if (seen.has(routeKey)) {
@@ -456,9 +461,7 @@ function freezeDescriptorSnapshot(descriptors: readonly MutableHandlerDescriptor
     const frozenRoute: HandlerRouteSnapshot = Object.freeze({
       ...route,
       ...(route.guards ? { guards: Object.freeze([...route.guards]) } : {}),
-      ...(route.headers
-        ? { headers: Object.freeze(route.headers.map((header) => Object.freeze({ ...header }))) }
-        : {}),
+      ...(route.headers ? { headers: Object.freeze(route.headers.map((header) => Object.freeze({ ...header }))) } : {}),
       ...(route.interceptors ? { interceptors: Object.freeze([...route.interceptors]) } : {}),
       ...(route.produces ? { produces: Object.freeze([...route.produces]) } : {}),
       ...(route.redirect ? { redirect: Object.freeze({ ...route.redirect }) } : {}),
@@ -524,7 +527,7 @@ export function createHandlerMapping(sources: HandlerSource[], options?: CreateH
     const incomingSegments = normalizedPath.split('/').filter(Boolean);
     const candidates = [
       ...(descriptorIndex.param.get(method)?.get(incomingSegments.length) ?? []),
-      ...(includeAll ? descriptorIndex.param.get('ALL')?.get(incomingSegments.length) ?? [] : []),
+      ...(includeAll ? (descriptorIndex.param.get('ALL')?.get(incomingSegments.length) ?? []) : []),
     ];
     let firstUnversionedMatch: HandlerMatch | undefined;
 
@@ -573,13 +576,16 @@ export function createHandlerMapping(sources: HandlerSource[], options?: CreateH
     descriptors,
     match(request: FrameworkRequest): HandlerMatch | undefined {
       const method = request.method.toUpperCase();
-      const requestVersion = versioning.type === VersioningType.URI ? undefined : resolveRequestVersion(request, versioning);
+      const requestVersion =
+        versioning.type === VersioningType.URI ? undefined : resolveRequestVersion(request, versioning);
       const normalizedPath = normalizeRoutePath(request.path);
 
       if (method === 'HEAD' && request.headRouting === 'explicit-or-get') {
-        return matchMethod('HEAD', requestVersion, normalizedPath, false)
-          ?? matchMethod('ALL', requestVersion, normalizedPath, false)
-          ?? matchMethod('GET', requestVersion, normalizedPath, false);
+        return (
+          matchMethod('HEAD', requestVersion, normalizedPath, false) ??
+          matchMethod('ALL', requestVersion, normalizedPath, false) ??
+          matchMethod('GET', requestVersion, normalizedPath, false)
+        );
       }
 
       return matchMethod(method, requestVersion, normalizedPath, true);

@@ -43,13 +43,18 @@ export function createHttpTypeProjection(descriptor: HandlerDescriptor): HttpTyp
   return Object.freeze({
     controller: descriptor.controllerToken,
     ...(input === undefined ? {} : { input }),
-    fields: Object.freeze(input === undefined ? [] : getCompiledDtoBindingPlan(input).entries.map((entry) =>
-      Object.freeze({
-        converted: entry.converter !== undefined,
-        optional: entry.optional,
-        property: entry.propertyKey,
-        source: entry.source,
-        wire: entry.sourceKey,
-      }))),
+    fields: Object.freeze(
+      input === undefined
+        ? []
+        : getCompiledDtoBindingPlan(input).entries.map((entry) =>
+            Object.freeze({
+              converted: entry.converter !== undefined,
+              optional: entry.optional,
+              property: entry.propertyKey,
+              source: entry.source,
+              wire: entry.sourceKey,
+            }),
+          ),
+    ),
   });
 }

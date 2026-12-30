@@ -1,20 +1,13 @@
 import type { MaybePromise } from '@fluojs/core';
 
-import {
-  type ByteRangeResponseSource,
-  writeByteRangeResponse,
-} from './byte-range-response.js';
+import { type ByteRangeResponseSource, writeByteRangeResponse } from './byte-range-response.js';
 import { appendVaryHeader, readFirstNonEmptyRequestHeaderValue } from './header-helpers.js';
 import {
   applyResponseValidators,
   resolveConditionalRequestRepresentation,
   writeConditionalResponse,
 } from './dispatch/conditional-request-policy.js';
-import type {
-  Middleware,
-  MiddlewareContext,
-  ResponseValidators,
-} from './types.js';
+import type { Middleware, MiddlewareContext, ResponseValidators } from './types.js';
 
 const defaultCacheControl = 'public, max-age=0';
 const defaultDotfiles = 'ignore';
@@ -99,9 +92,7 @@ export interface StaticAssetsMiddleware extends Middleware {}
  * @returns Middleware that serves matching `GET` and `HEAD` asset requests.
  * @throws {TypeError} When configuration is structurally invalid.
  */
-export function createStaticAssetsMiddleware(
-  options: StaticAssetsMiddlewareOptions,
-): StaticAssetsMiddleware {
+export function createStaticAssetsMiddleware(options: StaticAssetsMiddlewareOptions): StaticAssetsMiddleware {
   const configuration = resolveStaticAssetsConfiguration(options);
 
   return {
@@ -125,11 +116,7 @@ export function createStaticAssetsMiddleware(
       }
 
       const sourceContext = createStaticAssetResolveContext(context);
-      const resolution = await resolveStaticAsset(
-        configuration,
-        assetPath,
-        sourceContext,
-      );
+      const resolution = await resolveStaticAsset(configuration, assetPath, sourceContext);
 
       if (resolution === 'denied') {
         context.response.setStatus(403);
@@ -177,12 +164,9 @@ export function createStaticAssetsMiddleware(
         });
 
         if (conditional.outcome !== 'proceed') {
-          await writeConditionalResponse(
-            context.response,
-            conditional.outcome,
-            conditional.validators,
-            { compression: false },
-          );
+          await writeConditionalResponse(context.response, conditional.outcome, conditional.validators, {
+            compression: false,
+          });
           return;
         }
 
@@ -221,9 +205,7 @@ type StaticAssetPath = {
   readonly path: string;
 };
 
-function resolveStaticAssetsConfiguration(
-  options: StaticAssetsMiddlewareOptions,
-): StaticAssetsConfiguration {
+function resolveStaticAssetsConfiguration(options: StaticAssetsMiddlewareOptions): StaticAssetsConfiguration {
   if (!options || typeof options !== 'object' || !options.source || typeof options.source.resolve !== 'function') {
     throw new TypeError('Static asset middleware requires an explicit asset source.');
   }
@@ -273,12 +255,12 @@ function normalizeIndex(index: StaticAssetsMiddlewareOptions['index']): readonly
 
   return values.map((value) => {
     if (
-      typeof value !== 'string'
-      || value === ''
-      || value.includes('/')
-      || value.includes('\\')
-      || value === '.'
-      || value === '..'
+      typeof value !== 'string' ||
+      value === '' ||
+      value.includes('/') ||
+      value.includes('\\') ||
+      value === '.' ||
+      value === '..'
     ) {
       throw new TypeError('Static asset index names must be plain filenames.');
     }
@@ -296,9 +278,7 @@ function resolveStaticAssetPath(
     return undefined;
   }
 
-  const encodedPath = prefix === '/'
-    ? requestPath
-    : requestPath.slice(prefix.length);
+  const encodedPath = prefix === '/' ? requestPath : requestPath.slice(prefix.length);
   const directory = encodedPath.endsWith('/');
   const encodedSegments = encodedPath.split('/').filter((segment) => segment.length > 0);
   const segments: string[] = [];
@@ -312,12 +292,12 @@ function resolveStaticAssetPath(
     }
 
     if (
-      segment === ''
-      || segment === '.'
-      || segment === '..'
-      || segment.includes('/')
-      || segment.includes('\\')
-      || segment.includes('\0')
+      segment === '' ||
+      segment === '.' ||
+      segment === '..' ||
+      segment.includes('/') ||
+      segment.includes('\\') ||
+      segment.includes('\0')
     ) {
       return undefined;
     }
@@ -333,9 +313,7 @@ function resolveStaticAssetPath(
 }
 
 function matchesStaticPrefix(requestPath: string, prefix: string): boolean {
-  return prefix === '/'
-    ? requestPath.startsWith('/')
-    : requestPath === prefix || requestPath.startsWith(`${prefix}/`);
+  return prefix === '/' ? requestPath.startsWith('/') : requestPath === prefix || requestPath.startsWith(`${prefix}/`);
 }
 
 function isStaticAssetMethod(method: string): boolean {
@@ -377,7 +355,10 @@ function parseAcceptedEncodings(context: MiddlewareContext): readonly StaticAsse
       quality: resolveAcceptEncodingQuality(encoding, qualities),
     }))
     .filter((candidate) => candidate.quality > 0)
-    .sort((left, right) => right.quality - left.quality || encodingPriority(left.encoding) - encodingPriority(right.encoding))
+    .sort(
+      (left, right) =>
+        right.quality - left.quality || encodingPriority(left.encoding) - encodingPriority(right.encoding),
+    )
     .map((candidate) => candidate.encoding);
 }
 
@@ -404,9 +385,7 @@ function resolveAcceptEncodingQuality(
   }
 
   const wildcard = qualities.get('*');
-  return encoding === 'identity'
-    ? wildcard === 0 ? 0 : 1
-    : wildcard ?? 0;
+  return encoding === 'identity' ? (wildcard === 0 ? 0 : 1) : (wildcard ?? 0);
 }
 
 function encodingPriority(encoding: StaticAssetAcceptedEncoding): number {
@@ -448,9 +427,7 @@ async function resolveStaticAsset(
   return await configuration.source.resolve(assetPath.path, context);
 }
 
-function isStaticAssetNotAcceptable(
-  resolution: StaticAssetResolution,
-): resolution is StaticAssetNotAcceptable {
+function isStaticAssetNotAcceptable(resolution: StaticAssetResolution): resolution is StaticAssetNotAcceptable {
   return resolution !== undefined && 'notAcceptable' in resolution && resolution.notAcceptable;
 }
 

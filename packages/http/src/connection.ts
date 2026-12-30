@@ -82,10 +82,7 @@ export interface HttpConnection {
   readonly secure: boolean;
 }
 
-function readHeader(
-  headers: FrameworkRequest['headers'],
-  name: string,
-): HeaderValue {
+function readHeader(headers: FrameworkRequest['headers'], name: string): HeaderValue {
   const values: string[] = [];
   let present = false;
 
@@ -355,23 +352,25 @@ function parseIpv6(value: string): bigint | undefined {
   const ipv4Separator = normalized.lastIndexOf(':');
   const ipv4Candidate = ipv4Separator === -1 ? undefined : normalized.slice(ipv4Separator + 1);
   const ipv4 = ipv4Candidate?.includes('.') ? parseIpv4(ipv4Candidate) : undefined;
-  const ipv6Value = ipv4 !== undefined
-    ? `${normalized.slice(0, ipv4Separator)}:${((ipv4 >> 16n) & 0xffffn).toString(16)}:${(ipv4 & 0xffffn).toString(16)}`
-    : normalized;
+  const ipv6Value =
+    ipv4 !== undefined
+      ? `${normalized.slice(0, ipv4Separator)}:${((ipv4 >> 16n) & 0xffffn).toString(16)}:${(ipv4 & 0xffffn).toString(16)}`
+      : normalized;
   const doubleColon = ipv6Value.indexOf('::');
 
   if (doubleColon !== -1 && doubleColon !== ipv6Value.lastIndexOf('::')) {
     return undefined;
   }
 
-  const [head, tail] = doubleColon === -1
-    ? [ipv6Value, '']
-    : [ipv6Value.slice(0, doubleColon), ipv6Value.slice(doubleColon + 2)];
+  const [head, tail] =
+    doubleColon === -1 ? [ipv6Value, ''] : [ipv6Value.slice(0, doubleColon), ipv6Value.slice(doubleColon + 2)];
   const headParts = head ? head.split(':') : [];
   const tailParts = tail ? tail.split(':') : [];
 
-  if (headParts.some((part) => !/^[\da-f]{1,4}$/.test(part)) ||
-    tailParts.some((part) => !/^[\da-f]{1,4}$/.test(part))) {
+  if (
+    headParts.some((part) => !/^[\da-f]{1,4}$/.test(part)) ||
+    tailParts.some((part) => !/^[\da-f]{1,4}$/.test(part))
+  ) {
     return undefined;
   }
 
@@ -477,14 +476,10 @@ function matchesAddressOrCidr(address: string, rule: string): boolean {
   }
 
   const shift = BigInt(bits - prefix);
-  return (candidate.value >> shift) === (target.value >> shift);
+  return candidate.value >> shift === target.value >> shift;
 }
 
-function isTrustedProxy(
-  policy: TrustProxyPolicy,
-  address: string,
-  index: number,
-): boolean {
+function isTrustedProxy(policy: TrustProxyPolicy, address: string, index: number): boolean {
   if (policy === false) {
     return false;
   }
@@ -540,8 +535,11 @@ function parseHost(value: string | undefined): {
   if (host.startsWith('[')) {
     const bracketed = host.match(/^\[([^\]]+)\](?::(\d+))?$/);
 
-    if (!bracketed || parseAddress(bracketed[1]!)?.kind !== 'ipv6' ||
-      (bracketed[2] !== undefined && !isValidPort(bracketed[2]))) {
+    if (
+      !bracketed ||
+      parseAddress(bracketed[1]!)?.kind !== 'ipv6' ||
+      (bracketed[2] !== undefined && !isValidPort(bracketed[2]))
+    ) {
       return { host: undefined, hostname: undefined, port: undefined };
     }
 
@@ -626,13 +624,14 @@ export function resolveHttpConnection(
   const trustProxy = options.trustProxy ?? false;
   const forwarding = resolveForwardingSource(request.headers);
   const headerAddresses = forwarding?.addresses;
-  const chain = remoteAddress && headerAddresses && trustProxy !== false
-    ? [...headerAddresses, remoteAddress]
-    : !remoteAddress && options.allowForwardedWithoutPeer && headerAddresses && trustProxy !== false
-      ? [...headerAddresses]
-    : remoteAddress
-      ? [remoteAddress]
-      : [];
+  const chain =
+    remoteAddress && headerAddresses && trustProxy !== false
+      ? [...headerAddresses, remoteAddress]
+      : !remoteAddress && options.allowForwardedWithoutPeer && headerAddresses && trustProxy !== false
+        ? [...headerAddresses]
+        : remoteAddress
+          ? [remoteAddress]
+          : [];
   let clientIndex = chain.length - 1;
 
   while (clientIndex > 0 && isTrustedProxy(trustProxy, chain[clientIndex]!, chain.length - 1 - clientIndex)) {
@@ -640,27 +639,25 @@ export function resolveHttpConnection(
   }
 
   const proxyChain = Object.freeze(chain.slice(clientIndex + 1));
-  const usesTrustedForwarding = forwarding !== undefined && clientIndex < forwarding.addresses.length &&
+  const usesTrustedForwarding =
+    forwarding !== undefined &&
+    clientIndex < forwarding.addresses.length &&
     (proxyChain.length > 0 || (!remoteAddress && options.allowForwardedWithoutPeer === true));
-  const forwardedElement = usesTrustedForwarding && forwarding?.kind === 'forwarded'
-    ? forwarding.elements[clientIndex]
-    : undefined;
-  const legacyHost = usesTrustedForwarding && forwarding?.kind !== 'forwarded'
-    ? readIndexedForwardingMetadata(request.headers, 'x-forwarded-host', clientIndex, forwarding.addresses.length)
-    : undefined;
-  const legacyProtocol = usesTrustedForwarding && forwarding?.kind !== 'forwarded'
-    ? readIndexedForwardingMetadata(request.headers, 'x-forwarded-proto', clientIndex, forwarding.addresses.length)
-    : undefined;
+  const forwardedElement =
+    usesTrustedForwarding && forwarding?.kind === 'forwarded' ? forwarding.elements[clientIndex] : undefined;
+  const legacyHost =
+    usesTrustedForwarding && forwarding?.kind !== 'forwarded'
+      ? readIndexedForwardingMetadata(request.headers, 'x-forwarded-host', clientIndex, forwarding.addresses.length)
+      : undefined;
+  const legacyProtocol =
+    usesTrustedForwarding && forwarding?.kind !== 'forwarded'
+      ? readIndexedForwardingMetadata(request.headers, 'x-forwarded-proto', clientIndex, forwarding.addresses.length)
+      : undefined;
   const protocolCandidate = forwardedElement?.protocol ?? legacyProtocol?.toLowerCase();
-  const protocol = protocolCandidate === 'https'
-    ? 'https'
-    : protocolCandidate === 'http'
-      ? 'http'
-      : resolveTransportProtocol(request);
+  const protocol =
+    protocolCandidate === 'https' ? 'https' : protocolCandidate === 'http' ? 'http' : resolveTransportProtocol(request);
   const forwardingHost = parseHost(forwardedElement?.host ?? legacyHost);
-  const host = forwardingHost.host
-    ? forwardingHost
-    : parseHost(readHeader(request.headers, 'host').value);
+  const host = forwardingHost.host ? forwardingHost : parseHost(readHeader(request.headers, 'host').value);
 
   return Object.freeze({
     clientAddress: chain[clientIndex],

@@ -35,9 +35,9 @@ export function initializeCorrelationMiddlewareRequestContext(
 ): void {
   for (const definition of middleware) {
     if (
-      typeof definition === 'object'
-      && definition !== null
-      && CORRELATION_REQUEST_CONTEXT_INITIALIZER in definition
+      typeof definition === 'object' &&
+      definition !== null &&
+      CORRELATION_REQUEST_CONTEXT_INITIALIZER in definition
     ) {
       (definition as CorrelationMiddleware)[CORRELATION_REQUEST_CONTEXT_INITIALIZER](context);
     }

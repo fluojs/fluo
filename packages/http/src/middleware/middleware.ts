@@ -96,7 +96,8 @@ async function resolveActiveMiddlewareDefinitions(
 
   for (const definition of definitions) {
     if (isMiddlewareRouteConfig(definition)) {
-      const matches = definition.routes.length === 0 || definition.routes.some((route) => matchRoutePattern(route, requestPath));
+      const matches =
+        definition.routes.length === 0 || definition.routes.some((route) => matchRoutePattern(route, requestPath));
 
       if (!matches) {
         continue;
@@ -146,9 +147,10 @@ export async function runMiddlewareChain(
   }
 
   const composed = middlewareChain.reduceRight<Next>(
-    (next, middleware) => deferNext(async () => {
-      await middleware.handle(context, next);
-    }),
+    (next, middleware) =>
+      deferNext(async () => {
+        await middleware.handle(context, next);
+      }),
     deferNext(terminal),
   );
 

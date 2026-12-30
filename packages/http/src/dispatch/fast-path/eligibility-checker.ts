@@ -2,11 +2,7 @@ import type { Container } from '@fluojs/di';
 
 import { getCompiledDtoBindingPlan } from '../../adapters/dto-binding-plan.js';
 import { getSecurityHeadersApplier } from '../../middleware/security-headers.js';
-import type {
-  Binder,
-  HandlerDescriptor,
-  MiddlewareLike,
-} from '../../types.js';
+import type { Binder, HandlerDescriptor, MiddlewareLike } from '../../types.js';
 import type { CreateDispatcherOptions } from '../dispatcher.js';
 import { type FastPathEligibility, FAST_PATH_ELIGIBILITY_SYMBOL } from './eligibility.js';
 
@@ -21,10 +17,10 @@ interface CompiledEligibilityPlan {
 
 function hasRequestScopeInspector(container: unknown): container is RequestScopeInspector {
   return (
-    typeof container === 'object'
-    && container !== null
-    && 'hasRequestScopedDependency' in container
-    && typeof container.hasRequestScopedDependency === 'function'
+    typeof container === 'object' &&
+    container !== null &&
+    'hasRequestScopedDependency' in container &&
+    typeof container.hasRequestScopedDependency === 'function'
   );
 }
 
@@ -42,10 +38,7 @@ function requestDtoMayRequireRequestScope(handler: HandlerDescriptor, options: C
   return plan.entries.some((entry) => entry.converter !== undefined);
 }
 
-function determineRequestScopeRequirement(
-  handler: HandlerDescriptor,
-  options: CreateDispatcherOptions,
-): boolean {
+function determineRequestScopeRequirement(handler: HandlerDescriptor, options: CreateDispatcherOptions): boolean {
   if (handler.route.guards && handler.route.guards.length > 0) {
     return true;
   }
@@ -64,12 +57,11 @@ function determineRequestScopeRequirement(
   return true;
 }
 
-function determineMiddlewareRequirement(
-  handler: HandlerDescriptor,
-  appMiddleware: readonly MiddlewareLike[],
-): boolean {
-  if (appMiddleware.length > 1
-    || appMiddleware.some((definition) => getSecurityHeadersApplier(definition) === undefined)) {
+function determineMiddlewareRequirement(handler: HandlerDescriptor, appMiddleware: readonly MiddlewareLike[]): boolean {
+  if (
+    appMiddleware.length > 1 ||
+    appMiddleware.some((definition) => getSecurityHeadersApplier(definition) === undefined)
+  ) {
     return true;
   }
   const moduleMiddleware = handler.metadata.moduleMiddleware;
@@ -91,16 +83,16 @@ export function compileFastPathEligibility(
 ): CompiledEligibilityPlan {
   const routeId = `${handler.route.method}:${handler.route.path}`;
   const hasGuard = (handler.route.guards?.length ?? 0) > 0;
-  const hasInterceptor = (handler.route.interceptors?.length ?? 0) > 0
-    || (options.interceptors?.length ?? 0) > 0;
+  const hasInterceptor = (handler.route.interceptors?.length ?? 0) > 0 || (options.interceptors?.length ?? 0) > 0;
   const hasPipe = handler.route.request !== undefined;
   const hasRequestScopedDI = determineRequestScopeRequirement(handler, options);
-  const hasMiddleware = (options.appMiddleware?.length ?? 0) > 0
-    || handler.metadata.moduleMiddleware.length > 0;
+  const hasMiddleware = (options.appMiddleware?.length ?? 0) > 0 || handler.metadata.moduleMiddleware.length > 0;
   const requiresMiddlewareChain = determineMiddlewareRequirement(handler, options.appMiddleware ?? []);
-  const hasContentNegotiation = options.contentNegotiation?.formatters !== undefined && options.contentNegotiation.formatters.length > 0;
+  const hasContentNegotiation =
+    options.contentNegotiation?.formatters !== undefined && options.contentNegotiation.formatters.length > 0;
   const hasConditionalRequest = options.conditionalRequest !== undefined;
-  const isSseRoute = handler.route.produces?.some((mediaType) => mediaType.toLowerCase().startsWith('text/event-stream')) === true;
+  const isSseRoute =
+    handler.route.produces?.some((mediaType) => mediaType.toLowerCase().startsWith('text/event-stream')) === true;
 
   const eligibilityBase = {
     adapter,
@@ -154,9 +146,7 @@ export function compileFastPathEligibility(
   const eligibility: FastPathEligibility = Object.freeze({
     ...eligibilityBase,
     executionPath: isEligible ? 'fast' : 'full',
-    ...(isEligible
-      ? {}
-      : { fallbackReason: `Full path required due to: ${blockingReasons.join(', ')}` }),
+    ...(isEligible ? {} : { fallbackReason: `Full path required due to: ${blockingReasons.join(', ')}` }),
   });
 
   return { eligibility, isEligible };
@@ -168,12 +158,8 @@ export function compileFastPathEligibility(
  * @param handler Handler descriptor previously analyzed by the dispatcher.
  * @returns The attached eligibility metadata, when present.
  */
-export function getHandlerFastPathEligibility(
-  handler: HandlerDescriptor,
-): FastPathEligibility | undefined {
-  return (handler as unknown as Record<symbol, FastPathEligibility | undefined>)[
-    FAST_PATH_ELIGIBILITY_SYMBOL
-  ];
+export function getHandlerFastPathEligibility(handler: HandlerDescriptor): FastPathEligibility | undefined {
+  return (handler as unknown as Record<symbol, FastPathEligibility | undefined>)[FAST_PATH_ELIGIBILITY_SYMBOL];
 }
 
 /**
@@ -182,10 +168,7 @@ export function getHandlerFastPathEligibility(
  * @param handler Handler descriptor to annotate.
  * @param eligibility Eligibility metadata to expose through dispatcher observability.
  */
-export function setHandlerFastPathEligibility(
-  handler: HandlerDescriptor,
-  eligibility: FastPathEligibility,
-): void {
+export function setHandlerFastPathEligibility(handler: HandlerDescriptor, eligibility: FastPathEligibility): void {
   Object.defineProperty(handler, FAST_PATH_ELIGIBILITY_SYMBOL, {
     configurable: false,
     enumerable: false,

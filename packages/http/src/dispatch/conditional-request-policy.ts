@@ -128,9 +128,11 @@ function matchesEntityTag(
     return false;
   }
 
-  return parsed.tags.some((requested) =>
-    requested.opaqueValue === current.opaqueValue
-    && (comparison === 'weak' || (requested.strength === 'strong' && current.strength === 'strong')));
+  return parsed.tags.some(
+    (requested) =>
+      requested.opaqueValue === current.opaqueValue &&
+      (comparison === 'weak' || (requested.strength === 'strong' && current.strength === 'strong')),
+  );
 }
 
 function parseMonth(value: string): number | undefined {
@@ -146,18 +148,22 @@ function parseDecimal(value: string): number | undefined {
   return Number(value);
 }
 
-function parseClock(hour: string, minute: string, second: string): { hour: number; minute: number; second: number } | undefined {
+function parseClock(
+  hour: string,
+  minute: string,
+  second: string,
+): { hour: number; minute: number; second: number } | undefined {
   const parsedHour = parseDecimal(hour);
   const parsedMinute = parseDecimal(minute);
   const parsedSecond = parseDecimal(second);
 
   if (
-    parsedHour === undefined
-    || parsedMinute === undefined
-    || parsedSecond === undefined
-    || parsedHour > 23
-    || parsedMinute > 59
-    || parsedSecond > 59
+    parsedHour === undefined ||
+    parsedMinute === undefined ||
+    parsedSecond === undefined ||
+    parsedHour > 23 ||
+    parsedMinute > 59 ||
+    parsedSecond > 59
   ) {
     return undefined;
   }
@@ -181,13 +187,13 @@ function createHttpDateTimestamp(
   const clock = parseClock(hour, minute, second);
 
   if (
-    parsedDay === undefined
-    || parsedMonth === undefined
-    || parsedYear === undefined
-    || clock === undefined
-    || parsedDay < 1
-    || parsedDay > 31
-    || !weekdayNames.includes(weekday)
+    parsedDay === undefined ||
+    parsedMonth === undefined ||
+    parsedYear === undefined ||
+    clock === undefined ||
+    parsedDay < 1 ||
+    parsedDay > 31 ||
+    !weekdayNames.includes(weekday)
   ) {
     return undefined;
   }
@@ -197,10 +203,10 @@ function createHttpDateTimestamp(
   date.setUTCHours(clock.hour, clock.minute, clock.second, 0);
 
   if (
-    date.getUTCFullYear() !== parsedYear
-    || date.getUTCMonth() !== parsedMonth
-    || date.getUTCDate() !== parsedDay
-    || weekdayNames[date.getUTCDay()] !== weekday
+    date.getUTCFullYear() !== parsedYear ||
+    date.getUTCMonth() !== parsedMonth ||
+    date.getUTCDate() !== parsedDay ||
+    weekdayNames[date.getUTCDay()] !== weekday
   ) {
     return undefined;
   }
@@ -224,7 +230,10 @@ export function parseHttpDate(
     return undefined;
   }
 
-  const imfFixdate = /^(Sun|Mon|Tue|Wed|Thu|Fri|Sat), (\d{2}) (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) (\d{4}) (\d{2}):(\d{2}):(\d{2}) GMT$/.exec(header);
+  const imfFixdate =
+    /^(Sun|Mon|Tue|Wed|Thu|Fri|Sat), (\d{2}) (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) (\d{4}) (\d{2}):(\d{2}):(\d{2}) GMT$/.exec(
+      header,
+    );
 
   if (imfFixdate) {
     return createHttpDateTimestamp(
@@ -239,7 +248,10 @@ export function parseHttpDate(
     );
   }
 
-  const rfc850 = /^(Sunday|Monday|Tuesday|Wednesday|Thursday|Friday|Saturday), (\d{2})-(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)-(\d{2}) (\d{2}):(\d{2}):(\d{2}) GMT$/.exec(header);
+  const rfc850 =
+    /^(Sunday|Monday|Tuesday|Wednesday|Thursday|Friday|Saturday), (\d{2})-(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)-(\d{2}) (\d{2}):(\d{2}):(\d{2}) GMT$/.exec(
+      header,
+    );
 
   if (rfc850) {
     const twoDigitYear = parseDecimal(rfc850[4]!);
@@ -266,7 +278,10 @@ export function parseHttpDate(
     );
   }
 
-  const asctime = /^(Sun|Mon|Tue|Wed|Thu|Fri|Sat) (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) ( {1}\d|\d{2}) (\d{2}):(\d{2}):(\d{2}) (\d{4})$/.exec(header);
+  const asctime =
+    /^(Sun|Mon|Tue|Wed|Thu|Fri|Sat) (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) ( {1}\d|\d{2}) (\d{2}):(\d{2}):(\d{2}) (\d{4})$/.exec(
+      header,
+    );
 
   if (!asctime) {
     return undefined;
@@ -324,17 +339,17 @@ export function matchesIfRange(
 
   if (tags.kind === 'tags' && tags.tags.length === 1) {
     const [tag] = tags.tags;
-    return tag?.strength === 'strong'
-      && validators?.etag?.strength === 'strong'
-      && tag.opaqueValue === validators.etag.opaqueValue;
+    return (
+      tag?.strength === 'strong' &&
+      validators?.etag?.strength === 'strong' &&
+      tag.opaqueValue === validators.etag.opaqueValue
+    );
   }
 
   const ifRangeDate = parseHttpDate(ifRange);
   const lastModified = normalizeLastModified(validators?.lastModified);
 
-  return ifRangeDate !== undefined
-    && lastModified !== undefined
-    && lastModified === ifRangeDate;
+  return ifRangeDate !== undefined && lastModified !== undefined && lastModified === ifRangeDate;
 }
 
 /**
@@ -364,9 +379,7 @@ export function resolveConditionalRequestRepresentation(
   resolution: Awaited<ReturnType<ConditionalRequestOptions['resolve']>>,
 ): ConditionalRequestResult {
   const validators = resolution.exists ? resolution.validators : undefined;
-  const ifMatch = parseEntityTagList(
-    readFirstNonEmptyRequestHeaderValue(request, 'if-match') ?? '',
-  );
+  const ifMatch = parseEntityTagList(readFirstNonEmptyRequestHeaderValue(request, 'if-match') ?? '');
 
   if (ifMatch.kind !== 'invalid') {
     if (!matchesEntityTag(ifMatch, validators?.etag, 'strong', resolution.exists)) {
@@ -374,18 +387,14 @@ export function resolveConditionalRequestRepresentation(
     }
   } else {
     const lastModified = normalizeLastModified(validators?.lastModified);
-    const ifUnmodifiedSince = parseHttpDate(
-      readFirstNonEmptyRequestHeaderValue(request, 'if-unmodified-since'),
-    );
+    const ifUnmodifiedSince = parseHttpDate(readFirstNonEmptyRequestHeaderValue(request, 'if-unmodified-since'));
 
     if (ifUnmodifiedSince !== undefined && lastModified !== undefined && lastModified > ifUnmodifiedSince) {
       return { outcome: 'precondition-failed', validators };
     }
   }
 
-  const ifNoneMatch = parseEntityTagList(
-    readFirstNonEmptyRequestHeaderValue(request, 'if-none-match') ?? '',
-  );
+  const ifNoneMatch = parseEntityTagList(readFirstNonEmptyRequestHeaderValue(request, 'if-none-match') ?? '');
 
   if (ifNoneMatch.kind !== 'invalid') {
     if (matchesEntityTag(ifNoneMatch, validators?.etag, 'weak', resolution.exists)) {
@@ -396,15 +405,13 @@ export function resolveConditionalRequestRepresentation(
     }
   } else {
     const lastModified = normalizeLastModified(validators?.lastModified);
-    const ifModifiedSince = parseHttpDate(
-      readFirstNonEmptyRequestHeaderValue(request, 'if-modified-since'),
-    );
+    const ifModifiedSince = parseHttpDate(readFirstNonEmptyRequestHeaderValue(request, 'if-modified-since'));
 
     if (
-      isSafeMethod(request.method)
-      && ifModifiedSince !== undefined
-      && lastModified !== undefined
-      && lastModified <= ifModifiedSince
+      isSafeMethod(request.method) &&
+      ifModifiedSince !== undefined &&
+      lastModified !== undefined &&
+      lastModified <= ifModifiedSince
     ) {
       return { outcome: 'not-modified', validators };
     }
@@ -420,10 +427,7 @@ export function resolveConditionalRequestRepresentation(
  * @param validators Current representation validators, when available.
  * @returns Nothing. The response receives only validator metadata.
  */
-export function applyResponseValidators(
-  response: FrameworkResponse,
-  validators: ResponseValidators | undefined,
-): void {
+export function applyResponseValidators(response: FrameworkResponse, validators: ResponseValidators | undefined): void {
   if (validators?.etag && isValidEntityTag(validators.etag)) {
     response.setHeader('ETag', formatEntityTag(validators.etag));
   }

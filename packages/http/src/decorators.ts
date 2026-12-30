@@ -1,8 +1,4 @@
-import type {
-  Constructor,
-  MetadataPropertyKey,
-  MetadataSource,
-} from '@fluojs/core';
+import type { Constructor, MetadataPropertyKey, MetadataSource } from '@fluojs/core';
 import {
   type ControllerMetadata,
   type DtoFieldBindingMetadata,
@@ -23,9 +19,16 @@ import type { ConverterLike, GuardLike, HttpMethod, InterceptorLike } from './ty
 type StandardMetadataBag = Record<PropertyKey, unknown>;
 type StandardClassDecoratorFn = (value: Function, context: ClassDecoratorContext) => void;
 type StandardMethodDecoratorFn = (value: Function, context: ClassMethodDecoratorContext) => void;
-type StandardFieldDecoratorFn = <This, Value>(value: undefined, context: ClassFieldDecoratorContext<This, Value>) => void;
+type StandardFieldDecoratorFn = <This, Value>(
+  value: undefined,
+  context: ClassFieldDecoratorContext<This, Value>,
+) => void;
 type LegacyClassDecoratorFn = (target: Function) => void;
-type LegacyMethodDecoratorFn = (target: object, propertyKey: MetadataPropertyKey, descriptor?: PropertyDescriptor) => void;
+type LegacyMethodDecoratorFn = (
+  target: object,
+  propertyKey: MetadataPropertyKey,
+  descriptor?: PropertyDescriptor,
+) => void;
 type LegacyFieldDecoratorFn = (target: object, propertyKey: MetadataPropertyKey) => void;
 type ClassDecoratorLike = StandardClassDecoratorFn;
 type MethodDecoratorLike = StandardMethodDecoratorFn;
@@ -97,10 +100,12 @@ function mergeUnique<T>(existing: T[] | undefined, values: T[]): T[] {
 }
 
 function getStandardMetadataBag(metadata: unknown): StandardMetadataBag {
-  return typeof metadata === 'object' && metadata !== null ? metadata as StandardMetadataBag : {};
+  return typeof metadata === 'object' && metadata !== null ? (metadata as StandardMetadataBag) : {};
 }
 
-function isStandardDecoratorContext(value: unknown): value is ClassDecoratorContext | ClassMethodDecoratorContext | ClassFieldDecoratorContext {
+function isStandardDecoratorContext(
+  value: unknown,
+): value is ClassDecoratorContext | ClassMethodDecoratorContext | ClassFieldDecoratorContext {
   return typeof value === 'object' && value !== null && 'kind' in value && 'name' in value;
 }
 
@@ -126,7 +131,11 @@ function getLegacyRouteRecord(target: object, propertyKey: MetadataPropertyKey):
   return record;
 }
 
-function flushLegacyRouteMetadata(target: object, propertyKey: MetadataPropertyKey, record: StandardRouteMetadataRecord): void {
+function flushLegacyRouteMetadata(
+  target: object,
+  propertyKey: MetadataPropertyKey,
+  record: StandardRouteMetadataRecord,
+): void {
   if (!record.method || record.path === undefined) {
     return;
   }
@@ -236,7 +245,11 @@ function appendLegacyRouteGuards(target: object, propertyKey: MetadataPropertyKe
   flushLegacyRouteMetadata(target, propertyKey, record);
 }
 
-function appendLegacyRouteInterceptors(target: object, propertyKey: MetadataPropertyKey, interceptors: InterceptorLike[]): void {
+function appendLegacyRouteInterceptors(
+  target: object,
+  propertyKey: MetadataPropertyKey,
+  interceptors: InterceptorLike[],
+): void {
   const record = getLegacyRouteRecord(target, propertyKey);
   record.interceptors = mergeUnique(record.interceptors, interceptors);
   flushLegacyRouteMetadata(target, propertyKey, record);
@@ -283,7 +296,9 @@ function getStandardRouteRecord(metadata: unknown, propertyKey: MetadataProperty
 
 function getStandardDtoBindingMap(metadata: unknown): Map<MetadataPropertyKey, Partial<DtoFieldBindingMetadata>> {
   const bag = getStandardMetadataBag(metadata);
-  const current = bag[standardDtoBindingMetadataKey] as Map<MetadataPropertyKey, Partial<DtoFieldBindingMetadata>> | undefined;
+  const current = bag[standardDtoBindingMetadataKey] as
+    | Map<MetadataPropertyKey, Partial<DtoFieldBindingMetadata>>
+    | undefined;
 
   if (current) {
     return current;
@@ -310,7 +325,10 @@ function createRouteDecorator(method: HttpMethod, produces?: readonly string[]) 
   return (path = ''): MethodDecoratorLike => {
     validateRoutePath(path, `@${method}() path`);
 
-    const decorator = (valueOrTarget: Function | object, contextOrPropertyKey: ClassMethodDecoratorContext | MetadataPropertyKey) => {
+    const decorator = (
+      valueOrTarget: Function | object,
+      contextOrPropertyKey: ClassMethodDecoratorContext | MetadataPropertyKey,
+    ) => {
       if (isStandardDecoratorContext(contextOrPropertyKey)) {
         const route = getStandardRouteRecord(contextOrPropertyKey.metadata, contextOrPropertyKey.name);
         route.method = method;
@@ -336,7 +354,10 @@ function createRouteDecorator(method: HttpMethod, produces?: readonly string[]) 
 
 function createRouteValueDecorator<T>(apply: (record: StandardRouteMetadataRecord, value: T) => void) {
   return (value: T): MethodDecoratorLike => {
-    const decorator = (valueOrTarget: Function | object, contextOrPropertyKey: ClassMethodDecoratorContext | MetadataPropertyKey) => {
+    const decorator = (
+      valueOrTarget: Function | object,
+      contextOrPropertyKey: ClassMethodDecoratorContext | MetadataPropertyKey,
+    ) => {
       if (isStandardDecoratorContext(contextOrPropertyKey)) {
         apply(getStandardRouteRecord(contextOrPropertyKey.metadata, contextOrPropertyKey.name), value);
         return;
@@ -355,7 +376,10 @@ function createRouteValueDecorator<T>(apply: (record: StandardRouteMetadataRecor
 
 function createDtoFieldDecorator(source: MetadataSource) {
   return (key?: string): FieldDecoratorLike => {
-    const decorator = <This, Value>(valueOrTarget: undefined | object, contextOrPropertyKey: ClassFieldDecoratorContext<This, Value> | MetadataPropertyKey) => {
+    const decorator = <This, Value>(
+      valueOrTarget: undefined | object,
+      contextOrPropertyKey: ClassFieldDecoratorContext<This, Value> | MetadataPropertyKey,
+    ) => {
       if (isStandardDecoratorContext(contextOrPropertyKey)) {
         mergeStandardDtoBinding(contextOrPropertyKey.metadata, contextOrPropertyKey.name, {
           key,
@@ -404,7 +428,10 @@ export function Controller(basePath = ''): ClassDecoratorLike {
  * @returns A decorator that applies version metadata at class or method scope.
  */
 export function Version(version: string): ClassOrMethodDecoratorLike {
-  const decorator = (target: Function | object, contextOrPropertyKey?: ClassDecoratorContext | ClassMethodDecoratorContext | MetadataPropertyKey) => {
+  const decorator = (
+    target: Function | object,
+    contextOrPropertyKey?: ClassDecoratorContext | ClassMethodDecoratorContext | MetadataPropertyKey,
+  ) => {
     if (isStandardDecoratorContext(contextOrPropertyKey)) {
       if (contextOrPropertyKey.kind === 'class') {
         getStandardControllerRecord(contextOrPropertyKey.metadata).version = version;
@@ -557,10 +584,15 @@ export const HttpCode = createRouteValueDecorator<number>((record, status) => {
  * @param propertyKey Controller method key to read.
  * @returns A defensive copy of declared media types, or `undefined` when not configured.
  */
-export function getRouteProducesMetadata(controllerToken: Constructor, propertyKey: MetadataPropertyKey): string[] | undefined {
+export function getRouteProducesMetadata(
+  controllerToken: Constructor,
+  propertyKey: MetadataPropertyKey,
+): string[] | undefined {
   const bag = readStandardMetadataBag(controllerToken);
   const routeMap = bag?.[standardRouteMetadataKey] as Map<MetadataPropertyKey, StandardRouteMetadataRecord> | undefined;
-  const produces = routeMap?.get(propertyKey)?.produces ?? legacyRouteMetadataStore.get(controllerToken.prototype)?.get(propertyKey)?.produces;
+  const produces =
+    routeMap?.get(propertyKey)?.produces ??
+    legacyRouteMetadataStore.get(controllerToken.prototype)?.get(propertyKey)?.produces;
 
   return produces ? [...produces] : undefined;
 }
@@ -619,7 +651,10 @@ export const FromFiles = createDtoFieldDecorator('files');
  * @returns A field decorator that marks the DTO binding as optional.
  */
 export function Optional(): FieldDecoratorLike {
-  const decorator = <This, Value>(valueOrTarget: undefined | object, contextOrPropertyKey: ClassFieldDecoratorContext<This, Value> | MetadataPropertyKey) => {
+  const decorator = <This, Value>(
+    valueOrTarget: undefined | object,
+    contextOrPropertyKey: ClassFieldDecoratorContext<This, Value> | MetadataPropertyKey,
+  ) => {
     if (isStandardDecoratorContext(contextOrPropertyKey)) {
       mergeStandardDtoBinding(contextOrPropertyKey.metadata, contextOrPropertyKey.name, { optional: true });
       return;
@@ -640,7 +675,10 @@ export function Optional(): FieldDecoratorLike {
  * @returns A field decorator that stores converter metadata for the DTO field.
  */
 export function Convert(converter: ConverterLike): FieldDecoratorLike {
-  const decorator = <This, Value>(valueOrTarget: undefined | object, contextOrPropertyKey: ClassFieldDecoratorContext<This, Value> | MetadataPropertyKey) => {
+  const decorator = <This, Value>(
+    valueOrTarget: undefined | object,
+    contextOrPropertyKey: ClassFieldDecoratorContext<This, Value> | MetadataPropertyKey,
+  ) => {
     if (isStandardDecoratorContext(contextOrPropertyKey)) {
       mergeStandardDtoBinding(contextOrPropertyKey.metadata, contextOrPropertyKey.name, { converter });
       return;
@@ -662,7 +700,10 @@ export function Convert(converter: ConverterLike): FieldDecoratorLike {
  * @returns A method decorator that appends route-level response-header metadata.
  */
 export function Header(name: string, value: string): MethodDecoratorLike {
-  const decorator = (valueOrTarget: Function | object, contextOrPropertyKey: ClassMethodDecoratorContext | MetadataPropertyKey) => {
+  const decorator = (
+    valueOrTarget: Function | object,
+    contextOrPropertyKey: ClassMethodDecoratorContext | MetadataPropertyKey,
+  ) => {
     if (isStandardDecoratorContext(contextOrPropertyKey)) {
       const route = getStandardRouteRecord(contextOrPropertyKey.metadata, contextOrPropertyKey.name);
       route.headers = [...(route.headers ?? []), { name, value }];
@@ -685,7 +726,10 @@ export function Header(name: string, value: string): MethodDecoratorLike {
  * @returns A method decorator that writes redirect metadata for the route.
  */
 export function Redirect(url: string, statusCode?: number): MethodDecoratorLike {
-  const decorator = (valueOrTarget: Function | object, contextOrPropertyKey: ClassMethodDecoratorContext | MetadataPropertyKey) => {
+  const decorator = (
+    valueOrTarget: Function | object,
+    contextOrPropertyKey: ClassMethodDecoratorContext | MetadataPropertyKey,
+  ) => {
     if (isStandardDecoratorContext(contextOrPropertyKey)) {
       getStandardRouteRecord(contextOrPropertyKey.metadata, contextOrPropertyKey.name).redirect = { url, statusCode };
       return;
@@ -706,7 +750,10 @@ export function Redirect(url: string, statusCode?: number): MethodDecoratorLike 
  * @returns A decorator applicable to classes and methods.
  */
 export function UseGuards(...guards: GuardLike[]): ClassOrMethodDecoratorLike {
-  const decorator = (target: Function | object, contextOrPropertyKey?: ClassDecoratorContext | ClassMethodDecoratorContext | MetadataPropertyKey) => {
+  const decorator = (
+    target: Function | object,
+    contextOrPropertyKey?: ClassDecoratorContext | ClassMethodDecoratorContext | MetadataPropertyKey,
+  ) => {
     if (isStandardDecoratorContext(contextOrPropertyKey)) {
       if (contextOrPropertyKey.kind === 'class') {
         const controller = getStandardControllerRecord(contextOrPropertyKey.metadata);
@@ -739,7 +786,10 @@ export function UseGuards(...guards: GuardLike[]): ClassOrMethodDecoratorLike {
  * @returns A decorator applicable to classes and methods.
  */
 export function UseInterceptors(...interceptors: InterceptorLike[]): ClassOrMethodDecoratorLike {
-  const decorator = (target: Function | object, contextOrPropertyKey?: ClassDecoratorContext | ClassMethodDecoratorContext | MetadataPropertyKey) => {
+  const decorator = (
+    target: Function | object,
+    contextOrPropertyKey?: ClassDecoratorContext | ClassMethodDecoratorContext | MetadataPropertyKey,
+  ) => {
     if (isStandardDecoratorContext(contextOrPropertyKey)) {
       if (contextOrPropertyKey.kind === 'class') {
         const controller = getStandardControllerRecord(contextOrPropertyKey.metadata);

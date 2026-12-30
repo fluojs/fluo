@@ -80,10 +80,9 @@ export function selectErrorRepresentation(
     }
   }
 
-  candidates.sort((left, right) => (
-    right.quality - left.quality
-    || right.specificity - left.specificity
-    || left.priority - right.priority
-  ));
+  candidates.sort(
+    (left, right) =>
+      right.quality - left.quality || right.specificity - left.specificity || left.priority - right.priority,
+  );
   return candidates[0]?.kind;
 }

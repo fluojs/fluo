@@ -50,13 +50,9 @@ function parseHeaderTokens(values: readonly string[]): string[] {
   return tokens;
 }
 
-function readJoinedNonEmptyHeaderValue(
-  value: string | string[] | undefined,
-): string | undefined {
+function readJoinedNonEmptyHeaderValue(value: string | string[] | undefined): string | undefined {
   if (Array.isArray(value)) {
-    const normalizedValues = value
-      .map((entry) => entry.trim())
-      .filter((entry) => entry.length > 0);
+    const normalizedValues = value.map((entry) => entry.trim()).filter((entry) => entry.length > 0);
 
     return normalizedValues.length > 0 ? normalizedValues.join(',') : undefined;
   }
@@ -72,10 +68,7 @@ function readJoinedNonEmptyHeaderValue(
  * @param name Header name to resolve case-insensitively.
  * @returns The original scalar, array, or `undefined` stored on the request.
  */
-export function getRequestHeader(
-  request: FrameworkRequest,
-  name: string,
-): string | string[] | undefined {
+export function getRequestHeader(request: FrameworkRequest, name: string): string | string[] | undefined {
   return findCaseInsensitiveHeaderEntry(request.headers, name)?.[1];
 }
 
@@ -86,10 +79,7 @@ export function getRequestHeader(
  * @param name Header name to resolve case-insensitively.
  * @returns The original scalar, array, or `undefined` stored on the response.
  */
-export function getResponseHeader(
-  response: FrameworkResponse,
-  name: string,
-): string | string[] | undefined {
+export function getResponseHeader(response: FrameworkResponse, name: string): string | string[] | undefined {
   return findCaseInsensitiveHeaderEntry(response.headers, name)?.[1];
 }
 
@@ -100,10 +90,7 @@ export function getResponseHeader(
  * @param name Header name to resolve case-insensitively.
  * @returns `true` when a matching response header has a value.
  */
-export function hasResponseHeader(
-  response: FrameworkResponse,
-  name: string,
-): boolean {
+export function hasResponseHeader(response: FrameworkResponse, name: string): boolean {
   return getResponseHeader(response, name) !== undefined;
 }
 
@@ -115,10 +102,7 @@ export function hasResponseHeader(
  * @returns A Content-Disposition field value with escaped ASCII and RFC 8187 UTF-8 parameters.
  * @throws {TypeError} When the disposition is unsupported or the filename contains CR or LF.
  */
-export function buildContentDisposition(
-  disposition: 'attachment' | 'inline',
-  filename: string,
-): string {
+export function buildContentDisposition(disposition: 'attachment' | 'inline', filename: string): string {
   if (disposition !== 'attachment' && disposition !== 'inline') {
     throw new TypeError('Content-Disposition disposition must be attachment or inline.');
   }
@@ -133,9 +117,7 @@ export function buildContentDisposition(
     .replaceAll('"', '\\"');
   const utf8Filename = Array.from(new TextEncoder().encode(filename), (byte) => {
     const isAlphaNumeric =
-      (byte >= 0x30 && byte <= 0x39) ||
-      (byte >= 0x41 && byte <= 0x5a) ||
-      (byte >= 0x61 && byte <= 0x7a);
+      (byte >= 0x30 && byte <= 0x39) || (byte >= 0x41 && byte <= 0x5a) || (byte >= 0x61 && byte <= 0x7a);
     const isRfc8187Punctuation =
       byte === 0x21 ||
       byte === 0x23 ||
@@ -165,10 +147,7 @@ export function buildContentDisposition(
  * @param name Header name to resolve case-insensitively.
  * @returns The first trimmed scalar or joined array value that is not blank.
  */
-export function readFirstNonEmptyRequestHeaderValue(
-  request: FrameworkRequest,
-  name: string,
-): string | undefined {
+export function readFirstNonEmptyRequestHeaderValue(request: FrameworkRequest, name: string): string | undefined {
   const normalizedHeaderName = normalizeHeaderName(name);
 
   if (!normalizedHeaderName) {
@@ -196,10 +175,7 @@ export function readFirstNonEmptyRequestHeaderValue(
  * @param name Header name to resolve case-insensitively.
  * @returns Comma-delimited values from every matching field, or `undefined` when all are blank.
  */
-export function readJoinedNonEmptyRequestHeaderValues(
-  request: FrameworkRequest,
-  name: string,
-): string | undefined {
+export function readJoinedNonEmptyRequestHeaderValues(request: FrameworkRequest, name: string): string | undefined {
   const normalizedHeaderName = normalizeHeaderName(name);
 
   if (!normalizedHeaderName) {
@@ -229,13 +205,8 @@ export function readJoinedNonEmptyRequestHeaderValues(
  * @param fields Header field names or comma-delimited field lists to append.
  * @returns Nothing. The helper updates the response header map in place when needed.
  */
-export function appendVaryHeader(
-  response: FrameworkResponse,
-  ...fields: string[]
-): void {
-  const existingEntries = Object.entries(response.headers).filter(
-    ([name]) => name.toLowerCase() === 'vary',
-  );
+export function appendVaryHeader(response: FrameworkResponse, ...fields: string[]): void {
+  const existingEntries = Object.entries(response.headers).filter(([name]) => name.toLowerCase() === 'vary');
   const existingTokens = parseHeaderTokens(
     existingEntries.flatMap(([, value]) => (Array.isArray(value) ? value : [value])),
   );

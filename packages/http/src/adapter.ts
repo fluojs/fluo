@@ -132,12 +132,12 @@ export function resolveFetchStyleHttpAdapterRealtimeBindingInstallation(
   const candidate = capability as Partial<FetchStyleHttpAdapterRealtimeCapability>;
 
   if (
-    candidate.kind !== 'fetch-style'
-    || candidate.contract !== 'raw-websocket-expansion'
-    || candidate.mode !== 'request-upgrade'
-    || candidate.support !== 'supported'
-    || candidate.version !== 1
-    || typeof candidate.reason !== 'string'
+    candidate.kind !== 'fetch-style' ||
+    candidate.contract !== 'raw-websocket-expansion' ||
+    candidate.mode !== 'request-upgrade' ||
+    candidate.support !== 'supported' ||
+    candidate.version !== 1 ||
+    typeof candidate.reason !== 'string'
   ) {
     throw new TypeError('Expected a supported version-1 fetch-style realtime binding installation capability.');
   }
@@ -145,10 +145,10 @@ export function resolveFetchStyleHttpAdapterRealtimeBindingInstallation(
   const installation = candidate.bindingInstallation;
 
   if (
-    typeof installation !== 'object'
-    || installation === null
-    || installation.version !== 1
-    || typeof installation.install !== 'function'
+    typeof installation !== 'object' ||
+    installation === null ||
+    installation.version !== 1 ||
+    typeof installation.install !== 'function'
   ) {
     throw new TypeError('Expected a callable version-1 fetch-style realtime binding installation.');
   }

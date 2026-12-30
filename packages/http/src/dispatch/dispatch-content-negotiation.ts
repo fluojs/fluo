@@ -1,12 +1,7 @@
 import { type AcceptToken, parseAcceptHeader, selectMostSpecificAcceptToken } from './dispatch-accept.js';
 import { NotAcceptableException } from '../exceptions.js';
 import { readJoinedNonEmptyRequestHeaderValues } from '../header-helpers.js';
-import type {
-  ContentNegotiationOptions,
-  FrameworkRequest,
-  HandlerDescriptor,
-  ResponseFormatter,
-} from '../types.js';
+import type { ContentNegotiationOptions, FrameworkRequest, HandlerDescriptor, ResponseFormatter } from '../types.js';
 
 /**
  * Describes the resolved content negotiation contract.
@@ -35,9 +30,7 @@ function readAcceptHeader(request: FrameworkRequest): string | undefined {
  * @param error Candidate error emitted while selecting a response formatter.
  * @returns Whether the error requires `Vary: Accept` on its representation.
  */
-export function isContentNegotiationNotAcceptableException(
-  error: unknown,
-): error is NotAcceptableException {
+export function isContentNegotiationNotAcceptableException(error: unknown): error is NotAcceptableException {
   return error instanceof ContentNegotiationNotAcceptableException;
 }
 
@@ -47,7 +40,9 @@ export function isContentNegotiationNotAcceptableException(
  * @param options The options.
  * @returns The resolve content negotiation result.
  */
-export function resolveContentNegotiation(options: ContentNegotiationOptions | undefined): ResolvedContentNegotiation | undefined {
+export function resolveContentNegotiation(
+  options: ContentNegotiationOptions | undefined,
+): ResolvedContentNegotiation | undefined {
   if (!options?.formatters?.length) {
     return undefined;
   }
@@ -70,7 +65,7 @@ export function resolveContentNegotiation(options: ContentNegotiationOptions | u
 
   const defaultMediaType = normalizeMediaType(options.defaultMediaType ?? '');
   const defaultFormatter = defaultMediaType
-    ? formatters.find((formatter) => normalizeMediaType(formatter.mediaType) === defaultMediaType) ?? formatters[0]
+    ? (formatters.find((formatter) => normalizeMediaType(formatter.mediaType) === defaultMediaType) ?? formatters[0])
     : formatters[0];
 
   return {
@@ -158,24 +153,20 @@ export function selectResponseFormatter(
     const token = selectMostSpecificAcceptToken(allowedNormalizedMediaTypes[i]!, acceptTokens);
 
     if (
-      !token
-      || token.quality === 0
-      || (
-        selectedToken
-        && (
-          token.quality < selectedToken.quality
-          || (token.quality === selectedToken.quality && token.specificity < selectedToken.specificity)
-        )
-      )
+      !token ||
+      token.quality === 0 ||
+      (selectedToken &&
+        (token.quality < selectedToken.quality ||
+          (token.quality === selectedToken.quality && token.specificity < selectedToken.specificity)))
     ) {
       continue;
     }
 
     if (
-      !selectedToken
-      || token.quality > selectedToken.quality
-      || token.specificity > selectedToken.specificity
-      || formatter === defaultFormatter
+      !selectedToken ||
+      token.quality > selectedToken.quality ||
+      token.specificity > selectedToken.specificity ||
+      formatter === defaultFormatter
     ) {
       selectedFormatter = formatter;
       selectedToken = token;

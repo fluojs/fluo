@@ -61,8 +61,10 @@ function createSharedHttpState(): SharedHttpState {
 }
 
 function isCompatibleSharedHttpState(value: unknown): value is SharedHttpState {
-  return typeof value === 'object'
-    && value !== null
-    && Reflect.get(value, 'version') === HTTP_SHARED_STATE_VERSION
-    && Reflect.get(value, 'values') instanceof Map;
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    Reflect.get(value, 'version') === HTTP_SHARED_STATE_VERSION &&
+    Reflect.get(value, 'values') instanceof Map
+  );
 }

@@ -3,10 +3,13 @@ import { isMiddlewareRouteConfig } from './middleware.js';
 
 type SecurityHeadersApplier = (response: FrameworkResponse) => void;
 
-const securityHeadersCapabilities = new WeakMap<object, {
-  handle: Middleware['handle'];
-  apply: SecurityHeadersApplier;
-}>();
+const securityHeadersCapabilities = new WeakMap<
+  object,
+  {
+    handle: Middleware['handle'];
+    apply: SecurityHeadersApplier;
+  }
+>();
 
 /**
  * Finds the header effect for an original, unmodified framework middleware instance.
@@ -62,9 +65,11 @@ const DEFAULTS = {
  */
 export function createSecurityHeadersMiddleware(options: SecurityHeadersOptions = {}): Middleware {
   const csp = 'contentSecurityPolicy' in options ? options.contentSecurityPolicy : DEFAULTS.contentSecurityPolicy;
-  const coop = 'crossOriginOpenerPolicy' in options ? options.crossOriginOpenerPolicy : DEFAULTS.crossOriginOpenerPolicy;
+  const coop =
+    'crossOriginOpenerPolicy' in options ? options.crossOriginOpenerPolicy : DEFAULTS.crossOriginOpenerPolicy;
   const referrer = 'referrerPolicy' in options ? options.referrerPolicy : DEFAULTS.referrerPolicy;
-  const hsts = 'strictTransportSecurity' in options ? options.strictTransportSecurity : DEFAULTS.strictTransportSecurity;
+  const hsts =
+    'strictTransportSecurity' in options ? options.strictTransportSecurity : DEFAULTS.strictTransportSecurity;
   const xcto = 'xContentTypeOptions' in options ? options.xContentTypeOptions : DEFAULTS.xContentTypeOptions;
   const xfo = 'xFrameOptions' in options ? options.xFrameOptions : DEFAULTS.xFrameOptions;
   const xxp = 'xXssProtection' in options ? options.xXssProtection : DEFAULTS.xXssProtection;

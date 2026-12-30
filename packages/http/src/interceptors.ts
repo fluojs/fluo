@@ -1,21 +1,12 @@
 import type { Token } from '@fluojs/core';
 
-import type {
-  CallHandler,
-  Interceptor,
-  InterceptorContext,
-  InterceptorLike,
-  RequestContext,
-} from './types.js';
+import type { CallHandler, Interceptor, InterceptorContext, InterceptorLike, RequestContext } from './types.js';
 
 function isInterceptor(value: InterceptorLike): value is Interceptor {
   return typeof value === 'object' && value !== null && 'intercept' in value;
 }
 
-async function resolveInterceptor(
-  definition: InterceptorLike,
-  requestContext: RequestContext,
-): Promise<Interceptor> {
+async function resolveInterceptor(definition: InterceptorLike, requestContext: RequestContext): Promise<Interceptor> {
   if (isInterceptor(definition)) {
     return definition;
   }

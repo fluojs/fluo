@@ -7,10 +7,7 @@ import type {
   ResponseFormatter,
   ResponseValidators,
 } from '../types.js';
-import {
-  applyResponseValidators,
-  type ConditionalRequestOutcome,
-} from './conditional-request-policy.js';
+import { applyResponseValidators, type ConditionalRequestOutcome } from './conditional-request-policy.js';
 import {
   type ResolvedContentNegotiation,
   resolveContentNegotiation,
@@ -18,11 +15,7 @@ import {
 } from './dispatch-content-negotiation.js';
 import { writeErrorResponse } from './dispatch-error-policy.js';
 import { applyRouteHeaders } from './dispatch-response-metadata.js';
-import {
-  createByteRangeResponse,
-  isByteRangeByteSource,
-  shouldApplyByteRange,
-} from '../byte-range-response.js';
+import { createByteRangeResponse, isByteRangeByteSource, shouldApplyByteRange } from '../byte-range-response.js';
 import {
   FRAMEWORK_RESPONSE_VALUE_FINALIZER,
   FRAMEWORK_RESPONSE_REPRESENTATION,
@@ -68,9 +61,7 @@ export function resolveResponsePolicy(
   request: FrameworkRequest,
   contentNegotiation: ResolvedContentNegotiation | undefined,
 ): ResolvedResponsePolicy {
-  const formatter = contentNegotiation
-    ? selectResponseFormatter(handler, request, contentNegotiation)
-    : undefined;
+  const formatter = contentNegotiation ? selectResponseFormatter(handler, request, contentNegotiation) : undefined;
 
   return {
     formatter,
@@ -90,13 +81,12 @@ function resolveDefaultSuccessStatus(handler: HandlerDescriptor, value: unknown)
   }
 }
 
-function canUseSimpleJsonFastPath(
-  response: FrameworkResponse,
-  value: unknown,
-): value is SimpleJsonResponseBody {
-  return isSimpleJsonResponseBody(value)
-    && !isResponseBodyForbidden(response.statusCode)
-    && hasJsonCompatibleContentType(response);
+function canUseSimpleJsonFastPath(response: FrameworkResponse, value: unknown): value is SimpleJsonResponseBody {
+  return (
+    isSimpleJsonResponseBody(value) &&
+    !isResponseBodyForbidden(response.statusCode) &&
+    hasJsonCompatibleContentType(response)
+  );
 }
 
 function hasSimpleJsonResponseWriter(response: FrameworkResponse): response is SimpleJsonFrameworkResponse {
@@ -108,9 +98,7 @@ function isSimpleJsonResponseBody(value: unknown): value is SimpleJsonResponseBo
     return true;
   }
 
-  return typeof value === 'object'
-    && value !== null
-    && Object.getPrototypeOf(value) === Object.prototype;
+  return typeof value === 'object' && value !== null && Object.getPrototypeOf(value) === Object.prototype;
 }
 
 function readFrameworkResponseWriter(value: unknown): FrameworkResponseWriter | undefined {
@@ -137,11 +125,11 @@ function readFrameworkResponseRepresentation(value: unknown): FrameworkResponseR
   const method: unknown = Reflect.get(representation, 'method');
   return typeof mediaType === 'string' && typeof body === 'function'
     ? {
-      mediaType,
-      ...(method === 'POST' ? { method } : {}),
-      body: (context) => Reflect.apply(body, representation, [context]),
-      ...(prefetch === 'public' ? { prefetch } : {}),
-    }
+        mediaType,
+        ...(method === 'POST' ? { method } : {}),
+        body: (context) => Reflect.apply(body, representation, [context]),
+        ...(prefetch === 'public' ? { prefetch } : {}),
+      }
     : undefined;
 }
 
@@ -154,7 +142,9 @@ function requestsRepresentation(request: FrameworkRequest, representation: Frame
   return values.some((value) => value.trim().toLowerCase() === representation.mediaType.toLowerCase());
 }
 
-function readFrameworkResponseValueFinalizer(requestContext: RequestContext): FrameworkResponseValueFinalizer | undefined {
+function readFrameworkResponseValueFinalizer(
+  requestContext: RequestContext,
+): FrameworkResponseValueFinalizer | undefined {
   const finalizer = requestContext.metadata[FRAMEWORK_RESPONSE_VALUE_FINALIZER];
 
   if (typeof finalizer !== 'function') {
@@ -273,9 +263,7 @@ export async function writeSuccessResponse(
     : isByteRangeByteSource(responseValue) && shouldApplyByteRange(request, validators)
       ? createByteRangeResponse(responseValue)
       : undefined;
-  const responseWriter = writerValue
-    ? readFrameworkResponseWriter(writerValue)
-    : undefined;
+  const responseWriter = writerValue ? readFrameworkResponseWriter(writerValue) : undefined;
 
   if (responseWriter) {
     applyResponseValidators(response, validators);
@@ -312,22 +300,23 @@ export async function writeSuccessResponse(
           .every(([, value]) =>
             (Array.isArray(value) ? value : [value])
               .flatMap((entry) => entry.split(','))
-              .every((field) => field.trim().toLowerCase() === 'accept'));
-        const hasExistingHeader = (name: string): boolean => existingHeaders.some(
-          ([headerName, value]) => headerName.toLowerCase() === name && value !== undefined,
-        );
+              .every((field) => field.trim().toLowerCase() === 'accept'),
+          );
+        const hasExistingHeader = (name: string): boolean =>
+          existingHeaders.some(([headerName, value]) => headerName.toLowerCase() === name && value !== undefined);
         const hasIdentityHeader = Object.entries(request.headers).some(
-          ([name, value]) => (name.toLowerCase() === 'cookie' || name.toLowerCase() === 'authorization')
-            && value !== undefined,
+          ([name, value]) =>
+            (name.toLowerCase() === 'cookie' || name.toLowerCase() === 'authorization') && value !== undefined,
         );
-        const grantsPrefetch = representation.mediaType === NAVIGATION_CONTENT_TYPE
-          && request.method.toUpperCase() === 'GET'
-          && representation.prefetch === 'public'
-          && response.statusCode === 200
-          && !hasIdentityHeader
-          && !hasExistingHeader('set-cookie')
-          && !hasExistingHeader('cache-control')
-          && variesOnlyByAccept;
+        const grantsPrefetch =
+          representation.mediaType === NAVIGATION_CONTENT_TYPE &&
+          request.method.toUpperCase() === 'GET' &&
+          representation.prefetch === 'public' &&
+          response.statusCode === 200 &&
+          !hasIdentityHeader &&
+          !hasExistingHeader('set-cookie') &&
+          !hasExistingHeader('cache-control') &&
+          variesOnlyByAccept;
         appendVaryHeader(response, 'Accept');
         for (const [name] of existingHeaders) {
           if (name.toLowerCase() === 'x-fluo-navigation-prefetch') {
@@ -347,7 +336,7 @@ export async function writeSuccessResponse(
           response.setHeader(
             cacheControlHeaders[0]?.[0] ?? 'Cache-Control',
             [
-              ...cacheControlHeaders.flatMap(([, value]) => Array.isArray(value) ? value : [value]),
+              ...cacheControlHeaders.flatMap(([, value]) => (Array.isArray(value) ? value : [value])),
               'private, no-store',
             ].join(', '),
           );
@@ -395,9 +384,7 @@ export async function writeSuccessResponse(
     return response.sendSimpleJson(responseValue);
   }
 
-  const responseBody = formatter
-    ? formatter.format(responseValue)
-    : responseValue;
+  const responseBody = formatter ? formatter.format(responseValue) : responseValue;
   return response.send(responseBody);
 }
 

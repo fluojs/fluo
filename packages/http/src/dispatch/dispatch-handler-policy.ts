@@ -39,9 +39,7 @@ export async function invokeControllerHandler(
     requestContext,
   };
   const requestDto = handler.route.request;
-  const input = requestDto
-    ? await binder.bind(requestDto, argumentResolverContext)
-    : undefined;
+  const input = requestDto ? await binder.bind(requestDto, argumentResolverContext) : undefined;
 
   if (requestDto && getCompiledDtoBindingPlan(requestDto).needsValidation) {
     try {
