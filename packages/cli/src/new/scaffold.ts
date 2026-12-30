@@ -8,6 +8,7 @@ import { PUBLISHED_INTERNAL_DEPENDENCIES } from './published-internal-dependenci
 import { createReactViteSsrScaffoldFiles } from './react-vite-ssr-scaffold.js';
 import { type ResolvedBootstrapPlan, resolveBootstrapPlan } from './resolver.js';
 import type { StarterScaffoldRecipeId } from './starter-profiles.js';
+import { selectStarterQualityTools } from './starter-quality.js';
 import type { BootstrapOptions, PackageManager } from './types.js';
 
 const PUBLISHED_DEV_DEPENDENCIES = {
@@ -304,8 +305,9 @@ function createProjectPackageJson(
       createDependencySpec(packageName, releaseVersion, packageSpecs),
     ]),
   );
+  const tools = selectStarterQualityTools(options);
 
-  return JSON.stringify(
+  return `${JSON.stringify(
     {
       name: options.projectName,
       version: '0.1.0',
@@ -314,16 +316,17 @@ function createProjectPackageJson(
       engines: createProjectEngines(bootstrapPlan),
       ...packageManagerField,
       ...localOverrideConfig,
-      scripts: createProjectScripts(bootstrapPlan),
+      scripts: Object.assign(createProjectScripts(bootstrapPlan), ...tools.map(({ scripts }) => scripts)),
       dependencies: dependencyEntries,
       devDependencies: {
         ...devDependencyEntries,
         ...createPublishedDevDependencies(bootstrapPlan),
+        ...Object.fromEntries(tools.map(({ name, version }) => [name, version])),
       },
     },
     null,
     2,
-  );
+  )}\n`;
 }
 
 function createProjectTsconfig(bootstrapPlan: ResolvedBootstrapPlan): string {
@@ -342,7 +345,7 @@ function createProjectTsconfig(bootstrapPlan: ResolvedBootstrapPlan): string {
     "forceConsistentCasingInFileNames": true,
     "resolveJsonModule": true,
     "rootDir": "src",
-    "types": ${JSON.stringify(types)}
+    "types": [${types.map((type) => JSON.stringify(type)).join(', ')}]
   },
   "include": ["src/**/*.ts"]
 }
@@ -741,10 +744,7 @@ import { GreetingModule } from './greeting/greeting.module';
 
 @Module({
   global: true,
-  imports: [
-    GreetingModule,
-    HealthModule.forRoot(),
-  ],
+  imports: [GreetingModule, HealthModule.forRoot()],
 })
 export class AppModule {}
 `;
@@ -781,6 +781,11 @@ function createGreetingResponseDtoFile(): string {
 }
 
 function createGreetingRepoFile(projectName: string, importSuffix = ''): string {
+  const encodedName = JSON.stringify(projectName);
+  const projectLiteral = projectName.includes("'")
+    ? encodedName
+    : `'${encodedName.slice(1, -1).replaceAll('\\"', '"')}'`;
+
   return `import type { GreetingResponseDto } from './greeting.response.dto${importSuffix}';
 
 export class GreetingRepo {
@@ -788,7 +793,7 @@ export class GreetingRepo {
     return {
       message: 'Hello from fluo',
       framework: 'fluo',
-      project: ${JSON.stringify(projectName)},
+      project: ${projectLiteral},
     };
   }
 }
@@ -830,7 +835,7 @@ function createGreetingServiceTestFile(): string {
   return `import { describe, expect, it } from 'vitest';
 
 import { GreetingService } from './greeting.service';
-import { GreetingRepo } from './greeting.repo';
+import type { GreetingRepo } from './greeting.repo';
 
 class FakeGreetingRepo {
   findGreeting() {
@@ -852,7 +857,7 @@ function createGreetingControllerFile(importSuffix = ''): string {
 import { Controller, Get } from '@fluojs/http';
 
 import { GreetingService } from './greeting.service${importSuffix}';
-import { GreetingResponseDto } from './greeting.response.dto${importSuffix}';
+import type { GreetingResponseDto } from './greeting.response.dto${importSuffix}';
 
 @Inject(GreetingService)
 @Controller('/greeting')
@@ -905,16 +910,22 @@ describe('Greeting slice', () => {
       const repo = await testingModule.resolve(GreetingRepo);
       const service = await testingModule.resolve(GreetingService);
 
-      expect(repo.findGreeting()).toEqual({ message: 'Hello from fluo', framework: 'fluo', project: expect.any(String) });
-      expect(service.getGreeting()).toEqual({ message: 'Hello from fluo', framework: 'fluo', project: expect.any(String) });
+      expect(repo.findGreeting()).toEqual({
+        message: 'Hello from fluo',
+        framework: 'fluo',
+        project: expect.any(String),
+      });
+      expect(service.getGreeting()).toEqual({
+        message: 'Hello from fluo',
+        framework: 'fluo',
+        project: expect.any(String),
+      });
     });
   });
 });
 type Cleanup = () => unknown | Promise<unknown>;
 
-async function withCleanup<T>(
-  operation: (defer: (cleanup: Cleanup) => void) => T | Promise<T>,
-): Promise<T> {
+async function withCleanup<T>(operation: (defer: (cleanup: Cleanup) => void) => T | Promise<T>): Promise<T> {
   const cleanups: Cleanup[] = [];
   const failures: unknown[] = [];
   let outcome:
@@ -923,7 +934,12 @@ async function withCleanup<T>(
     | undefined;
 
   try {
-    outcome = { kind: 'success', value: await operation((cleanup) => { cleanups.push(cleanup); }) };
+    outcome = {
+      kind: 'success',
+      value: await operation((cleanup) => {
+        cleanups.push(cleanup);
+      }),
+    };
   } catch (error) {
     failures.push(error);
     outcome = { kind: 'failure', error };
@@ -986,7 +1002,11 @@ export default {
   if (options.runtime === 'node') {
     const platformImports =
       starter.packageName === '@fluojs/platform-nodejs'
-        ? `import { ${starter.adapterFactory}, createConsoleApplicationLogger, createNodeShutdownSignalRegistration } from '@fluojs/platform-nodejs';`
+        ? `import {
+  ${starter.adapterFactory},
+  createConsoleApplicationLogger,
+  createNodeShutdownSignalRegistration,
+} from '@fluojs/platform-nodejs';`
         : `import { ${starter.adapterFactory} } from '${starter.packageName}';
 import { createConsoleApplicationLogger, createNodeShutdownSignalRegistration } from '@fluojs/platform-nodejs';`;
     return `import '@fluojs/core/metadata-preload';
@@ -1102,15 +1122,19 @@ const readerClient: RedisStreamClientLike = {
       return null;
     }
 
-    return response.flatMap(([, entries]) => entries.map(([id, values]) => ({
-      fields: Object.fromEntries(values.reduce<string[][]>((pairs, value, index, source) => {
-        if (index % 2 === 0) {
-          pairs.push([value, source[index + 1] ?? '']);
-        }
-        return pairs;
-      }, [])),
-      id,
-    })));
+    return response.flatMap(([, entries]) =>
+      entries.map(([id, values]) => ({
+        fields: Object.fromEntries(
+          values.reduce<string[][]>((pairs, value, index, source) => {
+            if (index % 2 === 0) {
+              pairs.push([value, source[index + 1] ?? '']);
+            }
+            return pairs;
+          }, []),
+        ),
+        id,
+      })),
+    );
   },
 };
 
@@ -1168,15 +1192,19 @@ const writerClient: RedisStreamClientLike = {
       return null;
     }
 
-    return response.flatMap(([, entries]) => entries.map(([id, values]) => ({
-      fields: Object.fromEntries(values.reduce<string[][]>((pairs, value, index, source) => {
-        if (index % 2 === 0) {
-          pairs.push([value, source[index + 1] ?? '']);
-        }
-        return pairs;
-      }, [])),
-      id,
-    })));
+    return response.flatMap(([, entries]) =>
+      entries.map(([id, values]) => ({
+        fields: Object.fromEntries(
+          values.reduce<string[][]>((pairs, value, index, source) => {
+            if (index % 2 === 0) {
+              pairs.push([value, source[index + 1] ?? '']);
+            }
+            return pairs;
+          }, []),
+        ),
+        id,
+      })),
+    );
   },
 };
 
@@ -1888,7 +1916,7 @@ type SumResponse = {
 };
 
 export class MathHandler {
-  @MessagePattern(${JSON.stringify(pattern)})
+  @MessagePattern('${pattern}')
   sum(input: SumInput): SumResponse {
     return { result: input.a + input.b };
   }
@@ -1904,7 +1932,7 @@ type SumInput = {
 };
 
 export class MathHandler {
-  @MessagePattern(${JSON.stringify(pattern)})
+  @MessagePattern('${pattern}')
   sum(input: SumInput): number {
     return input.a + input.b;
   }
@@ -1936,10 +1964,7 @@ function createMicroserviceAppTestFile(options: Pick<BootstrapOptions, 'transpor
   return `import { describe, expect, it } from 'vitest';
 
 import { Module } from '@fluojs/core';
-import {
-  MicroservicesModule,
-  type MicroserviceTransport,
-} from '@fluojs/microservices';
+import { MicroservicesModule, type MicroserviceTransport } from '@fluojs/microservices';
 import { FluoFactory } from '@fluojs/runtime';
 
 import { MathHandler } from './math/math.handler';
@@ -1987,7 +2012,7 @@ describe('AppModule microservice starter', () => {
     const microservice = await FluoFactory.createMicroservice(TestAppModule);
     await microservice.listen();
 
-    await expect(transport.send(${JSON.stringify(pattern)}, { a: 19, b: 23 })).resolves.toEqual(${expectation});
+    await expect(transport.send('${pattern}', { a: 19, b: 23 })).resolves.toEqual(${expectation});
 
     await microservice.close();
   });
@@ -2110,10 +2135,7 @@ function createMixedAppTestFile(): string {
 import { Module } from '@fluojs/core';
 import { ConfigModule } from '@fluojs/config';
 import type { FrameworkRequest, FrameworkResponse } from '@fluojs/http';
-import {
-  MicroservicesModule,
-  type MicroserviceTransport,
-} from '@fluojs/microservices';
+import { MicroservicesModule, type MicroserviceTransport } from '@fluojs/microservices';
 import { FluoFactory, HealthModule } from '@fluojs/runtime';
 
 import { GreetingModule } from './greeting/greeting.module';
@@ -2213,7 +2235,11 @@ describe('AppModule mixed starter', () => {
 
     await Promise.all([app.startAllMicroservices(), app.dispatch(createRequest('/greeting/'), greetingResponse)]);
 
-    expect(greetingResponse.body).toEqual({ message: 'Hello from fluo', framework: 'fluo', project: expect.any(String) });
+    expect(greetingResponse.body).toEqual({
+      message: 'Hello from fluo',
+      framework: 'fluo',
+      project: expect.any(String),
+    });
     await expect(transport.send('math.sum', { a: 20, b: 22 })).resolves.toBe(42);
     expect(microservice.state).toBe('ready');
 
@@ -2335,9 +2361,7 @@ describe('AppModule e2e', () => {
 });
 type Cleanup = () => unknown | Promise<unknown>;
 
-async function withCleanup<T>(
-  operation: (defer: (cleanup: Cleanup) => void) => T | Promise<T>,
-): Promise<T> {
+async function withCleanup<T>(operation: (defer: (cleanup: Cleanup) => void) => T | Promise<T>): Promise<T> {
   const cleanups: Cleanup[] = [];
   const failures: unknown[] = [];
   let outcome:
@@ -2346,7 +2370,12 @@ async function withCleanup<T>(
     | undefined;
 
   try {
-    outcome = { kind: 'success', value: await operation((cleanup) => { cleanups.push(cleanup); }) };
+    outcome = {
+      kind: 'success',
+      value: await operation((cleanup) => {
+        cleanups.push(cleanup);
+      }),
+    };
   } catch (error) {
     failures.push(error);
     outcome = { kind: 'failure', error };
@@ -2445,7 +2474,7 @@ function createWranglerConfig(projectName: string): string {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": ${JSON.stringify(projectName)},
   "main": "src/worker.ts",
-  "compatibility_date": "2026-04-11"
+  "compatibility_date": "2026-04-11",
 }
 `;
 }
@@ -2613,6 +2642,10 @@ function buildScaffoldFiles(
   return [
     ...emitSharedScaffoldFiles(options, bootstrapPlan, releaseVersion, packageSpecs),
     ...emitScaffoldFilesForPlan(options, bootstrapPlan),
+    ...selectStarterQualityTools(options).map(({ file }) => ({
+      path: file.path,
+      content: `${JSON.stringify(file.content, null, 2)}\n`,
+    })),
   ];
 }
 

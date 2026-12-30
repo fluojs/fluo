@@ -24,8 +24,14 @@ describe('React Vite SSR app composition', () => {
         initialPage={{
           json: '{"version":2,"buildId":"test-build","url":"/products/sku-42?preview=true","params":{"sku":"sku-42"},"destination":{"module":"./page.tsx","props":{"sku":"sku-42","preview":true,"productName":"Catalog item sku-42"}}}',
           payload: {
-            version: 2, buildId: 'test-build', url: '/products/sku-42?preview=true', params: { sku: 'sku-42' },
-            destination: { module: './page.tsx', props: { sku: 'sku-42', preview: true, productName: 'Catalog item sku-42' } },
+            version: 2,
+            buildId: 'test-build',
+            url: '/products/sku-42?preview=true',
+            params: { sku: 'sku-42' },
+            destination: {
+              module: './page.tsx',
+              props: { sku: 'sku-42', preview: true, productName: 'Catalog item sku-42' },
+            },
           },
         }}
         route={{ params: { sku: 'sku-42' }, url: '/products/sku-42?preview=true' }}

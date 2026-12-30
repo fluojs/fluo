@@ -14,8 +14,14 @@ export default function SearchPage({ query }: { readonly query: string }): React
       <h1>Search: {query}</h1>
       <p>DTO-bound query: {query}</p>
       <p data-testid='build-variant'>Built variant: {variant}</p>
-      <button onClick={() => setCount((value) => value + 1)} type='button'>Page count: {count}</button>
-      <Link {...reactPageRoutes['GET /products/:sku ProductPageRouter show'].link({ sku: 'sku-84' }, { preview: 'false' })}>Open sku-84</Link>
+      <button onClick={() => setCount((value) => value + 1)} type='button'>
+        Page count: {count}
+      </button>
+      <Link
+        {...reactPageRoutes['GET /products/:sku ProductPageRouter show'].link({ sku: 'sku-84' }, { preview: 'false' })}
+      >
+        Open sku-84
+      </Link>
     </section>
   );
 }

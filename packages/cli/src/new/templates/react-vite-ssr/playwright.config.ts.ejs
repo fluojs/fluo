@@ -4,30 +4,29 @@ const BROWSER_TEST_PORT = Number(process.env.FLUO_REACT_STARTER_TEST_PORT ?? '0'
 const serverMode = process.env.FLUO_REACT_STARTER_SERVER_COMMAND;
 const development = serverMode === 'dev' || serverMode === 'direct';
 const reliability = process.env.FLUO_REACT_RELIABILITY === '1';
-const serverCommand = serverMode === 'direct'
-  ? 'fluo dev'
-  : development ? <%= devCommandJson %> : <%= startCommandJson %>;
+const serverCommand = serverMode === 'direct' ? 'fluo dev' : development ? '<%= devCommand %>' : '<%= startCommand %>';
 
 export default defineConfig({
   fullyParallel: false,
   outputDir: 'node_modules/.cache/playwright-results',
   testDir: './tests',
   testMatch: reliability ? 'long-session.spec.ts' : '**/*.spec.ts',
-  testIgnore: reliability ? ['long-session-soak.spec.ts'] : [
-    'long-session*.spec.ts',
-    ...(process.env.FLUO_PRODUCT_ACCEPTANCE === '1' ? [] : ['product-authoring.spec.ts']),
-  ],
+  testIgnore: reliability
+    ? ['long-session-soak.spec.ts']
+    : ['long-session*.spec.ts', ...(process.env.FLUO_PRODUCT_ACCEPTANCE === '1' ? [] : ['product-authoring.spec.ts'])],
   timeout: 30_000,
   use: {
     baseURL: BROWSER_TEST_PORT === 0 ? undefined : `http://127.0.0.1:${BROWSER_TEST_PORT}`,
     ...(reliability ? {} : { channel: 'chrome', launchOptions: { args: ['--disable-gpu'] } }),
     headless: true,
   },
-  projects: reliability ? [
-    { name: 'chromium', use: { browserName: 'chromium', launchOptions: { args: ['--disable-gpu'] } } },
-    { name: 'firefox', use: { browserName: 'firefox' } },
-    { name: 'webkit', use: { browserName: 'webkit' } },
-  ] : [{ name: 'chrome', use: { browserName: 'chromium' } }],
+  projects: reliability
+    ? [
+        { name: 'chromium', use: { browserName: 'chromium', launchOptions: { args: ['--disable-gpu'] } } },
+        { name: 'firefox', use: { browserName: 'firefox' } },
+        { name: 'webkit', use: { browserName: 'webkit' } },
+      ]
+    : [{ name: 'chrome', use: { browserName: 'chromium' } }],
   webServer: {
     command: serverCommand,
     env: { PORT: String(BROWSER_TEST_PORT), FLUO_REACT_FORM_TEST_SERVER: '1', FLUO_REACT_TEST_READY: '1' },
@@ -35,9 +34,13 @@ export default defineConfig({
     reuseExistingServer: false,
     timeout: 30_000,
     ...(BROWSER_TEST_PORT === 0
-      ? { wait: { stdout: development
-        ? /FLUO_REACT_DEV_READY (?<playwright_test_base_url>http:\/\/127\.0\.0\.1:[1-9]\d*)/u
-        : /FLUO_REACT_READY (?<playwright_test_base_url>http:\/\/127\.0\.0\.1:[1-9]\d*)/u } }
+      ? {
+          wait: {
+            stdout: development
+              ? /FLUO_REACT_DEV_READY (?<playwright_test_base_url>http:\/\/127\.0\.0\.1:[1-9]\d*)/u
+              : /FLUO_REACT_READY (?<playwright_test_base_url>http:\/\/127\.0\.0\.1:[1-9]\d*)/u,
+          },
+        }
       : { url: `http://127.0.0.1:${BROWSER_TEST_PORT}${development ? '/src/entry-client.tsx' : '/products/sku-42'}` }),
   },
   workers: 1,

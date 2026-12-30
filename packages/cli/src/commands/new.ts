@@ -14,6 +14,7 @@ import {
   SUPPORTED_BOOTSTRAP_TOPOLOGY_MODES,
   SUPPORTED_BOOTSTRAP_TRANSPORTS,
 } from '../new/starter-profiles.js';
+import { selectStarterQualityTools } from '../new/starter-quality.js';
 import type { BootstrapAnswers, BootstrapOptions, NewCommandOptions } from '../new/types.js';
 import { isCliPromptCancelledError } from '../prompt-cancel.js';
 import { newUsage } from '../usage.js';
@@ -137,8 +138,13 @@ function setBooleanSelection(
   return nextValue;
 }
 
-function parseArgs(argv: string[]): Partial<BootstrapAnswers> & { dryRun?: boolean; force?: boolean } {
-  const parsed: Partial<BootstrapAnswers> & { dryRun?: boolean; force?: boolean } = {};
+type ParsedNewArguments = Partial<BootstrapAnswers> &
+  Pick<BootstrapOptions, 'force' | 'lint' | 'format'> & {
+    dryRun?: boolean;
+  };
+
+function parseArgs(argv: string[]): ParsedNewArguments {
+  const parsed: ParsedNewArguments = {};
   let hasExplicitTargetDirectory = false;
 
   for (let index = 0; index < argv.length; index += 1) {
@@ -291,6 +297,12 @@ function parseArgs(argv: string[]): Partial<BootstrapAnswers> & { dryRun?: boole
           '--no-install',
         );
         break;
+      case '--no-lint':
+        parsed.lint = setBooleanSelection(parsed.lint, false, '--lint', '--no-lint');
+        break;
+      case '--no-format':
+        parsed.format = setBooleanSelection(parsed.format, false, '--format', '--no-format');
+        break;
       case '--git':
         parsed.initializeGit = setBooleanSelection(parsed.initializeGit, true, '--git', '--no-git');
         break;
@@ -321,8 +333,13 @@ function renderDependencyList(dependencies: readonly string[]): string {
   return dependencies.length > 0 ? dependencies.join(', ') : '(none)';
 }
 
-function renderScaffoldPlanPreview(answers: BootstrapAnswers, resolvedTargetDirectory: string): string {
+function renderScaffoldPlanPreview(
+  answers: BootstrapAnswers,
+  resolvedTargetDirectory: string,
+  selection: Pick<BootstrapOptions, 'lint' | 'format'>,
+): string {
   const bootstrapPlan = resolveBootstrapPlan(answers);
+  const tools = selectStarterQualityTools({ starter: answers.starter, ...selection });
 
   return [
     'fluo new scaffold plan',
@@ -346,6 +363,13 @@ function renderScaffoldPlanPreview(answers: BootstrapAnswers, resolvedTargetDire
     'Dependencies:',
     `  runtime: ${renderDependencyList(bootstrapPlan.dependencies.dependencies)}`,
     `  dev: ${renderDependencyList(bootstrapPlan.dependencies.devDependencies)}`,
+    '',
+    `Quality tools: ${renderDependencyList(tools.map(({ name, version }) => `${name}@${version}`))}`,
+    `Quality configs: ${renderDependencyList(tools.map(({ file }) => file.path))}`,
+    'Quality scripts:',
+    ...(tools.length === 0
+      ? ['  (none)']
+      : tools.flatMap(({ scripts }) => Object.entries(scripts).map(([name, command]) => `  ${name}: ${command}`))),
     '',
     'Side effects: none. Preview mode does not create files, install dependencies, or initialize git.',
   ].join('\n');
@@ -412,15 +436,17 @@ export async function runNewCommand(
       stdout,
     });
     const targetDirectory = resolve(runtime.cwd ?? process.cwd(), answers.targetDirectory);
+    const qualitySelection = { lint: parsed.lint, format: parsed.format };
 
     if (parsed.dryRun) {
-      stdout.write(`${renderScaffoldPlanPreview(answers, targetDirectory)}\n`);
+      stdout.write(`${renderScaffoldPlanPreview(answers, targetDirectory, qualitySelection)}\n`);
       return 0;
     }
 
     const internalScaffoldOverrides = readInternalScaffoldOverrides(runtime);
     const options = {
       ...answers,
+      ...qualitySelection,
       dependencySource: internalScaffoldOverrides.dependencySource,
       force: parsed.force ?? runtime.force,
       initializeGit: answers.initializeGit,

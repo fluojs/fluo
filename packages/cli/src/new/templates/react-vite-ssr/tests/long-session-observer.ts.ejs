@@ -5,34 +5,65 @@ export async function installObserver(page: Page): Promise<void> {
   await page.addInitScript(() => {
     const closed = new WeakSet<MessagePort>();
     const close = MessagePort.prototype.close;
-    MessagePort.prototype.close = function () { close.call(this); closed.add(this); };
-    let mounted: () => void = () => { throw new Error('Missing resource mount subscription'); };
-    const ready = new Promise<void>((resolve) => { mounted = resolve; });
+    MessagePort.prototype.close = function () {
+      close.call(this);
+      closed.add(this);
+    };
+    let mounted: () => void = () => {
+      throw new Error('Missing resource mount subscription');
+    };
+    const ready = new Promise<void>((resolve) => {
+      mounted = resolve;
+    });
     const state: {
-      document: string; mounts: number; cleanups: number; ports: number; id: string;
-      instance: WeakRef<MessagePort> | null; original: WeakRef<MessagePort> | null;
-      closedBeforeCleanup: boolean; globalListeners: number; observers: number;
-      sockets: number; unhandled: number; ready: Promise<void>;
+      document: string;
+      mounts: number;
+      cleanups: number;
+      ports: number;
+      id: string;
+      instance: WeakRef<MessagePort> | null;
+      original: WeakRef<MessagePort> | null;
+      closedBeforeCleanup: boolean;
+      globalListeners: number;
+      observers: number;
+      sockets: number;
+      unhandled: number;
+      ready: Promise<void>;
     } = {
-      document: crypto.randomUUID(), mounts: 0, cleanups: 0, ports: 0,
-      id: '', instance: null, original: null, closedBeforeCleanup: true,
-      globalListeners: 0, observers: 0, sockets: 0, unhandled: 0, ready,
+      document: crypto.randomUUID(),
+      mounts: 0,
+      cleanups: 0,
+      ports: 0,
+      id: '',
+      instance: null,
+      original: null,
+      closedBeforeCleanup: true,
+      globalListeners: 0,
+      observers: 0,
+      sockets: 0,
+      unhandled: 0,
+      ready,
     };
     Reflect.set(window, '__longSession', state);
     document.addEventListener('fluo-resource', (event) => {
       if (!(event instanceof CustomEvent)) throw new Error('Missing resource event');
       const { phase, id, ports } = event.detail;
       if (phase === 'mount') {
-        state.mounts++; state.ports += ports.length; state.id = id;
+        state.mounts++;
+        state.ports += ports.length;
+        state.id = id;
         state.instance = new WeakRef(ports[0]);
         state.original ??= state.instance;
         mounted();
       } else if (phase === 'cleanup') {
-        state.cleanups++; state.ports -= ports.length;
+        state.cleanups++;
+        state.ports -= ports.length;
         state.closedBeforeCleanup &&= ports.every((port: MessagePort) => closed.has(port));
       }
     });
-    window.addEventListener('unhandledrejection', () => { state.unhandled++; });
+    window.addEventListener('unhandledrejection', () => {
+      state.unhandled++;
+    });
     // Only persistent window/document targets are counted. React's delegated element
     // handlers and native module caches are not mislabeled as product subscriptions.
     type Entry = { readonly wrapped: EventListener; readonly forget: () => void };
@@ -61,7 +92,8 @@ export async function installObserver(page: Page): Promise<void> {
         };
         registered.set(callback, { wrapped, forget });
         state.globalListeners++;
-        target.set(key, registered); listeners.set(this, target);
+        target.set(key, registered);
+        listeners.set(this, target);
         signal?.addEventListener('abort', forget, { once: true });
         return add.call(this, type, wrapped, options);
       }
@@ -83,7 +115,13 @@ export async function installObserver(page: Page): Promise<void> {
       constructor(url: string | URL, protocols?: string | string[]) {
         super(url, protocols);
         state.sockets++;
-        this.addEventListener('close', () => { state.sockets--; }, { once: true });
+        this.addEventListener(
+          'close',
+          () => {
+            state.sockets--;
+          },
+          { once: true },
+        );
       }
     };
   });
@@ -92,20 +130,33 @@ export async function installObserver(page: Page): Promise<void> {
 /** Subscribe before an action; the observer is removed on success and deadline. */
 export async function watchText(page: Page, selector: string, expected: string): Promise<string> {
   const key = `__longSignal_${crypto.randomUUID()}`;
-  await page.evaluate(({ selector, expected, key }) => {
-    const state = Reflect.get(window, '__longSession');
-    Reflect.set(window, key, new Promise<void>((resolve, reject) => {
-      const observer = new MutationObserver(() => {
-        if (![...document.querySelectorAll(selector)].some((element) => element.textContent?.includes(expected))) return;
-        observer.disconnect(); state.observers--; clearTimeout(deadline); resolve();
-      });
-      const deadline = setTimeout(() => {
-        observer.disconnect(); state.observers--; reject(new Error(`Missing ${selector}: ${expected}`));
-      }, 10_000);
-      state.observers++;
-      observer.observe(document, { subtree: true, childList: true, characterData: true, attributes: true });
-    }));
-  }, { selector, expected, key });
+  await page.evaluate(
+    ({ selector, expected, key }) => {
+      const state = Reflect.get(window, '__longSession');
+      Reflect.set(
+        window,
+        key,
+        new Promise<void>((resolve, reject) => {
+          const observer = new MutationObserver(() => {
+            if (![...document.querySelectorAll(selector)].some((element) => element.textContent?.includes(expected)))
+              return;
+            observer.disconnect();
+            state.observers--;
+            clearTimeout(deadline);
+            resolve();
+          });
+          const deadline = setTimeout(() => {
+            observer.disconnect();
+            state.observers--;
+            reject(new Error(`Missing ${selector}: ${expected}`));
+          }, 10_000);
+          state.observers++;
+          observer.observe(document, { subtree: true, childList: true, characterData: true, attributes: true });
+        }),
+      );
+    },
+    { selector, expected, key },
+  );
   return key;
 }
 
@@ -113,7 +164,11 @@ export async function settled(page: Page, key: string): Promise<void> {
   await page.evaluate(async (key) => {
     const signal: unknown = Reflect.get(window, key);
     if (!(signal instanceof Promise)) throw new Error('Unexpected document boundary');
-    try { await signal; } finally { Reflect.deleteProperty(window, key); }
+    try {
+      await signal;
+    } finally {
+      Reflect.deleteProperty(window, key);
+    }
   }, key);
 }
 
@@ -123,11 +178,16 @@ export async function acknowledge(page: Page, sequence: number): Promise<string>
     const state = Reflect.get(window, '__longSession');
     let deadline: ReturnType<typeof setTimeout> | undefined;
     try {
-      await Promise.race([state.ready, new Promise<never>((_resolve, reject) => {
-        deadline = setTimeout(() => reject(new Error('Resource did not mount')), 10_000);
-      })]);
+      await Promise.race([
+        state.ready,
+        new Promise<never>((_resolve, reject) => {
+          deadline = setTimeout(() => reject(new Error('Resource did not mount')), 10_000);
+        }),
+      ]);
       return state.id;
-    } finally { clearTimeout(deadline); }
+    } finally {
+      clearTimeout(deadline);
+    }
   });
   const signal = await watchText(page, '[aria-label="Resource acknowledgement"]', `${id}:${sequence}:ack`);
   await page.getByRole('button', { name: 'Probe shell resource', exact: true }).click();

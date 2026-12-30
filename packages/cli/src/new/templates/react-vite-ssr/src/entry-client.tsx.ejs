@@ -2,11 +2,7 @@ import { hydrateRoot } from 'react-dom/client';
 import { loadReactInitialNavigationDestination, type ReactNavigationModules } from '@fluojs/react/client';
 import { createElement, type ReactNode } from 'react';
 
-import {
-  ReactAppDocument,
-  REACT_IDENTIFIER_PREFIX,
-  reportReactHydrationMismatch,
-} from './react-app';
+import { ReactAppDocument, REACT_IDENTIFIER_PREFIX, reportReactHydrationMismatch } from './react-app';
 import './styles.css';
 import { reactPageModules } from './generated/react-pages';
 

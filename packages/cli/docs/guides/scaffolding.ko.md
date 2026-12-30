@@ -12,6 +12,10 @@ Non-interactive 출력에서는 [빠른 시작의 완료 메시지](../../README
 
 생성된 starter는 프로젝트를 만든 generator CLI package version을 기준으로 `@fluojs/cli` `devDependency`를 설정합니다. 따라서 `pnpm dev`, `pnpm build`, `pnpm start` 같은 lifecycle script는 오래된 hard-coded range가 아니라 starter를 스캐폴딩한 CLI 동작과 같은 기준을 사용합니다.
 
+`react-vite-ssr`를 포함해 `standard` tooling preset을 사용하는 모든 스타터는 Oxlint `1.100.0`과 Oxfmt `0.45.0`을 프로젝트 로컬 개발 의존성으로 고정합니다. 설치 후 `pnpm lint`와 `pnpm format:check`로 새 프로젝트의 파일을 수정하지 않고 검사할 수 있습니다. `pnpm lint:fix`와 `pnpm format`은 파일에 수정을 적용합니다. npm, Yarn, Bun에서는 각 패키지 매니저의 `run` 명령을 사용하세요. 스크립트는 프로젝트에 설치된 실행 파일을 사용하므로 전역 설치가 필요하지 않습니다.
+
+`--no-lint`는 `oxlint`, `.oxlintrc.json`, `lint`, `lint:fix`를 제외하고, `--no-format`은 `oxfmt`, `.oxfmtrc.json`, `format`, `format:check`를 제외합니다. 두 플래그는 독립적으로 동작하며 함께 사용할 수 있습니다. `--no-install`은 설치만 건너뛰며 선택된 설정과 스크립트는 계속 생성합니다. 두 도구는 `typegen`이 바이트를 관리하는 React 스타터의 `src/generated/react-pages.ts`를 검사 및 수정 대상에서 제외합니다. 기존 프로젝트는 자동으로 변경하지 않습니다.
+
 Published mode에서 나머지 내부 `@fluojs/*` dependency와 dev dependency는 각
 패키지의 release manifest에서 얻은 `^<package version>`을 사용합니다. CLI build는
 Changesets versioning 이후 이 metadata를 생성하여 `dist`에 포함하므로, unpack한
@@ -221,6 +225,6 @@ fluo new my-service --shape microservice --transport tcp --dry-run
 fluo new my-mixed-app --shape mixed --dry-run
 ```
 
-plan preview 모드는 실제 scaffold와 같은 named starter, 프로젝트 이름, shape, runtime, platform, transport, tooling preset, package manager, install 선택, git 선택을 resolve합니다. 선택된 starter와 recipe, dependency 세트를 출력한 뒤 파일 생성, dependency 설치, git 저장소 초기화 없이 종료합니다.
+plan preview 모드는 실제 scaffold와 같은 named starter, 프로젝트 이름, shape, runtime, platform, transport, tooling preset, package manager, install 선택, git 선택을 resolve합니다. 선택된 starter와 recipe, dependency 세트에 더해 lint와 format에 선택된 정확한 도구 버전, 설정 파일 경로, 스크립트를 출력합니다. 파일 생성, dependency 설치, git 저장소 초기화 없이 종료합니다.
 
 현재 제공되는 스타터 매트릭스(standard Node.js Fastify/Express/raw Node.js HTTP, Node.js + Fastify 기반 React SSR + Vite, Bun, Cloudflare Workers, TCP/Redis Streams/NATS/Kafka/RabbitMQ/MQTT/gRPC microservice, 그리고 mixed)와 남아 있는 더 넓은 어댑터 생태계를 문서 수준에서 구분한 표는 [fluo new 지원 매트릭스](../../../../docs/reference/fluo-new-support-matrix.ko.md)를 확인하세요. `@fluojs/redis` 같은 패키지 수준 통합은 더 넓은 생태계에 남아 있지만, 추가 `fluo new --transport` 스타터 플래그는 아닙니다.

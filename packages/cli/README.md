@@ -41,6 +41,7 @@ Context-only/microservice APIs and not-yet-migrated host-specific starter recipe
 retain their separate contracts.
 
 ### 1. Create a new project
+
 Scaffold a complete starter application in seconds.
 
 ```bash
@@ -66,6 +67,7 @@ Next steps:
 - Use `--with-slice-test` for module and resource generator slice tests. The former `--with-test` flag is not accepted. Programmatic `GenerateOptions.withTest` was removed; migrate callers to `withSliceTest`.
 - Use migration transform kinds (`imports`, `injectable`, `scope`, `bootstrap`, `testing`, `tsconfig`) in `--only` and `--skip`; JSON `transforms` and each file's `appliedTransforms` use the same tokens.
 - `--install` and `--no-install` take precedence over programmatic installation settings. `--package-manager` selects scaffold or package-workflow tools and is rejected for lifecycle commands where it cannot affect execution.
+- All `fluo new` starters include project-local Oxlint and Oxfmt. Use `--no-lint` and `--no-format` independently to omit either tool, its configuration, and its scripts. This does not change how dependencies are installed.
 
 Preparing for the coordinated Node 24 release? Follow the [consumer migration guide](../../docs/getting-started/migrate-node24.md) before upgrading packages.
 

@@ -25,13 +25,15 @@ export default defineConfig({
     __FLUO_RELIABILITY_TEST__: JSON.stringify(process.env.FLUO_REACT_RELIABILITY === '1'),
     __FLUO_BUILD_VARIANT__: JSON.stringify(process.env.FLUO_REACT_BUILD_VARIANT ?? 'A'),
   },
-  plugins: [{
-    name: 'fluo:client-manifest-server-entry',
-    enforce: 'pre',
-    transform(_code, id) {
-      if (id.split('?', 1)[0] === fileURLToPath(new URL('./src/entry-server.tsx', import.meta.url))) {
-        return 'export {}';
-      }
+  plugins: [
+    {
+      name: 'fluo:client-manifest-server-entry',
+      enforce: 'pre',
+      transform(_code, id) {
+        if (id.split('?', 1)[0] === fileURLToPath(new URL('./src/entry-server.tsx', import.meta.url))) {
+          return 'export {}';
+        }
+      },
     },
-  }],
+  ],
 });

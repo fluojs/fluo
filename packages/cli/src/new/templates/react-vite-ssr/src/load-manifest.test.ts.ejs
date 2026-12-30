@@ -10,9 +10,7 @@ import { ReactStarterManifestError, loadReactViteManifest } from './load-manifes
 const temporaryDirectories: string[] = [];
 
 afterEach(async () => {
-  await Promise.all(
-    temporaryDirectories.splice(0).map((directory) => rm(directory, { force: true, recursive: true })),
-  );
+  await Promise.all(temporaryDirectories.splice(0).map((directory) => rm(directory, { force: true, recursive: true })));
 });
 
 describe('React Vite manifest loading', () => {
