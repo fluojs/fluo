@@ -25,8 +25,9 @@ test.beforeAll(async () => {
       outDir: output,
       emptyOutDir: true,
       lib: {
-        entry: process.env.FLUO_FORM_RETENTION_SOURCE
-          ?? fileURLToPath(new URL('../../../packages/react/src/client/form-store.ts', import.meta.url)),
+        entry:
+          process.env.FLUO_FORM_RETENTION_SOURCE ??
+          fileURLToPath(new URL('../../../packages/react/src/client/form-store.ts', import.meta.url)),
         name: 'FluoFormRetention',
         formats: ['iife'],
         fileName: () => 'form-retention.js',
@@ -45,7 +46,8 @@ for (const selected of [[], [''], ['a', 'b'], ['a', 'a', 'b']]) {
     await page.addScriptTag({ path: join(output, 'form-retention.js') });
     const observed = await page.evaluate((selected) => {
       const store = window.FluoFormRetention.createClientFormStore();
-      const options = '<option value="">Empty</option><option value="a">A</option><option value="a">Another A</option><option value="b">B</option><option value="c" selected>C</option>';
+      const options =
+        '<option value="">Empty</option><option value="a">A</option><option value="a">Another A</option><option value="b">B</option><option value="c" selected>C</option>';
       const original = document.createElement('form');
       original.innerHTML = `<select name="tag" multiple>${options}</select>`;
       document.body.append(original);
@@ -67,7 +69,8 @@ for (const selected of [[], [''], ['a', 'b'], ['a', 'a', 'b']]) {
       return {
         before,
         selected: Array.from(replacement.querySelectorAll('option'))
-          .filter((option) => option.selected).map((option) => option.value),
+          .filter((option) => option.selected)
+          .map((option) => option.value),
         submitted: new FormData(replacement).getAll('tag'),
       };
     }, selected);

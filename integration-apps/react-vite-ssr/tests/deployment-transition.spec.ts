@@ -35,12 +35,15 @@ let origin: string;
 function launch(command: string, args: string[], options: SpawnOptions) {
   lifetime.signal.throwIfAborted();
   const child = spawn(command, args, options);
-  children.set(child, new Promise<void>((done) => {
-    child.once('close', () => {
-      children.delete(child);
-      done();
-    });
-  }));
+  children.set(
+    child,
+    new Promise<void>((done) => {
+      child.once('close', () => {
+        children.delete(child);
+        done();
+      });
+    }),
+  );
   return child;
 }
 
@@ -56,9 +59,12 @@ async function buildClient(variant: 'A' | 'B', directory: string) {
   });
   const [exit, signal] = await once(child, 'close');
   if (exit !== 0) throw new Error(`Independent ${variant} client build exited ${exit ?? signal}.`);
-  const raw: unknown = JSON.parse(await readFile(join(directory, '.vite/manifest.json'), {
-    encoding: 'utf8', signal: lifetime.signal,
-  }));
+  const raw: unknown = JSON.parse(
+    await readFile(join(directory, '.vite/manifest.json'), {
+      encoding: 'utf8',
+      signal: lifetime.signal,
+    }),
+  );
   const parsed = createReactViteAssetManifest({
     base: '/assets/',
     entries: { client: 'src/entry-client.ts', server: 'src/entry-server.ts' },
@@ -90,7 +96,9 @@ function startServer(directory: string): Promise<string> {
     child.once('error', rejectReady);
     let lines = '';
     const deadline = AbortSignal.timeout(15_000);
-    deadline.addEventListener('abort', () => rejectReady(new Error('Production server readiness timed out.')), { once: true });
+    deadline.addEventListener('abort', () => rejectReady(new Error('Production server readiness timed out.')), {
+      once: true,
+    });
     child.stdout?.on('data', (chunk: Buffer) => {
       process.stdout.write(chunk);
       lines += chunk.toString();
@@ -98,7 +106,9 @@ function startServer(directory: string): Promise<string> {
       if (match !== null) resolveReady(match[1]);
     });
     child.stderr?.on('data', (chunk: Buffer) => process.stderr.write(chunk));
-    child.once('exit', (code, signal) => rejectReady(new Error(`Production server exited ${code ?? signal} before readiness.`)));
+    child.once('exit', (code, signal) =>
+      rejectReady(new Error(`Production server exited ${code ?? signal} before readiness.`)),
+    );
   });
 }
 
@@ -114,9 +124,12 @@ test.beforeAll(async () => {
   const [a, b] = await Promise.all(builds).catch(async (cause: unknown) => {
     // A sibling can still be writing its manifest after the first rejection.
     const secondary = (await Promise.allSettled(builds)).flatMap((result) =>
-      result.status === 'rejected' && result.reason !== cause ? [result.reason] : []);
+      result.status === 'rejected' && result.reason !== cause ? [result.reason] : [],
+    );
     if (!secondary.length) throw cause;
-    throw new AggregateError([cause, ...secondary], cause instanceof Error ? cause.message : 'Client builds failed.', { cause });
+    throw new AggregateError([cause, ...secondary], cause instanceof Error ? cause.message : 'Client builds failed.', {
+      cause,
+    });
   });
   const [urlA, urlB] = await Promise.all([startServer(aDirectory), startServer(bDirectory)]);
   buildA = { ...a, baseUrl: urlA };
@@ -127,16 +140,22 @@ test.beforeAll(async () => {
   proxy = createServer(async (request, response) => {
     try {
       const path = request.url ?? '/';
-      const target = dropAChunk && path === buildA.productChunk
-        ? buildB.baseUrl
-        : path.startsWith('/assets/') && retainA && buildA.assets.has(path)
-          ? buildA.baseUrl
-          : active === 'A' ? buildA.baseUrl : buildB.baseUrl;
-      const body = request.method === 'POST' ? await new Promise<Buffer>((resolveBody) => {
-        const chunks: Buffer[] = [];
-        request.on('data', (chunk: Buffer) => chunks.push(chunk));
-        request.on('end', () => resolveBody(Buffer.concat(chunks)));
-      }) : undefined;
+      const target =
+        dropAChunk && path === buildA.productChunk
+          ? buildB.baseUrl
+          : path.startsWith('/assets/') && retainA && buildA.assets.has(path)
+            ? buildA.baseUrl
+            : active === 'A'
+              ? buildA.baseUrl
+              : buildB.baseUrl;
+      const body =
+        request.method === 'POST'
+          ? await new Promise<Buffer>((resolveBody) => {
+              const chunks: Buffer[] = [];
+              request.on('data', (chunk: Buffer) => chunks.push(chunk));
+              request.on('end', () => resolveBody(Buffer.concat(chunks)));
+            })
+          : undefined;
       const upstream = await fetch(`${target}${path}`, {
         method: request.method,
         ...(body === undefined ? {} : { body: new Uint8Array(body) }),
@@ -145,14 +164,20 @@ test.beforeAll(async () => {
           accept: request.headers.accept ?? '*/*',
           ...(request.headers['content-type'] === undefined ? {} : { 'content-type': request.headers['content-type'] }),
           ...(request.headers.cookie === undefined ? {} : { cookie: request.headers.cookie }),
-          ...(request.headers['x-example-user'] === undefined ? {} : {
-            'x-example-user': Array.isArray(request.headers['x-example-user'])
-              ? request.headers['x-example-user'].join(', ') : request.headers['x-example-user'],
-          }),
+          ...(request.headers['x-example-user'] === undefined
+            ? {}
+            : {
+                'x-example-user': Array.isArray(request.headers['x-example-user'])
+                  ? request.headers['x-example-user'].join(', ')
+                  : request.headers['x-example-user'],
+              }),
         },
       });
-      const headers = Object.fromEntries([...upstream.headers].filter(([name]) =>
-        name !== 'content-length' && name !== 'transfer-encoding' && name !== 'content-encoding'));
+      const headers = Object.fromEntries(
+        [...upstream.headers].filter(
+          ([name]) => name !== 'content-length' && name !== 'transfer-encoding' && name !== 'content-encoding',
+        ),
+      );
       response.writeHead(upstream.status, headers);
       response.end(Buffer.from(await upstream.arrayBuffer()));
     } catch (error) {
@@ -172,18 +197,22 @@ test.afterAll(async () => {
   // Playwright can interrupt beforeAll without waiting for its continuations.
   lifetime.abort();
   const failures: unknown[] = [];
-  const record = (error: unknown) => { failures.push(error); };
+  const record = (error: unknown) => {
+    failures.push(error);
+  };
   const listener = proxy;
   proxy = undefined;
-  const proxyClosed = listener && new Promise<void>((done, reject) => {
-    // Close also cancels a pending bind, which has no listening handle yet.
-    const pending = !listener.listening;
-    listener.close((error) => {
-      if (error && !(pending && 'code' in error && error.code === 'ERR_SERVER_NOT_RUNNING')) reject(error);
-      else done();
-    });
-    listener.closeAllConnections();
-  }).catch(record);
+  const proxyClosed =
+    listener &&
+    new Promise<void>((done, reject) => {
+      // Close also cancels a pending bind, which has no listening handle yet.
+      const pending = !listener.listening;
+      listener.close((error) => {
+        if (error && !(pending && 'code' in error && error.code === 'ERR_SERVER_NOT_RUNNING')) reject(error);
+        else done();
+      });
+      listener.closeAllConnections();
+    }).catch(record);
   const closed = Promise.all(children.values());
   for (const child of children.keys()) child.on('error', record);
   for (const signal of ['SIGTERM', 'SIGKILL'] as const) {
@@ -200,9 +229,11 @@ test.afterAll(async () => {
   }
   await proxyClosed;
   if (children.size) {
-    record(new Error(`Deployment processes did not close: ${[...children.keys()].map(child => child.pid).join(', ')}`));
+    record(
+      new Error(`Deployment processes did not close: ${[...children.keys()].map((child) => child.pid).join(', ')}`),
+    );
   } else if (outputRoot !== undefined) {
-    await outputRoot.then(root => rm(root, { recursive: true, force: true })).catch(record);
+    await outputRoot.then((root) => rm(root, { recursive: true, force: true })).catch(record);
   }
   if (failures.length === 1) throw failures[0];
   if (failures.length) throw new AggregateError(failures, 'Deployment cleanup failed.');
@@ -214,7 +245,10 @@ test.beforeEach(() => {
   dropAChunk = false;
 });
 
-test('serves direct HTML, negotiated v2, guarded writes and missing assets through real HTTP', async ({ request, browser }) => {
+test('serves direct HTML, negotiated v2, guarded writes and missing assets through real HTTP', async ({
+  request,
+  browser,
+}) => {
   const document = await request.get(`${origin}/products/sku-42`, {
     headers: { Accept: 'text/html' },
   });
@@ -272,19 +306,32 @@ test('serves direct HTML, negotiated v2, guarded writes and missing assets throu
   expect(absent.headers()['x-fluo-asset-status']).toBe('missing');
   expect(favicon.status()).toBe(200);
   expect(favicon.headers()['cache-control']).not.toContain('immutable');
-  console.log(JSON.stringify({
-    buildId: buildA.buildId,
-    direct: { status: document.status(), contentType: document.headers()['content-type'], vary: document.headers().vary, cache: document.headers()['cache-control'] },
-    v2: { status: navigation.status(), contentType: navigation.headers()['content-type'], vary: navigation.headers().vary, cache: navigation.headers()['cache-control'] },
-    dto: rejected.status(), denied: denied.status(),
-    redirect: {
-      status: redirected.status(),
-      middleware: redirected.headers()['x-example-middleware'],
-      interceptor: redirected.headers()['x-example-interceptor'],
-    },
-    missingAsset: { status: absent.status(), diagnostic: absent.headers()['x-fluo-asset-status'] },
-    javaScriptDisabled: 200,
-  }));
+  console.log(
+    JSON.stringify({
+      buildId: buildA.buildId,
+      direct: {
+        status: document.status(),
+        contentType: document.headers()['content-type'],
+        vary: document.headers().vary,
+        cache: document.headers()['cache-control'],
+      },
+      v2: {
+        status: navigation.status(),
+        contentType: navigation.headers()['content-type'],
+        vary: navigation.headers().vary,
+        cache: navigation.headers()['cache-control'],
+      },
+      dto: rejected.status(),
+      denied: denied.status(),
+      redirect: {
+        status: redirected.status(),
+        middleware: redirected.headers()['x-example-middleware'],
+        interceptor: redirected.headers()['x-example-interceptor'],
+      },
+      missingAsset: { status: absent.status(), diagnostic: absent.headers()['x-fluo-asset-status'] },
+      javaScriptDisabled: 200,
+    }),
+  );
 });
 
 test('retains A assets and shell on B mismatch, then explicitly updates to B', async ({ page }) => {
@@ -299,9 +346,10 @@ test('retains A assets and shell on B mismatch, then explicitly updates to B', a
   expect(retained.status()).toBe(200);
   expect(retained.headers()['cache-control']).toContain('immutable');
   active = 'B';
-  const approval = page.waitForResponse((response) =>
-    new URL(response.url()).pathname === '/admin/songs'
-    && response.request().headers().accept === mediaType);
+  const approval = page.waitForResponse(
+    (response) =>
+      new URL(response.url()).pathname === '/admin/songs' && response.request().headers().accept === mediaType,
+  );
 
   // When: A's tab requests a B navigation while old hashed assets are retained.
   await page.getByRole('link', { name: 'Open admin songs' }).click();
@@ -327,9 +375,10 @@ test('retains A assets and shell on B mismatch, then explicitly updates to B', a
   await page.getByRole('button', { name: 'Use shell resource' }).click();
   await expect(page.getByTestId('resource-ack')).not.toBeEmpty();
   expect(await page.evaluate(() => window.__reactResource?.id)).not.toBe(resourceA);
-  const bOnly = page.waitForResponse((response) =>
-    new URL(response.url()).pathname === '/deployment/b-only'
-    && response.request().headers().accept === mediaType);
+  const bOnly = page.waitForResponse(
+    (response) =>
+      new URL(response.url()).pathname === '/deployment/b-only' && response.request().headers().accept === mediaType,
+  );
   await page.getByRole('link', { name: 'Open B-only page' }).click();
   expect((await bOnly).status()).toBe(200);
   await expect(page.getByRole('heading', { name: 'B-only browser destination' })).toBeVisible();
@@ -343,11 +392,11 @@ test('classifies a missing mapped A chunk as import failure without losing the s
   const resourceA = await page.evaluate(() => window.__reactResource?.id);
   retainA = false;
   active = 'B';
-  const missingAsset = page.waitForResponse((response) =>
-    new URL(response.url()).pathname === buildA.productChunk);
-  const mismatched = page.waitForResponse((response) =>
-    new URL(response.url()).pathname === '/products/sku-84'
-    && response.request().headers().accept === mediaType);
+  const missingAsset = page.waitForResponse((response) => new URL(response.url()).pathname === buildA.productChunk);
+  const mismatched = page.waitForResponse(
+    (response) =>
+      new URL(response.url()).pathname === '/products/sku-84' && response.request().headers().accept === mediaType,
+  );
 
   // When: B HTTP rejects A's build before attempting its now-missing A chunk.
   await page.getByRole('link', { name: 'Open sku-84' }).click();
@@ -357,9 +406,10 @@ test('classifies a missing mapped A chunk as import failure without losing the s
   // Switch HTTP back to A while leaving its product asset unavailable at the B host.
   active = 'A';
   dropAChunk = true;
-  const approved = page.waitForResponse((response) =>
-    new URL(response.url()).pathname === '/products/sku-84'
-    && response.request().headers().accept === mediaType);
+  const approved = page.waitForResponse(
+    (response) =>
+      new URL(response.url()).pathname === '/products/sku-84' && response.request().headers().accept === mediaType,
+  );
   await page.getByRole('link', { name: 'Open sku-84' }).click();
   expect((await approved).status()).toBe(200);
   const asset = await missingAsset;

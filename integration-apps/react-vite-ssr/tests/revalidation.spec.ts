@@ -27,18 +27,27 @@ test('revalidates external changes without replacing page history or the live sh
   await page.getByRole('button', { name: 'Count: 0', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Count: 1', exact: true })).toBeVisible();
   let releaseRequest = () => {};
-  const held = new Promise<void>((resolve) => { releaseRequest = resolve; });
-  let requestStarted = () => {};
-  const started = new Promise<void>((resolve) => { requestStarted = resolve; });
-  await page.route((target) => `${target.pathname}${target.search}` === CURRENT, async (route) => {
-    if (route.request().headers().accept !== MEDIA_TYPE) return route.continue();
-    requestStarted();
-    await held;
-    return route.continue();
+  const held = new Promise<void>((resolve) => {
+    releaseRequest = resolve;
   });
-  const approved = page.waitForResponse((response) =>
-    `${new URL(response.url()).pathname}${new URL(response.url()).search}` === CURRENT
-    && response.request().headers().accept === MEDIA_TYPE);
+  let requestStarted = () => {};
+  const started = new Promise<void>((resolve) => {
+    requestStarted = resolve;
+  });
+  await page.route(
+    (target) => `${target.pathname}${target.search}` === CURRENT,
+    async (route) => {
+      if (route.request().headers().accept !== MEDIA_TYPE) return route.continue();
+      requestStarted();
+      await held;
+      return route.continue();
+    },
+  );
+  const approved = page.waitForResponse(
+    (response) =>
+      `${new URL(response.url()).pathname}${new URL(response.url()).search}` === CURRENT &&
+      response.request().headers().accept === MEDIA_TYPE,
+  );
 
   // When: a fresh same-page negotiated GET is held before HTTP approval.
   await page.getByRole('button', { name: 'Refresh' }).click();
@@ -59,15 +68,17 @@ test('revalidates external changes without replacing page history or the live sh
   await page.getByRole('button', { name: 'Use shell resource' }).click();
   expect(await page.getByTestId('resource-ack').textContent()).not.toBe(originalAck);
   expect(await page.evaluate(() => window.__reactResourceStats)).toEqual({ mounts: 1, cleanups: 0 });
-  const nextPage = page.waitForResponse((result) =>
-    new URL(result.url()).pathname === '/products/sku-126'
-    && result.request().headers().accept === MEDIA_TYPE);
+  const nextPage = page.waitForResponse(
+    (result) =>
+      new URL(result.url()).pathname === '/products/sku-126' && result.request().headers().accept === MEDIA_TYPE,
+  );
   await page.getByRole('button', { name: 'Push sku-126' }).click();
   expect((await nextPage).status()).toBe(200);
   await expect(page).toHaveURL(/\/products\/sku-126\?preview=true$/u);
-  const backApproval = page.waitForResponse((result) =>
-    new URL(result.url()).pathname === '/products/sku-42'
-    && result.request().headers().accept === MEDIA_TYPE);
+  const backApproval = page.waitForResponse(
+    (result) =>
+      new URL(result.url()).pathname === '/products/sku-42' && result.request().headers().accept === MEDIA_TYPE,
+  );
   await page.goBack({ waitUntil: 'commit' });
   expect((await backApproval).status()).toBe(200);
   await expect(page).toHaveURL(/\/products\/sku-42\?preview=true$/u);
@@ -85,12 +96,16 @@ test('retains the last value on a failed refresh and retries through fresh HTTP'
     maxRedirects: 0,
   });
   expect(update.status()).toBe(303);
-  await page.route((target) => `${target.pathname}${target.search}` === CURRENT, (route) =>
-    route.request().headers().accept === MEDIA_TYPE
-      ? route.fulfill({ status: 503, body: 'private server details' })
-      : route.continue());
-  const denied = page.waitForResponse((response) => response.status() === 503
-    && response.request().headers().accept === MEDIA_TYPE);
+  await page.route(
+    (target) => `${target.pathname}${target.search}` === CURRENT,
+    (route) =>
+      route.request().headers().accept === MEDIA_TYPE
+        ? route.fulfill({ status: 503, body: 'private server details' })
+        : route.continue(),
+  );
+  const denied = page.waitForResponse(
+    (response) => response.status() === 503 && response.request().headers().accept === MEDIA_TYPE,
+  );
 
   // When: refresh fails, then the shell's retry requests a fresh approval.
   await page.getByRole('button', { name: 'Refresh' }).click();
@@ -98,9 +113,12 @@ test('retains the last value on a failed refresh and retries through fresh HTTP'
   await expect(page.getByRole('alert')).toContainText('server-error');
   await expect(page.getByRole('heading', { name: 'Catalog item sku-42' })).toBeVisible();
   await page.unrouteAll();
-  const approved = page.waitForResponse((response) => response.status() === 200
-    && response.request().headers().accept === MEDIA_TYPE
-    && new URL(response.url()).pathname === '/products/sku-42');
+  const approved = page.waitForResponse(
+    (response) =>
+      response.status() === 200 &&
+      response.request().headers().accept === MEDIA_TYPE &&
+      new URL(response.url()).pathname === '/products/sku-42',
+  );
   await page.getByRole('button', { name: 'Retry navigation' }).click();
   await approved;
 
@@ -138,37 +156,49 @@ test('a second refresh supersedes a held older HTTP approval without losing the 
       });
     });
   });
-  const update = (name: string) => page.request.post('/products/sku-race-3873', {
-    data: { name },
-    headers: { 'x-example-user': 'catalog-editor' },
-    maxRedirects: 0,
-  });
+  const update = (name: string) =>
+    page.request.post('/products/sku-race-3873', {
+      data: { name },
+      headers: { 'x-example-user': 'catalog-editor' },
+      maxRedirects: 0,
+    });
   expect((await update('Earlier approved name')).status()).toBe(303);
   let captured = () => {};
-  const firstCaptured = new Promise<void>((resolve) => { captured = resolve; });
-  let release = () => {};
-  const held = new Promise<void>((resolve) => { release = resolve; });
-  let finished = () => {};
-  const firstFinished = new Promise<void>((resolve) => { finished = resolve; });
-  let requests = 0;
-  await page.route((url) => `${url.pathname}${url.search}` === path, async (route) => {
-    if (route.request().headers().accept !== MEDIA_TYPE) return route.continue();
-    requests++;
-    if (requests !== 1) return route.continue();
-    try {
-      const earlier = await route.fetch();
-      captured();
-      await held;
-      await route.fulfill({ response: earlier }).catch((error: unknown) => {
-        if (!route.request().failure()) throw error;
-      });
-    } finally {
-      finished();
-    }
+  const firstCaptured = new Promise<void>((resolve) => {
+    captured = resolve;
   });
-  const approved = page.waitForResponse((response) =>
-    `${new URL(response.url()).pathname}${new URL(response.url()).search}` === path
-    && response.request().headers().accept === MEDIA_TYPE);
+  let release = () => {};
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  let finished = () => {};
+  const firstFinished = new Promise<void>((resolve) => {
+    finished = resolve;
+  });
+  let requests = 0;
+  await page.route(
+    (url) => `${url.pathname}${url.search}` === path,
+    async (route) => {
+      if (route.request().headers().accept !== MEDIA_TYPE) return route.continue();
+      requests++;
+      if (requests !== 1) return route.continue();
+      try {
+        const earlier = await route.fetch();
+        captured();
+        await held;
+        await route.fulfill({ response: earlier }).catch((error: unknown) => {
+          if (!route.request().failure()) throw error;
+        });
+      } finally {
+        finished();
+      }
+    },
+  );
+  const approved = page.waitForResponse(
+    (response) =>
+      `${new URL(response.url()).pathname}${new URL(response.url()).search}` === path &&
+      response.request().headers().accept === MEDIA_TYPE,
+  );
 
   // When: fresh backing data arrives and a second refresh aborts the held first request.
   await page.getByRole('button', { name: 'Refresh' }).click();
@@ -199,33 +229,48 @@ test('refresh during an unapproved back restores the approved page before failur
   await page.getByRole('button', { name: 'Push sku-126' }).click();
   await expect(page).toHaveURL(new RegExp(`${current.replace('?', '\\?')}$`, 'u'));
   let releaseBack = () => {};
-  const backHeld = new Promise<void>((resolve) => { releaseBack = resolve; });
-  let backStarted = () => {};
-  const started = new Promise<void>((resolve) => { backStarted = resolve; });
-  await page.route((url) => `${url.pathname}${url.search}` === previous, async (route) => {
-    if (route.request().headers().accept !== MEDIA_TYPE) return route.continue();
-    backStarted();
-    await backHeld;
-    if (!route.request().failure()) {
-      await route.continue().catch((error: unknown) => {
-        if (!route.request().failure()) throw error;
-      });
-    }
+  const backHeld = new Promise<void>((resolve) => {
+    releaseBack = resolve;
   });
-  const backRequest = page.waitForRequest((request) =>
-    `${new URL(request.url()).pathname}${new URL(request.url()).search}` === previous
-    && request.headers().accept === MEDIA_TYPE);
+  let backStarted = () => {};
+  const started = new Promise<void>((resolve) => {
+    backStarted = resolve;
+  });
+  await page.route(
+    (url) => `${url.pathname}${url.search}` === previous,
+    async (route) => {
+      if (route.request().headers().accept !== MEDIA_TYPE) return route.continue();
+      backStarted();
+      await backHeld;
+      if (!route.request().failure()) {
+        await route.continue().catch((error: unknown) => {
+          if (!route.request().failure()) throw error;
+        });
+      }
+    },
+  );
+  const backRequest = page.waitForRequest(
+    (request) =>
+      `${new URL(request.url()).pathname}${new URL(request.url()).search}` === previous &&
+      request.headers().accept === MEDIA_TYPE,
+  );
   await page.evaluate(() => history.back());
   await backRequest;
   await started;
   await expect(page.getByText('Navigation: navigating')).toBeVisible();
-  await page.route((url) => `${url.pathname}${url.search}` === current, (route) =>
-    route.request().headers().accept === MEDIA_TYPE
-      ? route.fulfill({ status: 503, body: 'private server details' })
-      : route.continue());
-  const denied = page.waitForResponse((response) => response.status() === 503
-    && response.request().headers().accept === MEDIA_TYPE
-    && `${new URL(response.url()).pathname}${new URL(response.url()).search}` === current);
+  await page.route(
+    (url) => `${url.pathname}${url.search}` === current,
+    (route) =>
+      route.request().headers().accept === MEDIA_TYPE
+        ? route.fulfill({ status: 503, body: 'private server details' })
+        : route.continue(),
+  );
+  const denied = page.waitForResponse(
+    (response) =>
+      response.status() === 503 &&
+      response.request().headers().accept === MEDIA_TYPE &&
+      `${new URL(response.url()).pathname}${new URL(response.url()).search}` === current,
+  );
 
   // When: refresh cancels back, restores the approved entry, then receives a preserved failure.
   await page.getByRole('button', { name: 'Refresh' }).click();
@@ -235,23 +280,32 @@ test('refresh during an unapproved back restores the approved page before failur
   await expect(page.getByRole('heading', { name: 'Browser destination: Catalog item sku-126' })).toBeVisible();
   releaseBack();
   await page.unrouteAll();
-  const retried = page.waitForResponse((response) => response.status() === 200
-    && response.request().headers().accept === MEDIA_TYPE
-    && `${new URL(response.url()).pathname}${new URL(response.url()).search}` === current);
+  const retried = page.waitForResponse(
+    (response) =>
+      response.status() === 200 &&
+      response.request().headers().accept === MEDIA_TYPE &&
+      `${new URL(response.url()).pathname}${new URL(response.url()).search}` === current,
+  );
   await page.getByRole('button', { name: 'Retry navigation' }).click();
   await retried;
 
   // Then: retry and subsequent back/forward keep entry order and the shell resource.
   await expect(page.getByRole('heading', { name: 'Browser destination: Catalog item sku-126' })).toBeVisible();
-  const backApproved = page.waitForResponse((response) => response.status() === 200
-    && response.request().headers().accept === MEDIA_TYPE
-    && `${new URL(response.url()).pathname}${new URL(response.url()).search}` === previous);
+  const backApproved = page.waitForResponse(
+    (response) =>
+      response.status() === 200 &&
+      response.request().headers().accept === MEDIA_TYPE &&
+      `${new URL(response.url()).pathname}${new URL(response.url()).search}` === previous,
+  );
   await page.goBack();
   await backApproved;
   await expect(page).toHaveURL(new RegExp(`${previous.replace('?', '\\?')}$`, 'u'));
-  const forwardApproved = page.waitForResponse((response) => response.status() === 200
-    && response.request().headers().accept === MEDIA_TYPE
-    && `${new URL(response.url()).pathname}${new URL(response.url()).search}` === current);
+  const forwardApproved = page.waitForResponse(
+    (response) =>
+      response.status() === 200 &&
+      response.request().headers().accept === MEDIA_TYPE &&
+      `${new URL(response.url()).pathname}${new URL(response.url()).search}` === current,
+  );
   await page.goForward();
   await forwardApproved;
   await expect(page).toHaveURL(new RegExp(`${current.replace('?', '\\?')}$`, 'u'));

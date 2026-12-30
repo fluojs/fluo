@@ -26,7 +26,11 @@ type DeliveryTools = {
   readonly readDeliveryVersions: (app: string) => Promise<Readonly<Record<string, unknown>>>;
   readonly captureDeliverySource: (source: string, output: string) => Promise<Readonly<Record<string, string>>>;
   readonly attributeDeliveryStages: (
-    manifest: unknown, requests: readonly RequestRecord[], stages: unknown, initial: unknown, destination: unknown,
+    manifest: unknown,
+    requests: readonly RequestRecord[],
+    stages: unknown,
+    initial: unknown,
+    destination: unknown,
   ) => readonly unknown[];
   readonly observeDeliveryRequests: (page: Page) => Promise<DeliveryObserver>;
   readonly summarizeDeliveryRequests: (requests: readonly RequestRecord[]) => {
@@ -45,28 +49,31 @@ declare global {
 }
 
 async function subscribe(page: Page, name: string, selector: string, text: string): Promise<void> {
-  await page.evaluate(({ name, selector, text }) => {
-    const delivery = window.__clientDelivery;
-    if (!delivery) throw new Error('Delivery observers were not installed.');
-    const promise = new Promise<void>((resolveSignal, rejectSignal) => {
-      const observe = () => {
-        const element = document.querySelector(selector);
-        if (!element?.textContent?.includes(text)) return;
-        observer.disconnect();
-        clearTimeout(deadline);
-        delivery.stages.push({ name, time: performance.now() });
-        resolveSignal();
-      };
-      const observer = new MutationObserver(observe);
-      const deadline = setTimeout(() => {
-        observer.disconnect();
-        rejectSignal(new Error(`Missing exact delivery signal: ${name}`));
-      }, 10_000);
-      observer.observe(document, { subtree: true, childList: true, characterData: true, attributes: true });
-      observe();
-    });
-    delivery.signals.set(name, promise);
-  }, { name, selector, text });
+  await page.evaluate(
+    ({ name, selector, text }) => {
+      const delivery = window.__clientDelivery;
+      if (!delivery) throw new Error('Delivery observers were not installed.');
+      const promise = new Promise<void>((resolveSignal, rejectSignal) => {
+        const observe = () => {
+          const element = document.querySelector(selector);
+          if (!element?.textContent?.includes(text)) return;
+          observer.disconnect();
+          clearTimeout(deadline);
+          delivery.stages.push({ name, time: performance.now() });
+          resolveSignal();
+        };
+        const observer = new MutationObserver(observe);
+        const deadline = setTimeout(() => {
+          observer.disconnect();
+          rejectSignal(new Error(`Missing exact delivery signal: ${name}`));
+        }, 10_000);
+        observer.observe(document, { subtree: true, childList: true, characterData: true, attributes: true });
+        observe();
+      });
+      delivery.signals.set(name, promise);
+    },
+    { name, selector, text },
+  );
 }
 
 async function signal(page: Page, name: string): Promise<void> {
@@ -81,9 +88,9 @@ for (const cache of ['cold', 'warm'] as const) {
   for (const activation of ['private-ordinary', 'public-prefetch'] as const) {
     test(`traces ${cache} ${activation} delivery and zero redundant initial approval`, async ({ page }, testInfo) => {
       // Given: every network observer is attached before document navigation.
-      const tools: DeliveryTools = await import(new URL(
-        '../../../tooling/benchmarks/react-app-comparison/src/client-delivery.mjs', import.meta.url,
-      ).href);
+      const tools: DeliveryTools = await import(
+        new URL('../../../tooling/benchmarks/react-app-comparison/src/client-delivery.mjs', import.meta.url).href
+      );
       await page.addInitScript(() => {
         window.__clientDelivery = { stages: [], signals: new Map() };
       });
@@ -113,25 +120,37 @@ for (const cache of ['cold', 'warm'] as const) {
         name: activation === 'private-ordinary' ? 'Open sku-84' : 'Prefetch public sku-84',
         exact: true,
       });
-      const approval = page.waitForResponse((response) =>
-        new URL(response.url()).pathname === target && response.request().headers().accept === ACCEPT);
+      const approval = page.waitForResponse(
+        (response) => new URL(response.url()).pathname === target && response.request().headers().accept === ACCEPT,
+      );
       if (activation === 'public-prefetch') {
         await link.hover();
         expect((await approval).headers()['x-fluo-navigation-prefetch']).toBe('public');
       }
-      await subscribe(page, 'rendered-commit', 'h2', activation === 'private-ordinary'
-        ? 'Browser destination: Catalog item sku-84' : 'Browser destination: Prefetch public-84');
+      await subscribe(
+        page,
+        'rendered-commit',
+        'h2',
+        activation === 'private-ordinary'
+          ? 'Browser destination: Catalog item sku-84'
+          : 'Browser destination: Prefetch public-84',
+      );
 
       // When: ordinary approval or the explicitly public single-use entry activates the view.
       await link.click();
       const destination: unknown = await (await approval).json();
       await signal(page, 'rendered-commit');
-      await page.evaluate(() => new Promise<void>((resolvePaint) => {
-        requestAnimationFrame(() => requestAnimationFrame(() => {
-          window.__clientDelivery?.stages.push({ name: 'rendered-frame', time: performance.now() });
-          resolvePaint();
-        }));
-      }));
+      await page.evaluate(
+        () =>
+          new Promise<void>((resolvePaint) => {
+            requestAnimationFrame(() =>
+              requestAnimationFrame(() => {
+                window.__clientDelivery?.stages.push({ name: 'rendered-frame', time: performance.now() });
+                resolvePaint();
+              }),
+            );
+          }),
+      );
 
       // Then: the request inventory and painted destination are attributable, without private caching.
       expect(approvals).toEqual([target]);
@@ -159,42 +178,50 @@ for (const cache of ['cold', 'warm'] as const) {
       ]);
       await writeFile(resolve(output, 'manifest.json'), manifest);
       await writeFile(resolve(output, 'package.json'), packageJson);
-      await writeFile(resolve(output, 'trace.json'), `${JSON.stringify({
-        version: 1,
-        complete: true,
-        provenance: {
-          browser: page.context().browser()?.version(),
-          cache,
-          activation,
-          ...sourceIdentity,
-          resolvedVersions: await tools.readDeliveryVersions(example),
-          lockSha256: hash(lock),
-          manifestSha256: hash(manifest),
-          packageSha256: hash(packageJson),
-          runtime: process.version,
-          host: { platform: platform(), release: release(), cpu: cpus()[0]?.model, cores: cpus().length },
-          profile: 'unthrottled-correctness',
-          viewport: page.viewportSize(),
-          dataset: 'react-vite-ssr-example-fixture',
-          buildId: await page.locator('html').getAttribute('data-build-id'),
-          uncertainty: 'single correctness trace, event/DOM/CDP observation overhead; not a frozen profile receipt',
-        },
-        initial,
-        destination,
-        stages,
-        attributed,
-        requests,
-        inventory,
-        stageDefinitions: {
-          html: 'CDP Document response/end',
-          bootstrap: 'CDP emitted entry-client Script response/end',
-          initialModule: 'HTTP-selected initial.destination.module mapped by retained manifest',
-          hydration: 'real mounted shell resource control acknowledgment',
-          payload: 'negotiated GET response/end, including eligible public opportunity',
-          destinationModule: 'HTTP-approved destination importer and its emitted static closure',
-          renderedCommit: 'exact destination DOM mutation followed by two animation frames',
-        },
-      }, null, 2)}\n`, { flag: 'wx' });
+      await writeFile(
+        resolve(output, 'trace.json'),
+        `${JSON.stringify(
+          {
+            version: 1,
+            complete: true,
+            provenance: {
+              browser: page.context().browser()?.version(),
+              cache,
+              activation,
+              ...sourceIdentity,
+              resolvedVersions: await tools.readDeliveryVersions(example),
+              lockSha256: hash(lock),
+              manifestSha256: hash(manifest),
+              packageSha256: hash(packageJson),
+              runtime: process.version,
+              host: { platform: platform(), release: release(), cpu: cpus()[0]?.model, cores: cpus().length },
+              profile: 'unthrottled-correctness',
+              viewport: page.viewportSize(),
+              dataset: 'react-vite-ssr-example-fixture',
+              buildId: await page.locator('html').getAttribute('data-build-id'),
+              uncertainty: 'single correctness trace, event/DOM/CDP observation overhead; not a frozen profile receipt',
+            },
+            initial,
+            destination,
+            stages,
+            attributed,
+            requests,
+            inventory,
+            stageDefinitions: {
+              html: 'CDP Document response/end',
+              bootstrap: 'CDP emitted entry-client Script response/end',
+              initialModule: 'HTTP-selected initial.destination.module mapped by retained manifest',
+              hydration: 'real mounted shell resource control acknowledgment',
+              payload: 'negotiated GET response/end, including eligible public opportunity',
+              destinationModule: 'HTTP-approved destination importer and its emitted static closure',
+              renderedCommit: 'exact destination DOM mutation followed by two animation frames',
+            },
+          },
+          null,
+          2,
+        )}\n`,
+        { flag: 'wx' },
+      );
       console.log(`CLIENT_DELIVERY_TRACE ${output}`);
     });
   }
@@ -202,22 +229,27 @@ for (const cache of ['cold', 'warm'] as const) {
 
 test('acknowledges warmed controls while real private approval is deferred', async ({ page }) => {
   // Given: the resource is warmed and exact signals are subscribed before each stimulus.
-  await page.addInitScript(() => { window.__clientDelivery = { stages: [], signals: new Map() }; });
+  await page.addInitScript(() => {
+    window.__clientDelivery = { stages: [], signals: new Map() };
+  });
   await page.goto('/admin/qr');
   await subscribe(page, 'warm-ack', '[data-testid="resource-ack"]', ':1');
   await page.getByRole('button', { name: 'Use shell resource' }).click();
   await signal(page, 'warm-ack');
   const resource = await page.evaluate(() => window.__reactResource?.id);
   let release = () => {};
-  const held = new Promise<void>((resolveRelease) => { release = resolveRelease; });
+  const held = new Promise<void>((resolveRelease) => {
+    release = resolveRelease;
+  });
   await page.route('**/products/sku-84?preview=false', async (route) => {
     await held;
     await route.continue();
   });
   try {
     await subscribe(page, 'pending', 'nav[aria-label="Product navigation"]', 'Navigation: navigating');
-    const requested = page.waitForRequest((request) =>
-      new URL(request.url()).pathname === '/products/sku-84' && request.headers().accept === ACCEPT);
+    const requested = page.waitForRequest(
+      (request) => new URL(request.url()).pathname === '/products/sku-84' && request.headers().accept === ACCEPT,
+    );
     await page.getByRole('link', { name: 'Open sku-84', exact: true }).click();
     await requested;
     await signal(page, 'pending');

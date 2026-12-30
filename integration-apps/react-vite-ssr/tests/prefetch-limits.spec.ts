@@ -31,9 +31,7 @@ test('skips a fifth opportunity while four real viewport GETs are pending', asyn
 
     // Then: only four GETs enter the browser network stack before completion.
     expect(requests).toHaveLength(4);
-    const skippedIndex = [1, 2, 3, 4, 5].find(
-      (index) => !requests.includes(`/prefetch/public-bound-${index}`),
-    );
+    const skippedIndex = [1, 2, 3, 4, 5].find((index) => !requests.includes(`/prefetch/public-bound-${index}`));
     if (skippedIndex === undefined) {
       throw new Error('Four concurrent prefetches must leave one opportunity unrequested.');
     }
@@ -45,10 +43,11 @@ test('skips a fifth opportunity while four real viewport GETs are pending', asyn
     });
     await navigation;
     await expect(page).toHaveURL(new RegExp(`${skippedPath}$`, 'u'));
-    await expect(page.getByRole('heading', {
-      name: new RegExp(`Browser destination: Prefetch public-bound-${skippedIndex} visit`, 'u'),
-    }))
-      .toBeVisible();
+    await expect(
+      page.getByRole('heading', {
+        name: new RegExp(`Browser destination: Prefetch public-bound-${skippedIndex} visit`, 'u'),
+      }),
+    ).toBeVisible();
     expect(requests.filter((pathname) => pathname === skippedPath)).toHaveLength(1);
   } finally {
     release.resolve();
@@ -83,8 +82,9 @@ test('evicts the oldest completed entry after 33 distinct public prefetches', as
   // Then: the newest entry is consumable without another GET, proving insertion completed.
   await page.getByRole('link', { name: 'Cache entry 33', exact: true }).focus();
   await page.keyboard.press('Enter');
-  await expect(page.getByRole('heading', { name: 'Browser destination: Prefetch public-cache-33 visit 1' }))
-    .toBeVisible();
+  await expect(
+    page.getByRole('heading', { name: 'Browser destination: Prefetch public-cache-33 visit 1' }),
+  ).toBeVisible();
   expect(lastRequests).toHaveLength(1);
   const back = nextNavigation(page, '/admin/qr');
   await page.goBack();
@@ -96,8 +96,9 @@ test('evicts the oldest completed entry after 33 distinct public prefetches', as
   await page.keyboard.press('Enter');
   const response = await fresh;
   expect((await response.request().allHeaders()).cookie).toContain('session=alice');
-  await expect(page.getByRole('heading', { name: 'Browser destination: Prefetch public-cache-1 visit 2' }))
-    .toBeVisible();
+  await expect(
+    page.getByRole('heading', { name: 'Browser destination: Prefetch public-cache-1 visit 2' }),
+  ).toBeVisible();
   expect(firstRequests).toHaveLength(2);
 });
 
@@ -112,11 +113,11 @@ test('cancels a hover request on leave without committing or falling back', asyn
       await route.continue();
     }
   });
-  const prefetch = page.waitForRequest((request) =>
-    request.method() === 'GET' && new URL(request.url()).pathname === '/prefetch/public-cancel');
+  const prefetch = page.waitForRequest(
+    (request) => request.method() === 'GET' && new URL(request.url()).pathname === '/prefetch/public-cancel',
+  );
   const cancelled = page.waitForEvent('requestfailed', {
-    predicate: (request) => request.method() === 'GET'
-      && new URL(request.url()).pathname === '/prefetch/public-cancel',
+    predicate: (request) => request.method() === 'GET' && new URL(request.url()).pathname === '/prefetch/public-cancel',
   });
 
   try {
@@ -132,7 +133,9 @@ test('cancels a hover request on leave without committing or falling back', asyn
     const navigation = nextNavigation(page, '/prefetch/public-cancel');
     await page.getByRole('link', { name: 'Open cancelled destination without prefetch' }).click();
     await navigation;
-    await expect(page.getByRole('heading', { name: /Browser destination: Prefetch public-cancel visit/u })).toBeVisible();
+    await expect(
+      page.getByRole('heading', { name: /Browser destination: Prefetch public-cancel visit/u }),
+    ).toBeVisible();
     expect(requests).toHaveLength(2);
   } finally {
     release.resolve();

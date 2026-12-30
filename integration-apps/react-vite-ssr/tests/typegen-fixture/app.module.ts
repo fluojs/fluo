@@ -14,7 +14,11 @@ class SearchInput {
   @FromQuery('q')
   term = '';
 
-  @Convert({ convert(value: unknown) { return Number(value); } })
+  @Convert({
+    convert(value: unknown) {
+      return Number(value);
+    },
+  })
   @IsNumber()
   @FromQuery('page')
   page: HttpWire<number, string> = 1;
@@ -42,13 +46,21 @@ class OptionalConvertedInput {
   product = '';
 
   @Optional()
-  @Convert({ convert(value: unknown) { return Number(value); } })
+  @Convert({
+    convert(value: unknown) {
+      return Number(value);
+    },
+  })
   @IsNumber()
   @FromQuery('count')
   count?: HttpWire<number, string>;
 
   @Optional()
-  @Convert({ convert(value: unknown) { return Number(value); } })
+  @Convert({
+    convert(value: unknown) {
+      return Number(value);
+    },
+  })
   @IsNumber()
   @FromBody('quantity')
   quantity?: HttpWire<number, string>;
@@ -61,7 +73,8 @@ class OptionalConvertedRouter {
   show(input: OptionalConvertedInput) {
     const props = { page: input.count ?? 1, product: input.product, tags: ['optional'], term: 'optional' };
     return ReactNavigationPage.create(createElement(ProjectedPage, props), {
-      module: './typegen-projected-page.ts', props,
+      module: './typegen-projected-page.ts',
+      props,
     });
   }
 
@@ -82,7 +95,8 @@ function createRouter() {
     @Path('/empty')
     empty() {
       return ReactNavigationPage.create(createElement(EmptyProjectedPage), {
-        module: './typegen-empty-page.ts', props: {},
+        module: './typegen-empty-page.ts',
+        props: {},
       });
     }
 
@@ -91,7 +105,8 @@ function createRouter() {
     show(input: SearchInput) {
       const props = { page: input.page, product: input.product, tags: input.tags, term: input.term };
       return ReactNavigationPage.create(createElement(ProjectedPage, props), {
-        module: './typegen-projected-page.ts', props,
+        module: './typegen-projected-page.ts',
+        props,
       });
     }
 
@@ -111,8 +126,12 @@ function createRouter() {
 /** Root module fixture retaining a non-exported DTO and a factory-local router. */
 export class AppModule {}
 
-defineModule(AppModule, { imports: [ReactModule.forRoot({
-  controllers: [createRouter(), OptionalConvertedRouter],
-  navigationBuildId: 'typegen-fixture',
-  renderPage: (page) => createReactServerEntry(page),
-})] });
+defineModule(AppModule, {
+  imports: [
+    ReactModule.forRoot({
+      controllers: [createRouter(), OptionalConvertedRouter],
+      navigationBuildId: 'typegen-fixture',
+      renderPage: (page) => createReactServerEntry(page),
+    }),
+  ],
+});

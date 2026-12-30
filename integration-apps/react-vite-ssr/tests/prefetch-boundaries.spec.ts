@@ -39,8 +39,9 @@ for (const [scenario, label] of [
     await navigation;
 
     // Then: a fresh request, not the denied response, renders the destination.
-    await expect(page.getByRole('heading', { name: new RegExp(`Browser destination: Prefetch ${scenario} visit`, 'u') }))
-      .toBeVisible();
+    await expect(
+      page.getByRole('heading', { name: new RegExp(`Browser destination: Prefetch ${scenario} visit`, 'u') }),
+    ).toBeVisible();
     expect(requests).toHaveLength(2);
   });
 }
@@ -93,16 +94,18 @@ test('invalidates completed prefetch after an in-document mutation', async ({ pa
   const prefetch = nextNavigation(page, '/prefetch/public-84');
   await page.getByRole('link', { name: 'Prefetch public sku-84' }).hover();
   await prefetch;
-  const mutation = page.waitForResponse((response) =>
-    response.request().method() === 'POST'
-    && new URL(response.url()).pathname === '/products/sku-42');
+  const mutation = page.waitForResponse(
+    (response) => response.request().method() === 'POST' && new URL(response.url()).pathname === '/products/sku-42',
+  );
 
   // When: the native HTTP mutation succeeds and the app calls router.invalidate().
   await page.getByRole('button', { name: 'Rename without reload' }).click();
   expect((await mutation).status()).toBe(303);
-  await expect(page.getByRole('status').filter({
-    hasText: 'Mutation completed; prefetched pages invalidated',
-  })).toHaveText('Mutation completed; prefetched pages invalidated');
+  await expect(
+    page.getByRole('status').filter({
+      hasText: 'Mutation completed; prefetched pages invalidated',
+    }),
+  ).toHaveText('Mutation completed; prefetched pages invalidated');
   const navigation = nextNavigation(page, '/prefetch/public-84');
   await page.getByRole('link', { name: 'Prefetch public sku-84' }).evaluate((anchor) => {
     if (anchor instanceof HTMLAnchorElement) anchor.click();

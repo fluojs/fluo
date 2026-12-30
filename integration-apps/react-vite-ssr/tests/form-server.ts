@@ -10,10 +10,13 @@ const clientDirectory = new URL('../client/', import.meta.url);
 const manifest: unknown = JSON.parse(await readFile(new URL('.vite/manifest.json', clientDirectory), 'utf8'));
 const control = new FormControl();
 const AppModule = createReactViteExampleModule({
-  clientDirectory, presentation: createReactViteExamplePresentation(manifest), catalogControl: control.observe,
+  clientDirectory,
+  presentation: createReactViteExamplePresentation(manifest),
+  catalogControl: control.observe,
 });
 const adapter = FastifyHttpApplicationAdapter.create({
-  host: '127.0.0.1', port,
+  host: '127.0.0.1',
+  port,
   configureFastify(server) {
     server.addContentTypeParser('application/x-www-form-urlencoded', { parseAs: 'string' }, (_request, body, done) => {
       const fields: Record<string, string | string[]> = Object.create(null);
