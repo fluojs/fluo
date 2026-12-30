@@ -263,3 +263,25 @@ export function typegenUsage(): string {
     'Docs: https://github.com/fluojs/fluo/tree/main/packages/react#path-only-page-type-generation',
   ].join('\n');
 }
+
+/**
+ * Renders help for running tests from the project root.
+ *
+ * @returns Formatted help for the local Vitest command.
+ */
+export function testUsage(): string {
+  return [
+    'Usage: fluo test [Vitest arguments]',
+    '',
+    'Runs the project-local Vitest suite once from the current project directory.',
+    'Install the project dev dependencies first; no global Vitest or download is used.',
+    '',
+    'Examples:',
+    '  fluo test src/greeting',
+    '  fluo test -t GreetingService',
+    '  fluo test --watch',
+    '  fluo test --coverage',
+    '',
+    'Vitest reads the project configuration and controls test selection and exit status.',
+  ].join('\n');
+}

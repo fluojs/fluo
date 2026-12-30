@@ -6027,9 +6027,9 @@ exit 7
     expect(packageJson.scripts?.typecheck).toBeDefined();
     expect(packageJson.scripts?.build).toBeDefined();
     expect(packageJson.scripts?.test).toBeDefined();
-    expect(packageJson.scripts?.['test:cov']).toBe('vitest run --coverage');
+    expect(packageJson.scripts?.['test:cov']).toBe('fluo test --coverage');
     expect(packageJson.scripts?.['test:e2e']).toBe('vitest run test/**/*.e2e.test.ts');
-    expect(packageJson.scripts?.['test:watch']).toBe('vitest');
+    expect(packageJson.scripts?.['test:watch']).toBe('fluo test --watch');
     expect(readFileSync(join(projectDirectory, '.gitignore'), 'utf8')).toContain('.env');
     expect(readFileSync(join(projectDirectory, '.env'), 'utf8')).toContain('PORT=3000');
     expect(stdoutBuffer.join('')).toContain('Skipping dependency installation.');

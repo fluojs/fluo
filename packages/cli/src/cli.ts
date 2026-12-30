@@ -15,7 +15,7 @@ import {
   removeUpdateCheckFlags,
   runCliUpdateCheck,
 } from './update-check.js';
-import { inspectUsage, newUsage, typegenUsage } from './usage.js';
+import { inspectUsage, newUsage, testUsage, typegenUsage } from './usage.js';
 
 type CliStream = {
   isTTY?: boolean;
@@ -96,6 +96,10 @@ type ParsedCommand =
     }
   | {
       argv: string[];
+      command: 'test';
+    }
+  | {
+      argv: string[];
       command: 'generate';
       parsed: ParsedCliArgs;
     };
@@ -144,6 +148,7 @@ const TOP_LEVEL_COMMAND_HELP: TopLevelCommandHelpEntry[] = [
     description: 'Inspect runtime platform snapshot/diagnostics and emit timing optionally.',
   },
   { aliases: [], command: 'typegen', description: 'Generate, check, or watch path-only React page route types.' },
+  { aliases: [], command: 'test', description: 'Run the project-local Vitest suite.' },
   { aliases: [], command: 'migrate', description: 'Run NestJS-to-fluo codemods (dry-run by default).' },
   { aliases: ['--version', '-v'], command: 'version', description: 'Print the installed fluo CLI version.' },
   { aliases: [], command: 'help', description: 'Show top-level or command-specific help.' },
@@ -480,6 +485,10 @@ async function parseCommand(argv: string[]): Promise<ParsedCommand> {
     };
   }
 
+  if (command === 'test') {
+    return { argv: argv.slice(1), command: 'test' };
+  }
+
   return {
     argv,
     command: 'generate',
@@ -562,7 +571,7 @@ export async function runCli(
       return 0;
     }
 
-    if (!isHelpInvocation(helpArgv) && !isPreviewInvocation(globalArgv)) {
+    if (commandArgv[0] !== 'test' && !isHelpInvocation(helpArgv) && !isPreviewInvocation(globalArgv)) {
       const updateCheckOptions = runtime.updateCheck === false ? undefined : runtime.updateCheck;
       const updateCheckResult = await runCliUpdateCheck(commandArgv, {
         ...updateCheckOptions,
@@ -644,6 +653,11 @@ export async function runCli(
         return 0;
       }
 
+      if (topic === 'test') {
+        stdout.write(`${testUsage()}\n`);
+        return 0;
+      }
+
       stdout.write(`${usage()}\n`);
       return 0;
     }
@@ -707,6 +721,11 @@ export async function runCli(
       return 0;
     }
 
+    if (helpArgv[0] === 'test' && helpArgv.slice(1).some(isHelpFlag)) {
+      stdout.write(`${testUsage()}\n`);
+      return 0;
+    }
+
     const parsedCommand = await parseCommand(commandArgv);
 
     if (parsedCommand.command === 'analyze') {
@@ -757,6 +776,11 @@ export async function runCli(
     if (parsedCommand.command === 'typegen') {
       const { runTypegenCommand } = await import('./commands/typegen.js');
       return await runTypegenCommand(parsedCommand.argv, commandRuntime);
+    }
+
+    if (parsedCommand.command === 'test') {
+      const { runTestCommand } = await import('./commands/test.js');
+      return await runTestCommand(parsedCommand.argv, { cwd, env, stdout, stderr });
     }
 
     if (parsedCommand.command !== 'generate') {
