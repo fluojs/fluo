@@ -15,10 +15,7 @@ const removedRuntimeExports = [
   'createCookieAuthStrategyRegistration',
   'createCookieManager',
 ] as const;
-const removedDeclarationExports = [
-  ...removedRuntimeExports,
-  'CookieAuthPresetConfig',
-] as const;
+const removedDeclarationExports = [...removedRuntimeExports, 'CookieAuthPresetConfig'] as const;
 const publishedResultMarker = 'FLUO_PASSPORT_PUBLISHED_CONTRACT_RESULT=' as const;
 
 function collectConsumerDiagnostics(sourceText: string): readonly ts.Diagnostic[] {
@@ -74,9 +71,7 @@ describe('@fluojs/passport published cookie preset contract', () => {
       cwd: packageRootPath,
       encoding: 'utf8',
     });
-    const serializedResult = result.stdout
-      .split('\n')
-      .find((line) => line.startsWith(publishedResultMarker));
+    const serializedResult = result.stdout.split('\n').find((line) => line.startsWith(publishedResultMarker));
 
     // Then
     expect(result.status, [result.stdout, result.stderr].filter(Boolean).join('\n')).toBe(0);
@@ -91,17 +86,21 @@ describe('@fluojs/passport published cookie preset contract', () => {
   it.each(removedDeclarationExports)('rejects removed %s from the published declaration entrypoint', (exportName) => {
     // Given
     expect(requiredArtifactPaths.every((artifactPath) => existsSync(artifactPath))).toBe(true);
-    const sourceText = exportName === 'CookieAuthPresetConfig'
-      ? `import type { ${exportName} } from '@fluojs/passport';\nexport type Consumer = ${exportName};\n`
-      : `import { ${exportName} } from '@fluojs/passport';\nvoid ${exportName};\n`;
+    const sourceText =
+      exportName === 'CookieAuthPresetConfig'
+        ? `import type { ${exportName} } from '@fluojs/passport';\nexport type Consumer = ${exportName};\n`
+        : `import { ${exportName} } from '@fluojs/passport';\nvoid ${exportName};\n`;
 
     // When
     const diagnostics = collectConsumerDiagnostics(sourceText);
     // Then
-    expect(diagnostics.some((diagnostic) =>
-      (diagnostic.code === 2305 || diagnostic.code === 2724)
-      && ts.flattenDiagnosticMessageText(diagnostic.messageText, '\n').includes(exportName),
-    )).toBe(true);
+    expect(
+      diagnostics.some(
+        (diagnostic) =>
+          (diagnostic.code === 2305 || diagnostic.code === 2724) &&
+          ts.flattenDiagnosticMessageText(diagnostic.messageText, '\n').includes(exportName),
+      ),
+    ).toBe(true);
   });
 
   it('keeps the replacement types available from the published declaration entrypoint', () => {

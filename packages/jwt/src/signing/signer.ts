@@ -9,11 +9,7 @@ import { assertJwtKeyEntries } from './key-entries.js';
 import { JWT_OPTIONS } from './verifier.js';
 
 function encodeBase64Url(value: Buffer | string): string {
-  return Buffer.from(value)
-    .toString('base64')
-    .replace(/=/g, '')
-    .replace(/\+/g, '-')
-    .replace(/\//g, '_');
+  return Buffer.from(value).toString('base64').replace(/=/g, '').replace(/\+/g, '-').replace(/\//g, '_');
 }
 
 function resolveSigningKeyEntry(options: JwtVerifierOptions, algorithm: JwtAlgorithm): JwtKeyEntry | undefined {
@@ -38,7 +34,10 @@ function hasOwnAlgorithmMapping(
 }
 
 function isSupportedSigningAlgorithm(algorithm: string | undefined): algorithm is JwtAlgorithm {
-  return hasOwnAlgorithmMapping(SUPPORTED_HMAC_HASH, algorithm) || hasOwnAlgorithmMapping(SUPPORTED_ASYMMETRIC_HASH, algorithm);
+  return (
+    hasOwnAlgorithmMapping(SUPPORTED_HMAC_HASH, algorithm) ||
+    hasOwnAlgorithmMapping(SUPPORTED_ASYMMETRIC_HASH, algorithm)
+  );
 }
 
 function assertSigningAlgorithms(algorithms: JwtAlgorithm[]): void {

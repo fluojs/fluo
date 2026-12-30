@@ -71,21 +71,19 @@ afterEach(() => {
 });
 
 describe('PassportJsAuthStrategy action timeout', () => {
-  it.each([
-    -1,
-    Number.NaN,
-    Number.POSITIVE_INFINITY,
-    Number.NEGATIVE_INFINITY,
-  ])('rejects invalid actionTimeoutMs %s before authentication starts', (actionTimeoutMs) => {
-    // Given
-    const strategy = new UnsettledStrategy();
+  it.each([-1, Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY])(
+    'rejects invalid actionTimeoutMs %s before authentication starts',
+    (actionTimeoutMs) => {
+      // Given
+      const strategy = new UnsettledStrategy();
 
-    // When
-    const createBridgeStrategy = () => new PassportJsAuthStrategy(strategy, { actionTimeoutMs });
+      // When
+      const createBridgeStrategy = () => new PassportJsAuthStrategy(strategy, { actionTimeoutMs });
 
-    // Then
-    expect(createBridgeStrategy).toThrow(RangeError);
-  });
+      // Then
+      expect(createBridgeStrategy).toThrow(RangeError);
+    },
+  );
 
   it('retains actionTimeoutMs 0 and clears the timer after timeout settlement', async () => {
     // Given

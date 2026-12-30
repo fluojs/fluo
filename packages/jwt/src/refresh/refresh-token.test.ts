@@ -45,7 +45,12 @@ class InMemoryRefreshTokenStore implements RefreshTokenStore {
     }
   }
 
-  async consume(input: { tokenId: string; subject: string; family: string; now: Date }): Promise<'consumed' | 'already_used' | 'expired' | 'not_found' | 'mismatch'> {
+  async consume(input: {
+    tokenId: string;
+    subject: string;
+    family: string;
+    now: Date;
+  }): Promise<'consumed' | 'already_used' | 'expired' | 'not_found' | 'mismatch'> {
     const record = this.records.get(input.tokenId);
 
     if (!record) {
@@ -72,7 +77,9 @@ class InMemoryRefreshTokenStore implements RefreshTokenStore {
     return 'consumed';
   }
 
-  async rotate(input: RefreshTokenRotateInput): Promise<'consumed' | 'already_used' | 'expired' | 'not_found' | 'mismatch'> {
+  async rotate(
+    input: RefreshTokenRotateInput,
+  ): Promise<'consumed' | 'already_used' | 'expired' | 'not_found' | 'mismatch'> {
     this.rotateCalls += 1;
     const consumeResult = await this.consume(input);
 
@@ -120,7 +127,6 @@ class InMemoryRefreshTokenStore implements RefreshTokenStore {
       expiresAt: new Date(Date.now() - 1_000),
     });
   }
-
 }
 
 function createConsumeOnlyStore(store: InMemoryRefreshTokenStore): RefreshTokenStore {
@@ -461,7 +467,10 @@ describe('RefreshTokenService', () => {
       service.rotateRefreshToken(token),
     ]);
 
-    const fulfilled = [first, second].filter((result): result is PromiseFulfilledResult<{ accessToken: string; refreshToken: string }> => result.status === 'fulfilled');
+    const fulfilled = [first, second].filter(
+      (result): result is PromiseFulfilledResult<{ accessToken: string; refreshToken: string }> =>
+        result.status === 'fulfilled',
+    );
     const rejected = [first, second].filter((result): result is PromiseRejectedResult => result.status === 'rejected');
 
     expect(fulfilled).toHaveLength(1);
@@ -496,12 +505,7 @@ describe('RefreshTokenService', () => {
 
   it('rejects invalid runtime refresh algorithm policies at the shared boundary', () => {
     const store = new InMemoryRefreshTokenStore();
-    const invalidAlgorithms: unknown[] = [
-      'HS256',
-      [],
-      ['RS256'],
-      ['HS256', 'RS256'],
-    ];
+    const invalidAlgorithms: unknown[] = ['HS256', [], ['RS256'], ['HS256', 'RS256']];
 
     for (const algorithms of invalidAlgorithms) {
       const refreshOptions = {
@@ -586,7 +590,8 @@ describe('RefreshTokenService', () => {
       () =>
         new DefaultJwtVerifier({
           algorithms: ['RS256'],
-          publicKey: '-----BEGIN PUBLIC KEY-----\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEApseudo\n-----END PUBLIC KEY-----',
+          publicKey:
+            '-----BEGIN PUBLIC KEY-----\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEApseudo\n-----END PUBLIC KEY-----',
           refreshToken: {
             expiresInSeconds: 3600,
             rotation: false,
@@ -595,7 +600,7 @@ describe('RefreshTokenService', () => {
           },
         }),
     ).toThrowError(
-        'JWT refresh token verifier requires at least one HMAC algorithm (HS256/HS384/HS512) in the allowed algorithms list.',
+      'JWT refresh token verifier requires at least one HMAC algorithm (HS256/HS384/HS512) in the allowed algorithms list.',
     );
   });
 });

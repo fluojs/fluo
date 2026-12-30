@@ -60,7 +60,11 @@ function defineStandardAuthRequirement(
   bag[standardMethodRequirementKey] = map;
 }
 
-function applyAuthRequirement(targetOrValue: Function, contextOrPropertyKey: ClassDecoratorContext | ClassMethodDecoratorContext, patch: RequirementPatch): void {
+function applyAuthRequirement(
+  targetOrValue: Function,
+  contextOrPropertyKey: ClassDecoratorContext | ClassMethodDecoratorContext,
+  patch: RequirementPatch,
+): void {
   if (isStandardClassContext(contextOrPropertyKey)) {
     defineStandardAuthRequirement(
       contextOrPropertyKey.metadata,
@@ -75,7 +79,10 @@ function applyAuthRequirement(targetOrValue: Function, contextOrPropertyKey: Cla
 }
 
 function createAuthRequirementDecorator(patch: RequirementPatch): ClassOrMethodDecoratorLike {
-  const decorator = (targetOrValue: Function, contextOrPropertyKey: ClassDecoratorContext | ClassMethodDecoratorContext) => {
+  const decorator = (
+    targetOrValue: Function,
+    contextOrPropertyKey: ClassDecoratorContext | ClassMethodDecoratorContext,
+  ) => {
     applyAuthRequirement(targetOrValue, contextOrPropertyKey, patch);
   };
 

@@ -55,9 +55,7 @@ function createGuardContext(body?: Record<string, unknown>, headers?: Record<str
   };
 }
 
-function getRefreshTokenModuleProviders(
-  service: Parameters<typeof RefreshTokenModule.forRoot>[0],
-): Provider[] {
+function getRefreshTokenModuleProviders(service: Parameters<typeof RefreshTokenModule.forRoot>[0]): Provider[] {
   const metadata = getModuleMetadata(RefreshTokenModule.forRoot(service)) as {
     providers?: Provider[];
   };
@@ -166,7 +164,9 @@ describe('RefreshTokenStrategy', () => {
       const strategy = new RefreshTokenStrategy(service, createMockVerifier());
 
       for (const value of [{ token: 'bad' }, 123, ['token']]) {
-        await expect(strategy.authenticate(createGuardContext({ refreshToken: value }))).rejects.toThrow(AuthenticationFailedError);
+        await expect(strategy.authenticate(createGuardContext({ refreshToken: value }))).rejects.toThrow(
+          AuthenticationFailedError,
+        );
       }
 
       expect(service.rotateRefreshToken).not.toHaveBeenCalled();

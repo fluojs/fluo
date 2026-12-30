@@ -88,18 +88,20 @@ async function expectRefreshStateIsolation(jwtModule: Constructor): Promise<void
 
 describe('JwtModule refresh token configuration', () => {
   it('registers refresh token service for async options when refreshToken is configured', async () => {
-    const app = await createJwtApplicationContext(JwtModule.forRootAsync({
-      useFactory: async () => ({
-        algorithms: ['HS256'],
-        refreshToken: {
-          expiresInSeconds: 60,
-          rotation: true,
-          secret: 'refresh-secret',
-          store: new NoopRefreshTokenStore(),
-        },
-        secret: 'jwt-secret',
+    const app = await createJwtApplicationContext(
+      JwtModule.forRootAsync({
+        useFactory: async () => ({
+          algorithms: ['HS256'],
+          refreshToken: {
+            expiresInSeconds: 60,
+            rotation: true,
+            secret: 'refresh-secret',
+            store: new NoopRefreshTokenStore(),
+          },
+          secret: 'jwt-secret',
+        }),
       }),
-    }));
+    );
 
     try {
       expect(app.container.has(RefreshTokenService)).toBe(true);
@@ -110,18 +112,23 @@ describe('JwtModule refresh token configuration', () => {
   });
 
   it('fails async bootstrap when refreshToken is configured without any HMAC algorithms', async () => {
-    await expect(createJwtApplicationContext(JwtModule.forRootAsync({
-      useFactory: async () => ({
-        algorithms: ['RS256'],
-        publicKey: '-----BEGIN PUBLIC KEY-----\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEApseudo\n-----END PUBLIC KEY-----',
-        refreshToken: {
-          expiresInSeconds: 60,
-          rotation: false,
-          secret: 'refresh-secret',
-          store: new NoopRefreshTokenStore(),
-        },
-      }),
-    }))).rejects.toThrow(
+    await expect(
+      createJwtApplicationContext(
+        JwtModule.forRootAsync({
+          useFactory: async () => ({
+            algorithms: ['RS256'],
+            publicKey:
+              '-----BEGIN PUBLIC KEY-----\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEApseudo\n-----END PUBLIC KEY-----',
+            refreshToken: {
+              expiresInSeconds: 60,
+              rotation: false,
+              secret: 'refresh-secret',
+              store: new NoopRefreshTokenStore(),
+            },
+          }),
+        }),
+      ),
+    ).rejects.toThrow(
       'JWT refresh token verifier requires at least one HMAC algorithm (HS256/HS384/HS512) in the allowed algorithms list.',
     );
   });
@@ -223,25 +230,29 @@ describe('JwtModule refresh token configuration', () => {
 
     for (const rotation of [false, true]) {
       for (const store of invalidStores) {
-        expect(() => normalizeRefreshTokenOptions({
-          expiresInSeconds: 60,
-          rotation,
-          secret: 'refresh-secret',
-          store,
-        } as never)).toThrow(JwtConfigurationError);
+        expect(() =>
+          normalizeRefreshTokenOptions({
+            expiresInSeconds: 60,
+            rotation,
+            secret: 'refresh-secret',
+            store,
+          } as never),
+        ).toThrow(JwtConfigurationError);
       }
     }
 
-    expect(() => normalizeRefreshTokenOptions({
-      expiresInSeconds: 60,
-      rotation: true,
-      secret: 'refresh-secret',
-      store: {
-        find: async () => undefined,
-        revoke: async () => {},
-        revokeBySubject: async () => {},
-        save: async () => {},
-      },
-    })).toThrow(JwtConfigurationError);
+    expect(() =>
+      normalizeRefreshTokenOptions({
+        expiresInSeconds: 60,
+        rotation: true,
+        secret: 'refresh-secret',
+        store: {
+          find: async () => undefined,
+          revoke: async () => {},
+          revokeBySubject: async () => {},
+          save: async () => {},
+        },
+      }),
+    ).toThrow(JwtConfigurationError);
   });
 });

@@ -3,11 +3,7 @@ import { defineModule, type ModuleType } from '@fluojs/runtime';
 import { AuthGuard } from '../guard.js';
 import { PassportModule } from '../module.js';
 import type { AuthStrategyRegistration, PassportModuleOptions } from '../types.js';
-import {
-  COOKIE_AUTH_OPTIONS,
-  COOKIE_AUTH_STRATEGY_NAME,
-  CookieAuthStrategy,
-} from './cookie-auth.js';
+import { COOKIE_AUTH_OPTIONS, COOKIE_AUTH_STRATEGY_NAME, CookieAuthStrategy } from './cookie-auth.js';
 import { CookieManager, type CookieManagerConfig } from './cookie-manager.js';
 
 type CookieAuthModuleType = ModuleType;
@@ -63,10 +59,7 @@ export class CookieAuthModule {
             ...passportOptions,
             defaultStrategy: passportOptions.defaultStrategy ?? COOKIE_AUTH_STRATEGY_NAME,
           },
-          [
-            { name: COOKIE_AUTH_STRATEGY_NAME, token: CookieAuthStrategy },
-            ...additionalStrategies,
-          ],
+          [{ name: COOKIE_AUTH_STRATEGY_NAME, token: CookieAuthStrategy }, ...additionalStrategies],
         ),
       ],
       providers: [

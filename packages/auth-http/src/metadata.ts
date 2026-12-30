@@ -58,7 +58,9 @@ function invalidateRequirementCache(controllerType: Function, propertyKey?: Meta
 }
 
 function getStandardClassRequirement(target: Function): AuthRequirement | undefined {
-  return normalizeRequirement(getStandardMetadataBag(target)?.[standardClassRequirementKey] as AuthRequirement | undefined);
+  return normalizeRequirement(
+    getStandardMetadataBag(target)?.[standardClassRequirementKey] as AuthRequirement | undefined,
+  );
 }
 
 function getStandardMethodRequirement(target: object, propertyKey: MetadataPropertyKey): AuthRequirement | undefined {
@@ -76,7 +78,11 @@ function getStandardMethodRequirement(target: object, propertyKey: MetadataPrope
  * @param requirement The requirement.
  * @param propertyKey The property key.
  */
-export function defineAuthRequirement(target: Function | object, requirement: AuthRequirement, propertyKey?: MetadataPropertyKey): void {
+export function defineAuthRequirement(
+  target: Function | object,
+  requirement: AuthRequirement,
+  propertyKey?: MetadataPropertyKey,
+): void {
   const normalizedRequirement = normalizeRequirement(requirement);
 
   if (propertyKey === undefined) {
@@ -119,12 +125,21 @@ export function defineAuthRequirement(target: Function | object, requirement: Au
  * @param propertyKey The property key.
  * @returns The get own auth requirement result.
  */
-export function getOwnAuthRequirement(target: Function | object, propertyKey?: MetadataPropertyKey): AuthRequirement | undefined {
+export function getOwnAuthRequirement(
+  target: Function | object,
+  propertyKey?: MetadataPropertyKey,
+): AuthRequirement | undefined {
   if (propertyKey === undefined) {
-    return mergeAuthRequirements(classRequirementStore.get(target as Function), getStandardClassRequirement(target as Function));
+    return mergeAuthRequirements(
+      classRequirementStore.get(target as Function),
+      getStandardClassRequirement(target as Function),
+    );
   }
 
-  return mergeAuthRequirements(methodRequirementStore.get(target)?.get(propertyKey), getStandardMethodRequirement(target, propertyKey));
+  return mergeAuthRequirements(
+    methodRequirementStore.get(target)?.get(propertyKey),
+    getStandardMethodRequirement(target, propertyKey),
+  );
 }
 
 /**
@@ -134,7 +149,10 @@ export function getOwnAuthRequirement(target: Function | object, propertyKey?: M
  * @param propertyKey The property key.
  * @returns The get auth requirement result.
  */
-export function getAuthRequirement(controllerType: Function, propertyKey?: MetadataPropertyKey): AuthRequirement | undefined {
+export function getAuthRequirement(
+  controllerType: Function,
+  propertyKey?: MetadataPropertyKey,
+): AuthRequirement | undefined {
   if (propertyKey === undefined) {
     if (mergedClassRequirementCache.has(controllerType)) {
       return mergedClassRequirementCache.get(controllerType) ?? undefined;
@@ -159,7 +177,10 @@ export function getAuthRequirement(controllerType: Function, propertyKey?: Metad
   if (methodCache) {
     methodCache.set(propertyKey, toCacheValue(requirement));
   } else {
-    mergedMethodRequirementCache.set(controllerType, new Map<MetadataPropertyKey, AuthRequirement | null>([[propertyKey, toCacheValue(requirement)]]));
+    mergedMethodRequirementCache.set(
+      controllerType,
+      new Map<MetadataPropertyKey, AuthRequirement | null>([[propertyKey, toCacheValue(requirement)]]),
+    );
   }
 
   return requirement;

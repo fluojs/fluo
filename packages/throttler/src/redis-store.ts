@@ -23,15 +23,15 @@ export interface RedisThrottlerClient {
 }
 
 const CONSUME_LUA = [
-  "local key = KEYS[1]",
-  "local ttlMs = tonumber(ARGV[1])",
+  'local key = KEYS[1]',
+  'local ttlMs = tonumber(ARGV[1])',
   "local time = redis.call('TIME')",
-  "local nowSeconds = tonumber(time[1])",
-  "local nowMicros = tonumber(time[2])",
+  'local nowSeconds = tonumber(time[1])',
+  'local nowMicros = tonumber(time[2])',
   'local now = math.floor((nowSeconds * 1000) + (nowMicros / 1000))',
   "local raw = redis.call('GET', key)",
-  "local count",
-  "local resetAt",
+  'local count',
+  'local resetAt',
   'if not raw then',
   '  count = 1',
   '  resetAt = now + ttlMs',
@@ -110,12 +110,7 @@ export class RedisThrottlerStore implements ThrottlerStore {
    * @returns The updated counter value and reset timestamp for the current window.
    */
   async consume(key: string, input: ThrottlerConsumeInput): Promise<ThrottlerStoreEntry> {
-    const result = await this.client.eval(
-      CONSUME_LUA,
-      1,
-      key,
-      String(input.ttlSeconds * 1000),
-    );
+    const result = await this.client.eval(CONSUME_LUA, 1, key, String(input.ttlSeconds * 1000));
 
     return parseConsumeResult(result);
   }

@@ -9,11 +9,7 @@ import { JwtExpiredTokenError, JwtInvalidTokenError } from '@fluojs/jwt';
 import { COOKIE_AUTH_OPTIONS, CookieAuthStrategy, normalizeCookieAuthOptions } from './cookie-auth.js';
 import { CookieAuthModule } from './cookie-auth-module.js';
 import { CookieManager } from './cookie-manager.js';
-import {
-  AuthenticationExpiredError,
-  AuthenticationFailedError,
-  AuthenticationRequiredError,
-} from '../errors.js';
+import { AuthenticationExpiredError, AuthenticationFailedError, AuthenticationRequiredError } from '../errors.js';
 import { AuthGuard } from '../guard.js';
 
 function createMockVerifier(overrides: Partial<DefaultJwtVerifier> = {}): DefaultJwtVerifier {
@@ -316,7 +312,7 @@ describe('CookieManager', () => {
     manager.setAccessTokenCookie(response, 'test-token', 3600);
 
     expect(response.headers['Set-Cookie']).toBe(
-      'access_token=test-token; Max-Age=3600; Path=/; Secure; HttpOnly; SameSite=Strict'
+      'access_token=test-token; Max-Age=3600; Path=/; Secure; HttpOnly; SameSite=Strict',
     );
   });
 
@@ -328,7 +324,7 @@ describe('CookieManager', () => {
     manager.setRefreshTokenCookie(response, 'refresh-token', 604800);
 
     expect(response.headers['Set-Cookie']).toBe(
-      'refresh_token=refresh-token; Max-Age=604800; Path=/; Secure; HttpOnly; SameSite=Strict'
+      'refresh_token=refresh-token; Max-Age=604800; Path=/; Secure; HttpOnly; SameSite=Strict',
     );
   });
 
@@ -339,9 +335,7 @@ describe('CookieManager', () => {
 
     manager.clearAccessTokenCookie(response);
 
-    expect(response.headers['Set-Cookie']).toBe(
-      'access_token=; Max-Age=0; Path=/; Secure; HttpOnly; SameSite=Strict'
-    );
+    expect(response.headers['Set-Cookie']).toBe('access_token=; Max-Age=0; Path=/; Secure; HttpOnly; SameSite=Strict');
   });
 
   it('sets both access and refresh tokens together', async () => {
@@ -418,7 +412,7 @@ describe('CookieManager', () => {
     manager.setAccessTokenCookie(response, 'token');
 
     expect(response.headers['Set-Cookie']).toBe(
-      'access_token=token; Path=/api; Domain=example.com; HttpOnly; SameSite=Lax'
+      'access_token=token; Path=/api; Domain=example.com; HttpOnly; SameSite=Lax',
     );
   });
 

@@ -69,13 +69,16 @@ describe('canonical and compatibility auth composition', () => {
     const app = await Test.createApp({ rootModule: App });
 
     try {
-      expect(await app.request('GET', '/mixed/optional').header('mode', 'guest').send())
-        .toMatchObject({ status: 200, body: { subject: null } });
+      expect(await app.request('GET', '/mixed/optional').header('mode', 'guest').send()).toMatchObject({
+        status: 200,
+        body: { subject: null },
+      });
       expect(await app.request('GET', '/mixed/scoped').send()).toMatchObject({ status: 403 });
-      expect(await app.request('GET', '/mixed/scoped').header('mode', 'scoped').send())
-        .toMatchObject({ status: 200, body: { subject: 'custom' } });
-      expect(await app.request('GET', '/mixed/scoped').header('mode', 'handled').send())
-        .toMatchObject({ status: 302 });
+      expect(await app.request('GET', '/mixed/scoped').header('mode', 'scoped').send()).toMatchObject({
+        status: 200,
+        body: { subject: 'custom' },
+      });
+      expect(await app.request('GET', '/mixed/scoped').header('mode', 'handled').send()).toMatchObject({ status: 302 });
     } finally {
       await app.close();
     }

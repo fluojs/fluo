@@ -13,6 +13,13 @@ function read(relativePath: string): string {
   return readFileSync(join(repoRoot, relativePath), 'utf8');
 }
 
+function readWithoutAdditionalStrategies(): (relativePath: string) => string {
+  const source = read(cookieAuthModulePath);
+  const withoutAdditionalStrategies = source.replace(/,\s*\.\.\.additionalStrategies(?=\s*,?\s*\])/u, '');
+  expect(withoutAdditionalStrategies).not.toBe(source);
+  return (relativePath) => (relativePath === cookieAuthModulePath ? withoutAdditionalStrategies : read(relativePath));
+}
+
 describe('Passport cookie preset contract', () => {
   it('accepts the executable single-registry recipe', () => {
     // Given
@@ -24,16 +31,15 @@ describe('Passport cookie preset contract', () => {
 
   it('rejects source drift that removes composed additional strategies', () => {
     // Given
-    const readWithMissingComposition = (relativePath: string): string =>
-      relativePath === cookieAuthModulePath
-        ? read(relativePath).replace('            ...additionalStrategies,\n', '')
-        : read(relativePath);
+    const readWithMissingComposition = readWithoutAdditionalStrategies();
 
     // When
     const runGovernanceGuard = () => enforcePassportCookiePresetContract(readWithMissingComposition);
 
     // Then
-    expect(runGovernanceGuard).toThrowError(/additionalStrategies/u);
+    expect(runGovernanceGuard).toThrowError(
+      /the cookie strategy and additionalStrategies must share one Passport registry/u,
+    );
   });
 
   it('rejects source drift that removes passport option forwarding', () => {
@@ -53,16 +59,15 @@ describe('Passport cookie preset contract', () => {
   it.each([
     [
       'missing',
-      (source: string): string =>
-        source.replace('PassportModule.forRoot', 'RemovedPassportModule.forRoot'),
+      (source: string): string => source.replace('PassportModule.forRoot', 'RemovedPassportModule.forRoot'),
       /exactly one PassportModule\.forRoot.*found 0/u,
     ],
     [
       'detached',
       (source: string): string => {
         const registrationStart = source.indexOf('        PassportModule.forRoot(\n');
-        const registrationEnd = source.indexOf('        ),\n      ],\n      providers:', registrationStart)
-          + '        ),\n'.length;
+        const registrationEnd =
+          source.indexOf('        ),\n      ],\n      providers:', registrationStart) + '        ),\n'.length;
         const registration = source.slice(registrationStart, registrationEnd).trim();
         const withoutRegistration = source.slice(0, registrationStart) + source.slice(registrationEnd);
 
@@ -77,22 +82,18 @@ describe('Passport cookie preset contract', () => {
       'duplicate',
       (source: string): string => {
         const registrationStart = source.indexOf('        PassportModule.forRoot(\n');
-        const registrationEnd = source.indexOf('        ),\n      ],\n      providers:', registrationStart)
-          + '        ),\n'.length;
+        const registrationEnd =
+          source.indexOf('        ),\n      ],\n      providers:', registrationStart) + '        ),\n'.length;
         const registration = source.slice(registrationStart, registrationEnd).trim();
 
-        return source.slice(0, registrationEnd)
-          + `        ${registration}\n`
-          + source.slice(registrationEnd);
+        return source.slice(0, registrationEnd) + `        ${registration}\n` + source.slice(registrationEnd);
       },
       /exactly one PassportModule\.forRoot.*found 2/u,
     ],
   ])('rejects a %s Passport registry outside the returned module imports', (_name, mutate, error) => {
     // Given
     const readWithInvalidRegistry = (relativePath: string): string =>
-      relativePath === cookieAuthModulePath
-        ? mutate(read(relativePath))
-        : read(relativePath);
+      relativePath === cookieAuthModulePath ? mutate(read(relativePath)) : read(relativePath);
 
     // When
     const runGovernanceGuard = () => enforcePassportCookiePresetContract(readWithInvalidRegistry);
@@ -112,9 +113,9 @@ describe('Passport cookie preset contract', () => {
     const readWithInactiveMainRegistration = (relativePath: string): string =>
       relativePath === platformGovernancePath
         ? read(relativePath).replace(
-          '  enforcePassportCookiePresetContract();',
-          replacement ? `  ${replacement}` : replacement,
-        )
+            '  enforcePassportCookiePresetContract();',
+            replacement ? `  ${replacement}` : replacement,
+          )
         : read(relativePath);
 
     // When
@@ -128,25 +129,23 @@ describe('Passport cookie preset contract', () => {
     // Given
     const sourceUrl = new URL('./passport-cookie-preset-contract.mjs', import.meta.url);
     const source = readFileSync(sourceUrl, 'utf8');
-    const target = '!hasCookieRegistration(strategies) || !hasAdditionalStrategiesSpread(strategies, additionalStrategiesParameter)';
-    const mutated = source
-      .replace(target, 'false')
+    const target =
+      '!hasCookieRegistration(strategies) || !hasAdditionalStrategiesSpread(strategies, additionalStrategiesParameter)';
+    const withoutComparison = source.replace(target, 'false');
+    expect(withoutComparison).not.toBe(source);
+    const mutated = withoutComparison
       .replace("import ts from 'typescript';", `import ts from '${import.meta.resolve('typescript')}';`)
       .replaceAll('import.meta.url', JSON.stringify(sourceUrl.href));
-    const readWithMissingComposition = (relativePath: string): string =>
-      relativePath === cookieAuthModulePath
-        ? read(relativePath).replace('            ...additionalStrategies,\n', '')
-        : read(relativePath);
+    const readWithMissingComposition = readWithoutAdditionalStrategies();
 
-    expect(mutated).not.toBe(source);
-    const governance: Pick<typeof import('./passport-cookie-preset-contract.mjs'), 'enforcePassportCookiePresetContract'> =
-      await import(`data:text/javascript;base64,${Buffer.from(mutated).toString('base64')}`);
+    const governance: Pick<
+      typeof import('./passport-cookie-preset-contract.mjs'),
+      'enforcePassportCookiePresetContract'
+    > = await import(`data:text/javascript;base64,${Buffer.from(mutated).toString('base64')}`);
     const runMutatedGuard = () => governance.enforcePassportCookiePresetContract(readWithMissingComposition);
 
     // When / Then
     expect(runMutatedGuard).not.toThrow();
-    expect(() => expect(runMutatedGuard).toThrow()).toThrowError(
-      expect.objectContaining({ name: 'AssertionError' }),
-    );
+    expect(() => expect(runMutatedGuard).toThrow()).toThrowError(expect.objectContaining({ name: 'AssertionError' }));
   });
 });

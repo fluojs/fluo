@@ -31,11 +31,12 @@ describe('JwksClient', () => {
   it('fetches keys from jwks uri and finds key by kid', async () => {
     const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
     const jwk = publicKey.export({ format: 'jwk' });
-    const fetchMock = vi.fn(async () =>
-      new Response(JSON.stringify({ keys: [{ ...jwk, kid: 'key-1' }] }), {
-        headers: { 'content-type': 'application/json' },
-        status: 200,
-      }),
+    const fetchMock = vi.fn(
+      async () =>
+        new Response(JSON.stringify({ keys: [{ ...jwk, kid: 'key-1' }] }), {
+          headers: { 'content-type': 'application/json' },
+          status: 200,
+        }),
     );
     globalThis.fetch = fetchMock as typeof fetch;
 
@@ -56,11 +57,12 @@ describe('JwksClient', () => {
   it('caches keys within ttl', async () => {
     const { publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
     const jwk = publicKey.export({ format: 'jwk' });
-    const fetchMock = vi.fn(async () =>
-      new Response(JSON.stringify({ keys: [{ ...jwk, kid: 'key-1' }] }), {
-        headers: { 'content-type': 'application/json' },
-        status: 200,
-      }),
+    const fetchMock = vi.fn(
+      async () =>
+        new Response(JSON.stringify({ keys: [{ ...jwk, kid: 'key-1' }] }), {
+          headers: { 'content-type': 'application/json' },
+          status: 200,
+        }),
     );
     globalThis.fetch = fetchMock as typeof fetch;
 
@@ -74,11 +76,12 @@ describe('JwksClient', () => {
   it('refetches on every lookup when cache ttl is zero', async () => {
     const { publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
     const jwk = publicKey.export({ format: 'jwk' });
-    const fetchMock = vi.fn(async () =>
-      new Response(JSON.stringify({ keys: [{ ...jwk, kid: 'key-1' }] }), {
-        headers: { 'content-type': 'application/json' },
-        status: 200,
-      }),
+    const fetchMock = vi.fn(
+      async () =>
+        new Response(JSON.stringify({ keys: [{ ...jwk, kid: 'key-1' }] }), {
+          headers: { 'content-type': 'application/json' },
+          status: 200,
+        }),
     );
     globalThis.fetch = fetchMock as typeof fetch;
 
@@ -95,11 +98,12 @@ describe('JwksClient', () => {
 
     const { publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
     const jwk = publicKey.export({ format: 'jwk' });
-    const fetchMock = vi.fn(async () =>
-      new Response(JSON.stringify({ keys: [{ ...jwk, kid: 'key-1' }] }), {
-        headers: { 'content-type': 'application/json' },
-        status: 200,
-      }),
+    const fetchMock = vi.fn(
+      async () =>
+        new Response(JSON.stringify({ keys: [{ ...jwk, kid: 'key-1' }] }), {
+          headers: { 'content-type': 'application/json' },
+          status: 200,
+        }),
     );
     globalThis.fetch = fetchMock as typeof fetch;
 
@@ -118,20 +122,21 @@ describe('JwksClient', () => {
     const jwk1 = publicKey1.export({ format: 'jwk' });
     const jwk2 = publicKey2.export({ format: 'jwk' });
     const jwk3 = publicKey3.export({ format: 'jwk' });
-    const fetchMock = vi.fn(async () =>
-      new Response(
-        JSON.stringify({
-          keys: [
-            { ...jwk1, kid: 'key-1' },
-            { ...jwk2, kid: 'key-2' },
-            { ...jwk3, kid: 'key-3' },
-          ],
-        }),
-        {
-          headers: { 'content-type': 'application/json' },
-          status: 200,
-        },
-      ),
+    const fetchMock = vi.fn(
+      async () =>
+        new Response(
+          JSON.stringify({
+            keys: [
+              { ...jwk1, kid: 'key-1' },
+              { ...jwk2, kid: 'key-2' },
+              { ...jwk3, kid: 'key-3' },
+            ],
+          }),
+          {
+            headers: { 'content-type': 'application/json' },
+            status: 200,
+          },
+        ),
     );
     globalThis.fetch = fetchMock as typeof fetch;
 
@@ -147,11 +152,12 @@ describe('JwksClient', () => {
   it('clears retained JWKS keys when disposed', async () => {
     const { publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
     const jwk = publicKey.export({ format: 'jwk' });
-    const fetchMock = vi.fn(async () =>
-      new Response(JSON.stringify({ keys: [{ ...jwk, kid: 'key-1' }] }), {
-        headers: { 'content-type': 'application/json' },
-        status: 200,
-      }),
+    const fetchMock = vi.fn(
+      async () =>
+        new Response(JSON.stringify({ keys: [{ ...jwk, kid: 'key-1' }] }), {
+          headers: { 'content-type': 'application/json' },
+          status: 200,
+        }),
     );
     globalThis.fetch = fetchMock as typeof fetch;
 
@@ -199,11 +205,12 @@ describe('JwksClient', () => {
 
     await expect(pendingKey).rejects.toThrow('JWKS client was disposed while fetching keys.');
 
-    globalThis.fetch = vi.fn(async () =>
-      new Response(JSON.stringify({ keys: [{ ...jwk, kid: 'key-1' }] }), {
-        headers: { 'content-type': 'application/json' },
-        status: 200,
-      }),
+    globalThis.fetch = vi.fn(
+      async () =>
+        new Response(JSON.stringify({ keys: [{ ...jwk, kid: 'key-1' }] }), {
+          headers: { 'content-type': 'application/json' },
+          status: 200,
+        }),
     ) as typeof fetch;
 
     await client.getSigningKey('key-1');
@@ -298,11 +305,12 @@ describe('JwksClient', () => {
   it('rejects unknown JWKS kids with the JWT invalid-token error code', async () => {
     const { publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
     const jwk = publicKey.export({ format: 'jwk' });
-    globalThis.fetch = vi.fn(async () =>
-      new Response(JSON.stringify({ keys: [{ ...jwk, kid: 'known-key' }] }), {
-        headers: { 'content-type': 'application/json' },
-        status: 200,
-      }),
+    globalThis.fetch = vi.fn(
+      async () =>
+        new Response(JSON.stringify({ keys: [{ ...jwk, kid: 'known-key' }] }), {
+          headers: { 'content-type': 'application/json' },
+          status: 200,
+        }),
     ) as typeof fetch;
 
     const client = new JwksClient('https://example.test/.well-known/jwks.json');
@@ -325,11 +333,12 @@ describe('DefaultJwtVerifier with jwksUri', () => {
     const jwk = publicKey.export({ format: 'jwk' });
     const token = createRs256Token(privateKey, 'key-1');
 
-    globalThis.fetch = vi.fn(async () =>
-      new Response(JSON.stringify({ keys: [{ ...jwk, kid: 'key-1' }] }), {
-        headers: { 'content-type': 'application/json' },
-        status: 200,
-      }),
+    globalThis.fetch = vi.fn(
+      async () =>
+        new Response(JSON.stringify({ keys: [{ ...jwk, kid: 'key-1' }] }), {
+          headers: { 'content-type': 'application/json' },
+          status: 200,
+        }),
     ) as typeof fetch;
 
     const verifier = new DefaultJwtVerifier({
@@ -417,19 +426,20 @@ describe('DefaultJwtVerifier with jwksUri', () => {
     const jwk2 = publicKey2.export({ format: 'jwk' });
     const token1 = createRs256Token(privateKey1, 'key-1');
     const token2 = createRs256Token(privateKey2, 'key-2');
-    const fetchMock = vi.fn(async () =>
-      new Response(
-        JSON.stringify({
-          keys: [
-            { ...jwk1, kid: 'key-1' },
-            { ...jwk2, kid: 'key-2' },
-          ],
-        }),
-        {
-          headers: { 'content-type': 'application/json' },
-          status: 200,
-        },
-      ),
+    const fetchMock = vi.fn(
+      async () =>
+        new Response(
+          JSON.stringify({
+            keys: [
+              { ...jwk1, kid: 'key-1' },
+              { ...jwk2, kid: 'key-2' },
+            ],
+          }),
+          {
+            headers: { 'content-type': 'application/json' },
+            status: 200,
+          },
+        ),
     );
     globalThis.fetch = fetchMock as typeof fetch;
 
@@ -449,11 +459,12 @@ describe('DefaultJwtVerifier with jwksUri', () => {
     const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
     const jwk = publicKey.export({ format: 'jwk' });
     const token = createRs256Token(privateKey, 'key-1');
-    const fetchMock = vi.fn(async () =>
-      new Response(JSON.stringify({ keys: [{ ...jwk, kid: 'key-1' }] }), {
-        headers: { 'content-type': 'application/json' },
-        status: 200,
-      }),
+    const fetchMock = vi.fn(
+      async () =>
+        new Response(JSON.stringify({ keys: [{ ...jwk, kid: 'key-1' }] }), {
+          headers: { 'content-type': 'application/json' },
+          status: 200,
+        }),
     );
     globalThis.fetch = fetchMock as typeof fetch;
 

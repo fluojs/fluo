@@ -47,11 +47,7 @@ function getMethodMetadataBag(controllerToken: Function, methodName: string): Me
   return routeMap?.get(methodName);
 }
 
-function defaultKeyGenerator(
-  ctx: MiddlewareContext,
-  trustProxy: TrustProxyPolicy,
-  trustProxyHeaders: boolean,
-): string {
+function defaultKeyGenerator(ctx: MiddlewareContext, trustProxy: TrustProxyPolicy, trustProxyHeaders: boolean): string {
   return resolveClientIdentity(ctx.request, { trustProxy, trustProxyHeaders });
 }
 
@@ -79,7 +75,8 @@ function buildHandlerKey(handler: GuardContext['handler']): string {
 }
 
 function resolveRetryAfterSeconds(entry: ThrottlerStoreEntry, now: number): number {
-  const retryAfterMs = entry.retryAfterMs ??
+  const retryAfterMs =
+    entry.retryAfterMs ??
     (entry as ThrottlerStoreEntry & { [throttlerRetryAfterMsSymbol]?: number })[throttlerRetryAfterMsSymbol];
 
   if (typeof retryAfterMs === 'number' && Number.isFinite(retryAfterMs)) {
@@ -118,7 +115,8 @@ export class ThrottlerGuard implements Guard {
     const classBag = getClassMetadataBag(handler.controllerToken);
     const methodBag = getMethodMetadataBag(handler.controllerToken, handler.methodName);
 
-    const skip = (classBag ? getClassSkipThrottleMetadata(classBag) : false) ||
+    const skip =
+      (classBag ? getClassSkipThrottleMetadata(classBag) : false) ||
       (methodBag ? getSkipThrottleMetadata(methodBag) : false);
     const methodThrottle = methodBag ? getThrottleMetadata(methodBag) : undefined;
     const classThrottle = classBag ? getClassThrottleMetadata(classBag) : undefined;
@@ -162,10 +160,10 @@ export class ThrottlerGuard implements Guard {
     const clientKey = this.options.keyGenerator
       ? this.options.keyGenerator(middlewareCtx)
       : defaultKeyGenerator(
-        middlewareCtx,
-        this.options.trustProxy ?? (this.options.trustProxyHeaders ? Number.MAX_SAFE_INTEGER : false),
-        this.options.trustProxyHeaders ?? false,
-      );
+          middlewareCtx,
+          this.options.trustProxy ?? (this.options.trustProxyHeaders ? Number.MAX_SAFE_INTEGER : false),
+          this.options.trustProxyHeaders ?? false,
+        );
 
     const storeKey = buildStoreKey(policy.encodedHandlerKey, clientKey);
     const now = Date.now();

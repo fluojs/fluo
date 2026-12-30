@@ -3,11 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { JwtInvalidTokenError } from '../errors.js';
 import { DefaultJwtSigner } from '../signing/signer.js';
 import { DefaultJwtVerifier } from '../signing/verifier.js';
-import {
-  type RefreshTokenRecord,
-  RefreshTokenService,
-  type RefreshTokenStore,
-} from './refresh-token.js';
+import { type RefreshTokenRecord, RefreshTokenService, type RefreshTokenStore } from './refresh-token.js';
 
 class InMemoryRefreshTokenStore implements RefreshTokenStore {
   private readonly records = new Map<string, RefreshTokenRecord>();

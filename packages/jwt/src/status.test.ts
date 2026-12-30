@@ -8,10 +8,7 @@ import type {
 } from '@fluojs/runtime';
 import { describe, expect, it } from 'vitest';
 
-import {
-  createJwtPlatformDiagnosticIssues,
-  createJwtPlatformStatusSnapshot,
-} from './status.js';
+import { createJwtPlatformDiagnosticIssues, createJwtPlatformStatusSnapshot } from './status.js';
 import type {
   JwtPlatformDiagnosticIssue,
   JwtPlatformHealthReport,

@@ -55,7 +55,9 @@ class RotatingRefreshTokenStore implements JwtRefreshTokenStore {
     }
   }
 
-  async rotate(input: RefreshTokenRotateInput): Promise<'consumed' | 'already_used' | 'expired' | 'not_found' | 'mismatch' | 'invalid'> {
+  async rotate(
+    input: RefreshTokenRotateInput,
+  ): Promise<'consumed' | 'already_used' | 'expired' | 'not_found' | 'mismatch' | 'invalid'> {
     this.rotateCalls += 1;
     const current = this.records.get(input.tokenId);
 
@@ -144,10 +146,9 @@ describe('RefreshTokenModule application wiring', () => {
           secret: 'access-integration-secret',
         }),
         RefreshTokenModule.forRoot(),
-        PassportModule.forRoot(
-          { defaultStrategy: REFRESH_TOKEN_STRATEGY_NAME },
-          [{ name: REFRESH_TOKEN_STRATEGY_NAME, token: RefreshTokenStrategy }],
-        ),
+        PassportModule.forRoot({ defaultStrategy: REFRESH_TOKEN_STRATEGY_NAME }, [
+          { name: REFRESH_TOKEN_STRATEGY_NAME, token: RefreshTokenStrategy },
+        ]),
       ],
     })
     class AuthModule {}
@@ -202,10 +203,9 @@ describe('RefreshTokenModule application wiring', () => {
           secret: 'refresh-integration-secret',
         }),
         RefreshTokenModule.forRoot(ApplicationRefreshTokenService),
-        PassportModule.forRoot(
-          { defaultStrategy: REFRESH_TOKEN_STRATEGY_NAME },
-          [{ name: REFRESH_TOKEN_STRATEGY_NAME, token: RefreshTokenStrategy }],
-        ),
+        PassportModule.forRoot({ defaultStrategy: REFRESH_TOKEN_STRATEGY_NAME }, [
+          { name: REFRESH_TOKEN_STRATEGY_NAME, token: RefreshTokenStrategy },
+        ]),
       ],
     })
     class AuthModule {}
@@ -261,10 +261,9 @@ describe('RefreshTokenModule application wiring', () => {
         RefreshTokenModule.forRoot(DependencyfulRefreshTokenService, {
           imports: [RefreshTokenDependenciesModule],
         }),
-        PassportModule.forRoot(
-          { defaultStrategy: REFRESH_TOKEN_STRATEGY_NAME },
-          [{ name: REFRESH_TOKEN_STRATEGY_NAME, token: RefreshTokenStrategy }],
-        ),
+        PassportModule.forRoot({ defaultStrategy: REFRESH_TOKEN_STRATEGY_NAME }, [
+          { name: REFRESH_TOKEN_STRATEGY_NAME, token: RefreshTokenStrategy },
+        ]),
       ],
     })
     class AuthModule {}
@@ -365,5 +364,4 @@ describe('RefreshTokenModule application wiring', () => {
       await app.close();
     }
   });
-
 });

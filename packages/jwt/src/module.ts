@@ -1,4 +1,10 @@
-import { Inject, type AsyncModuleOptions, type Constructor, type InjectionToken, type MaybePromise } from '@fluojs/core';
+import {
+  Inject,
+  type AsyncModuleOptions,
+  type Constructor,
+  type InjectionToken,
+  type MaybePromise,
+} from '@fluojs/core';
 import { defineModuleMetadata } from '@fluojs/core/internal';
 import type { Provider } from '@fluojs/di';
 
@@ -66,20 +72,34 @@ class AsyncRefreshTokenServiceRegistrar {
  */
 export class JwtModule {
   static forRoot(options: JwtVerifierOptions): ModuleType {
-    return this.createModule({
-      provide: JWT_OPTIONS,
-      scope: 'singleton',
-      useValue: options,
-    }, true, true, options.refreshToken ? 'singleton' : 'transient', false, options.global ?? false);
+    return this.createModule(
+      {
+        provide: JWT_OPTIONS,
+        scope: 'singleton',
+        useValue: options,
+      },
+      true,
+      true,
+      options.refreshToken ? 'singleton' : 'transient',
+      false,
+      options.global ?? false,
+    );
   }
 
   static forRootAsync(options: AsyncModuleOptions<JwtVerifierOptions> & { global?: boolean }): ModuleType {
-    return this.createModule({
-      inject: options.inject,
-      provide: JWT_OPTIONS,
-      scope: 'singleton',
-      useFactory: options.useFactory,
-    }, true, true, 'transient', true, options.global ?? false);
+    return this.createModule(
+      {
+        inject: options.inject,
+        provide: JWT_OPTIONS,
+        scope: 'singleton',
+        useFactory: options.useFactory,
+      },
+      true,
+      true,
+      'transient',
+      true,
+      options.global ?? false,
+    );
   }
 
   private static createModule(
@@ -93,7 +113,12 @@ export class JwtModule {
     class JwtRuntimeModule {}
 
     defineModuleMetadata(JwtRuntimeModule, {
-      exports: [JwtService, DefaultJwtVerifier, DefaultJwtSigner, ...(includeRefreshTokenExport ? [RefreshTokenService] : [])],
+      exports: [
+        JwtService,
+        DefaultJwtVerifier,
+        DefaultJwtSigner,
+        ...(includeRefreshTokenExport ? [RefreshTokenService] : []),
+      ],
       global,
       providers: this.createProviders(
         optionsProvider,

@@ -2,11 +2,7 @@ import { Inject } from '@fluojs/core';
 import { type GuardContext, getRequestHeader } from '@fluojs/http';
 import { DefaultJwtVerifier, isJwtError } from '@fluojs/jwt';
 
-import {
-  AuthenticationExpiredError,
-  AuthenticationFailedError,
-  AuthenticationRequiredError,
-} from '../errors.js';
+import { AuthenticationExpiredError, AuthenticationFailedError, AuthenticationRequiredError } from '../errors.js';
 import type { AuthStrategy, AuthStrategyRegistration, AuthStrategyResult } from '../types.js';
 
 /**

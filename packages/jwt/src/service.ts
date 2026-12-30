@@ -44,7 +44,9 @@ function parseExpiresInSeconds(expiresIn: SignOptions['expiresIn']): number | un
   const match = trimmed.match(/^(\d+)([smhd])$/i);
 
   if (!match) {
-    throw new Error('JwtService.sign() options.expiresIn must be a number or duration string like "60s", "15m", "1h", "7d".');
+    throw new Error(
+      'JwtService.sign() options.expiresIn must be a number or duration string like "60s", "15m", "1h", "7d".',
+    );
   }
 
   const value = Number.parseInt(match[1] ?? '', 10);
@@ -137,10 +139,7 @@ export class JwtService {
     const claims: JwtClaims = {
       ...(payload as JwtClaims),
       aud: options?.audience ?? (payload as JwtClaims).aud,
-      exp:
-        expiresInSeconds !== undefined
-          ? now + expiresInSeconds
-          : (payload as JwtClaims).exp,
+      exp: expiresInSeconds !== undefined ? now + expiresInSeconds : (payload as JwtClaims).exp,
       iss: options?.issuer ?? (payload as JwtClaims).iss,
       nbf: options?.notBefore ?? (payload as JwtClaims).nbf,
       sub: options?.subject ?? (payload as JwtClaims).sub,

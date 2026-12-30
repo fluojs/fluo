@@ -4,11 +4,7 @@ import { isDiError } from '@fluojs/di';
 import type { Principal } from '@fluojs/http';
 import { ForbiddenException, type GuardContext, UnauthorizedException } from '@fluojs/http';
 
-import {
-  AuthenticationFailedError,
-  AuthStrategyResolutionError,
-  isPassportError,
-} from './errors.js';
+import { AuthenticationFailedError, AuthStrategyResolutionError, isPassportError } from './errors.js';
 import { AUTH_STRATEGY_REGISTRY, PASSPORT_OPTIONS } from './internal-tokens.js';
 import { getAuthRequirement } from './metadata.js';
 import type {
@@ -66,11 +62,7 @@ function isPrincipal(value: unknown): value is Principal {
     return false;
   }
 
-  if (
-    value.audience !== undefined
-    && typeof value.audience !== 'string'
-    && !isStringArray(value.audience)
-  ) {
+  if (value.audience !== undefined && typeof value.audience !== 'string' && !isStringArray(value.audience)) {
     return false;
   }
 
@@ -90,10 +82,11 @@ function hasRequiredScopes(principal: { scopes?: string[] }, scopes: string[]): 
 }
 
 function isAuthenticationFailure(error: unknown): boolean {
-  return isPassportError(error) && (
-    error.code === 'AUTHENTICATION_REQUIRED'
-    || error.code === 'AUTHENTICATION_EXPIRED'
-    || error.code === 'AUTHENTICATION_FAILED'
+  return (
+    isPassportError(error) &&
+    (error.code === 'AUTHENTICATION_REQUIRED' ||
+      error.code === 'AUTHENTICATION_EXPIRED' ||
+      error.code === 'AUTHENTICATION_FAILED')
   );
 }
 
@@ -161,22 +154,24 @@ export class AuthGuard implements AuthGuardContract {
 
     const strategyToken = this.strategies[strategyName];
 
-    const strategy = await context.requestContext.container.resolve(strategyToken as Token<AuthStrategy>).catch((error: unknown) => {
-      if (isDiError(error) && error.code === 'CONTAINER_RESOLUTION_ERROR') {
-        throw new AuthStrategyResolutionError(`Failed to resolve auth strategy "${strategyName}": ${toErrorMessage(error)}`);
-      }
+    const strategy = await context.requestContext.container
+      .resolve(strategyToken as Token<AuthStrategy>)
+      .catch((error: unknown) => {
+        if (isDiError(error) && error.code === 'CONTAINER_RESOLUTION_ERROR') {
+          throw new AuthStrategyResolutionError(
+            `Failed to resolve auth strategy "${strategyName}": ${toErrorMessage(error)}`,
+          );
+        }
 
-      throw error;
-    });
+        throw error;
+      });
 
     try {
       const result = await strategy.authenticate(context);
 
       if (isAuthHandledResult(result)) {
         if (!context.requestContext.response.committed) {
-          throw new AuthenticationFailedError(
-            'Auth strategy returned handled:true but did not commit a response.',
-          );
+          throw new AuthenticationFailedError('Auth strategy returned handled:true but did not commit a response.');
         }
 
         return true;

@@ -39,11 +39,11 @@ describe('@fluojs/passport removed refresh exports public surface', () => {
       'removed-refresh-token-module-options-type-consumer.fixture.ts',
       'removed-refresh-token-service-consumer.fixture.ts',
     ];
-    const removedExportDiagnostics = fixtureNames.flatMap((fixtureName) => (
+    const removedExportDiagnostics = fixtureNames.flatMap((fixtureName) =>
       collectRemovedRefreshExportDiagnostics(fixtureName).filter(
         (diagnostic) => diagnostic.code === 2305 || diagnostic.code === 2724,
-      )
-    ));
+      ),
+    );
 
     expect(removedExportDiagnostics).toHaveLength(4);
   }, 30_000);

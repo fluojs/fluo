@@ -228,19 +228,27 @@ describe('JwtService', () => {
       });
       const now = Math.floor(Date.now() / 1000);
 
-      await expect(service.sign({ sub: 'duration-seconds' }, { expiresIn: '60s' }).then((token) => service.decode(token))).resolves.toMatchObject({
+      await expect(
+        service.sign({ sub: 'duration-seconds' }, { expiresIn: '60s' }).then((token) => service.decode(token)),
+      ).resolves.toMatchObject({
         exp: now + 60,
         sub: 'duration-seconds',
       });
-      await expect(service.sign({ sub: 'duration-minutes' }, { expiresIn: '15m' }).then((token) => service.decode(token))).resolves.toMatchObject({
+      await expect(
+        service.sign({ sub: 'duration-minutes' }, { expiresIn: '15m' }).then((token) => service.decode(token)),
+      ).resolves.toMatchObject({
         exp: now + 900,
         sub: 'duration-minutes',
       });
-      await expect(service.sign({ sub: 'duration-hours' }, { expiresIn: '1h' }).then((token) => service.decode(token))).resolves.toMatchObject({
+      await expect(
+        service.sign({ sub: 'duration-hours' }, { expiresIn: '1h' }).then((token) => service.decode(token)),
+      ).resolves.toMatchObject({
         exp: now + 3600,
         sub: 'duration-hours',
       });
-      await expect(service.sign({ sub: 'duration-days' }, { expiresIn: '7d' }).then((token) => service.decode(token))).resolves.toMatchObject({
+      await expect(
+        service.sign({ sub: 'duration-days' }, { expiresIn: '7d' }).then((token) => service.decode(token)),
+      ).resolves.toMatchObject({
         exp: now + 604_800,
         sub: 'duration-days',
       });
@@ -281,11 +289,13 @@ describe('JwtService', () => {
     const originalFetch = globalThis.fetch;
     const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
     const jwk = publicKey.export({ format: 'jwk' });
-    const fetchMock = vi.fn(async () =>
-      new Response(JSON.stringify({ keys: [{ ...jwk, kid: 'key-1' }] }), {
-        headers: { 'content-type': 'application/json' },
-        status: 200,
-      }));
+    const fetchMock = vi.fn(
+      async () =>
+        new Response(JSON.stringify({ keys: [{ ...jwk, kid: 'key-1' }] }), {
+          headers: { 'content-type': 'application/json' },
+          status: 200,
+        }),
+    );
     globalThis.fetch = fetchMock as typeof fetch;
 
     try {
@@ -296,10 +306,14 @@ describe('JwtService', () => {
       });
       const token = createRs256Token(privateKey, 'key-1');
 
-      await expect(service.verify(token, { audience: 'fluo-users', issuer: 'jwt-service-tests' })).resolves.toMatchObject({
+      await expect(
+        service.verify(token, { audience: 'fluo-users', issuer: 'jwt-service-tests' }),
+      ).resolves.toMatchObject({
         subject: 'jwks-user',
       });
-      await expect(service.verify(token, { audience: 'fluo-users', issuer: 'jwt-service-tests' })).resolves.toMatchObject({
+      await expect(
+        service.verify(token, { audience: 'fluo-users', issuer: 'jwt-service-tests' }),
+      ).resolves.toMatchObject({
         subject: 'jwks-user',
       });
       expect(fetchMock).toHaveBeenCalledTimes(1);
@@ -377,7 +391,9 @@ describe('JwtService', () => {
       sub: 'empty-algorithms-user',
     });
 
-    await expect(createJwtService(options).verify(token, { algorithms: [] })).rejects.toBeInstanceOf(JwtConfigurationError);
+    await expect(createJwtService(options).verify(token, { algorithms: [] })).rejects.toBeInstanceOf(
+      JwtConfigurationError,
+    );
     await expectVerifyOverrideParity(options, token, { algorithms: [] });
   });
 
@@ -393,9 +409,9 @@ describe('JwtService', () => {
       sub: 'unsupported-algorithms-user',
     });
 
-    await expect(
-      createJwtService(options).verify(token, { algorithms: ['HS999' as never] }),
-    ).rejects.toBeInstanceOf(JwtConfigurationError);
+    await expect(createJwtService(options).verify(token, { algorithms: ['HS999' as never] })).rejects.toBeInstanceOf(
+      JwtConfigurationError,
+    );
     await expectVerifyOverrideParity(options, token, { algorithms: ['HS999' as never] });
   });
 });

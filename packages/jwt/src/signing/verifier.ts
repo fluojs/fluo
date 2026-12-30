@@ -5,7 +5,14 @@ import { FrameworkService } from '@fluojs/core/internal';
 
 import { JwtConfigurationError, JwtExpiredTokenError, JwtInvalidTokenError } from '../errors.js';
 import { normalizeRefreshTokenOptions } from '../refresh/refresh-token.js';
-import type { JwtAlgorithm, JwtClaims, JwtKeyEntry, JwtPrincipal, JwtVerifierOptions, VerifyOptions } from '../types.js';
+import type {
+  JwtAlgorithm,
+  JwtClaims,
+  JwtKeyEntry,
+  JwtPrincipal,
+  JwtVerifierOptions,
+  VerifyOptions,
+} from '../types.js';
 import { SUPPORTED_ASYMMETRIC_HASH, SUPPORTED_HMAC_HASH } from './algorithm-policy.js';
 import { JwksClient } from './jwks.js';
 import { assertJwtKeyEntries } from './key-entries.js';
@@ -30,7 +37,9 @@ export const HMAC_HASH: Readonly<Partial<Record<JwtAlgorithm, string>>> = Object
 /**
  * Maps supported asymmetric JWT algorithms to their Node.js hash names.
  */
-export const ASYMMETRIC_HASH: Readonly<Partial<Record<JwtAlgorithm, string>>> = Object.freeze({ ...SUPPORTED_ASYMMETRIC_HASH });
+export const ASYMMETRIC_HASH: Readonly<Partial<Record<JwtAlgorithm, string>>> = Object.freeze({
+  ...SUPPORTED_ASYMMETRIC_HASH,
+});
 
 function hasOwnAlgorithmMapping(
   mappings: Partial<Record<JwtAlgorithm, string>>,
@@ -214,9 +223,7 @@ async function verifyAsymmetricSignature(
   verifier.update(signingInput);
   const isEc = algorithm.startsWith('ES');
   const valid = verifier.verify(
-    isEc
-      ? ({ dsaEncoding: 'ieee-p1363', key: publicKey } as Parameters<typeof verifier.verify>[0])
-      : publicKey,
+    isEc ? ({ dsaEncoding: 'ieee-p1363', key: publicKey } as Parameters<typeof verifier.verify>[0]) : publicKey,
     signatureSegment,
     'base64url',
   );
@@ -251,11 +258,7 @@ function parseJwtPart<T>(value: string): T {
 }
 
 function encodeBase64Url(value: Buffer): string {
-  return value
-    .toString('base64')
-    .replace(/=/g, '')
-    .replace(/\+/g, '-')
-    .replace(/\//g, '_');
+  return value.toString('base64').replace(/=/g, '').replace(/\+/g, '-').replace(/\//g, '_');
 }
 
 function normalizePrincipal(claims: JwtClaims): JwtPrincipal {
@@ -300,10 +303,9 @@ export class DefaultJwtVerifier implements JwtModuleDestroyLifecycle {
       ? new JwksClient(options.jwksUri, options.jwksCacheTtl, options.jwksRequestTimeoutMs, options.jwksCacheMaxEntries)
       : undefined;
     this.keyResolutionState = createKeyResolutionState(options.keys);
-    this.refreshVerificationOptions =
-      options.refreshToken
-        ? this.createRefreshVerificationOptions(normalizeRefreshTokenOptions(options.refreshToken))
-        : undefined;
+    this.refreshVerificationOptions = options.refreshToken
+      ? this.createRefreshVerificationOptions(normalizeRefreshTokenOptions(options.refreshToken))
+      : undefined;
     this.refreshKeyResolutionState = createKeyResolutionState(this.refreshVerificationOptions?.keys);
   }
 
@@ -318,10 +320,7 @@ export class DefaultJwtVerifier implements JwtModuleDestroyLifecycle {
    * @param policy Per-call algorithm and claim-validation policy layered on top of module defaults.
    * @returns The normalized principal for the verified access token.
    */
-  async verifyAccessToken(
-    token: string,
-    policy?: VerifyOptions,
-  ): Promise<JwtPrincipal> {
+  async verifyAccessToken(token: string, policy?: VerifyOptions): Promise<JwtPrincipal> {
     const algorithms = policy?.algorithms ?? this.options.algorithms;
 
     assertJwtAlgorithms(algorithms, 'JWT verifier');
@@ -447,7 +446,14 @@ export class DefaultJwtVerifier implements JwtModuleDestroyLifecycle {
       return;
     }
 
-    await this.verifyAsymmetricTokenSignature(header, signingInput, signatureSegment, options, keyResolutionState, jwksClient);
+    await this.verifyAsymmetricTokenSignature(
+      header,
+      signingInput,
+      signatureSegment,
+      options,
+      keyResolutionState,
+      jwksClient,
+    );
   }
 
   private async verifyHmacTokenSignature(
@@ -529,12 +535,7 @@ export class DefaultJwtVerifier implements JwtModuleDestroyLifecycle {
     this.validateIssuerAndAudience(payload, options);
   }
 
-  private validateMaxAgeClaims(
-    payload: JwtClaims,
-    maxAge: number | undefined,
-    clockSkew: number,
-    now: number,
-  ): void {
+  private validateMaxAgeClaims(payload: JwtClaims, maxAge: number | undefined, clockSkew: number, now: number): void {
     if (typeof maxAge !== 'number') {
       return;
     }

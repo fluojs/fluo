@@ -77,13 +77,15 @@ function isRefreshTokenStore(value: unknown): value is RefreshTokenStore {
   }
 
   const store = value as Partial<RefreshTokenStore>;
-  return typeof store.save === 'function'
-    && typeof store.find === 'function'
-    && typeof store.revoke === 'function'
-    && typeof store.revokeBySubject === 'function'
-    && (store.revokeByFamily === undefined || typeof store.revokeByFamily === 'function')
-    && (store.consume === undefined || typeof store.consume === 'function')
-    && (store.rotate === undefined || typeof store.rotate === 'function');
+  return (
+    typeof store.save === 'function' &&
+    typeof store.find === 'function' &&
+    typeof store.revoke === 'function' &&
+    typeof store.revokeBySubject === 'function' &&
+    (store.revokeByFamily === undefined || typeof store.revokeByFamily === 'function') &&
+    (store.consume === undefined || typeof store.consume === 'function') &&
+    (store.rotate === undefined || typeof store.rotate === 'function')
+  );
 }
 
 class MemoryRefreshTokenStore implements RefreshTokenStore {
@@ -148,9 +150,7 @@ class MemoryRefreshTokenStore implements RefreshTokenStore {
  * @param options The options.
  * @returns The normalize refresh token options result.
  */
-export function normalizeRefreshTokenOptions(
-  options: RefreshTokenOptions | undefined,
-): NormalizedRefreshTokenOptions {
+export function normalizeRefreshTokenOptions(options: RefreshTokenOptions | undefined): NormalizedRefreshTokenOptions {
   if (!options) {
     throw new JwtConfigurationError('JWT refresh token options are not configured.');
   }
@@ -178,8 +178,8 @@ export function normalizeRefreshTokenOptions(
   }
 
   if (
-    options.verifyMaxAgeSeconds !== undefined
-    && (!Number.isFinite(options.verifyMaxAgeSeconds) || options.verifyMaxAgeSeconds < 0)
+    options.verifyMaxAgeSeconds !== undefined &&
+    (!Number.isFinite(options.verifyMaxAgeSeconds) || options.verifyMaxAgeSeconds < 0)
   ) {
     throw new JwtConfigurationError('JWT refresh token verifyMaxAgeSeconds must be a non-negative finite number.');
   }
@@ -240,18 +240,18 @@ export class RefreshTokenService {
       const accessToken = await this.signer.signAccessToken({ sub: claims.sub });
       const consumeResult = this.options.store.rotate
         ? await this.options.store.rotate({
-          family: claims.family,
-          now: new Date(),
-          replacement: next.record,
-          subject: claims.sub,
-          tokenId: claims.jti,
-        })
+            family: claims.family,
+            now: new Date(),
+            replacement: next.record,
+            subject: claims.sub,
+            tokenId: claims.jti,
+          })
         : await this.consumeRefreshToken({
-          family: claims.family,
-          now: new Date(),
-          subject: claims.sub,
-          tokenId: claims.jti,
-        });
+            family: claims.family,
+            now: new Date(),
+            subject: claims.sub,
+            tokenId: claims.jti,
+          });
 
       if (consumeResult === 'consumed') {
         if (!this.options.store.rotate) {

@@ -4,11 +4,7 @@ import { defineModule, type ModuleType } from '@fluojs/runtime';
 import { AuthStrategyResolutionError } from './errors.js';
 import { AuthGuard } from './guard.js';
 import { AUTH_STRATEGY_REGISTRY, PASSPORT_OPTIONS } from './internal-tokens.js';
-import type {
-  AuthStrategyRegistration,
-  AuthStrategyRegistry,
-  PassportModuleOptions,
-} from './types.js';
+import type { AuthStrategyRegistration, AuthStrategyRegistry, PassportModuleOptions } from './types.js';
 
 function createStrategyRegistry(strategies: AuthStrategyRegistration[]): AuthStrategyRegistry {
   const registry: Record<string, AuthStrategyRegistration['token']> = Object.create(null);
@@ -72,10 +68,7 @@ export class PassportModule {
    * export class AuthModule {}
    * ```
    */
-  static forRoot(
-    options: PassportModuleOptions = {},
-    strategies: AuthStrategyRegistration[] = [],
-  ): PassportModuleType {
+  static forRoot(options: PassportModuleOptions = {}, strategies: AuthStrategyRegistration[] = []): PassportModuleType {
     class PassportRootModule extends PassportModule {}
 
     return defineModule(PassportRootModule, {
