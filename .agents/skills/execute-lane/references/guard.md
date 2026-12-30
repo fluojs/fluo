@@ -79,6 +79,35 @@ Recheck the issue after each worker returns. Never relabel a result with a
 fresh binding. Changed issue, target, outstanding failure, paused work,
 reopened review or lost ownership means stop before writing.
 
+## One Node run
+
+`inspect` examines the assigned checkout using the trusted selector. A
+`pnpm test:node` requirement is about coverage, not two launches. After
+direct and companion checks, reserve the Node slot. Normally run just
+`pnpm test:node`. **Only if `pnpm verify` is already needed**, run it
+through this observer instead, from the clean assigned checkout:
+
+```sh
+node "$trusted_root/.agents/skills/execute-lane/scripts/verify-with-node.mjs" \
+  "$work_sha256" "$new_absolute_log_path"
+```
+
+Use a fresh path outside the checkout. The observer runs `pnpm verify`,
+retains its output and Node report, and prints one `checks` entry on
+success. Pass that entry unchanged; never relabel a log or remove the Node
+requirement from the binding. Keep the slot until the command closes.
+Inspect the results before review. A failed command still blocks publication.
+
+Before launch and when accepting the result, compare the committed Node
+inventory to the actual files and their Git blob IDs, including `package.json`.
+Use a complete checkout without hidden index entries. The guard checks the
+observed full file inventory, original Node arguments,
+statuses, output marker, checkout, HEAD and current work digest. A bare
+`pnpm verify` exit code, historical log or `verify:local` receipt cannot
+substitute. If the successful run lacks suitable evidence, use the direct
+concurrent suite. Do not run `verify` just to satisfy Node. No credit
+carries across attempts or replaces focused checks, reviews or GitHub CI.
+
 ## Accept reviews before requested local CI
 
 Only for a requested [local run](../../verify-local/SKILL.md), run `accept-local`

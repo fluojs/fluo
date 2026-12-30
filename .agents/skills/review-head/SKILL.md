@@ -5,7 +5,8 @@ description: Independently review the full change at one exact HEAD against the 
 
 # Review head
 
-After focused checks and any selected `pnpm test:node`, the
+After focused checks and any selected `pnpm test:node`
+([direct or observed within verify](../execute-lane/references/guard.md#one-node-run)), the
 [lead](../execute-lane/SKILL.md) reconciles the actual authored diff with
 the [issue and review floor](../issue-preflight/SKILL.md). Verify a clean
 detached checkout at the exact commit under `.worktrees/`. Dispatch the

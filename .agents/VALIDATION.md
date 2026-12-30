@@ -18,7 +18,8 @@ pnpm exec vitest run tooling/governance/omo-native-contracts.test.ts tooling/gov
 
 Exercise the published ledger and actual Git worktrees. Check guard and
 ownership with isolated fixtures, not real remote writes. Run the original
-`pnpm test:node` suite when selected. Never treat a partial run as CI.
+`pnpm test:node` suite when selected, [directly or once inside verify](skills/execute-lane/references/guard.md#one-node-run).
+Never treat a partial run as CI.
 
 ## Coverage
 
@@ -32,6 +33,7 @@ ownership with isolated fixtures, not real remote writes. Run the original
 | Review evidence and policy floor | `preflight-review.test.mjs` and review-head governance tests |
 | Exact remote cleanup | `cleanup-remote.test.mjs` against a bare repository |
 | Check selection, tool availability and prepared inputs | focused companions, toolchain and readiness tests |
+| Same-attempt `verify` coverage, partial execution and stale proof rejection | `verify-with-node.test.mjs` |
 | Unowned tests and false-green receipts | Node verification catalog, plan, reporter, runner and React receipt tests |
 
 Use current evidence only. Keep checks and reviewer responses bound to the

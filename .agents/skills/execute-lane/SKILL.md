@@ -10,7 +10,7 @@ it does not describe how to solve them. The lead makes decisions. OMO runs
 workers and reports completion. No engine, child supervisor or session replay.
 
 Before **each** OMO assignment (including preflight and retrospective) or
-`pnpm test:node`, [reserve shared capacity](references/ownership.md#shared-capacity)
+`pnpm test:node` (including inside `pnpm verify`), [reserve shared capacity](references/ownership.md#shared-capacity)
 from the trusted checkout. No reservation means no launch. Finish the group
 only after all workers and commands stop. Apply the shared cooldown on the
 first 429. Count failures across sessions. Stop at the current issue limits
@@ -57,7 +57,7 @@ Without it the issue stays stopped. Elapsed retry time is for reporting only.
   [inspect](references/guard.md) before collecting the lead's publication
   evidence. Pass the returned `work_sha256` to each reviewer and record it
   on each check when run. Run direct checks,
-  companion checks and selected concurrent Node suite. Check generated files,
+  companion checks and the [selected concurrent Node suite once](references/guard.md#one-node-run). Check generated files,
   EN/KO and Changeset obligations. **Do not** let the worker judge its own fix.
 - Use the inspected scope and required axes. Dispatch
   [selected reviewers](../review-head/SKILL.md) together on a clean detached

@@ -1,6 +1,5 @@
 // Publication checks are read-only. Inspect and accept-local record requirements. GitHub observations
 // and command outcomes come from the trusted lead, never a worker or issue body.
-import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { readFileSync, realpathSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -17,6 +16,8 @@ import { aggregateReviewerGate } from '../../review-head/scripts/contracts.mjs';
 import { hasRegistrationMarker } from '../../search-issue/scripts/issue-text.mjs';
 import { readRegisteredAgents, validateDispatchRegistration } from './dispatch-targets.mjs';
 import { selectFocusedCompanions, selectNodeImpact } from './focused-companions.mjs';
+import { baseSource, git, gitBytes } from './git-source.mjs';
+import { checkVerifyNode, externalLog } from './verify-with-node.mjs';
 import { checkRegistration } from '../../../workflow-contracts/issue-approval.mjs';
 import { readIntake } from './intake.mjs';
 import { assertOwner, checkReviewFloor, issueBranch, recordLocalRequest, recordReviewFloor } from './ownership.mjs';
@@ -28,15 +29,6 @@ function requireMatch(condition, reason) {
 const sha = value => typeof value === 'string' && /^[a-f0-9]{40}$/u.test(value) && /[1-9a-f]/u.test(value);
 const text = value => typeof value === 'string' && Boolean(value.trim());
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
-
-function gitBytes(cwd, ...args) {
-  return execFileSync('git', ['--no-optional-locks', '--no-replace-objects', '-c', 'core.fsmonitor=false', ...args], {
-    cwd, stdio: 'pipe', timeout: 30000, maxBuffer: 16 * 1024 * 1024,
-    env: Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('GIT_'))),
-  });
-}
-
-const git = (cwd, ...args) => gitBytes(cwd, ...args).toString('utf8').replace(/\n$/u, '');
 
 function candidate(root, input, intake, cleaning) {
   const { branch, base, issue, repository, token } = input;
@@ -59,7 +51,9 @@ function candidate(root, input, intake, cleaning) {
   const required = classifyReviewAxes(paths);
   const axes = REVIEW_AXES.filter(axis => required.includes(axis) || floor.includes(axis));
   const checks = selectFocusedCompanions(paths).map(({ argv }) => argv.join(' '));
-  if (selectNodeImpact(paths, input.resourceImpact).impacted) { checks.push('pnpm test:node'); }
+  if (selectNodeImpact(paths, input.resourceImpact, cwd, baseSource(cwd, mergeBase)).impacted) {
+    checks.push('pnpm test:node');
+  }
   const binding = { repository, issue: issue.number, digest: issueDigest(issue), branch, base, mergeBase, head, axes, checks,
     attempt: hash(token), intake: intake.sha256 };
   return { cwd, owner, paths, axes, checks, binding, upstream, baseBranch: intake.baseBranch };
@@ -96,14 +90,26 @@ function verifyLocal(subject, local, accepted) {
 function verifyWork(subject, proof) {
   const { binding, axes, checks } = subject;
   requireMatch(isDeepStrictEqual(binding, proof?.binding), 'stale issue, checkout or attempt');
-  requireMatch(Array.isArray(proof.checks) && proof.checks.length && proof.checks.every(check =>
-    text(check.command) && check.exitCode === 0 && check.signal === null && text(check.log)
-    && hash(readFileSync(check.log)) === check.sha256), 'failed or missing check');
-  const actual = proof.checks.map(check => check.command);
-  requireMatch(checks.every(command => actual.includes(command)), 'missing required companion check');
-  requireMatch(actual.some(command => command !== 'pnpm test:node'), 'missing focused check');
+  requireMatch(Array.isArray(proof.checks) && proof.checks.length, 'failed or missing check');
   // A new outer binding alone must not confer this attempt on old worker outputs.
   const work = contractDigest(binding);
+  const actual = new Set(proof.checks.map(check => check.command));
+  const node = 'pnpm test:node';
+  const needsCoverage = checks.includes(node) && !actual.has(node);
+  for (const check of proof.checks) {
+    requireMatch(text(check.command) && check.exitCode === 0 && check.signal === null && text(check.log),
+      'failed or missing check');
+    const substitute = needsCoverage && check.command === 'pnpm verify';
+    const bytes = readFileSync(substitute ? externalLog(subject.cwd, check.log) : check.log);
+    requireMatch(hash(bytes) === check.sha256, 'failed or missing check');
+    if (substitute) {
+      requireMatch(!actual.has(node), 'duplicate verify Node evidence');
+      checkVerifyNode(bytes, subject.cwd, { head: binding.head, work });
+      actual.add(node);
+    }
+  }
+  requireMatch(checks.every(command => actual.has(command)), 'missing required companion check');
+  requireMatch(proof.checks.some(({ command }) => command !== node && command !== 'pnpm verify'), 'missing focused check');
   const policy = { sha256: binding.digest, active_axes: axes, work_sha256: work };
   const review = aggregateReviewerGate({ head_sha: binding.head, preflight_sha256: binding.digest,
     active_axes: axes, reviews: proof.reviews }, policy);
