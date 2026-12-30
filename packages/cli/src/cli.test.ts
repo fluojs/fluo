@@ -1484,7 +1484,11 @@ void bootstrap();
     expect(mainFile).toContain('adapter: NodeHttpApplicationAdapter.create({ port })');
     expect(mainFile).toContain('shutdownRegistration: createNodeShutdownSignalRegistration()');
     expect(mainFile).toContain(
-      "import { NodeHttpApplicationAdapter, createConsoleApplicationLogger, createNodeShutdownSignalRegistration } from '@fluojs/platform-nodejs';",
+      `import {
+  NodeHttpApplicationAdapter,
+  createConsoleApplicationLogger,
+  createNodeShutdownSignalRegistration,
+} from '@fluojs/platform-nodejs';`,
     );
     expect(mainFile).toContain('await app.listen();');
     expect(mainFile).not.toContain('runNodejsApplication');
