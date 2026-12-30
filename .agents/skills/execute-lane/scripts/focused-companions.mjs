@@ -1,5 +1,5 @@
 import { globSync, lstatSync, readFileSync, realpathSync } from 'node:fs';
-import { createRequire } from 'node:module';
+import { createRequire, isBuiltin } from 'node:module';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { baseSource } from './git-source.mjs';
@@ -83,8 +83,13 @@ export function selectFocusedCompanions(paths) {
 // A format-only claim is not a waiver. These direct signals supplement the
 // lead's assessment of shared resources and indirect callers.
 const resourcePath = /(?:^|[./_-])(?:node|workers?|process|subprocess|watch|watcher|locks?|redis|native|socket|server|listener|shutdown|fixtures?|reload|lifecycle|sandbox|spawn|signal|timer)(?:[./_-]|$)/iu;
-const resourceModule = /^(?:node:)?(?:child_process|worker_threads|cluster|net|http2?|https|dgram|tls|process|timers|fs)(?:\/promises)?$/u;
-const resourceName = /^(?:process|global|globalThis|spawn|fork|execFile|listen|watch|setInterval|setTimeout|setImmediate|fetch|Worker|WebSocket)$/u;
+const resourceName = /^(?:process|global|globalThis|spawn|fork|execFile|listen|watch|setInterval|setTimeout|setImmediate|fetch|Worker|WebSocket|require)$/u;
+
+// Unclassified builtins may install process-wide hooks, even in test-only files.
+function resourceModule(name) {
+  return (name.startsWith('node:') || isBuiltin(name))
+    && !/^(?:node:)?(?:assert(?:\/strict)?|path(?:\/(?:posix|win32))?|url|test)$/u.test(name);
+}
 
 function usesResources(path, source) {
   if (path.endsWith('.css')) { return false; }
@@ -101,13 +106,13 @@ function usesResources(path, source) {
       if (node.moduleSpecifier?.text === 'node:fs' && node.importClause?.getText(file).replace(/\s/gu, '') === '{readFileSync}') {
         return false;
       }
-      if (resourceModule.test(node.moduleSpecifier?.text)) { return true; }
+      if (node.moduleSpecifier && resourceModule(node.moduleSpecifier.text)) { return true; }
     }
-    if (ts.isCallExpression(node) && (node.expression.kind === ts.SyntaxKind.ImportKeyword
-      || (ts.isIdentifier(node.expression) && node.expression.text === 'require'))) {
+    if (ts.isExternalModuleReference(node)) { return true; }
+    if (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword) {
       const specifier = node.arguments[0];
       if (!specifier) { return true; }
-      if (ts.isStringLiteralLike(specifier)) { return resourceModule.test(specifier.text); }
+      if (ts.isStringLiteralLike(specifier)) { return resourceModule(specifier.text) || ts.forEachChild(node, visit); }
       // A module-relative URL with a cache-busting query still names a local file.
       if (!/^`\$\{new URL\(['"]\.\.?\/[^'"]+['"],\s*import\.meta\.url\)\.href\}\?[^$`]*`$/u.test(specifier.getText(file))) {
         return true;

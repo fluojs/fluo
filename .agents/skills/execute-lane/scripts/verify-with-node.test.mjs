@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { productionInputsPath, productionManifestDigest } from '../../../../tooling/governance/package-production-inputs.mjs';
@@ -38,14 +38,35 @@ function setup(t, verify = 'pnpm test:node') {
   input.resourceImpact = true;
   const inspection = allow('inspect');
   input.proof = collect(inspection.binding, ['node --check fixture.mjs']);
-  const capture = () => spawnSync(process.execPath, [runner, inspection.work_sha256, join(root, `${randomUUID()}.log`)], {
+  const capture = (log = join(root, `${randomUUID()}.log`)) => spawnSync(process.execPath, [runner, inspection.work_sha256, log], {
     cwd, encoding: 'utf8', timeout: 60000, env: { ...process.env, NODE_TEST_CONTEXT: undefined },
   });
   return { ...context, capture };
 }
 
+test('verify: reject internal, aliased or occupied log paths before launching the command', t => {
+  const { root, cwd, capture } = setup(t, `node -e "require('node:fs').writeFileSync('launched.log', 'yes')" && pnpm test:node`);
+  const alias = join(root, 'alias');
+  symlinkSync(cwd, alias, 'dir');
+  const occupied = join(root, 'prior.log');
+  writeFileSync(occupied, 'original');
+  for (const path of [join(cwd, 'inside.log'), join(alias, 'alias.log'), occupied]) {
+    const run = capture(path);
+
+    assert.equal(existsSync(join(cwd, 'launched.log')), false, path);
+    assert.equal(run.status, 1);
+    assert.match(run.stderr, /outside the checkout|EEXIST/u);
+  }
+  assert.equal(readFileSync(occupied, 'utf8'), 'original');
+  assert.equal(existsSync(join(cwd, 'inside.log')), false);
+  assert.equal(existsSync(join(cwd, 'alias.log')), false);
+  const control = capture();
+  assert.equal(control.status, 0, control.stderr);
+  assert.equal(readFileSync(join(cwd, 'launched.log'), 'utf8'), 'yes');
+});
+
 test('guard: one observed verify covers Node, never the direct check or a different attempt', t => {
-  const { capture, input, allow, deny, own, collect } = setup(t);
+  const { capture, input, allow, deny, own, collect, cwd } = setup(t);
   const [focused] = input.proof.checks;
   const run = capture();
   assert.equal(run.status, 0, run.stderr);
@@ -55,6 +76,10 @@ test('guard: one observed verify covers Node, never the direct check or a differ
 
   assert.equal(allow('push').action, 'push');
 
+  const internal = join(cwd, 'copied.log');
+  writeFileSync(internal, readFileSync(verify.log));
+  input.proof.checks = [focused, { ...verify, log: internal }];
+  deny('push', /outside the checkout/);
   deny('inspect', /stale review floor/, { ...input, resourceImpact: false });
   input.proof.checks = [verify];
   deny('push', /missing focused/);

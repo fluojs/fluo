@@ -15,7 +15,9 @@ export function baseSource(cwd, base = 'refs/remotes/origin/main') {
   let mergeBase;
   return path => {
     mergeBase ??= git(cwd, 'merge-base', base, 'HEAD');
-    return git(cwd, 'ls-tree', '-z', mergeBase, '--', `:(literal)${path}`)
-      ? git(cwd, 'cat-file', 'blob', `${mergeBase}:${path}`) : '';
+    const entry = git(cwd, 'ls-tree', '-z', mergeBase, '--', `:(literal)${path}`);
+    if (!entry) { return ''; }
+    if (!/^100(?:644|755) blob /u.test(entry)) { throw new TypeError('Expected regular base source'); }
+    return git(cwd, 'cat-file', 'blob', `${mergeBase}:${path}`);
   };
 }

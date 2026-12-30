@@ -17,7 +17,7 @@ import { hasRegistrationMarker } from '../../search-issue/scripts/issue-text.mjs
 import { readRegisteredAgents, validateDispatchRegistration } from './dispatch-targets.mjs';
 import { selectFocusedCompanions, selectNodeImpact } from './focused-companions.mjs';
 import { baseSource, git, gitBytes } from './git-source.mjs';
-import { checkVerifyNode } from './verify-with-node.mjs';
+import { checkVerifyNode, externalLog } from './verify-with-node.mjs';
 import { checkRegistration } from '../../../workflow-contracts/issue-approval.mjs';
 import { readIntake } from './intake.mjs';
 import { assertOwner, checkReviewFloor, issueBranch, recordLocalRequest, recordReviewFloor } from './ownership.mjs';
@@ -99,9 +99,10 @@ function verifyWork(subject, proof) {
   for (const check of proof.checks) {
     requireMatch(text(check.command) && check.exitCode === 0 && check.signal === null && text(check.log),
       'failed or missing check');
-    const bytes = readFileSync(check.log);
+    const substitute = needsCoverage && check.command === 'pnpm verify';
+    const bytes = readFileSync(substitute ? externalLog(subject.cwd, check.log) : check.log);
     requireMatch(hash(bytes) === check.sha256, 'failed or missing check');
-    if (needsCoverage && check.command === 'pnpm verify') {
+    if (substitute) {
       requireMatch(!actual.has(node), 'duplicate verify Node evidence');
       checkVerifyNode(bytes, subject.cwd, { head: binding.head, work });
       actual.add(node);

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
@@ -98,7 +98,7 @@ test('impact: a resource removed from a previously shared file still requires No
   }
 });
 
-test('impact CLI: compare both commits, including indirect access to process state', t => {
+test('impact CLI: compare both commits, including indirect access to process state', async t => {
   const cwd = realpathSync(mkdtempSync(join(tmpdir(), 'fluo-node-impact-')));
   t.after(() => rmSync(cwd, { recursive: true, force: true }));
   const put = (file, text) => {
@@ -141,6 +141,27 @@ test('impact CLI: compare both commits, including indirect access to process sta
   git(cwd, 'update-ref', '-d', 'refs/remotes/origin/main');
   assert.equal(report().impacted, true, 'unknown base');
   assert.equal(report(`--base=${ordinary}`).impacted, false);
+
+  await t.test('process hooks and unclassified builtins are not ordinary test helpers', () => {
+    put(path, "import { createHook } from 'node:async_hooks'; createHook({ init() {} }).enable();");
+    assert.equal(report(`--base=${ordinary}`).impacted, true, 'async hook');
+    put(path, "import { channel } from 'diagnostics_channel'; channel('example').subscribe(() => {});");
+    assert.equal(report(`--base=${ordinary}`).impacted, true, 'diagnostics channel');
+    put(path, "import assert from 'node:assert/strict'; assert.equal(42, 42);");
+    assert.equal(report(`--base=${ordinary}`).impacted, false, 'ordinary assertion');
+  });
+
+  await t.test('neither side of a symlink replacement establishes source isolation', () => {
+    put('packages/example/src/shared.ts', "process.env.X = 'y';");
+    unlinkSync(join(cwd, path));
+    symlinkSync('shared.ts', join(cwd, path));
+    const link = commit();
+    assert.equal(report(`--base=${ordinary}`).impacted, true, 'current link');
+    unlinkSync(join(cwd, path));
+    put(path, 'export const value = 44;');
+    commit();
+    assert.equal(report(`--base=${link}`).impacted, true, 'previous link');
+  });
 });
 
 test('impact: prose skips Node, but not required docs checks or stricter mixed changes', () => {
