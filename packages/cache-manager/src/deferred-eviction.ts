@@ -2,10 +2,7 @@ import type { InterceptorContext } from '@fluojs/http';
 
 const EVICTION_FALLBACK_TIMEOUT_MS = 5_000;
 
-type RequestAbortState = Pick<
-  InterceptorContext['requestContext']['request'],
-  'isAborted' | 'signal'
->;
+type RequestAbortState = Pick<InterceptorContext['requestContext']['request'], 'isAborted' | 'signal'>;
 
 /**
  * Defers cache eviction until a response writer or bounded fallback confirms commit.
@@ -36,8 +33,7 @@ export function installDeferredEviction(
     }
 
     completed = true;
-    void evict().catch(() => {
-    });
+    void evict().catch(() => {});
   };
 
   const restore = () => {

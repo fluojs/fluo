@@ -85,57 +85,64 @@ class CacheConsumer {
 
 describe('CacheModule.forRootAsync', () => {
   describe.each(['root', 'sync factory', 'async factory'] as const)('%s remember policy', (registration) => {
-    it.each([undefined, 'throw', 'bypass'] as const)('applies rememberCacheErrors %s to the resolved service', async (rememberCacheErrors) => {
-      const failure = new Error('store read failed');
-      const store = new RecordingStore();
-      vi.spyOn(store, 'get').mockRejectedValue(failure);
-      const options: CacheModuleOptions = { store, rememberCacheErrors };
-      const useFactory = vi.fn(() => registration === 'async factory' ? Promise.resolve(options) : options);
-      const module = registration === 'root'
-        ? CacheModule.forRoot(options)
-        : CacheModule.forRootAsync({ useFactory });
+    it.each([undefined, 'throw', 'bypass'] as const)(
+      'applies rememberCacheErrors %s to the resolved service',
+      async (rememberCacheErrors) => {
+        const failure = new Error('store read failed');
+        const store = new RecordingStore();
+        vi.spyOn(store, 'get').mockRejectedValue(failure);
+        const options: CacheModuleOptions = { store, rememberCacheErrors };
+        const useFactory = vi.fn(() => (registration === 'async factory' ? Promise.resolve(options) : options));
+        const module =
+          registration === 'root' ? CacheModule.forRoot(options) : CacheModule.forRootAsync({ useFactory });
+        expect(useFactory).not.toHaveBeenCalled();
+        class AppModule {}
+        defineModule(AppModule, { imports: [module], providers: [CacheConsumer] });
+        const app = await FluoFactory.create(AppModule);
+
+        try {
+          const consumer = await app.container.resolve(CacheConsumer);
+          const loader = vi.fn(async () => 'loaded');
+          expect(await app.container.resolve(CACHE_OPTIONS)).toMatchObject({
+            rememberCacheErrors: rememberCacheErrors ?? 'throw',
+          });
+
+          const result = consumer.cache.remember('key', loader);
+
+          if (rememberCacheErrors === 'bypass') {
+            await expect(result).resolves.toBe('loaded');
+            expect(loader).toHaveBeenCalledTimes(1);
+            expect(store.entries.get('key')).toBe('loaded');
+          } else {
+            await expect(result).rejects.toBe(failure);
+            expect(loader).not.toHaveBeenCalled();
+          }
+        } finally {
+          await app.close();
+        }
+      },
+    );
+  });
+
+  it.each(['sync', 'async'])(
+    'rejects invalid rememberCacheErrors from a %s factory only at resolution',
+    async (kind) => {
+      const options: CacheModuleOptions = {};
+      Object.defineProperty(options, 'rememberCacheErrors', { enumerable: true, value: null });
+      const useFactory = vi.fn(() => (kind === 'async' ? Promise.resolve(options) : options));
+      const module = CacheModule.forRootAsync({ useFactory });
       expect(useFactory).not.toHaveBeenCalled();
       class AppModule {}
       defineModule(AppModule, { imports: [module], providers: [CacheConsumer] });
-      const app = await FluoFactory.create(AppModule);
 
-      try {
-        const consumer = await app.container.resolve(CacheConsumer);
-        const loader = vi.fn(async () => 'loaded');
-        expect(await app.container.resolve(CACHE_OPTIONS)).toMatchObject({
-          rememberCacheErrors: rememberCacheErrors ?? 'throw',
-        });
-
-        const result = consumer.cache.remember('key', loader);
-
-        if (rememberCacheErrors === 'bypass') {
-          await expect(result).resolves.toBe('loaded');
-          expect(loader).toHaveBeenCalledTimes(1);
-          expect(store.entries.get('key')).toBe('loaded');
-        } else {
-          await expect(result).rejects.toBe(failure);
-          expect(loader).not.toHaveBeenCalled();
-        }
-      } finally {
-        await app.close();
-      }
-    });
-  });
-
-  it.each(['sync', 'async'])('rejects invalid rememberCacheErrors from a %s factory only at resolution', async (kind) => {
-    const options: CacheModuleOptions = {};
-    Object.defineProperty(options, 'rememberCacheErrors', { enumerable: true, value: null });
-    const useFactory = vi.fn(() => kind === 'async' ? Promise.resolve(options) : options);
-    const module = CacheModule.forRootAsync({ useFactory });
-    expect(useFactory).not.toHaveBeenCalled();
-    class AppModule {}
-    defineModule(AppModule, { imports: [module], providers: [CacheConsumer] });
-
-    await expect(FluoFactory.create(AppModule).then(async (app) => {
-      await app.close();
-    })).rejects.toThrow(/rememberCacheErrors.*"throw".*"bypass"/);
-    expect(useFactory).toHaveBeenCalledTimes(1);
-  });
+      await expect(
+        FluoFactory.create(AppModule).then(async (app) => {
+          await app.close();
+        }),
+      ).rejects.toThrow(/rememberCacheErrors.*"throw".*"bypass"/);
+      expect(useFactory).toHaveBeenCalledTimes(1);
+    },
+  );
 
   describe.each(['sync', 'async'])('%s factory store validation', (kind) => {
     it.each([
@@ -161,7 +168,7 @@ describe('CacheModule.forRootAsync', () => {
     ])('rejects $label at bootstrap before constructing a cache consumer', async ({ store, error }) => {
       const options: CacheModuleOptions = {};
       Object.defineProperty(options, 'store', { enumerable: true, value: store });
-      const useFactory = vi.fn(() => kind === 'async' ? Promise.resolve(options) : options);
+      const useFactory = vi.fn(() => (kind === 'async' ? Promise.resolve(options) : options));
       const consumerCreated = vi.fn();
       @Inject(CacheService)
       class Consumer {
@@ -177,9 +184,11 @@ describe('CacheModule.forRootAsync', () => {
       defineModule(AppModule, { imports: [cacheModule], providers: [Consumer] });
       const bootstrap = FluoFactory.create(AppModule);
       // Close a mistakenly accepted app as well, so RED does not leak resources.
-      await expect(bootstrap.then(async (app) => {
-        await app.close();
-      })).rejects.toThrow(error);
+      await expect(
+        bootstrap.then(async (app) => {
+          await app.close();
+        }),
+      ).rejects.toThrow(error);
       expect(useFactory).toHaveBeenCalledTimes(1);
       expect(consumerCreated).not.toHaveBeenCalled();
     });
@@ -205,9 +214,11 @@ describe('CacheModule.forRootAsync', () => {
     class AppModule {}
     defineModule(AppModule, { imports: [cacheModule], providers: [CacheConsumer] });
     const bootstrap = FluoFactory.create(AppModule);
-    const rejected = expect(bootstrap.then(async (app) => {
-      await app.close();
-    })).rejects.toThrow(/store.*"memory".*"redis"/);
+    const rejected = expect(
+      bootstrap.then(async (app) => {
+        await app.close();
+      }),
+    ).rejects.toThrow(/store.*"memory".*"redis"/);
     await started;
 
     resolveOptions(options);
@@ -292,10 +303,7 @@ describe('CacheModule.forRootAsync', () => {
           useFactory: (...deps: unknown[]) => ({ store: 'memory', ttl: (deps[0] as { ttl: number }).ttl }),
         }),
       ],
-      providers: [
-        CacheConsumer,
-        { provide: LOCAL_CACHE_SETTINGS, useValue: { ttl: 10 } },
-      ],
+      providers: [CacheConsumer, { provide: LOCAL_CACHE_SETTINGS, useValue: { ttl: 10 } }],
     });
 
     await expect(FluoFactory.create(AppModule)).rejects.toThrow(/local-cache-settings/);
@@ -327,9 +335,7 @@ describe('CacheModule.forRootAsync', () => {
       providers: [CacheConsumer],
     });
 
-    await expect(FluoFactory.create(AppModule)).rejects.toThrow(
-      'cache configuration source unavailable',
-    );
+    await expect(FluoFactory.create(AppModule)).rejects.toThrow('cache configuration source unavailable');
   });
 
   it('supports the redis store with an injected client resolved through the factory', async () => {
@@ -414,9 +420,7 @@ describe('CacheModule.forRootAsync', () => {
       await consumer.cache.get('factory-observer-key');
 
       // Then: the factory-supplied observer receives the privacy-safe operation outcome.
-      expect(observations).toEqual([
-        { durationMs: expect.any(Number), operation: 'get', outcome: 'miss' },
-      ]);
+      expect(observations).toEqual([{ durationMs: expect.any(Number), operation: 'get', outcome: 'miss' }]);
     } finally {
       await app.close();
     }

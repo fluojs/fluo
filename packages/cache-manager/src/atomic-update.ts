@@ -61,7 +61,10 @@ export type CacheUpdateErrorCode = 'unsupported' | 'invalidated' | 'closed' | 'c
 
 /** A capability, lifecycle, cancellation, or exhausted-conflict failure. */
 export class CacheUpdateError extends Error {
-  constructor(readonly code: CacheUpdateErrorCode, options?: ErrorOptions) {
+  constructor(
+    readonly code: CacheUpdateErrorCode,
+    options?: ErrorOptions,
+  ) {
     super(`Cache update ${code}.`, options);
     this.name = 'CacheUpdateError';
     setFluoErrorContract(this, '@fluojs/cache-manager');
@@ -69,7 +72,11 @@ export class CacheUpdateError extends Error {
 }
 
 const cacheUpdateErrorCodes = new Set<CacheUpdateErrorCode>([
-  'unsupported', 'invalidated', 'closed', 'cancelled', 'conflict',
+  'unsupported',
+  'invalidated',
+  'closed',
+  'cancelled',
+  'conflict',
 ]);
 
 /**
@@ -78,8 +85,7 @@ const cacheUpdateErrorCodes = new Set<CacheUpdateErrorCode>([
  * @returns Whether the value satisfies the cache update error contract.
  */
 export function isCacheUpdateError(value: unknown): value is CacheUpdateError {
-  return isFluoError(value, '@fluojs/cache-manager')
-    && cacheUpdateErrorCodes.has(value.code as CacheUpdateErrorCode);
+  return isFluoError(value, '@fluojs/cache-manager') && cacheUpdateErrorCodes.has(value.code as CacheUpdateErrorCode);
 }
 
 /** Check cancellation without losing the lifecycle reason.

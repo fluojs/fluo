@@ -24,16 +24,28 @@ const policy: TransactionBoundaryOptions<Outcome> = { shouldRollback: (value) =>
 
 function fixture() {
   const events: string[] = [];
-  const conn = new MongooseConnection({
-    async startSession() {
-      return {
-        startTransaction() { events.push('start'); },
-        commitTransaction() { events.push('commit'); },
-        abortTransaction() { events.push('abort'); },
-        endSession() { events.push('end'); },
-      };
+  const conn = new MongooseConnection(
+    {
+      async startSession() {
+        return {
+          startTransaction() {
+            events.push('start');
+          },
+          commitTransaction() {
+            events.push('commit');
+          },
+          abortTransaction() {
+            events.push('abort');
+          },
+          endSession() {
+            events.push('end');
+          },
+        };
+      },
     },
-  }, undefined, { strictTransactions: false, rollbackObserver: observerDouble });
+    undefined,
+    { strictTransactions: false, rollbackObserver: observerDouble },
+  );
   return { conn, events };
 }
 
@@ -42,16 +54,28 @@ describe('Mongoose Result rollback decorator and types', () => {
     const copyA = await import(`${new URL('./connection.ts', import.meta.url).href}?copy-a-owner`);
     const copyB = await import(`${new URL('./transaction.ts', import.meta.url).href}?copy-b-decorator`);
     const events: string[] = [];
-    const owner = new copyA.MongooseConnection({
-      async startSession() {
-        return {
-          startTransaction() { events.push('start'); },
-          commitTransaction() { events.push('commit'); },
-          abortTransaction() { events.push('abort'); },
-          endSession() { events.push('end'); },
-        };
+    const owner = new copyA.MongooseConnection(
+      {
+        async startSession() {
+          return {
+            startTransaction() {
+              events.push('start');
+            },
+            commitTransaction() {
+              events.push('commit');
+            },
+            abortTransaction() {
+              events.push('abort');
+            },
+            endSession() {
+              events.push('end');
+            },
+          };
+        },
       },
-    }, undefined, { strictTransactions: false, rollbackObserver: observerDouble });
+      undefined,
+      { strictTransactions: false, rollbackObserver: observerDouble },
+    );
     const boundary: TransactionBoundaryOptions<Outcome> = {
       requireAfterCommit: true,
       shouldRollback: (value) => !value.accepted,
@@ -63,13 +87,17 @@ describe('Mongoose Result rollback decorator and types', () => {
 
       @copyB.Transaction((self: Service) => self.owner, boundary)
       async reject(): Promise<Outcome> {
-        this.owner.afterCommit(() => { events.push('rejected-hook'); });
+        this.owner.afterCommit(() => {
+          events.push('rejected-hook');
+        });
         return rejected;
       }
 
       @copyB.Transaction((self: Service) => self.owner, boundary)
       async accept(): Promise<Outcome> {
-        this.owner.afterCommit(() => { events.push('accepted-hook'); });
+        this.owner.afterCommit(() => {
+          events.push('accepted-hook');
+        });
         return accepted;
       }
     }
@@ -88,12 +116,25 @@ describe('Mongoose Result rollback decorator and types', () => {
       let methodCalls = 0;
       const target = {
         afterCommit() {},
-        createPlatformStatusSnapshot() { return {}; },
-        current() { return {}; },
-        currentSession() { return undefined; },
-        model() { return {}; },
-        requestTransaction<T>(callback: () => Promise<T>) { return callback(); },
-        transaction<T>(callback: () => Promise<T>) { transactionCalls += 1; return callback(); },
+        createPlatformStatusSnapshot() {
+          return {};
+        },
+        current() {
+          return {};
+        },
+        currentSession() {
+          return undefined;
+        },
+        model() {
+          return {};
+        },
+        requestTransaction<T>(callback: () => Promise<T>) {
+          return callback();
+        },
+        transaction<T>(callback: () => Promise<T>) {
+          transactionCalls += 1;
+          return callback();
+        },
       };
       if (kind === 'incomplete') {
         Object.defineProperty(target, Symbol.for('@fluojs/mongoose/MongooseConnection.owner'), { value: 1 });
@@ -104,7 +145,10 @@ describe('Mongoose Result rollback decorator and types', () => {
           requireAfterCommit: true,
           shouldRollback: () => true,
         })
-        async run() { methodCalls += 1; return false; }
+        async run() {
+          methodCalls += 1;
+          return false;
+        }
       }
 
       await expect(new Service().run()).rejects.toBeInstanceOf(TransactionRollbackCapabilityError);
@@ -122,7 +166,9 @@ describe('Mongoose Result rollback decorator and types', () => {
       @Transaction((self: Service) => self.selected, policy)
       async execute(code: string): Promise<Outcome> {
         expect(code).toBe(failure.code);
-        this.selected.afterCommit(() => { events.push('hook'); });
+        this.selected.afterCommit(() => {
+          events.push('hook');
+        });
         return failure;
       }
     }
@@ -168,21 +214,32 @@ describe('Mongoose Result rollback decorator and types', () => {
       readonly conn = conn;
 
       @Transaction()
-      async plain() { return 1; }
+      async plain() {
+        return 1;
+      }
 
       @Transaction<Service>()
-      async hostOnly() { return 'two'; }
+      async hostOnly() {
+        return 'two';
+      }
 
       @Transaction((self: Service) => self.conn)
-      async accessor() { return true; }
+      async accessor() {
+        return true;
+      }
 
       @Transaction(undefined, { requireAfterCommit: true })
-      async capability() { return 4; }
+      async capability() {
+        return 4;
+      }
     }
     const service = new Service();
     // When
     const values = await conn.transaction(async () => [
-      await service.plain(), await service.hostOnly(), await service.accessor(), await service.capability(),
+      await service.plain(),
+      await service.hostOnly(),
+      await service.accessor(),
+      await service.capability(),
     ]);
     // Then
     expectTypeOf(service.plain).returns.toEqualTypeOf<Promise<number>>();
@@ -205,7 +262,9 @@ describe('Mongoose Result rollback decorator and types', () => {
     const callback = vi.fn(async () => ({ accepted: false, code: 'failure' }));
     class Service {
       @Transaction(() => legacy, policy)
-      async execute() { return callback(); }
+      async execute() {
+        return callback();
+      }
     }
     // When
     const result = new Service().execute();
@@ -226,10 +285,12 @@ describe('Mongoose Result rollback decorator and types', () => {
     // Then
     expectTypeOf(transaction).toEqualTypeOf<Promise<Outcome>>();
     expectTypeOf(request).toEqualTypeOf<Promise<Outcome>>();
-    expectTypeOf<TransactionBoundaryOptions<Outcome>['shouldRollback']>()
-      .toEqualTypeOf<((value: Outcome) => boolean) | undefined>();
-    expectTypeOf<TransactionBoundaryOptions['shouldRollback']>()
-      .toEqualTypeOf<((value: unknown) => boolean) | undefined>();
+    expectTypeOf<TransactionBoundaryOptions<Outcome>['shouldRollback']>().toEqualTypeOf<
+      ((value: Outcome) => boolean) | undefined
+    >();
+    expectTypeOf<TransactionBoundaryOptions['shouldRollback']>().toEqualTypeOf<
+      ((value: unknown) => boolean) | undefined
+    >();
     expectTypeOf<TransactionRollbackOnlyError['result']>().toEqualTypeOf<unknown>();
     await expect(transaction).resolves.toBe(failure);
     await expect(request).resolves.toBe(failure);

@@ -79,13 +79,15 @@ function observeDuplicates(shared: Redis, onDuplicate?: (client: RedisAtomicClie
     async expectEnded(expectedCount: number) {
       expect(observations).toHaveLength(expectedCount);
       expect(new Set(observations.map(({ client }) => client)).size).toBe(expectedCount);
-      await Promise.all(observations.map(async ({ client, ended }) => {
-        expect(client).not.toBe(shared);
-        const outcome = await ended;
-        if (outcome.status === 'failed') throw outcome.reason;
-        expect(outcome.client).toBe(client);
-        expect(client.status).toBe('end');
-      }));
+      await Promise.all(
+        observations.map(async ({ client, ended }) => {
+          expect(client).not.toBe(shared);
+          const outcome = await ended;
+          if (outcome.status === 'failed') throw outcome.reason;
+          expect(outcome.client).toBe(client);
+          expect(client.status).toBe('end');
+        }),
+      );
     },
   };
 }
@@ -128,7 +130,7 @@ function createAppFixture(keyPrefix: string, create: (keyPrefix: string) => Prom
   };
   const closeApps = async () => {
     const outcomes = await Promise.allSettled(apps.splice(0).map(async (app) => app.close()));
-    return outcomes.flatMap((outcome) => outcome.status === 'rejected' ? [outcome.reason] : []);
+    return outcomes.flatMap((outcome) => (outcome.status === 'rejected' ? [outcome.reason] : []));
   };
 
   return {
@@ -167,7 +169,9 @@ describe('native Redis app fixture setup', () => {
     const setupError = new Error('App creation failed.');
     const app = {
       close: vi.fn(async () => {}),
-      async get(): Promise<never> { throw new Error('DI must not run after app creation fails.'); },
+      async get(): Promise<never> {
+        throw new Error('DI must not run after app creation fails.');
+      },
     };
     const failedApp = deferred();
     const releaseApp = deferred();
@@ -179,7 +183,8 @@ describe('native Redis app fixture setup', () => {
       await releaseApp.promise;
       return app;
     };
-    const create = vi.fn<(prefix: string) => Promise<FixtureApp>>()
+    const create = vi
+      .fn<(prefix: string) => Promise<FixtureApp>>()
       .mockImplementationOnce(successfulApp === 'first' ? succeed : fail)
       .mockImplementationOnce(successfulApp === 'second' ? succeed : fail);
     const fixture = createAppFixture('test:', create);
@@ -204,11 +209,14 @@ describe('native Redis app fixture setup', () => {
     const lookupError = new Error('DI lookup failed.');
     const appWithFailedLookup = () => ({
       close: vi.fn(async () => {}),
-      async get(): Promise<never> { throw lookupError; },
+      async get(): Promise<never> {
+        throw lookupError;
+      },
     });
     const first = appWithFailedLookup();
     const second = appWithFailedLookup();
-    const create = vi.fn<(prefix: string) => Promise<FixtureApp>>()
+    const create = vi
+      .fn<(prefix: string) => Promise<FixtureApp>>()
       .mockResolvedValueOnce(first)
       .mockResolvedValueOnce(second);
     const fixture = createAppFixture('test:', create);
@@ -227,14 +235,19 @@ describe('native Redis app fixture setup', () => {
     const closeError = new Error('First app close failed.');
     const releaseClose = deferred();
     const first = {
-      close: vi.fn(async () => { throw closeError; }),
-      async get(): Promise<never> { throw lookupError; },
+      close: vi.fn(async () => {
+        throw closeError;
+      }),
+      async get(): Promise<never> {
+        throw lookupError;
+      },
     };
     const second = {
       close: vi.fn(() => releaseClose.promise),
       get: first.get,
     };
-    const create = vi.fn<(prefix: string) => Promise<FixtureApp>>()
+    const create = vi
+      .fn<(prefix: string) => Promise<FixtureApp>>()
       .mockResolvedValueOnce(first)
       .mockResolvedValueOnce(second);
     const fixture = createAppFixture('test:', create);
@@ -262,16 +275,19 @@ describe('native Redis app fixture setup', () => {
   });
 });
 
-beforeAll(async () => {
-  const diagnosticDirectory = process.env.FLUO_VITEST_SHUTDOWN_DEBUG_DIR ?? '.artifacts/redis-native-fixture';
-  redisFixture = await startRedisFixture({
-    containerName,
-    diagnosticPath: resolve(diagnosticDirectory, 'redis-native-fixture.json'),
-    execFile: exec,
-    spawn,
-  });
-  port = redisFixture.port;
-}, REDIS_NATIVE_FIXTURE_BUDGET_MS * 2 + 5_000);
+beforeAll(
+  async () => {
+    const diagnosticDirectory = process.env.FLUO_VITEST_SHUTDOWN_DEBUG_DIR ?? '.artifacts/redis-native-fixture';
+    redisFixture = await startRedisFixture({
+      containerName,
+      diagnosticPath: resolve(diagnosticDirectory, 'redis-native-fixture.json'),
+      execFile: exec,
+      spawn,
+    });
+    port = redisFixture.port;
+  },
+  REDIS_NATIVE_FIXTURE_BUDGET_MS * 2 + 5_000,
+);
 
 function registerAppFixtureHooks() {
   let appFixture: ReturnType<typeof createAppFixture> | undefined;
@@ -428,10 +444,7 @@ describe('Redis WATCH atomic updates against a native server', () => {
         if (typeof id !== 'number') throw new Error('Redis did not return a connection ID.');
         const closed = once(watched, 'close', { signal });
         // The old implementation reconnects; a safe connection instead ends terminally.
-        const replacedOrEnded = Promise.race([
-          once(watched, 'ready', { signal }),
-          once(watched, 'end', { signal }),
-        ]);
+        const replacedOrEnded = Promise.race([once(watched, 'ready', { signal }), once(watched, 'end', { signal })]);
 
         // When: lose WATCH, let the transport settle, then commit through the other app.
         await secondClient.call('CLIENT', 'KILL', 'ID', id);
@@ -553,10 +566,14 @@ describe('Redis WATCH atomic updates against a native server', () => {
       await entered.promise;
 
       // When
-      const results = await Promise.all(Array.from({ length: 20 }, (_, index) =>
-        (index % 2 === 0 ? first : second).update<number>('counter', (value) => ({
-          action: 'set', value: (value ?? 0) + 1,
-        }))));
+      const results = await Promise.all(
+        Array.from({ length: 20 }, (_, index) =>
+          (index % 2 === 0 ? first : second).update<number>('counter', (value) => ({
+            action: 'set',
+            value: (value ?? 0) + 1,
+          })),
+        ),
+      );
 
       // Then
       expect(results).toHaveLength(20);
@@ -747,7 +764,11 @@ describe('Redis WATCH atomic updates against a native server', () => {
     const failure = new Error('Reducer failed.');
 
     // When / Then
-    await expect(first.update('key', () => { throw failure; })).rejects.toBe(failure);
+    await expect(
+      first.update('key', () => {
+        throw failure;
+      }),
+    ).rejects.toBe(failure);
     await connections.expectEnded(1);
     await expect(first.get('key')).resolves.toBe(1);
     await first.close();
@@ -785,11 +806,15 @@ describe('Redis WATCH atomic updates against a native server', () => {
     const connections = observeDuplicates(firstClient);
     const entered = deferred();
     const release = deferred();
-    const update = first.update('key', async () => {
-      entered.resolve();
-      await release.promise;
-      return { action: 'set', value: 1 };
-    }, { maxAttempts: 1 });
+    const update = first.update(
+      'key',
+      async () => {
+        entered.resolve();
+        await release.promise;
+        return { action: 'set', value: 1 };
+      },
+      { maxAttempts: 1 },
+    );
     const settled = Promise.allSettled([update]);
     try {
       await entered.promise;
@@ -820,12 +845,16 @@ describe('Redis WATCH atomic updates against a native server', () => {
       const running = deferred();
       const aborted = deferred();
       const finish = deferred();
-      const cancelled = first.update('key', async (_value, { signal }) => {
-        signal.addEventListener('abort', () => aborted.resolve(), { once: true });
-        running.resolve();
-        await finish.promise;
-        return { action: 'set', value: 2 };
-      }, { signal: controller.signal });
+      const cancelled = first.update(
+        'key',
+        async (_value, { signal }) => {
+          signal.addEventListener('abort', () => aborted.resolve(), { once: true });
+          running.resolve();
+          await finish.promise;
+          return { action: 'set', value: 2 };
+        },
+        { signal: controller.signal },
+      );
       const cancellationSettled = Promise.allSettled([cancelled]);
       try {
         await running.promise;
@@ -872,15 +901,16 @@ describe('Redis WATCH atomic updates against a native server', () => {
         return transaction;
       });
     });
-    const reduce = vi.fn(() => ({ action: 'set', value: 20 } as const));
+    const reduce = vi.fn(() => ({ action: 'set', value: 20 }) as const);
 
     // When
     const update = first.update('key', reduce, { signal: controller.signal });
     const settled = Promise.allSettled([update]);
     try {
       // Then
-      await expect(update).rejects.toSatisfy((error: unknown) =>
-        isCacheUpdateError(error) && error.code === 'cancelled');
+      await expect(update).rejects.toSatisfy(
+        (error: unknown) => isCacheUpdateError(error) && error.code === 'cancelled',
+      );
       expect(controller.signal.aborted).toBe(true);
       expect(reduce).toHaveBeenCalledTimes(1);
       expect(dispatch).not.toHaveBeenCalled();
@@ -916,7 +946,7 @@ describe('Redis WATCH atomic updates against a native server', () => {
           return transaction;
         });
       });
-      const reduce = vi.fn(() => action === 'set' ? { action, value: 20 } as const : { action } as const);
+      const reduce = vi.fn(() => (action === 'set' ? ({ action, value: 20 } as const) : ({ action } as const)));
       const expectCommittedValue = async () => {
         const raw = await secondClient.get(`${prefix}key`);
         if (action === 'set') {
@@ -929,12 +959,19 @@ describe('Redis WATCH atomic updates against a native server', () => {
       // When
       const update = first.update<number>('key', reduce, { signal: controller.signal });
       let completed = false;
-      const settled = Promise.allSettled([update]).then(() => { completed = true; });
-      const deadline = setTimeout(() => committed.reject(new Error('The native EXEC did not reply within 5000ms.')), 5_000);
+      const settled = Promise.allSettled([update]).then(() => {
+        completed = true;
+      });
+      const deadline = setTimeout(
+        () => committed.reject(new Error('The native EXEC did not reply within 5000ms.')),
+        5_000,
+      );
       try {
         const reply = await Promise.race([
           committed.promise,
-          update.then(() => { throw new Error('The update resolved before the native EXEC replied.'); }),
+          update.then(() => {
+            throw new Error('The update resolved before the native EXEC replied.');
+          }),
         ]);
         expect(reply).not.toBeNull();
         expect(reply?.every(([error]) => error === null)).toBe(true);
@@ -973,9 +1010,13 @@ describe('Redis WATCH atomic updates against a native server', () => {
 async function createBorrowedCache(client: RedisCompatibleClient, keyPrefix: string, atomicUpdates = false) {
   class App {}
   defineModule(App, {
-    imports: [CacheModule.forRoot({
-      store: 'redis', keyPrefix, redis: { client, scanCount: 1, atomicUpdates },
-    })],
+    imports: [
+      CacheModule.forRoot({
+        store: 'redis',
+        keyPrefix,
+        redis: { client, scanCount: 1, atomicUpdates },
+      }),
+    ],
   });
   return FluoFactory.createApplicationContext(App);
 }
@@ -983,51 +1024,55 @@ async function createBorrowedCache(client: RedisCompatibleClient, keyPrefix: str
 describe('ordinary Redis namespace reset and expiry against a native server', () => {
   registerAppFixtureHooks();
 
-  it.each([false, true])('reset forwards every native SCAN page and preserves literal outsiders (atomic=%s)', async (atomicUpdates) => {
-    const namespace = `${prefix}[owned]*?:`;
-    const owned = Array.from({ length: 256 }, (_, index) => `${namespace}${index}`);
-    const outside = [`${prefix}owned-other:`, `${prefix}o:`, `outside:${prefix}`];
-    const original = outside.map((key, index) => [key, `original-${index}`] as const);
-    await secondClient.call('MSET',
-      ...owned.flatMap((key, index) => [key, JSON.stringify({ value: index })]),
-      ...original.flat(),
-    );
-    const pages: Array<{ input: string; next: string; keys: string[] }> = [];
-    const forwarded: RedisCompatibleClient = {
-      get: firstClient.get.bind(firstClient),
-      set: firstClient.set.bind(firstClient),
-      del: firstClient.del.bind(firstClient),
-      duplicate: firstClient.duplicate.bind(firstClient),
-      async scan(cursor, match, pattern, countToken, count) {
-        const result = await firstClient.scan(cursor, match, pattern, countToken, count);
-        pages.push({ input: cursor, next: result[0], keys: result[1] });
-        return result;
-      },
-    };
-    const app = await createBorrowedCache(forwarded, namespace, atomicUpdates);
-    try {
-      const cache = await app.get(CacheService);
+  it.each([false, true])(
+    'reset forwards every native SCAN page and preserves literal outsiders (atomic=%s)',
+    async (atomicUpdates) => {
+      const namespace = `${prefix}[owned]*?:`;
+      const owned = Array.from({ length: 256 }, (_, index) => `${namespace}${index}`);
+      const outside = [`${prefix}owned-other:`, `${prefix}o:`, `outside:${prefix}`];
+      const original = outside.map((key, index) => [key, `original-${index}`] as const);
+      await secondClient.call(
+        'MSET',
+        ...owned.flatMap((key, index) => [key, JSON.stringify({ value: index })]),
+        ...original.flat(),
+      );
+      const pages: Array<{ input: string; next: string; keys: string[] }> = [];
+      const forwarded: RedisCompatibleClient = {
+        get: firstClient.get.bind(firstClient),
+        set: firstClient.set.bind(firstClient),
+        del: firstClient.del.bind(firstClient),
+        duplicate: firstClient.duplicate.bind(firstClient),
+        async scan(cursor, match, pattern, countToken, count) {
+          const result = await firstClient.scan(cursor, match, pattern, countToken, count);
+          pages.push({ input: cursor, next: result[0], keys: result[1] });
+          return result;
+        },
+      };
+      const app = await createBorrowedCache(forwarded, namespace, atomicUpdates);
+      try {
+        const cache = await app.get(CacheService);
 
-      await cache.reset();
+        await cache.reset();
 
-      expect(await secondClient.call('MGET', ...owned)).toEqual(owned.map(() => null));
-      expect(await secondClient.call('MGET', ...outside)).toEqual(original.map(([, value]) => value));
-      expect(pages.length).toBeGreaterThan(1);
-      expect(pages[0]?.input).toBe('0');
-      expect(pages.some((page) => page.next !== '0')).toBe(true);
-      expect(pages.at(-1)?.next).toBe('0');
-      expect(pages.flatMap((page) => page.keys).some((key) => owned.includes(key))).toBe(true);
-      for (let index = 1; index < pages.length; index += 1) {
-        expect(pages[index]?.input).toBe(pages[index - 1]?.next);
+        expect(await secondClient.call('MGET', ...owned)).toEqual(owned.map(() => null));
+        expect(await secondClient.call('MGET', ...outside)).toEqual(original.map(([, value]) => value));
+        expect(pages.length).toBeGreaterThan(1);
+        expect(pages[0]?.input).toBe('0');
+        expect(pages.some((page) => page.next !== '0')).toBe(true);
+        expect(pages.at(-1)?.next).toBe('0');
+        expect(pages.flatMap((page) => page.keys).some((key) => owned.includes(key))).toBe(true);
+        for (let index = 1; index < pages.length; index += 1) {
+          expect(pages[index]?.input).toBe(pages[index - 1]?.next);
+        }
+        const metadata = await secondClient.get(`${namespace}\0atomic-update-epoch`);
+        if (atomicUpdates) expect(typeof metadata).toBe('string');
+        else expect(metadata).toBeNull();
+      } finally {
+        await app.close();
+        await expect(firstClient.ping()).resolves.toBe('PONG');
       }
-      const metadata = await secondClient.get(`${namespace}\0atomic-update-epoch`);
-      if (atomicUpdates) expect(typeof metadata).toBe('string');
-      else expect(metadata).toBeNull();
-    } finally {
-      await app.close();
-      await expect(firstClient.ping()).resolves.toBe('PONG');
-    }
-  });
+    },
+  );
 
   it('ordinary positive TTL writes expire on the server while ttl zero retains its original value', async () => {
     const namespace = `${prefix}ordinary:`;
@@ -1053,7 +1098,9 @@ describe('ordinary Redis namespace reset and expiry against a native server', ()
       expect(ttl).toBeGreaterThan(0);
       expect(ttl).toBeLessThanOrEqual(2_000);
       await expect(secondClient.pttl(`${namespace}persistent`)).resolves.toBe(-1);
-      expect(JSON.parse(await secondClient.get(`${namespace}persistent`) ?? 'null')).toEqual({ value: { retained: true } });
+      expect(JSON.parse((await secondClient.get(`${namespace}persistent`)) ?? 'null')).toEqual({
+        value: { retained: true },
+      });
       expect(await expired).toBe(true);
       await expect(secondClient.get(`${namespace}positive`)).resolves.toBeNull();
       await expect(cache.get('positive')).resolves.toBeUndefined();

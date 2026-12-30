@@ -3,11 +3,22 @@ import { FrameworkService } from '@fluojs/di/internal';
 import { getRequestPipelineMetadataBag } from '@fluojs/core/request-pipeline';
 import { type CallHandler, type Interceptor, type InterceptorContext, isCompatibleSseResponse } from '@fluojs/http';
 
-import { cacheRouteMetadataKey, getCacheEvictMetadata, getCacheKeyMetadata, getCacheTtlMetadata } from './decorators.js';
+import {
+  cacheRouteMetadataKey,
+  getCacheEvictMetadata,
+  getCacheKeyMetadata,
+  getCacheTtlMetadata,
+} from './decorators.js';
 import { installDeferredEviction } from './deferred-eviction.js';
 import { CacheService } from './service.js';
 import { CACHE_OPTIONS } from './tokens.js';
-import type { CacheEvictDecoratorValue, CacheKeyDecoratorValue, CacheKeyStrategy, NormalizedCacheModuleOptions, PrincipalScopeResolver } from './types.js';
+import type {
+  CacheEvictDecoratorValue,
+  CacheKeyDecoratorValue,
+  CacheKeyStrategy,
+  NormalizedCacheModuleOptions,
+  PrincipalScopeResolver,
+} from './types.js';
 
 type MetadataBag = Record<PropertyKey, unknown>;
 
@@ -40,12 +51,12 @@ function normalizeCacheMethod(method: string): string {
 function buildSortedQueryString(query: Record<string, unknown>): string {
   const entries = Object.entries(query)
     .filter(([, value]) => value !== undefined)
-    .sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0)
+    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
     .map(([key, value]) => {
       if (Array.isArray(value)) {
         return [...value]
           .map((v) => String(v))
-          .sort((a, b) => a < b ? -1 : a > b ? 1 : 0)
+          .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))
           .map((v) => `${encodeURIComponent(key)}=${encodeURIComponent(v)}`)
           .join('&');
       }
@@ -182,7 +193,12 @@ export class CacheInterceptor implements Interceptor {
     metadataBag: MetadataBag | undefined,
   ): Promise<unknown> {
     const keyMetadata = metadataBag ? getCacheKeyMetadata(metadataBag) : undefined;
-    const key = await resolveCacheKeyValue(keyMetadata, context, this.options.httpKeyStrategy, this.options.principalScopeResolver);
+    const key = await resolveCacheKeyValue(
+      keyMetadata,
+      context,
+      this.options.httpKeyStrategy,
+      this.options.principalScopeResolver,
+    );
     const ttl = normalizeTtl(metadataBag ? getCacheTtlMetadata(metadataBag) : undefined, this.options.ttl);
     const cacheableRoute = this.shouldCacheRoute(context);
 
@@ -217,9 +233,11 @@ export class CacheInterceptor implements Interceptor {
     const runEviction = async () => {
       const keys = await this.resolveEvictKeys(evictMetadata, context, value);
 
-      await Promise.all(Array.from(new Set(keys)).map(async (key) => {
-        await this.safeDel(key);
-      }));
+      await Promise.all(
+        Array.from(new Set(keys)).map(async (key) => {
+          await this.safeDel(key);
+        }),
+      );
     };
 
     if (context.requestContext.response.committed) {
@@ -232,11 +250,7 @@ export class CacheInterceptor implements Interceptor {
       return;
     }
 
-    installDeferredEviction(
-      context.requestContext.response,
-      context.requestContext.request,
-      runEviction,
-    );
+    installDeferredEviction(context.requestContext.response, context.requestContext.request, runEviction);
   }
 
   private async resolveEvictKeys(
@@ -290,14 +304,12 @@ export class CacheInterceptor implements Interceptor {
   private async safeSet(key: string, value: unknown, ttl: number): Promise<void> {
     try {
       await this.cache.set(key, value, ttl);
-    } catch {
-    }
+    } catch {}
   }
 
   private async safeDel(key: string): Promise<void> {
     try {
       await this.cache.del(key);
-    } catch {
-    }
+    } catch {}
   }
 }

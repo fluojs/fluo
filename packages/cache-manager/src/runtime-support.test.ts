@@ -16,7 +16,9 @@ describe('@fluojs/cache-manager runtime support metadata', () => {
       readFileSync(new URL('../package.json', import.meta.url), 'utf8'),
     );
 
-    for (const dependency of Object.keys(cacheManagerManifest.dependencies).filter((name) => name.startsWith('@fluojs/'))) {
+    for (const dependency of Object.keys(cacheManagerManifest.dependencies).filter((name) =>
+      name.startsWith('@fluojs/'),
+    )) {
       const manifest = readFileSync(new URL(`../../${dependency.slice(8)}/package.json`, import.meta.url), 'utf8');
 
       expect(JSON.parse(manifest).engines?.node, dependency).toBeUndefined();

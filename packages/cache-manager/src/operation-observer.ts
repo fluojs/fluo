@@ -50,10 +50,7 @@ export class CacheOperationObserver {
     }
   }
 
-  async observeWrite<T>(
-    operation: 'set' | 'del' | 'reset' | 'close',
-    run: () => Promise<T>,
-  ): Promise<T> {
+  async observeWrite<T>(operation: 'set' | 'del' | 'reset' | 'close', run: () => Promise<T>): Promise<T> {
     if (!this.observer) {
       return run();
     }

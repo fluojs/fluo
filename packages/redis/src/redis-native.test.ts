@@ -11,15 +11,20 @@ import { REDIS_CLIENT, RedisModule } from './index.js';
 
 let fixture: Awaited<ReturnType<typeof startRedisFixture>>;
 
-beforeAll(async () => {
-  fixture = await startRedisFixture({
-    containerName: `fluo-redis-lifecycle-${randomUUID()}`,
-    execFile: promisify(execFile),
-    spawn,
-  });
-}, REDIS_NATIVE_FIXTURE_BUDGET_MS * 2 + 5_000);
+beforeAll(
+  async () => {
+    fixture = await startRedisFixture({
+      containerName: `fluo-redis-lifecycle-${randomUUID()}`,
+      execFile: promisify(execFile),
+      spawn,
+    });
+  },
+  REDIS_NATIVE_FIXTURE_BUDGET_MS * 2 + 5_000,
+);
 
-afterAll(async () => { await fixture?.cleanup(); }, REDIS_NATIVE_FIXTURE_BUDGET_MS + 5_000);
+afterAll(async () => {
+  await fixture?.cleanup();
+}, REDIS_NATIVE_FIXTURE_BUDGET_MS + 5_000);
 
 it('Redis registrations acquire independent server connections and close only their own clients', async () => {
   const apps: ApplicationContext[] = [];
@@ -31,10 +36,14 @@ it('Redis registrations acquire independent server connections and close only th
     for (let index = 0; index < 2; index += 1) {
       class App {}
       defineModule(App, {
-        imports: [RedisModule.forRoot({
-          host: '127.0.0.1', port: fixture.port, commandTimeout: 5_000,
-          lifecycle: { connectTimeoutMs: 5_000, quitTimeoutMs: 5_000 },
-        })],
+        imports: [
+          RedisModule.forRoot({
+            host: '127.0.0.1',
+            port: fixture.port,
+            commandTimeout: 5_000,
+            lifecycle: { connectTimeoutMs: 5_000, quitTimeoutMs: 5_000 },
+          }),
+        ],
       });
       apps.push(await FluoFactory.createApplicationContext(App));
     }
@@ -69,13 +78,15 @@ it('Redis registrations acquire independent server connections and close only th
     try {
       await Promise.all(apps.map((app) => app.close()));
     } finally {
-      await Promise.all(owned.map(async (client) => {
-        if (client.status !== 'end') {
-          const ended = once(client, 'end', { signal: AbortSignal.timeout(5_000) });
-          client.disconnect();
-          await ended;
-        }
-      }));
+      await Promise.all(
+        owned.map(async (client) => {
+          if (client.status !== 'end') {
+            const ended = once(client, 'end', { signal: AbortSignal.timeout(5_000) });
+            client.disconnect();
+            await ended;
+          }
+        }),
+      );
       if (caller && caller.status !== 'end') {
         const ended = once(caller, 'end', { signal: AbortSignal.timeout(5_000) });
         caller.disconnect();

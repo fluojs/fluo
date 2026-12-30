@@ -83,7 +83,10 @@ function createContext(
   };
 }
 
-function createInterceptor(observer?: CacheObserver): { readonly cache: CacheService; readonly interceptor: CacheInterceptor } {
+function createInterceptor(observer?: CacheObserver): {
+  readonly cache: CacheService;
+  readonly interceptor: CacheInterceptor;
+} {
   const options = { ...cacheOptions, observer };
   const cache = new CacheService(new MemoryStore(), options);
 
@@ -161,7 +164,9 @@ describe('@fluojs/cache-manager request-pipeline metadata seam', () => {
     class ProductController extends BaseProductController {}
 
     let markEviction!: () => void;
-    const eviction = new Promise<void>((resolve) => { markEviction = resolve; });
+    const eviction = new Promise<void>((resolve) => {
+      markEviction = resolve;
+    });
     const { cache, interceptor } = createInterceptor({
       onCacheOperation(event) {
         if (event.operation === 'del' && event.outcome === 'success') {
@@ -185,9 +190,12 @@ describe('@fluojs/cache-manager request-pipeline metadata seam', () => {
       await expect(cache.get('/products')).resolves.toEqual({ version: 'previous' });
       // This is the controlled FrameworkResponse seam, not a native adapter writer.
       await requestContext.response.send(value);
-      await Promise.race([eviction, new Promise<never>((_resolve, reject) => {
-        timeout = setTimeout(() => reject(new Error('Timed out waiting for inherited eviction.')), 1_000);
-      })]);
+      await Promise.race([
+        eviction,
+        new Promise<never>((_resolve, reject) => {
+          timeout = setTimeout(() => reject(new Error('Timed out waiting for inherited eviction.')), 1_000);
+        }),
+      ]);
     } finally {
       abort.abort();
       clearTimeout(timeout);

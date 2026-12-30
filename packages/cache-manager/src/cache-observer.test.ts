@@ -93,26 +93,33 @@ class FailingStore implements CacheStore {
 }
 
 describe('CacheService cache observation', () => {
-  it.each(['throw', 'reject', 'pending'] as const)('remember bypass is unaffected by an observer that stays %s', async (kind) => {
-    const observerFailure = new Error('observer failure');
-    const store = new FailingStore();
-    const onCacheOperation = vi.fn(() => {
-      if (kind === 'throw') throw observerFailure;
-      if (kind === 'reject') return Promise.reject(observerFailure);
-      return new Promise<void>(() => undefined);
-    });
-    const cache = new CacheService(store, {
-      ...baseOptions, rememberCacheErrors: 'bypass', observer: { onCacheOperation },
-    });
-    const loader = vi.fn(async () => 'loaded');
+  it.each(['throw', 'reject', 'pending'] as const)(
+    'remember bypass is unaffected by an observer that stays %s',
+    async (kind) => {
+      const observerFailure = new Error('observer failure');
+      const store = new FailingStore();
+      const onCacheOperation = vi.fn(() => {
+        if (kind === 'throw') throw observerFailure;
+        if (kind === 'reject') return Promise.reject(observerFailure);
+        return new Promise<void>(() => undefined);
+      });
+      const cache = new CacheService(store, {
+        ...baseOptions,
+        rememberCacheErrors: 'bypass',
+        observer: { onCacheOperation },
+      });
+      const loader = vi.fn(async () => 'loaded');
 
-    await expect(cache.remember('private:key', loader)).resolves.toBe('loaded');
+      await expect(cache.remember('private:key', loader)).resolves.toBe('loaded');
 
-    expect(loader).toHaveBeenCalledTimes(1);
-    expect(onCacheOperation).toHaveBeenCalledExactlyOnceWith({
-      operation: 'remember', outcome: 'error', durationMs: expect.any(Number),
-    });
-  });
+      expect(loader).toHaveBeenCalledTimes(1);
+      expect(onCacheOperation).toHaveBeenCalledExactlyOnceWith({
+        operation: 'remember',
+        outcome: 'error',
+        durationMs: expect.any(Number),
+      });
+    },
+  );
 
   it('remember bypass observes the full scheduler wait and loader duration exactly once', async () => {
     const resetStarted = createDeferredSignal();
@@ -122,10 +129,17 @@ describe('CacheService cache observation', () => {
     const clock = new ManualClock();
     const { observations, observer } = createRecordingObserver();
     const store: CacheStore = {
-      async get() { throw new Error('read failure'); },
-      async set() { throw new Error('write failure'); },
+      async get() {
+        throw new Error('read failure');
+      },
+      async set() {
+        throw new Error('write failure');
+      },
       async del() {},
-      async reset() { resetStarted.resolve(); await resetRelease.promise; },
+      async reset() {
+        resetStarted.resolve();
+        await resetRelease.promise;
+      },
     };
     const cache = new CacheService(store, { ...baseOptions, rememberCacheErrors: 'bypass', observer }, clock);
     const reset = cache.reset();
@@ -200,10 +214,7 @@ describe('CacheService cache observation', () => {
     const loader = vi.fn(async () => 'loaded');
 
     // When: both calls overlap through the serialized store-read boundary.
-    await Promise.all([
-      cache.remember('shared', loader),
-      cache.remember('shared', loader),
-    ]);
+    await Promise.all([cache.remember('shared', loader), cache.remember('shared', loader)]);
 
     // Then: both caller-level operations are misses and the loader ran once.
     expect(loader).toHaveBeenCalledTimes(1);
@@ -274,9 +285,7 @@ describe('CacheService cache observation', () => {
     await expect(cache.get('user:1')).rejects.toThrow('store get failed');
 
     // Then: the failure is observed as an error outcome.
-    expect(observations).toEqual([
-      expect.objectContaining({ operation: 'get', outcome: 'error' }),
-    ]);
+    expect(observations).toEqual([expect.objectContaining({ operation: 'get', outcome: 'error' })]);
   });
 
   it('keeps cache results unchanged when the observer throws', async () => {
@@ -333,8 +342,6 @@ describe('CacheService cache observation', () => {
 
     // Then: teardown and its observation occur once.
     expect(store.close).toHaveBeenCalledTimes(1);
-    expect(observations.map(({ operation, outcome }) => [operation, outcome])).toEqual([
-      ['close', 'success'],
-    ]);
+    expect(observations.map(({ operation, outcome }) => [operation, outcome])).toEqual([['close', 'success']]);
   });
 });

@@ -14,7 +14,12 @@ import {
   untrackActiveRequestTransaction,
 } from '@fluojs/persistence';
 import { AfterCommitCapabilityError, AfterCommitCleanupError, AfterCommitError } from './after-commit.js';
-import { evaluateResult, ResultBoundary, type RollbackOwner, TransactionRollbackCapabilityError } from './result-rollback.js';
+import {
+  evaluateResult,
+  ResultBoundary,
+  type RollbackOwner,
+  TransactionRollbackCapabilityError,
+} from './result-rollback.js';
 import { createMongoosePlatformStatusSnapshot } from './status.js';
 import { MONGOOSE_CONNECTION, MONGOOSE_DISPOSE, MONGOOSE_OPTIONS } from './tokens.js';
 import type {
@@ -26,7 +31,8 @@ import type {
   TransactionBoundaryOptions,
 } from './types.js';
 
-const TRANSACTIONS_NOT_SUPPORTED_ERROR = 'Transaction not supported: Mongoose connection does not implement startSession.';
+const TRANSACTIONS_NOT_SUPPORTED_ERROR =
+  'Transaction not supported: Mongoose connection does not implement startSession.';
 const TRANSACTION_UNAVAILABLE_ERROR = 'Mongoose transactions are unavailable during application shutdown.';
 
 type ActiveSessionScope = {
@@ -111,7 +117,7 @@ function resolveOptionsIndex(operation: PropertyKey, operationArgs: unknown[]): 
 }
 
 function resolveSessionOptions(opts: unknown, ambient: MongooseSessionLike): Record<string, unknown> {
-  const options = opts && typeof opts === 'object' ? opts as Record<string, unknown> : {};
+  const options = opts && typeof opts === 'object' ? (opts as Record<string, unknown>) : {};
 
   if (options.session === null) {
     throw new Error('Explicit session: null conflicts with ambient transaction session');
@@ -124,7 +130,10 @@ function resolveSessionOptions(opts: unknown, ambient: MongooseSessionLike): Rec
   return { ...options, session: ambient };
 }
 
-function createAmbientSessionModelFacade<TModel extends MongooseModelFacade>(model: TModel, getCurrentSession: () => MongooseSessionLike | undefined): TModel {
+function createAmbientSessionModelFacade<TModel extends MongooseModelFacade>(
+  model: TModel,
+  getCurrentSession: () => MongooseSessionLike | undefined,
+): TModel {
   return new Proxy(model, {
     get(target, prop, receiver) {
       const value = Reflect.get(target, prop, receiver);
@@ -183,8 +192,12 @@ function resolveModelFactory(connection: MongooseConnectionLike): MongooseConnec
 }
 
 function hasSessionTransactionMethods(session: MongooseSessionLike): boolean {
-  return isObjectLike(session) && ['startTransaction', 'commitTransaction', 'abortTransaction', 'endSession']
-    .every((method) => typeof Reflect.get(session, method) === 'function');
+  return (
+    isObjectLike(session) &&
+    ['startTransaction', 'commitTransaction', 'abortTransaction', 'endSession'].every(
+      (method) => typeof Reflect.get(session, method) === 'function',
+    )
+  );
 }
 
 function assertRollbackSessionCapability(session: MongooseSessionLike): void {
@@ -219,7 +232,12 @@ function observeDelegatedSessionCleanup(session: MongooseSessionLike): Delegated
     return returned;
   };
 
-  Object.defineProperty(target, 'endSession', { value: observed, writable: true, enumerable: false, configurable: true });
+  Object.defineProperty(target, 'endSession', {
+    value: observed,
+    writable: true,
+    enumerable: false,
+    configurable: true,
+  });
 
   return {
     settled: () => cleanup ?? Promise.resolve(),
@@ -248,7 +266,9 @@ async function executeSessionTransaction<T>(
       await session.abortTransaction();
     } catch (abortError) {
       if (owner.resultRollbackEnabled) {
-        throw new AggregateError([error, abortError], 'Mongoose transaction failed and native rollback failed.', { cause: error });
+        throw new AggregateError([error, abortError], 'Mongoose transaction failed and native rollback failed.', {
+          cause: error,
+        });
       }
     }
 
@@ -547,12 +567,16 @@ export class MongooseConnection<TConnection extends MongooseConnectionLike = Mon
 
         let delegatedCallbackStarted = false;
         let resultRollbackEnabled = boundary?.shouldRollback !== undefined;
-        const delegatedTransaction = this.runConnectionTransaction(() => {
-          delegatedCallbackStarted = true;
-          return raceWithAbortAndDrainCallback(fn, abortContext.signal).finally(() => {
-            resultRollbackEnabled ||= this.sessions.getStore()?.owner.resultRollbackEnabled === true;
-          });
-        }, confirmCommit, boundary);
+        const delegatedTransaction = this.runConnectionTransaction(
+          () => {
+            delegatedCallbackStarted = true;
+            return raceWithAbortAndDrainCallback(fn, abortContext.signal).finally(() => {
+              resultRollbackEnabled ||= this.sessions.getStore()?.owner.resultRollbackEnabled === true;
+            });
+          },
+          confirmCommit,
+          boundary,
+        );
 
         try {
           return await raceWithAbortAndDrainCallback(
@@ -578,8 +602,9 @@ export class MongooseConnection<TConnection extends MongooseConnectionLike = Mon
         return await raceWithAbortAndDrainCallback(fn, abortContext.signal);
       }
 
-      return await this.runManualSessionTransaction(resolvedSession, () =>
-        raceWithAbortAndDrainCallback(fn, abortContext.signal),
+      return await this.runManualSessionTransaction(
+        resolvedSession,
+        () => raceWithAbortAndDrainCallback(fn, abortContext.signal),
         undefined,
         confirmCommit,
         boundary,
@@ -599,7 +624,10 @@ export class MongooseConnection<TConnection extends MongooseConnectionLike = Mon
     const scope = this.sessions.getStore();
     if (scope?.owner.open) {
       assertRollbackSessionCapability(scope.session);
-    } else if (typeof this.connection.transaction !== 'function' && typeof this.connection.startSession !== 'function') {
+    } else if (
+      typeof this.connection.transaction !== 'function' &&
+      typeof this.connection.startSession !== 'function'
+    ) {
       throw new TransactionRollbackCapabilityError();
     }
   }
@@ -610,8 +638,11 @@ export class MongooseConnection<TConnection extends MongooseConnectionLike = Mon
     }
 
     const scope = this.sessions.getStore();
-    if (!scope?.owner.open &&
-      typeof this.connection.transaction !== 'function' && typeof this.connection.startSession !== 'function') {
+    if (
+      !scope?.owner.open &&
+      typeof this.connection.transaction !== 'function' &&
+      typeof this.connection.startSession !== 'function'
+    ) {
       throw new AfterCommitCapabilityError('Mongoose transaction requires active native after-commit support.');
     }
   }
@@ -674,7 +705,9 @@ export class MongooseConnection<TConnection extends MongooseConnectionLike = Mon
           try {
             if (typeof session.endSession === 'function') await session.endSession();
           } catch (cleanupError) {
-            throw new AggregateError([error, cleanupError], 'Mongoose transaction failed and session cleanup failed.', { cause: error });
+            throw new AggregateError([error, cleanupError], 'Mongoose transaction failed and session cleanup failed.', {
+              cause: error,
+            });
           }
         } else {
           await session.endSession();
@@ -689,10 +722,12 @@ export class MongooseConnection<TConnection extends MongooseConnectionLike = Mon
 
       activeSession.confirmCommit();
       confirmCommit?.();
-      const cleanupFailure = await Promise.resolve().then(() => session.endSession()).then(
-        () => undefined,
-        (reason: unknown) => ({ reason }),
-      );
+      const cleanupFailure = await Promise.resolve()
+        .then(() => session.endSession())
+        .then(
+          () => undefined,
+          (reason: unknown) => ({ reason }),
+        );
       await this.drainAfterCommit(owner, cleanupFailure);
       return result;
     } finally {
@@ -703,7 +738,10 @@ export class MongooseConnection<TConnection extends MongooseConnectionLike = Mon
     }
   }
 
-  private async runDirectTransaction<T>(fn: () => Promise<T>, activeCallback: ActiveTransactionCallbackHandle): Promise<T> {
+  private async runDirectTransaction<T>(
+    fn: () => Promise<T>,
+    activeCallback: ActiveTransactionCallbackHandle,
+  ): Promise<T> {
     try {
       return await fn();
     } finally {
@@ -756,27 +794,29 @@ export class MongooseConnection<TConnection extends MongooseConnectionLike = Mon
 
       let result: T;
       try {
-        result = await observeRollback(this.connectionOptions.rollbackObserver, () => this.connection.transaction!((session) => {
-          if (owner) {
-            owner.callbacks.length = 0;
-          }
-          delegatedCleanup ??= observeDelegatedSessionCleanup(session);
-          const attempt: TransactionOwner = {
-            callbacks: [],
-            pendingRequests: new Set(),
-            afterCommitEnabled: boundary?.requireAfterCommit === true,
-            resultRollbackEnabled: boundary?.shouldRollback !== undefined,
-            open: true,
-          };
-          owner = attempt;
-          attempt.observation = this.connectionOptions.rollbackObserver?.beginAttempt(session, this.connection);
-          const attemptBoundary = new ResultBoundary(attempt, boundary?.shouldRollback);
-          resultBoundary = attemptBoundary;
-          if (attempt.resultRollbackEnabled) assertRollbackSessionCapability(session);
-          return this.sessions.run({ activeSession, session, owner: attempt }, () =>
-            this.runOwnerCallback(attempt, fn, attemptBoundary),
-          );
-        }));
+        result = await observeRollback(this.connectionOptions.rollbackObserver, () =>
+          this.connection.transaction!((session) => {
+            if (owner) {
+              owner.callbacks.length = 0;
+            }
+            delegatedCleanup ??= observeDelegatedSessionCleanup(session);
+            const attempt: TransactionOwner = {
+              callbacks: [],
+              pendingRequests: new Set(),
+              afterCommitEnabled: boundary?.requireAfterCommit === true,
+              resultRollbackEnabled: boundary?.shouldRollback !== undefined,
+              open: true,
+            };
+            owner = attempt;
+            attempt.observation = this.connectionOptions.rollbackObserver?.beginAttempt(session, this.connection);
+            const attemptBoundary = new ResultBoundary(attempt, boundary?.shouldRollback);
+            resultBoundary = attemptBoundary;
+            if (attempt.resultRollbackEnabled) assertRollbackSessionCapability(session);
+            return this.sessions.run({ activeSession, session, owner: attempt }, () =>
+              this.runOwnerCallback(attempt, fn, attemptBoundary),
+            );
+          }),
+        );
       } catch (error) {
         await delegatedCleanup?.settled();
         if (resultBoundary) return await resultBoundary.recover(error);

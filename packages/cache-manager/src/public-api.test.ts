@@ -30,19 +30,10 @@ import type {
 import * as cacheManagerPublicApi from './index.js';
 import { CacheModule } from './index.js';
 
-type ReadCacheObservation = Extract<
-  CacheObservation,
-  { readonly operation: 'get' | 'remember' }
->;
-type WriteCacheObservation = Extract<
-  CacheObservation,
-  { readonly operation: 'set' | 'del' | 'reset' | 'close' }
->;
+type ReadCacheObservation = Extract<CacheObservation, { readonly operation: 'get' | 'remember' }>;
+type WriteCacheObservation = Extract<CacheObservation, { readonly operation: 'set' | 'del' | 'reset' | 'close' }>;
 
-type RootCacheKeyStrategy =
-  | 'route'
-  | 'route+query'
-  | ((context: Parameters<CacheKeyFactory>[0]) => string);
+type RootCacheKeyStrategy = 'route' | 'route+query' | ((context: Parameters<CacheKeyFactory>[0]) => string);
 
 class CacheSettingsService {
   readonly ttlSeconds = 60;
@@ -100,9 +91,7 @@ describe('@fluojs/cache-manager public API surface', () => {
     expectTypeOf<CacheEvictFactory>().toBeFunction();
     expectTypeOf<PrincipalScopeResolver>().toBeFunction();
     expectTypeOf<CacheKeyDecoratorValue>().toEqualTypeOf<string | CacheKeyFactory>();
-    expectTypeOf<CacheEvictDecoratorValue>().toEqualTypeOf<
-      string | readonly string[] | CacheEvictFactory
-    >();
+    expectTypeOf<CacheEvictDecoratorValue>().toEqualTypeOf<string | readonly string[] | CacheEvictFactory>();
     expectTypeOf<CacheKeyStrategy>().toEqualTypeOf<RootCacheKeyStrategy>();
     expectTypeOf<CacheManagerPlatformStatusSnapshot>().toHaveProperty('readiness');
     expectTypeOf<CacheManagerStatusAdapterInput>().toHaveProperty('storeKind');

@@ -165,9 +165,11 @@ describe('CacheInterceptor decorator inheritance', () => {
       const responses = [];
       for (let round = 0; round < 2; round++) {
         for (const [index, { token }] of controllers.entries()) {
-          responses.push(await interceptor.intercept(createContext(token, 'list', 'GET'), {
-            handle: async () => handlers[index](),
-          }));
+          responses.push(
+            await interceptor.intercept(createContext(token, 'list', 'GET'), {
+              handle: async () => handlers[index](),
+            }),
+          );
         }
       }
 

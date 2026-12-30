@@ -59,7 +59,7 @@ function normalizeRedisModuleOptions(options: RedisModuleOptions): NormalizedRed
       ...clientOptions,
       ...(sentinelName === undefined ? {} : { name: sentinelName }),
     },
-    global: normalizedName === undefined ? global ?? true : false,
+    global: normalizedName === undefined ? (global ?? true) : false,
     lifecycleOptions,
     name: normalizedName,
   };
@@ -100,7 +100,12 @@ function assertUniqueRedisRegistrationIdentities(identities: readonly RedisRegis
   }
 }
 
-function createRedisProviders({ clientFactory, clientOptions, lifecycleOptions, name }: NormalizedRedisModuleOptions): Provider[] {
+function createRedisProviders({
+  clientFactory,
+  clientOptions,
+  lifecycleOptions,
+  name,
+}: NormalizedRedisModuleOptions): Provider[] {
   const clientToken = getRedisClientToken(name);
   const registrationIdentity: RedisRegistrationIdentity = {
     clientToken,

@@ -53,11 +53,7 @@ function readUnitSample(random: (() => number) | undefined): number {
   return sample;
 }
 
-function resolveJitterOffsetSeconds(
-  mode: CacheTtlJitterMode,
-  magnitudeSeconds: number,
-  sample: number,
-): number {
+function resolveJitterOffsetSeconds(mode: CacheTtlJitterMode, magnitudeSeconds: number, sample: number): number {
   switch (mode) {
     case 'symmetric':
       return magnitudeSeconds * (sample * 2 - 1);
@@ -76,10 +72,7 @@ function resolveJitterOffsetSeconds(
  * @returns The TTL handed to the cache store, preserving `0` as a no-expiry write and returning a positive finite value within the selected directional bounds.
  * @throws Error When the configured randomness source returns a value outside the finite `[0, 1]` range.
  */
-export function applyCacheTtlJitter(
-  ttlSeconds: number,
-  jitter: NormalizedCacheTtlJitterOptions | undefined,
-): number {
+export function applyCacheTtlJitter(ttlSeconds: number, jitter: NormalizedCacheTtlJitterOptions | undefined): number {
   if (!jitter || ttlSeconds <= 0) {
     return ttlSeconds;
   }

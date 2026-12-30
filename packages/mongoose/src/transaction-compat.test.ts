@@ -38,11 +38,7 @@ describe('Transaction decorator method semantics', () => {
     const svc = new UserService();
 
     await expect(svc.getValue()).resolves.toBe(42);
-    expect(events).toEqual([
-      'this.conn:transaction:start',
-      'service:getValue',
-      'this.conn:transaction:end',
-    ]);
+    expect(events).toEqual(['this.conn:transaction:start', 'service:getValue', 'this.conn:transaction:end']);
   });
 
   it('uses the decorated instance itself when it is transaction-capable and this.conn is absent', async () => {
@@ -68,11 +64,7 @@ describe('Transaction decorator method semantics', () => {
     const svc = new TransactionalService();
 
     await expect(svc.getValue()).resolves.toBe('self');
-    expect(events).toEqual([
-      'self:transaction:start',
-      'service:getValue',
-      'self:transaction:end',
-    ]);
+    expect(events).toEqual(['self:transaction:start', 'service:getValue', 'self:transaction:end']);
   });
 
   it('uses one unique nested this.*.conn collaborator when this.conn and self resolver are absent', async () => {
@@ -101,11 +93,7 @@ describe('Transaction decorator method semantics', () => {
     const svc = new UserService();
 
     await expect(svc.create()).resolves.toBe('created');
-    expect(events).toEqual([
-      'repository.conn:transaction:start',
-      'service:create',
-      'repository.conn:transaction:end',
-    ]);
+    expect(events).toEqual(['repository.conn:transaction:start', 'service:create', 'repository.conn:transaction:end']);
   });
 
   it('rejects ambiguous nested this.*.conn default resolver candidates', async () => {

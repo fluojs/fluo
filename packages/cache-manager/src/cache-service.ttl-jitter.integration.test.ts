@@ -46,11 +46,7 @@ class RecordingStore implements CacheStore {
   async reset(): Promise<void> {}
 }
 
-function createCacheService(
-  store: CacheStore,
-  ttlJitter: NormalizedCacheTtlJitterOptions,
-  ttl = 600,
-): CacheService {
+function createCacheService(store: CacheStore, ttlJitter: NormalizedCacheTtlJitterOptions, ttl = 600): CacheService {
   return new CacheService(store, { ...baseOptions, ttl, ttlJitter });
 }
 
@@ -192,7 +188,11 @@ describe('CacheService — TTL jitter store parity', () => {
     const memoryStore = new MemoryStore();
     const memoryCache = createCacheService(memoryStore, jitter, Number.MAX_VALUE);
     const redisClient = new MemoryRedisClient();
-    const redisCache = createCacheService(new RedisStore(redisClient, { keyPrefix: 'test:' }), jitter, Number.MAX_VALUE);
+    const redisCache = createCacheService(
+      new RedisStore(redisClient, { keyPrefix: 'test:' }),
+      jitter,
+      Number.MAX_VALUE,
+    );
 
     await memoryCache.set('maximum', value);
     await redisCache.set('maximum', value);
@@ -211,7 +211,12 @@ describe('CacheService — TTL jitter store parity', () => {
     const memoryEntry: unknown = memoryEntries.get('maximum');
     const storedEntry: unknown = JSON.parse(redisClient.storage.get('test:maximum') ?? '{}');
 
-    if (typeof memoryEntry !== 'object' || memoryEntry === null || typeof storedEntry !== 'object' || storedEntry === null) {
+    if (
+      typeof memoryEntry !== 'object' ||
+      memoryEntry === null ||
+      typeof storedEntry !== 'object' ||
+      storedEntry === null
+    ) {
       throw new Error('Built-in cache stores did not retain maximum TTL entries.');
     }
 

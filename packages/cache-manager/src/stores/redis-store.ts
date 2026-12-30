@@ -43,7 +43,10 @@ function parseEntry(raw: string): RedisCacheEntry | undefined {
       return undefined;
     }
 
-    if (decoded.expiresAt !== undefined && (typeof decoded.expiresAt !== 'number' || !Number.isFinite(decoded.expiresAt))) {
+    if (
+      decoded.expiresAt !== undefined &&
+      (typeof decoded.expiresAt !== 'number' || !Number.isFinite(decoded.expiresAt))
+    ) {
       return undefined;
     }
 
@@ -103,7 +106,8 @@ export class RedisStore implements CacheStore {
         scope: 'distributed',
         update: <T>(key: string, reducer: CacheUpdateReducer<T>, updateOptions: CacheStoreUpdateOptions = {}) =>
           this.updates.run(key, updateOptions, (signal, maxAttempts) =>
-            this.updateWatched(key, reducer, updateOptions, signal, maxAttempts)),
+            this.updateWatched(key, reducer, updateOptions, signal, maxAttempts),
+          ),
       };
     }
   }
@@ -143,8 +147,10 @@ export class RedisStore implements CacheStore {
         checkUpdateSignal(signal);
         await client.watch(redisKey, epochKey, invalidationKey);
         const [epoch, invalidation] = await Promise.all([client.get(epochKey), client.get(invalidationKey)]);
-        if ((initialEpoch !== undefined && epoch !== initialEpoch) ||
-            (initialInvalidation !== undefined && invalidation !== initialInvalidation)) {
+        if (
+          (initialEpoch !== undefined && epoch !== initialEpoch) ||
+          (initialInvalidation !== undefined && invalidation !== initialInvalidation)
+        ) {
           throw new CacheUpdateError('invalidated');
         }
         initialEpoch = epoch;
@@ -167,7 +173,10 @@ export class RedisStore implements CacheStore {
             break;
           case 'set': {
             const expiresAt = resolveUpdateExpiry(
-              decision.ttlSeconds, entry?.expiresAt, entry !== undefined, options.defaultTtlSeconds ?? 0,
+              decision.ttlSeconds,
+              entry?.expiresAt,
+              entry !== undefined,
+              options.defaultTtlSeconds ?? 0,
             );
             const serialized = JSON.stringify({ value: decision.value, expiresAt });
             const replacement = parseEntry(serialized);
@@ -187,11 +196,17 @@ export class RedisStore implements CacheStore {
         checkUpdateSignal(signal);
         // Deletion (including missing-key invalidation), expiry, and reset are not retried.
         const [nextEpoch, nextInvalidation, nextRaw] = await Promise.all([
-          client.get(epochKey), client.get(invalidationKey), client.get(redisKey),
+          client.get(epochKey),
+          client.get(invalidationKey),
+          client.get(redisKey),
         ]);
         const nextEntry = nextRaw === null ? undefined : parseEntry(nextRaw);
-        if (nextEpoch !== initialEpoch || nextInvalidation !== initialInvalidation || !nextEntry ||
-            (nextEntry.expiresAt !== undefined && nextEntry.expiresAt <= Date.now())) {
+        if (
+          nextEpoch !== initialEpoch ||
+          nextInvalidation !== initialInvalidation ||
+          !nextEntry ||
+          (nextEntry.expiresAt !== undefined && nextEntry.expiresAt <= Date.now())
+        ) {
           throw new CacheUpdateError('invalidated');
         }
       }

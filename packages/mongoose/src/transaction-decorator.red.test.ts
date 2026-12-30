@@ -44,14 +44,8 @@ function createFakeConnection(
     create(...args: unknown[]): Promise<unknown[]>;
     find(filter?: unknown, projection?: unknown, opts?: TestMongooseOperationOptions): Promise<unknown[]>;
     findOne(filter?: unknown, projection?: unknown, opts?: TestMongooseOperationOptions): Promise<unknown>;
-    aggregate(
-      pipeline?: unknown[],
-      opts?: TestMongooseOperationOptions,
-    ): Promise<unknown[]>;
-    bulkWrite(
-      ops: unknown[],
-      opts?: TestMongooseOperationOptions,
-    ): Promise<{ ok: boolean }>;
+    aggregate(pipeline?: unknown[], opts?: TestMongooseOperationOptions): Promise<unknown[]>;
+    bulkWrite(ops: unknown[], opts?: TestMongooseOperationOptions): Promise<{ ok: boolean }>;
   };
 } {
   return {
@@ -64,9 +58,10 @@ function createFakeConnection(
         async create(...args: unknown[]) {
           const hasArrayOptions = args.length === 2 && Array.isArray(args[0]);
           const maybeOptions = hasArrayOptions ? args[1] : undefined;
-          const opts = maybeOptions && typeof maybeOptions === 'object'
-            ? (maybeOptions as TestMongooseOperationOptions)
-            : undefined;
+          const opts =
+            maybeOptions && typeof maybeOptions === 'object'
+              ? (maybeOptions as TestMongooseOperationOptions)
+              : undefined;
           const createdDocs: unknown[] = hasArrayOptions && Array.isArray(args[0]) ? args[0] : args;
 
           events.push(`model:${name}:create:session=${opts?.session != null ? 'set' : 'unset'}`);
@@ -96,18 +91,14 @@ function createFakeConnection(
               _pipeline === undefined ? 'undefined' : Array.isArray(_pipeline) ? 'array' : 'invalid'
             }`,
           );
-          events.push(
-            `model:${name}:aggregate:session=${opts?.session != null ? 'set' : 'unset'}`,
-          );
+          events.push(`model:${name}:aggregate:session=${opts?.session != null ? 'set' : 'unset'}`);
           if (opts && 'allowDiskUse' in opts) {
             events.push(`model:${name}:aggregate:allowDiskUse=${String(opts.allowDiskUse)}`);
           }
           return [];
         },
         async bulkWrite(_ops: unknown[], opts?: TestMongooseOperationOptions) {
-          events.push(
-            `model:${name}:bulkWrite:session=${opts?.session != null ? 'set' : 'unset'}`,
-          );
+          events.push(`model:${name}:bulkWrite:session=${opts?.session != null ? 'set' : 'unset'}`);
           if (opts && 'ordered' in opts) {
             events.push(`model:${name}:bulkWrite:ordered=${String(opts.ordered)}`);
           }
@@ -465,10 +456,7 @@ describe('@fluojs/mongoose Transaction decorator contract (RED - pending Task 9 
       const service = await app.container.resolve(UserService);
 
       try {
-        await expect(service.createMany()).resolves.toEqual([
-          { name: 'Ada' },
-          { name: 'Grace', session: null },
-        ]);
+        await expect(service.createMany()).resolves.toEqual([{ name: 'Ada' }, { name: 'Grace', session: null }]);
         expect(events).toContain('model:User:create:session=unset');
         expect(events).toContain('model:User:create:docs=2');
       } finally {
@@ -1107,9 +1095,7 @@ describe('@fluojs/mongoose Transaction decorator contract (RED - pending Task 9 
       );
 
       expect(saved).toBe(document);
-      expect(savedOptions).toEqual([
-        { session, timestamps: false, validateBeforeSave: false },
-      ]);
+      expect(savedOptions).toEqual([{ session, timestamps: false, validateBeforeSave: false }]);
     });
 
     it('saveDocument() waits for a distinct native save result and returns the input document', async () => {
@@ -1134,10 +1120,7 @@ describe('@fluojs/mongoose Transaction decorator contract (RED - pending Task 9 
       const saved = await conn.transaction(async () => {
         const pending = conn.saveDocument(document, { timestamps: false, validateBeforeSave: false });
         try {
-          const state = await Promise.race([
-            pending.then(() => 'saved'),
-            Promise.resolve().then(() => 'pending'),
-          ]);
+          const state = await Promise.race([pending.then(() => 'saved'), Promise.resolve().then(() => 'pending')]);
           expect(state).toBe('pending');
         } finally {
           finishSave(nativeResult);
@@ -1150,7 +1133,9 @@ describe('@fluojs/mongoose Transaction decorator contract (RED - pending Task 9 
       expect(saves[0]?.receiver).toBe(document);
       expect(saves[0]?.options?.session).toBe(session);
       expect(saves[0]?.options).toEqual({
-        session, timestamps: false, validateBeforeSave: false,
+        session,
+        timestamps: false,
+        validateBeforeSave: false,
       });
     });
 
@@ -1185,25 +1170,30 @@ describe('@fluojs/mongoose Transaction decorator contract (RED - pending Task 9 
       await expect(conn.transaction(() => conn.saveDocument(document))).rejects.toBe(validationError);
     });
 
-    it.each(['null', 'different'] as const)('saveDocument() rejects a %s explicit session that conflicts with the ambient transaction', async (kind) => {
-      const events: string[] = [];
-      const session = createFakeSession(events);
-      const differentSession = { ...createFakeSession(events), id: 'session-2' };
-      const conn = new MongooseConnection(createFakeConnection(events, session));
-      const document = {
-        async save(_options?: TestMongooseDocumentSaveOptions) {
-          events.push('document:save');
-          return document;
-        },
-      };
+    it.each(['null', 'different'] as const)(
+      'saveDocument() rejects a %s explicit session that conflicts with the ambient transaction',
+      async (kind) => {
+        const events: string[] = [];
+        const session = createFakeSession(events);
+        const differentSession = { ...createFakeSession(events), id: 'session-2' };
+        const conn = new MongooseConnection(createFakeConnection(events, session));
+        const document = {
+          async save(_options?: TestMongooseDocumentSaveOptions) {
+            events.push('document:save');
+            return document;
+          },
+        };
 
-      await expect(
-        conn.transaction(() => conn.saveDocument(document, { session: kind === 'null' ? null : differentSession })),
-      ).rejects.toThrow(kind === 'null'
-        ? 'Explicit session: null conflicts with ambient transaction session'
-        : 'Explicit session conflicts with ambient transaction session');
-      expect(events).not.toContain('document:save');
-    });
+        await expect(
+          conn.transaction(() => conn.saveDocument(document, { session: kind === 'null' ? null : differentSession })),
+        ).rejects.toThrow(
+          kind === 'null'
+            ? 'Explicit session: null conflicts with ambient transaction session'
+            : 'Explicit session conflicts with ambient transaction session',
+        );
+        expect(events).not.toContain('document:save');
+      },
+    );
   });
 
   describe('session conflict guardrails', () => {
@@ -1644,7 +1634,9 @@ describe('@fluojs/mongoose Transaction decorator contract (RED - pending Task 9 
       const service = await app.container.resolve(UserService);
 
       try {
-        await expect(service.create('Ada')).rejects.toThrow('Explicit session conflicts with ambient transaction session');
+        await expect(service.create('Ada')).rejects.toThrow(
+          'Explicit session conflicts with ambient transaction session',
+        );
       } finally {
         await app.close();
       }
@@ -1756,7 +1748,7 @@ describe('@fluojs/mongoose Transaction decorator contract (RED - pending Task 9 
 
 describe('@fluojs/mongoose Transaction decorator — named/accessor contract', () => {
   it('uses explicit accessor to select a specific MongooseConnection', async () => {
-      const mongoosePackage = await import('./index.js');
+    const mongoosePackage = await import('./index.js');
     const ExportedTransaction = (mongoosePackage as { Transaction?: unknown }).Transaction;
 
     expect(ExportedTransaction).toBeTypeOf('function');
@@ -1814,7 +1806,7 @@ describe('@fluojs/mongoose Transaction decorator — named/accessor contract', (
   });
 
   it('does not confuse two connections when only one accessor is decorated', async () => {
-      const mongoosePackage = await import('./index.js');
+    const mongoosePackage = await import('./index.js');
     const ExportedTransaction = (mongoosePackage as { Transaction?: unknown }).Transaction;
 
     expect(ExportedTransaction).toBeTypeOf('function');

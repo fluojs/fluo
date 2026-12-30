@@ -12,8 +12,9 @@ const require = createRequire(import.meta.url);
 
 function manualSessionExample(file: string): string {
   const markdown = readFileSync(resolve(packageRoot, file), 'utf8');
-  const examples = [...markdown.matchAll(/```ts\n([\s\S]*?)```/gu)]
-    .flatMap((match) => match[1]?.includes('export class AdvancedRepository') ? [match[1]] : []);
+  const examples = [...markdown.matchAll(/```ts\n([\s\S]*?)```/gu)].flatMap((match) =>
+    match[1]?.includes('export class AdvancedRepository') ? [match[1]] : [],
+  );
   if (examples.length !== 1 || examples[0] === undefined) {
     throw new TypeError(`Expected one AdvancedRepository example in ${file}.`);
   }
@@ -47,17 +48,20 @@ function diagnostics(source: string): string {
 }
 
 function executableExample(source: string) {
-  const compiled = ts.transpileModule(`${source}
+  const compiled = ts.transpileModule(
+    `${source}
 export function run(conn: ConstructorParameters<typeof AdvancedRepository>[0]) {
   return new AdvancedRepository(conn).customOperation();
 }
-`, {
-    compilerOptions: {
-      target: ts.ScriptTarget.ES2022,
-      module: ts.ModuleKind.CommonJS,
-      esModuleInterop: true,
+`,
+    {
+      compilerOptions: {
+        target: ts.ScriptTarget.ES2022,
+        module: ts.ModuleKind.CommonJS,
+        esModuleInterop: true,
+      },
     },
-  });
+  );
   const exports = {};
   runInNewContext(compiled.outputText, { exports, require, TypeError });
   const run: unknown = Reflect.get(exports, 'run');
@@ -67,73 +71,81 @@ export function run(conn: ConstructorParameters<typeof AdvancedRepository>[0]) {
   return run;
 }
 
-describe.each(['docs/guides/manual-transactions.md', 'docs/guides/manual-transactions.ko.md'])('%s manual session consumer', (file) => {
-  it('AdvancedRepository: real public Mongoose types compile in strict mode', () => {
-    const source = manualSessionExample(file);
+describe.each(['docs/guides/manual-transactions.md', 'docs/guides/manual-transactions.ko.md'])(
+  '%s manual session consumer',
+  (file) => {
+    it('AdvancedRepository: real public Mongoose types compile in strict mode', () => {
+      const source = manualSessionExample(file);
 
-    const errors = diagnostics(source);
+      const errors = diagnostics(source);
 
-    expect(errors).toBe('');
-  });
+      expect(errors).toBe('');
+    });
 
-  it.each(['native', 'absent'] as const)('customOperation: %s session preserves native query options', async (mode) => {
-    const run = executableExample(manualSessionExample(file));
-    const client = new mongoose.mongo.MongoClient('mongodb://127.0.0.1:27017');
-    const session = client.startSession();
-    const connection = mongoose.createConnection();
-    const User = connection.model('User', new mongoose.Schema({ status: String }));
-    const query = User.find({ status: 'active' });
-    const exec = vi.spyOn(query, 'exec').mockResolvedValue([]);
-    const find = vi.spyOn(User, 'find').mockReturnValue(query);
-    // Supply a real native session without connecting or claiming server commit/rollback evidence.
-    const transaction = vi.spyOn(connection, 'transaction').mockImplementation(async (callback) => callback(session));
-    const conn = new MongooseConnection(connection);
+    it.each(['native', 'absent'] as const)(
+      'customOperation: %s session preserves native query options',
+      async (mode) => {
+        const run = executableExample(manualSessionExample(file));
+        const client = new mongoose.mongo.MongoClient('mongodb://127.0.0.1:27017');
+        const session = client.startSession();
+        const connection = mongoose.createConnection();
+        const User = connection.model('User', new mongoose.Schema({ status: String }));
+        const query = User.find({ status: 'active' });
+        const exec = vi.spyOn(query, 'exec').mockResolvedValue([]);
+        const find = vi.spyOn(User, 'find').mockReturnValue(query);
+        // Supply a real native session without connecting or claiming server commit/rollback evidence.
+        const transaction = vi
+          .spyOn(connection, 'transaction')
+          .mockImplementation(async (callback) => callback(session));
+        const conn = new MongooseConnection(connection);
 
-    try {
-      if (mode === 'native') {
-        await conn.transaction(async () => run(conn));
-      } else {
-        await run(conn);
+        try {
+          if (mode === 'native') {
+            await conn.transaction(async () => run(conn));
+          } else {
+            await run(conn);
+          }
+
+          expect(find).toHaveBeenCalledExactlyOnceWith({ status: 'active' });
+          expect(exec).toHaveBeenCalledOnce();
+          expect(query.getOptions().session).toBe(mode === 'native' ? session : null);
+        } finally {
+          transaction.mockRestore();
+          find.mockRestore();
+          exec.mockRestore();
+          await session.endSession();
+          await client.close();
+          await connection.close();
+        }
+      },
+    );
+
+    it('customOperation: non-native ambient session rejects before executing a query', async () => {
+      const run = executableExample(manualSessionExample(file));
+      const connection = mongoose.createConnection();
+      const User = connection.model('User', new mongoose.Schema({ status: String }));
+      const query = User.find({ status: 'active' });
+      const exec = vi.spyOn(query, 'exec').mockResolvedValue([]);
+      const find = vi.spyOn(User, 'find').mockReturnValue(query);
+      const handle = {
+        model: connection.model.bind(connection),
+        startSession: async () => ({
+          startTransaction() {},
+          async commitTransaction() {},
+          async abortTransaction() {},
+          async endSession() {},
+        }),
+      };
+      const conn = new MongooseConnection(handle);
+
+      try {
+        await expect(conn.transaction(async () => run(conn))).rejects.toThrow(TypeError);
+        expect(find).not.toHaveBeenCalled();
+      } finally {
+        find.mockRestore();
+        exec.mockRestore();
+        await connection.close();
       }
-
-      expect(find).toHaveBeenCalledExactlyOnceWith({ status: 'active' });
-      expect(exec).toHaveBeenCalledOnce();
-      expect(query.getOptions().session).toBe(mode === 'native' ? session : null);
-    } finally {
-      transaction.mockRestore();
-      find.mockRestore();
-      exec.mockRestore();
-      await session.endSession();
-      await client.close();
-      await connection.close();
-    }
-  });
-
-  it('customOperation: non-native ambient session rejects before executing a query', async () => {
-    const run = executableExample(manualSessionExample(file));
-    const connection = mongoose.createConnection();
-    const User = connection.model('User', new mongoose.Schema({ status: String }));
-    const query = User.find({ status: 'active' });
-    const exec = vi.spyOn(query, 'exec').mockResolvedValue([]);
-    const find = vi.spyOn(User, 'find').mockReturnValue(query);
-    const handle = {
-      model: connection.model.bind(connection),
-      startSession: async () => ({
-        startTransaction() {},
-        async commitTransaction() {},
-        async abortTransaction() {},
-        async endSession() {},
-      }),
-    };
-    const conn = new MongooseConnection(handle);
-
-    try {
-      await expect(conn.transaction(async () => run(conn))).rejects.toThrow(TypeError);
-      expect(find).not.toHaveBeenCalled();
-    } finally {
-      find.mockRestore();
-      exec.mockRestore();
-      await connection.close();
-    }
-  });
-});
+    });
+  },
+);

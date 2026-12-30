@@ -62,9 +62,11 @@ function createRealPeerBoundary(
     startTransaction() {
       events.push('start');
     },
-    commitTransaction: options?.commitTransaction ?? (async () => {
-      events.push('commit');
-    }),
+    commitTransaction:
+      options?.commitTransaction ??
+      (async () => {
+        events.push('commit');
+      }),
     async abortTransaction() {
       events.push('abort');
     },
@@ -96,17 +98,22 @@ describe('Mongoose delegated session cleanup settlement', () => {
       events.push('dispose');
     });
 
-    const transaction = conn.transaction(async () => {
-      expect(conn.currentSession()).toBe(session);
-      expect(conn.current()).toBe(connection);
-      conn.afterCommit(() => {
-        events.push('hook');
-      });
-      return 42;
-    }, { requireAfterCommit: true });
+    const transaction = conn.transaction(
+      async () => {
+        expect(conn.currentSession()).toBe(session);
+        expect(conn.current()).toBe(connection);
+        conn.afterCommit(() => {
+          events.push('hook');
+        });
+        return 42;
+      },
+      { requireAfterCommit: true },
+    );
 
     let settled = false;
-    const observed = Promise.allSettled([transaction]).finally(() => { settled = true; });
+    const observed = Promise.allSettled([transaction]).finally(() => {
+      settled = true;
+    });
     let shutdown: Promise<void> | undefined;
     try {
       await endStarted.promise;
@@ -140,16 +147,22 @@ describe('Mongoose delegated session cleanup settlement', () => {
     });
     const controller = new AbortController();
 
-    const transaction = conn.requestTransaction(async () => {
-      expect(conn.currentSession()).toBe(session);
-      conn.afterCommit(() => {
-        events.push('hook');
-      });
-      return 'request-result';
-    }, controller.signal, { requireAfterCommit: true });
+    const transaction = conn.requestTransaction(
+      async () => {
+        expect(conn.currentSession()).toBe(session);
+        conn.afterCommit(() => {
+          events.push('hook');
+        });
+        return 'request-result';
+      },
+      controller.signal,
+      { requireAfterCommit: true },
+    );
 
     let settled = false;
-    const observed = Promise.allSettled([transaction]).finally(() => { settled = true; });
+    const observed = Promise.allSettled([transaction]).finally(() => {
+      settled = true;
+    });
     try {
       await endStarted.promise;
       await afterPendingMicrotasks();
@@ -187,7 +200,9 @@ describe('Mongoose delegated session cleanup settlement', () => {
     });
 
     let settled = false;
-    const observed = Promise.allSettled([transaction]).finally(() => { settled = true; });
+    const observed = Promise.allSettled([transaction]).finally(() => {
+      settled = true;
+    });
     let shutdown: Promise<void> | undefined;
     try {
       await endStarted.promise;
@@ -236,18 +251,23 @@ describe('Mongoose delegated session cleanup settlement', () => {
     });
     let attempt = 0;
 
-    const transaction = conn.transaction(async () => {
-      attempt += 1;
-      const current = attempt;
-      conn.afterCommit(() => {
-        events.push(`hook:${current}`);
-      });
-      if (current === 1) throw retryError;
-      return 'accepted';
-    }, { requireAfterCommit: true });
+    const transaction = conn.transaction(
+      async () => {
+        attempt += 1;
+        const current = attempt;
+        conn.afterCommit(() => {
+          events.push(`hook:${current}`);
+        });
+        if (current === 1) throw retryError;
+        return 'accepted';
+      },
+      { requireAfterCommit: true },
+    );
 
     let settled = false;
-    const observed = Promise.allSettled([transaction]).finally(() => { settled = true; });
+    const observed = Promise.allSettled([transaction]).finally(() => {
+      settled = true;
+    });
     try {
       await endStarted.promise;
       await afterPendingMicrotasks();
@@ -296,18 +316,23 @@ describe('Mongoose delegated session cleanup settlement', () => {
       events.push('dispose');
     });
 
-    const transaction = conn.transaction(async () => {
-      callbackCalls += 1;
-      registrations += 1;
-      conn.afterCommit(() => {
-        hookCalls += 1;
-        events.push('hook');
-      });
-      return 'committed';
-    }, { requireAfterCommit: true });
+    const transaction = conn.transaction(
+      async () => {
+        callbackCalls += 1;
+        registrations += 1;
+        conn.afterCommit(() => {
+          hookCalls += 1;
+          events.push('hook');
+        });
+        return 'committed';
+      },
+      { requireAfterCommit: true },
+    );
 
     let settled = false;
-    const observed = Promise.allSettled([transaction]).finally(() => { settled = true; });
+    const observed = Promise.allSettled([transaction]).finally(() => {
+      settled = true;
+    });
     try {
       await endStarted.promise;
       await afterPendingMicrotasks();

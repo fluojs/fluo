@@ -82,7 +82,10 @@ export class MemoryStore implements CacheStore {
               return undefined;
             case 'set': {
               const expiresAt = resolveUpdateExpiry(
-                decision.ttlSeconds, entry?.expiresAt, entry !== undefined, options.defaultTtlSeconds ?? 0,
+                decision.ttlSeconds,
+                entry?.expiresAt,
+                entry !== undefined,
+                options.defaultTtlSeconds ?? 0,
               );
               const replacement = { value: cloneCacheValue(decision.value), expiresAt };
               const result = cloneCacheValue(replacement.value);

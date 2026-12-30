@@ -94,10 +94,7 @@ describe('@fluojs/mongoose service boundary primary flow', () => {
     }
 
     const UserModel = {
-      async create(
-        inputs: readonly [{ email: string; name: string }],
-        options?: { session?: MongooseSessionLike },
-      ) {
+      async create(inputs: readonly [{ email: string; name: string }], options?: { session?: MongooseSessionLike }) {
         const [input] = inputs;
         events.push(`model:create:${input.email}`);
         createSessions.push(options?.session);

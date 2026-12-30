@@ -142,12 +142,7 @@ export class CacheService {
     await this.operationObserver.observeWrite('set', () => this.writeToStore(key, value, ttlSeconds));
   }
 
-  private async writeToStore<T>(
-    key: string,
-    value: T,
-    ttlSeconds?: number,
-    onStoreError?: () => void,
-  ): Promise<void> {
+  private async writeToStore<T>(key: string, value: T, ttlSeconds?: number, onStoreError?: () => void): Promise<void> {
     const resolvedTtl = ttlSeconds ?? this.options.ttl;
 
     if (this.closed || !Number.isFinite(resolvedTtl) || resolvedTtl < 0) {
@@ -181,7 +176,11 @@ export class CacheService {
    * @remarks Omitted decision TTL preserves live expiry; missing entries use the module TTL.
    * Update TTLs are not jittered. Shutdown drains reducers even when they ignore cancellation.
    */
-  async update<T>(key: string, reducer: CacheUpdateReducer<T>, options: CacheUpdateOptions = {}): Promise<T | undefined> {
+  async update<T>(
+    key: string,
+    reducer: CacheUpdateReducer<T>,
+    options: CacheUpdateOptions = {},
+  ): Promise<T | undefined> {
     if (this.closed) return Promise.reject(new CacheUpdateError('closed'));
     const capability = this.store.atomicUpdate;
     if (!capability) return Promise.reject(new CacheUpdateError('unsupported'));
@@ -192,10 +191,15 @@ export class CacheService {
     const signal = options.signal ? AbortSignal.any([controller.signal, options.signal]) : controller.signal;
     try {
       let admit: (() => void) | undefined;
-      const admission = new Promise<void>((resolve) => { admit = resolve; });
+      const admission = new Promise<void>((resolve) => {
+        admit = resolve;
+      });
       // The store registers synchronously, even while this facade waits behind an exclusive boundary.
       const pending = capability.update(key, reducer, {
-        ...options, signal, admission, defaultTtlSeconds: this.options.ttl,
+        ...options,
+        signal,
+        admission,
+        defaultTtlSeconds: this.options.ttl,
       });
       const tracked = this.storeOperations.run(() => {
         admit?.();
@@ -229,11 +233,7 @@ export class CacheService {
    * same-instance coalescing and invalidation. Each affected caller observes `error` even
    * when its value resolves. Loader and TTL preparation failures are never retried or bypassed.
    */
-  async remember<T = unknown>(
-    key: string,
-    loader: () => Promise<T>,
-    ttlSeconds?: number,
-  ): Promise<T> {
+  async remember<T = unknown>(key: string, loader: () => Promise<T>, ttlSeconds?: number): Promise<T> {
     const [value] = await this.operationObserver.observeRead(
       'remember',
       () => this.rememberThroughStore(key, loader, ttlSeconds),
@@ -258,7 +258,14 @@ export class CacheService {
     this.beginPendingLoad(key, resetVersion);
 
     try {
-      const cached = await this.readFromStore<T>(key, bypass ? () => { readBypassed = true; } : undefined);
+      const cached = await this.readFromStore<T>(
+        key,
+        bypass
+          ? () => {
+              readBypassed = true;
+            }
+          : undefined,
+      );
 
       if (cached !== undefined) {
         return [cached, 'hit'];
@@ -287,24 +294,36 @@ export class CacheService {
       };
 
       // Register the shared promise before invoking even a synchronously throwing loader.
-      const promise = Promise.resolve().then(loader).then(async (value) => {
-        if (this.closed || entry.invalidated || this.resetVersion !== resetVersion) {
+      const promise = Promise.resolve()
+        .then(loader)
+        .then(async (value) => {
+          if (this.closed || entry.invalidated || this.resetVersion !== resetVersion) {
+            return value;
+          }
+
+          await this.writeToStore(
+            key,
+            value,
+            ttlSeconds,
+            bypass
+              ? () => {
+                  entry.writeBypassed = true;
+                }
+              : undefined,
+          );
+
+          // Reset drains this write and clears it itself; a later delete could erase a fresh value.
+          if (!this.closed && entry.invalidated && this.resetVersion === resetVersion) {
+            await this.deleteFromStore(key);
+          }
+
           return value;
-        }
-
-        await this.writeToStore(key, value, ttlSeconds, bypass ? () => { entry.writeBypassed = true; } : undefined);
-
-        // Reset drains this write and clears it itself; a later delete could erase a fresh value.
-        if (!this.closed && entry.invalidated && this.resetVersion === resetVersion) {
-          await this.deleteFromStore(key);
-        }
-
-        return value;
-      }).finally(() => {
-        if (this.inflight.get(key) === entry) {
-          this.inflight.delete(key);
-        }
-      });
+        })
+        .finally(() => {
+          if (this.inflight.get(key) === entry) {
+            this.inflight.delete(key);
+          }
+        });
 
       entry.promise = promise;
       this.inflight.set(key, entry);

@@ -1,4 +1,11 @@
-import { Controller, type FrameworkRequest, type FrameworkResponse, Post, Redirect, UseInterceptors } from '@fluojs/http';
+import {
+  Controller,
+  type FrameworkRequest,
+  type FrameworkResponse,
+  Post,
+  Redirect,
+  UseInterceptors,
+} from '@fluojs/http';
 import { FluoFactory, defineModule } from '@fluojs/runtime';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -24,9 +31,12 @@ function createDeferredSignal(): { promise: Promise<void>; resolve: () => void }
 async function awaitSignal(signal: Promise<void>, description: string): Promise<void> {
   let timeout: ReturnType<typeof setTimeout> | undefined;
   try {
-    await Promise.race([signal, new Promise<never>((_resolve, reject) => {
-      timeout = setTimeout(() => reject(new Error(`Timed out waiting for ${description}.`)), 1_000);
-    })]);
+    await Promise.race([
+      signal,
+      new Promise<never>((_resolve, reject) => {
+        timeout = setTimeout(() => reject(new Error(`Timed out waiting for ${description}.`)), 1_000);
+      }),
+    ]);
   } finally {
     clearTimeout(timeout);
   }
@@ -108,17 +118,19 @@ describe('CacheInterceptor response dispatch regressions', () => {
       class AppModule {}
       defineModule(AppModule, {
         controllers: [ProductController],
-        imports: [CacheModule.forRoot({
-          store: 'memory',
-          observer: {
-            onCacheOperation(observation) {
-              if (observation.operation === 'del' && observation.outcome === 'success') {
-                deletions += 1;
-                evicted.resolve();
-              }
+        imports: [
+          CacheModule.forRoot({
+            store: 'memory',
+            observer: {
+              onCacheOperation(observation) {
+                if (observation.operation === 'del' && observation.outcome === 'success') {
+                  deletions += 1;
+                  evicted.resolve();
+                }
+              },
             },
-          },
-        })],
+          }),
+        ],
       });
       const app = await FluoFactory.create(AppModule);
       let dispatch: Promise<void> | undefined;
@@ -300,7 +312,10 @@ describe('CacheInterceptor response dispatch regressions', () => {
       const cache = await app.container.resolve(CacheService);
       await cache.set('/products', { version: 'previous' }, 120);
       const response = createSimpleJsonResponse();
-      vi.stubGlobal('setTimeout', vi.fn(() => 1));
+      vi.stubGlobal(
+        'setTimeout',
+        vi.fn(() => 1),
+      );
 
       // When
       await app.dispatch(createRequest('/products/refresh'), response);
@@ -337,7 +352,10 @@ describe('CacheInterceptor response dispatch regressions', () => {
     try {
       const unref = vi.fn();
       const response = createSimpleJsonResponse();
-      vi.stubGlobal('setTimeout', vi.fn(() => ({ unref })));
+      vi.stubGlobal(
+        'setTimeout',
+        vi.fn(() => ({ unref })),
+      );
 
       // When
       await app.dispatch(createRequest('/products/refresh'), response);

@@ -158,12 +158,7 @@ describe('@fluojs/mongoose', () => {
       expect(moduleOptions).toEqual({ strictTransactions: false });
 
       await expect(mongoose.transaction(async () => 'ok')).resolves.toBe('ok');
-      expect(events).toEqual([
-        'connection:startSession',
-        'transaction:start',
-        'transaction:commit',
-        'session:end',
-      ]);
+      expect(events).toEqual(['connection:startSession', 'transaction:start', 'transaction:commit', 'session:end']);
     } finally {
       await app.close();
     }
@@ -304,9 +299,7 @@ describe('@fluojs/mongoose', () => {
     const app = await FluoFactory.create(AppModule);
     const mongoose = await app.container.resolve(MongooseConnection<typeof connection>);
 
-    const openTransaction = mongoose.requestTransaction(
-      async () => new Promise<never>(() => undefined),
-    );
+    const openTransaction = mongoose.requestTransaction(async () => new Promise<never>(() => undefined));
 
     await app.close();
 
@@ -380,12 +373,7 @@ describe('@fluojs/mongoose', () => {
 
     await endSessionStarted;
 
-    expect(events).toEqual([
-      'connection:startSession',
-      'transaction:start',
-      'transaction:abort',
-      'session:end:start',
-    ]);
+    expect(events).toEqual(['connection:startSession', 'transaction:start', 'transaction:abort', 'session:end:start']);
 
     resolveEndSession();
 
@@ -704,7 +692,9 @@ describe('@fluojs/mongoose', () => {
     const syncOptions = await syncApp.container.resolve<{ strictTransactions: boolean }>(MONGOOSE_OPTIONS);
 
     await expect(syncMongoose.transaction(async () => 'sync-fallback')).resolves.toBe('sync-fallback');
-    await expect(syncMongoose.requestTransaction(async () => 'sync-request-fallback')).resolves.toBe('sync-request-fallback');
+    await expect(syncMongoose.requestTransaction(async () => 'sync-request-fallback')).resolves.toBe(
+      'sync-request-fallback',
+    );
     expect(syncOptions).toEqual({ strictTransactions: false });
     expect(syncMongoose.createPlatformStatusSnapshot()).toMatchObject({
       details: {
@@ -735,7 +725,9 @@ describe('@fluojs/mongoose', () => {
     const asyncOptions = await asyncApp.container.resolve<{ strictTransactions: boolean }>(MONGOOSE_OPTIONS);
 
     await expect(asyncMongoose.transaction(async () => 'async-fallback')).resolves.toBe('async-fallback');
-    await expect(asyncMongoose.requestTransaction(async () => 'async-request-fallback')).resolves.toBe('async-request-fallback');
+    await expect(asyncMongoose.requestTransaction(async () => 'async-request-fallback')).resolves.toBe(
+      'async-request-fallback',
+    );
     expect(asyncOptions).toEqual({ strictTransactions: false });
     expect(asyncMongoose.createPlatformStatusSnapshot()).toMatchObject({
       details: {
@@ -826,9 +818,7 @@ describe('@fluojs/mongoose', () => {
         events.push('sync-callback-ran');
         return 'ok';
       }),
-    ).rejects.toThrow(
-      'Transaction not supported: Mongoose connection does not implement startSession.',
-    );
+    ).rejects.toThrow('Transaction not supported: Mongoose connection does not implement startSession.');
     expect(events).toEqual([]);
 
     await syncApp.close();
@@ -854,9 +844,7 @@ describe('@fluojs/mongoose', () => {
         events.push('async-callback-ran');
         return 'ok';
       }),
-    ).rejects.toThrow(
-      'Transaction not supported: Mongoose connection does not implement startSession.',
-    );
+    ).rejects.toThrow('Transaction not supported: Mongoose connection does not implement startSession.');
     expect(events).toEqual([]);
 
     await asyncApp.close();
@@ -902,9 +890,7 @@ describe('@fluojs/mongoose', () => {
 
     defineModule(AppModule, { imports: [mongooseModule] });
 
-    await expect(FluoFactory.create(AppModule)).rejects.toThrow(
-      'MongooseModule requires a connection option.',
-    );
+    await expect(FluoFactory.create(AppModule)).rejects.toThrow('MongooseModule requires a connection option.');
   });
 
   it('runs nested request and service transactions through a single session boundary', async () => {
@@ -921,9 +907,7 @@ describe('@fluojs/mongoose', () => {
 
     const mongoose = new MongooseConnection<typeof connection>(connection);
 
-    await expect(
-      mongoose.requestTransaction(async () => mongoose.transaction(async () => 'ok')),
-    ).resolves.toBe('ok');
+    await expect(mongoose.requestTransaction(async () => mongoose.transaction(async () => 'ok'))).resolves.toBe('ok');
     expect(sessionCalls).toBe(1);
   });
 
@@ -1061,7 +1045,11 @@ describe('@fluojs/mongoose', () => {
         await save;
       } catch (error) {
         // Keep the missing-session regression at the native save assertion below.
-        if (!(error instanceof Error && error.message === 'Mongoose document saves require an active transaction session.')) {
+        if (
+          !(
+            error instanceof Error && error.message === 'Mongoose document saves require an active transaction session.'
+          )
+        ) {
           throw error;
         }
       } finally {
@@ -1097,12 +1085,7 @@ describe('@fluojs/mongoose', () => {
         activeSessions: 0,
       },
     });
-    expect(events).toEqual([
-      'connection:startSession',
-      'transaction:start',
-      'transaction:commit',
-      'session:end',
-    ]);
+    expect(events).toEqual(['connection:startSession', 'transaction:start', 'transaction:commit', 'session:end']);
     await expect(sessionAfterClose).resolves.toBeUndefined();
     expect(savedSession).toBe(session);
   });
@@ -1198,13 +1181,15 @@ describe('@fluojs/mongoose', () => {
         });
 
         releaseChild.resolve();
-        expect(await childOutcome).toMatchObject([{
-          status: 'rejected',
-          reason: {
-            name: 'AbortError',
-            message: 'Application shutdown interrupted an open request transaction.',
+        expect(await childOutcome).toMatchObject([
+          {
+            status: 'rejected',
+            reason: {
+              name: 'AbortError',
+              message: 'Application shutdown interrupted an open request transaction.',
+            },
           },
-        }]);
+        ]);
         await expect(outer).rejects.toBe(parentFailure);
         expect(await shutdown).toEqual([{ status: 'fulfilled', value: undefined }]);
         expect(events).toEqual([...startEvents, 'child:settled', 'transaction:abort', 'session:end', 'dispose']);
@@ -1215,8 +1200,13 @@ describe('@fluojs/mongoose', () => {
         });
         // Shutdown masks the callback's save rejection with the public AbortError.
         // Let the missing-session regression fail at the native session assertion only.
-        if (saveFailure && !(saveFailure.reason instanceof Error &&
-          saveFailure.reason.message === 'Mongoose document saves require an active transaction session.')) {
+        if (
+          saveFailure &&
+          !(
+            saveFailure.reason instanceof Error &&
+            saveFailure.reason.message === 'Mongoose document saves require an active transaction session.'
+          )
+        ) {
           throw saveFailure.reason;
         }
         expect(savedSession).toBe(session);
@@ -1262,16 +1252,18 @@ describe('@fluojs/mongoose', () => {
       let ambient: MongooseSessionLike | undefined;
 
       const outer = mongoose.transaction(async () => {
-        childOutcome = Promise.allSettled([mongoose.requestTransaction(async () => {
-          childStarted.resolve();
-          await releaseChild.promise;
-          const attempts = await Promise.allSettled([
-            mongoose.transaction(newCallback),
-            mongoose.requestTransaction(newCallback),
-          ]);
-          ambient = mongoose.currentSession();
-          return attempts;
-        })]);
+        childOutcome = Promise.allSettled([
+          mongoose.requestTransaction(async () => {
+            childStarted.resolve();
+            await releaseChild.promise;
+            const attempts = await Promise.allSettled([
+              mongoose.transaction(newCallback),
+              mongoose.requestTransaction(newCallback),
+            ]);
+            ambient = mongoose.currentSession();
+            return attempts;
+          }),
+        ]);
         await failParent.promise;
         throw parentFailure;
       });
@@ -1287,13 +1279,15 @@ describe('@fluojs/mongoose', () => {
 
         releaseChild.resolve();
         await expect(outer).rejects.toBe(parentFailure);
-        await expect(childOutcome).resolves.toEqual([{
-          status: 'fulfilled',
-          value: [
-            { status: 'rejected', reason: expect.any(Error) },
-            { status: 'rejected', reason: expect.any(Error) },
-          ],
-        }]);
+        await expect(childOutcome).resolves.toEqual([
+          {
+            status: 'fulfilled',
+            value: [
+              { status: 'rejected', reason: expect.any(Error) },
+              { status: 'rejected', reason: expect.any(Error) },
+            ],
+          },
+        ]);
         expect(ambient).toBe(session);
         expect(acquireSession).toHaveBeenCalledTimes(1);
         expect(newCallback).not.toHaveBeenCalled();
@@ -1358,16 +1352,17 @@ describe('@fluojs/mongoose', () => {
             await mongoose.saveDocument(document);
           } catch (error) {
             // Let the old head fail at the native save assertion, not at the wrapper error.
-            if (!(error instanceof Error &&
-              error.message === 'Mongoose document saves require an active transaction session.')) {
+            if (
+              !(
+                error instanceof Error &&
+                error.message === 'Mongoose document saves require an active transaction session.'
+              )
+            ) {
               throw error;
             }
           }
           retainedCreate(docs);
-          return Promise.allSettled([
-            mongoose.transaction(newCallback),
-            mongoose.requestTransaction(newCallback),
-          ]);
+          return Promise.allSettled([mongoose.transaction(newCallback), mongoose.requestTransaction(newCallback)]);
         });
         void Promise.allSettled([child]);
         throw parentFailure;
@@ -1493,7 +1488,13 @@ describe('@fluojs/mongoose', () => {
       releaseSessionEnd();
       await sessionEnded;
       await shutdown;
-      expect(events).toEqual(['connection:startSession:start', 'connection:startSession:end', 'session:end:start', 'session:end:done', 'dispose']);
+      expect(events).toEqual([
+        'connection:startSession:start',
+        'connection:startSession:end',
+        'session:end:start',
+        'session:end:done',
+        'dispose',
+      ]);
     } finally {
       resolveSession();
       releaseSessionEnd();
@@ -1541,7 +1542,12 @@ describe('@fluojs/mongoose', () => {
       expect(events).not.toContain('dispose');
       resolveTransaction();
       await shutdown;
-      expect(events).toEqual(['connection:transaction:start', 'session:end', 'connection:transaction:cleanup', 'dispose']);
+      expect(events).toEqual([
+        'connection:transaction:start',
+        'session:end',
+        'connection:transaction:cleanup',
+        'dispose',
+      ]);
     } finally {
       resolveTransaction();
       await Promise.allSettled([observed, shutdown ?? mongoose.onApplicationShutdown()]);
@@ -1797,7 +1803,9 @@ describe('@fluojs/mongoose', () => {
       },
     };
     const mongoose = new MongooseConnection<typeof connection>(connection, () => {
-      events.push(`dispose:activeRequests=${mongoose.createPlatformStatusSnapshot().details.activeRequestTransactions}`);
+      events.push(
+        `dispose:activeRequests=${mongoose.createPlatformStatusSnapshot().details.activeRequestTransactions}`,
+      );
     });
 
     const request = mongoose.requestTransaction(async () => {
@@ -1820,11 +1828,7 @@ describe('@fluojs/mongoose', () => {
     await requestResult;
     await shutdown;
 
-    expect(events).toEqual([
-      'request:callback:start',
-      'request:callback:end',
-      'dispose:activeRequests=0',
-    ]);
+    expect(events).toEqual(['request:callback:start', 'request:callback:end', 'dispose:activeRequests=0']);
   });
 
   it('rejects new manual and request transactions after shutdown begins', async () => {
@@ -2228,10 +2232,12 @@ describe('@fluojs/mongoose', () => {
 
     const mongoose = new MongooseConnection<typeof connection>(connection);
 
-    await expect(mongoose.transaction(async () => {
-      events.push('tx:work');
-      return 'ok';
-    })).resolves.toBe('ok');
+    await expect(
+      mongoose.transaction(async () => {
+        events.push('tx:work');
+        return 'ok';
+      }),
+    ).resolves.toBe('ok');
 
     expect(events).toEqual(['tx:work']);
   });

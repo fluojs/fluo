@@ -46,8 +46,13 @@ function registerIoredisClient(cacheClient: Redis) {
     keyPrefix: 'myapp:cache:',
     atomicUpdates: true,
   });
-  const scan: Promise<[string | number, string[]]> | [string | number, string[]] =
-    client.scan('0', 'MATCH', 'myapp:cache:*', 'COUNT', 100);
+  const scan: Promise<[string | number, string[]]> | [string | number, string[]] = client.scan(
+    '0',
+    'MATCH',
+    'myapp:cache:*',
+    'COUNT',
+    100,
+  );
   client.set('myapp:cache:entry', '{"value":1}');
   client.set('myapp:cache:entry', '{"value":1}', 'EX', 60);
 
@@ -86,7 +91,7 @@ describe('Redis client consumer compatibility', () => {
       const markdown = readFileSync(join(repoRoot, document), 'utf8');
       const snippets = [...markdown.matchAll(/```(?:typescript|ts)\n([\s\S]*?)```/g)]
         .map((match) => match[1])
-        .filter((source) => source.includes("import Redis from") && source.includes('redis: { client: cacheClient }'));
+        .filter((source) => source.includes('import Redis from') && source.includes('redis: { client: cacheClient }'));
       expect(snippets, document).toHaveLength(1);
       sources.set(join(packageRoot, `src/redis-doc-${index}.ts`), snippets[0]);
     }
@@ -110,11 +115,13 @@ describe('Redis client consumer compatibility', () => {
 
     const diagnostics = ts.getPreEmitDiagnostics(ts.createProgram([...sources.keys()], options, host));
 
-    expect(ts.formatDiagnostics(diagnostics, {
-      getCanonicalFileName: (path) => path,
-      getCurrentDirectory: () => repoRoot,
-      getNewLine: () => '\n',
-    })).toBe('');
+    expect(
+      ts.formatDiagnostics(diagnostics, {
+        getCanonicalFileName: (path) => path,
+        getCurrentDirectory: () => repoRoot,
+        getNewLine: () => '\n',
+      }),
+    ).toBe('');
   });
 
   it.each([0, '0'])('reset: legacy synchronous cursor %j preserves broad rest client compatibility', async (cursor) => {
@@ -122,8 +129,10 @@ describe('Redis client consumer compatibility', () => {
       get: (_key: string): string | null => null,
       set: (_key: string, _value: string, ..._args: Array<string | number>) => 'OK',
       del: vi.fn((_key: string, ..._keys: string[]) => 1),
-      scan: vi.fn((_cursor: string, ..._args: Array<string | number>): [string | number, string[]] =>
-        [cursor, ['cache:entry']]),
+      scan: vi.fn((_cursor: string, ..._args: Array<string | number>): [string | number, string[]] => [
+        cursor,
+        ['cache:entry'],
+      ]),
     } satisfies RedisCompatibleClient;
     const store = new RedisStore(client, { keyPrefix: 'cache:', scanCount: 25 });
 
@@ -138,8 +147,12 @@ describe('Redis client consumer compatibility', () => {
       get: async (_key: string): Promise<string | null> => null,
       set: async (_key: string, _value: string, ..._args: Array<string | number>) => 'OK',
       del: vi.fn(async (_key: string, ..._keys: string[]) => 1),
-      scan: vi.fn(async (_cursor: string, ..._args: Array<string | number>): Promise<[string | number, string[]]> =>
-        ['0', ['cache:entry']]),
+      scan: vi.fn(
+        async (_cursor: string, ..._args: Array<string | number>): Promise<[string | number, string[]]> => [
+          '0',
+          ['cache:entry'],
+        ],
+      ),
     } satisfies RedisCompatibleClient;
     const store = new RedisStore(client, { keyPrefix: 'cache:', scanCount: 25 });
 
