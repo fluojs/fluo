@@ -84,6 +84,7 @@ test('ordinary commands: rehashing an equal-length replacement cannot issue a wo
   const task = fixture.task('static');
   const host = fixture.receipt.hostChecks;
   const index = task.commands.findIndex((item) => item.command.argv.includes('verify:platform-consistency-governance'));
+  const expectedOrigin = new RegExp(`command origin static:${index}$`, 'u');
   const log = task.logs[index];
   const original = readFileSync(join(fixture.output, log.path));
   const stamp = `static-${index}-command.json`;
@@ -123,10 +124,10 @@ test('ordinary commands: rehashing an equal-length replacement cannot issue a wo
     assert.equal(validateReceipt(fixture.receipt).valid, false);
     assert.equal(checked.matches, false);
     assert.equal(checked.local.valid, false);
-    assert.match(checked.local.reason, /command origin static:1/u);
-    assert.throws(checked.native, /command origin static:1/u);
-    assert.throws(() => produceWorkflowResult(join(root, 'new'), binding, publish(task)), /command origin static:1/u);
-    assert.throws(verify, /command origin static:1/u);
+    assert.match(checked.local.reason, expectedOrigin);
+    assert.throws(checked.native, expectedOrigin);
+    assert.throws(() => produceWorkflowResult(join(root, 'new'), binding, publish(task)), expectedOrigin);
+    assert.throws(verify, expectedOrigin);
     fixture.rewrite(task, path, path === log.path ? original : bytes);
   }
   const restored = fixture.inspect(task);

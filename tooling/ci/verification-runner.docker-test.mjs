@@ -534,6 +534,7 @@ test(
         packageManager,
         devDependencies: { vitest: '4.1.11' },
         scripts: {
+          'format:check': 'node check.mjs',
           'verify:platform-consistency-governance': 'node check.mjs',
           'verify:docs': 'node check.mjs',
         },
@@ -555,6 +556,7 @@ test(
       ['static'],
     );
     assert.equal(plan.capabilityTasks.apps, undefined);
+    assert.deepEqual(plan.capabilityTasks.format, ['static']);
     const workflow = readFileSync(new URL('../../.github/workflows/ci.yml', import.meta.url), 'utf8');
     const resolver = workflow.match(/node --input-type=module <<'EOF'\n([\s\S]+?)\n {10}EOF/u)?.[1];
     assert.ok(resolver);

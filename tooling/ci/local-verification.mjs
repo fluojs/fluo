@@ -384,8 +384,8 @@ export function buildVerificationPlan({
     staticTask.dependencies = needsBuild ? ['build'] : [];
     staticTask.inputs = needsBuild ? ['build.tar'] : [];
     staticTask.outputs = [];
-    staticTask.commands = [install];
-    staticTask.capabilities = ['changeset', 'platform-governance'];
+    staticTask.commands = [install, command('pnpm', ['format:check'])];
+    staticTask.capabilities = ['format', 'changeset', 'platform-governance'];
     const typecheckNames = selection.typecheckNames;
     if (typecheckNames.length) {
       staticTask.commands.push(

@@ -1285,6 +1285,7 @@ for (const path of ['packages/email/src/index.ts', 'docs/reference/node-support.
         plan.tasks[0].commands.map(({ executable, argv }) => [executable, ...argv]),
         [
           ['pnpm', 'install', '--frozen-lockfile'],
+          ['pnpm', 'format:check'],
           ['pnpm', 'verify:platform-consistency-governance'],
           [
             'node',
@@ -1386,6 +1387,7 @@ test('scoped product selection owns browser capture exactly once with retained r
         ['static'],
       );
       assert.deepEqual(plan.tasks[0].capabilities, [
+        'format',
         'changeset',
         'platform-governance',
         'docs',
@@ -1395,6 +1397,7 @@ test('scoped product selection owns browser capture exactly once with retained r
         plan.tasks[0].commands.map(({ argv }) => argv.join(' ')),
         [
           'install --frozen-lockfile',
+          'format:check',
           'verify:platform-consistency-governance',
           `tooling/release/verify-changeset-release-lane.mjs --lane=stable --base-ref=${identity.baseSha}`,
           'verify:docs',

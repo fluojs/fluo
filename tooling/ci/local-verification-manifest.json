@@ -38,9 +38,10 @@
         { "executable": "node", "argv": ["tooling/testing/node-runtime-floor.mjs", "--bundle", "--dist", "--output", ".omo/verification/runtime-floor"], "cwd": "." },
         { "executable": "node", "argv": ["tooling/testing/node-runtime-floor.mjs", ".omo/verification/runtime-floor/runtime-floor-exercise.mjs", "--self-test"], "cwd": "." }
       ] },
-    { "id": "static", "runtime": "primary", "dependencies": ["build"], "capabilities": ["node-tests", "typecheck", "lint", "platform-governance", "changeset", "docs", "declaration-importers", "documentation-governance", "global-setup-contract", "manifest-lockfile", "package-dependency-closure", "source-copy-inventory", "isolated-benchmark", "react-app-benchmark"], "inputs": ["build.tar"], "outputs": [],
+    { "id": "static", "runtime": "primary", "dependencies": ["build"], "capabilities": ["format", "node-tests", "typecheck", "lint", "platform-governance", "changeset", "docs", "declaration-importers", "documentation-governance", "global-setup-contract", "manifest-lockfile", "package-dependency-closure", "source-copy-inventory", "isolated-benchmark", "react-app-benchmark"], "inputs": ["build.tar"], "outputs": [],
       "commands": [
         { "executable": "pnpm", "argv": ["install", "--frozen-lockfile"], "cwd": "." },
+        { "executable": "pnpm", "argv": ["format:check"], "cwd": "." },
         { "executable": "node", "argv": ["tooling/ci/prepare-react-typegen.mjs"], "cwd": "." },
         { "executable": "pnpm", "argv": ["test:node"], "cwd": "." },
         { "executable": "pnpm", "argv": ["typecheck"], "cwd": "." },
@@ -124,7 +125,7 @@
   "scope": {
     "fullPrefixes": [".github/", ".agents/", "docs/", "tooling/ci/", "tooling/babel/", "tooling/scripts/", "tooling/testing/", "tooling/native-runtime/", "tooling/governance/", "tooling/release/", "tooling/docs/", "tooling/benchmarks/", "tooling/vitest/"],
     "fullPaths": [
-      ".oxlintrc.json", "package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml", "tsconfig.base.json", "tsconfig.tools.json", "vitest.config.ts", "vite.config.ts",
+      ".oxfmtrc.json", ".oxlintrc.json", "package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml", "tsconfig.base.json", "tsconfig.tools.json", "vitest.config.ts", "vite.config.ts",
       "docs/architecture/auth-and-jwt.md", "docs/architecture/auth-and-jwt.ko.md",
       "docs/architecture/caching.md", "docs/architecture/caching.ko.md",
       "docs/architecture/cqrs.md", "docs/architecture/cqrs.ko.md",

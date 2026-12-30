@@ -82,9 +82,19 @@ You can also run individual development checks:
 ```sh
 pnpm build
 pnpm typecheck
+pnpm format:check  # Check formatting without rewriting files
 pnpm lint          # Oxlint and public export TSDoc
 pnpm test
 ```
+
+Run `pnpm format` to apply the pinned Oxfmt style. `pnpm verify` and full,
+scoped, and documentation-only CI plans run `pnpm format:check` over the same
+repository-wide format scope and fail on drift without rewriting files.
+The scope covers JS/TS (including declarations and JSX/TSX), CSS, and
+`package.json` under `packages/`, `integration-apps/`, and `tooling/{babel,benchmarks,ci,docs,governance,testing}/`,
+plus the three shared build scripts in `tooling/scripts/`, the root `package.json`,
+and [`.oxfmtrc.json`](./.oxfmtrc.json). Generated files, build outputs, lockfiles,
+templates, and protected raw and external fixtures are not formatted.
 
 Full and scoped lint share [`.oxlintrc.json`](./.oxlintrc.json). They cover
 `packages/*/src/**/*.ts`, `integration-apps/react-vite-ssr/tests/**/*.ts`, and

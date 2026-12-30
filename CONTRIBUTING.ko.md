@@ -78,9 +78,18 @@ Docker fixture를 지원해야 합니다. Apple Silicon과 GitHub `ubuntu-24.04-
 ```sh
 pnpm build
 pnpm typecheck
+pnpm format:check  # 파일을 수정하지 않고 포맷 검사
 pnpm lint          # Oxlint와 공개 API TSDoc 검증
 pnpm test
 ```
+
+고정된 Oxfmt 스타일을 적용하려면 `pnpm format`을 실행하세요.
+`pnpm verify`와 전체·부분·문서 전용 CI 계획은 동일한 저장소 포맷 범위에
+`pnpm format:check`를 실행합니다. 포맷이 다르면 파일을 수정하지 않고 실패합니다.
+대상은 `packages/`, `integration-apps/`, `tooling/{babel,benchmarks,ci,docs,governance,testing}/`의
+JS/TS(선언 파일과 JSX/TSX 포함), CSS, `package.json`과 `tooling/scripts/`의 공통 빌드 스크립트 3개,
+루트 `package.json` 및 [`.oxfmtrc.json`](./.oxfmtrc.json)입니다.
+생성 파일, 빌드 산출물, lockfile, 템플릿, 보호된 원문과 외부 fixture는 포맷하지 않습니다.
 
 전체·부분 린트는 [`.oxlintrc.json`](./.oxlintrc.json)을 공유합니다.
 `packages/*/src/**/*.ts`, `integration-apps/react-vite-ssr/tests/**/*.ts`,

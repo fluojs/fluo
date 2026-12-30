@@ -31,6 +31,30 @@ const identity = {
   worktreeStatusDigest: '0'.repeat(64),
 };
 
+test('full, scoped and documentation plans require one read-only format check', () => {
+  for (const [path, profile, mode] of [
+    ['.oxfmtrc.json', 'pr', 'full'],
+    ['docs/reference/node-support.md', 'extended', 'full'],
+    ['packages/email/src/index.ts', 'pr', 'scoped'],
+    ['docs/reference/node-support.md', 'pr', 'docs'],
+  ]) {
+    const plan = buildVerificationPlan({ changedFiles: [path], identity, profile });
+    assert.equal(plan.mode, mode);
+    const checks = plan.tasks.flatMap(({ id, commands }) =>
+      commands.flatMap((command, index) =>
+        command.executable === 'pnpm' && ['format', 'format:check'].includes(command.argv[0])
+          ? [{ id, command, prior: commands.slice(0, index) }]
+          : [],
+      ),
+    );
+    assert.equal(checks.length, 1, `${mode}/${profile}`);
+    assert.equal(checks[0].id, 'static');
+    assert.deepEqual(checks[0].command, { executable: 'pnpm', argv: ['format:check'], cwd: '.' });
+    assert.deepEqual(checks[0].prior[0], { executable: 'pnpm', argv: ['install', '--frozen-lockfile'], cwd: '.' });
+    assert.deepEqual(plan.capabilityTasks.format, ['static']);
+  }
+});
+
 test('the full primary profile maps every triggered companion onto existing tasks', () => {
   const plan = buildVerificationPlan({
     changedFiles: [
