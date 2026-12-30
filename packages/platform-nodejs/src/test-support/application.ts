@@ -1,12 +1,17 @@
 // Private test setup: exercise Factory and static adapter APIs, never ship old helpers.
 import { FluoFactory, type CreateApplicationOptions, type ModuleType } from '@fluojs/runtime';
 import { NodeHttpApplicationAdapter, type NodeHttpAdapterOptions } from '../index.js';
-import { createConsoleApplicationLogger, createNodeShutdownSignalRegistration, type NodeShutdownSignal } from '../index.js';
+import {
+  createConsoleApplicationLogger,
+  createNodeShutdownSignalRegistration,
+  type NodeShutdownSignal,
+} from '../index.js';
 
 /** Application and transport options used only by package-local tests. */
-export type NodeTestApplicationOptions = Omit<CreateApplicationOptions, 'adapter'> & NodeHttpAdapterOptions & {
-  shutdownSignals?: false | readonly NodeShutdownSignal[];
-};
+export type NodeTestApplicationOptions = Omit<CreateApplicationOptions, 'adapter'> &
+  NodeHttpAdapterOptions & {
+    shutdownSignals?: false | readonly NodeShutdownSignal[];
+  };
 
 /**
  * Creates a test application through the canonical Factory and concrete adapter.
@@ -14,10 +19,7 @@ export type NodeTestApplicationOptions = Omit<CreateApplicationOptions, 'adapter
  * @param options Application and transport configuration.
  * @returns The initialized application without implicit listening.
  */
-export function createNodeTestApplication(
-  rootModule: ModuleType,
-  options: NodeTestApplicationOptions = {},
-) {
+export function createNodeTestApplication(rootModule: ModuleType, options: NodeTestApplicationOptions = {}) {
   return FluoFactory.create(rootModule, {
     ...options,
     adapter: NodeHttpApplicationAdapter.create({
@@ -34,15 +36,11 @@ export function createNodeTestApplication(
  * @param options Application, transport, and host signal configuration.
  * @returns The application after listening and host registration complete.
  */
-export async function startNodeTestApplication(
-  rootModule: ModuleType,
-  options: NodeTestApplicationOptions = {},
-) {
+export async function startNodeTestApplication(rootModule: ModuleType, options: NodeTestApplicationOptions = {}) {
   const app = await createNodeTestApplication(rootModule, {
     ...options,
-    shutdownRegistration: options.shutdownSignals === false
-      ? undefined
-      : createNodeShutdownSignalRegistration(options.shutdownSignals),
+    shutdownRegistration:
+      options.shutdownSignals === false ? undefined : createNodeShutdownSignalRegistration(options.shutdownSignals),
   });
   await app.listen();
   return app;

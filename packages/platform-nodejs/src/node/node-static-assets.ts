@@ -35,12 +35,14 @@ const mimeTypes: Readonly<Record<string, string>> = {
 };
 
 /** Precompressed representation policy for a Node filesystem asset source. */
-export type NodeFileSystemAssetPrecompression = boolean | {
-  /** Whether `.br` siblings may be selected. Defaults to `true`. */
-  readonly brotli?: boolean;
-  /** Whether `.gz` siblings may be selected. Defaults to `true`. */
-  readonly gzip?: boolean;
-};
+export type NodeFileSystemAssetPrecompression =
+  | boolean
+  | {
+      /** Whether `.br` siblings may be selected. Defaults to `true`. */
+      readonly brotli?: boolean;
+      /** Whether `.gz` siblings may be selected. Defaults to `true`. */
+      readonly gzip?: boolean;
+    };
 
 /** Configuration for a Node filesystem-backed static asset source. */
 export interface NodeFileSystemAssetSourceOptions {
@@ -59,9 +61,7 @@ export interface NodeFileSystemAssetSourceOptions {
  * immutable byte snapshot through `StaticAsset.source`.
  * @throws {TypeError} When the root is empty, missing, or not a directory.
  */
-export function createNodeFileSystemAssetSource(
-  options: NodeFileSystemAssetSourceOptions,
-): StaticAssetSource {
+export function createNodeFileSystemAssetSource(options: NodeFileSystemAssetSourceOptions): StaticAssetSource {
   const root = resolveNodeAssetRoot(options);
   const precompressed = resolvePrecompression(options.precompressed);
 
@@ -76,7 +76,7 @@ export function createNodeFileSystemAssetSource(
       const selected = await selectRepresentation(root, logicalPath, context.acceptedEncodings, precompressed);
 
       if (!selected) {
-        return await hasExistingRepresentation(root, logicalPath, precompressed)
+        return (await hasExistingRepresentation(root, logicalPath, precompressed))
           ? { notAcceptable: true }
           : undefined;
       }
@@ -159,9 +159,7 @@ function resolveNodeAssetRoot(options: NodeFileSystemAssetSourceOptions): Resolv
   };
 }
 
-function resolvePrecompression(
-  value: NodeFileSystemAssetPrecompression | undefined,
-): ResolvedPrecompression {
+function resolvePrecompression(value: NodeFileSystemAssetPrecompression | undefined): ResolvedPrecompression {
   if (value === undefined || value === false) {
     return { brotli: false, gzip: false };
   }
@@ -182,11 +180,11 @@ function resolvePrecompression(
 
 function resolveRelativeAssetPath(root: ResolvedRoot, path: string): string | undefined {
   if (
-    typeof path !== 'string'
-    || path === ''
-    || path.includes('\0')
-    || isAbsolute(path)
-    || path.split('/').some((segment) => segment === '' || segment === '.' || segment === '..' || segment.includes('\\'))
+    typeof path !== 'string' ||
+    path === '' ||
+    path.includes('\0') ||
+    isAbsolute(path) ||
+    path.split('/').some((segment) => segment === '' || segment === '.' || segment === '..' || segment.includes('\\'))
   ) {
     return undefined;
   }
@@ -202,10 +200,7 @@ async function selectRepresentation(
   precompressed: ResolvedPrecompression,
 ): Promise<SelectedOpenedRepresentation | undefined> {
   for (const encoding of acceptedEncodings) {
-    if (
-      (encoding === 'br' && !precompressed.brotli)
-      || (encoding === 'gzip' && !precompressed.gzip)
-    ) {
+    if ((encoding === 'br' && !precompressed.brotli) || (encoding === 'gzip' && !precompressed.gzip)) {
       continue;
     }
 
@@ -216,9 +211,10 @@ async function selectRepresentation(
     if (opened) {
       return {
         ...opened,
-        representation: extension === ''
-          ? { path: candidate }
-          : { encoding: encoding === 'identity' ? undefined : encoding, path: candidate },
+        representation:
+          extension === ''
+            ? { path: candidate }
+            : { encoding: encoding === 'identity' ? undefined : encoding, path: candidate },
         variesByEncoding: await hasPrecompressedRepresentation(root, logicalPath, precompressed),
       };
     }
@@ -248,12 +244,13 @@ async function hasPrecompressedRepresentation(
   logicalPath: string,
   precompressed: ResolvedPrecompression,
 ): Promise<boolean> {
-  return await hasExistingRepresentation(root, logicalPath, {
-    brotli: precompressed.brotli,
-    gzip: precompressed.gzip,
-  }) && (
-    (precompressed.brotli && await representationExists(root, `${logicalPath}.br`))
-    || (precompressed.gzip && await representationExists(root, `${logicalPath}.gz`))
+  return (
+    (await hasExistingRepresentation(root, logicalPath, {
+      brotli: precompressed.brotli,
+      gzip: precompressed.gzip,
+    })) &&
+    ((precompressed.brotli && (await representationExists(root, `${logicalPath}.br`))) ||
+      (precompressed.gzip && (await representationExists(root, `${logicalPath}.gz`))))
   );
 }
 
@@ -292,11 +289,7 @@ async function openContainedAsset(root: ResolvedRoot, path: string): Promise<Ope
 
     try {
       const metadata = await readAssetMetadata(handle);
-      if (
-        !metadata
-        || metadata.device !== expected.dev
-        || metadata.inode !== expected.ino
-      ) {
+      if (!metadata || metadata.device !== expected.dev || metadata.inode !== expected.ino) {
         return undefined;
       }
 
@@ -354,7 +347,9 @@ function isWithinRoot(root: string, target: string): boolean {
 }
 
 function isMissingFileError(error: unknown): boolean {
-  return error instanceof Error
-    && 'code' in error
-    && (error.code === 'ELOOP' || error.code === 'ENOENT' || error.code === 'ENOTDIR');
+  return (
+    error instanceof Error &&
+    'code' in error &&
+    (error.code === 'ELOOP' || error.code === 'ENOENT' || error.code === 'ENOTDIR')
+  );
 }

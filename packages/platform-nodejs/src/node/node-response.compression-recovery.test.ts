@@ -1,9 +1,4 @@
-import {
-  createServer,
-  type IncomingMessage,
-  request,
-  type ServerResponse,
-} from 'node:http';
+import { createServer, type IncomingMessage, request, type ServerResponse } from 'node:http';
 
 import type { FrameworkRequest } from '@fluojs/http';
 import {
@@ -24,9 +19,7 @@ interface CompressionFailureResponse {
   readonly statusCode: number | undefined;
 }
 
-async function dispatchCompressionFailure(
-  initialContentType: string | undefined,
-): Promise<CompressionFailureResponse> {
+async function dispatchCompressionFailure(initialContentType: string | undefined): Promise<CompressionFailureResponse> {
   let compressionWrites = 0;
   const compressionFailure = new Error('compression write failed');
   const compression = {
@@ -40,11 +33,7 @@ async function dispatchCompressionFailure(
       return Promise.resolve(false);
     },
   };
-  const factory: RequestResponseFactory<
-    IncomingMessage,
-    ServerResponse,
-    MutableFrameworkResponse
-  > = {
+  const factory: RequestResponseFactory<IncomingMessage, ServerResponse, MutableFrameworkResponse> = {
     async createRequest(rawRequest, signal): Promise<FrameworkRequest> {
       return {
         cookies: {},
@@ -104,23 +93,26 @@ async function dispatchCompressionFailure(
     }
 
     return await new Promise<CompressionFailureResponse>((resolve, reject) => {
-      const clientRequest = request({
-        host: address.address,
-        port: address.port,
-      }, (response) => {
-        const chunks: Buffer[] = [];
-        response.on('data', (chunk: Buffer) => {
-          chunks.push(chunk);
-        });
-        response.once('end', () => {
-          resolve({
-            body: Buffer.concat(chunks).toString('utf8'),
-            compressionWrites,
-            contentType: response.headers['content-type'],
-            statusCode: response.statusCode,
+      const clientRequest = request(
+        {
+          host: address.address,
+          port: address.port,
+        },
+        (response) => {
+          const chunks: Buffer[] = [];
+          response.on('data', (chunk: Buffer) => {
+            chunks.push(chunk);
           });
-        });
-      });
+          response.once('end', () => {
+            resolve({
+              body: Buffer.concat(chunks).toString('utf8'),
+              compressionWrites,
+              contentType: response.headers['content-type'],
+              statusCode: response.statusCode,
+            });
+          });
+        },
+      );
       clientRequest.once('error', reject);
       clientRequest.end();
     });

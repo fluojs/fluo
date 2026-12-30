@@ -201,7 +201,9 @@ describe('node request adapter', () => {
     const request = createIncomingMessage({
       body: requestBody,
       headers: {
-        'content-type': multipartRequest.headers.get('content-type')?.replace('multipart/form-data', 'Multipart/Form-Data'),
+        'content-type': multipartRequest.headers
+          .get('content-type')
+          ?.replace('multipart/form-data', 'Multipart/Form-Data'),
       },
       method: 'POST',
       url: '/uploads',
@@ -330,7 +332,9 @@ describe('node request adapter', () => {
       response.headers[name] = value;
     };
 
-    const thrown = await createFrameworkRequest(request, new AbortController().signal, undefined, 8).catch((error: unknown) => error);
+    const thrown = await createFrameworkRequest(request, new AbortController().signal, undefined, 8).catch(
+      (error: unknown) => error,
+    );
 
     expect(thrown).toBeInstanceOf(NodeRequestPayloadTooLargeException);
     (thrown as NodeRequestPayloadTooLargeException).prepareResponse(response as never);

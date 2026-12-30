@@ -35,7 +35,9 @@ describe('Bun host shutdown registration', () => {
     }) as typeof process.off);
 
     let resolveClose!: () => void;
-    const closeObserved = new Promise<void>((resolve) => { resolveClose = resolve; });
+    const closeObserved = new Promise<void>((resolve) => {
+      resolveClose = resolve;
+    });
     const app = {
       close: vi.fn(async (signal?: string) => {
         expect(signal).toBe('SIGTERM');
@@ -61,10 +63,12 @@ describe('Bun host shutdown registration', () => {
       return process;
     }) as typeof process.once);
 
-    expect(() => createBunShutdownSignalRegistration(['SIGINT', 'SIGTERM'])(
-      { state: 'bootstrapped' } as Application,
-      createLogger(),
-    )).toThrow('registration failed');
+    expect(() =>
+      createBunShutdownSignalRegistration(['SIGINT', 'SIGTERM'])(
+        { state: 'bootstrapped' } as Application,
+        createLogger(),
+      ),
+    ).toThrow('registration failed');
     expect(off).toHaveBeenCalledTimes(2);
   });
 
@@ -76,7 +80,9 @@ describe('Bun host shutdown registration', () => {
     }) as typeof process.once);
     const exit = vi.spyOn(process, 'exit');
     let resolveError!: () => void;
-    const errorLogged = new Promise<void>((resolve) => { resolveError = resolve; });
+    const errorLogged = new Promise<void>((resolve) => {
+      resolveError = resolve;
+    });
     const closeError = new Error('close failed');
     const logger: ApplicationLogger = {
       debug() {},
@@ -88,7 +94,9 @@ describe('Bun host shutdown registration', () => {
       warn() {},
     };
     const app = {
-      async close() { throw closeError; },
+      async close() {
+        throw closeError;
+      },
       state: 'bootstrapped',
     } as unknown as Application;
 

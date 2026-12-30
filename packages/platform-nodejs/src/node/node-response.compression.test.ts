@@ -2,10 +2,7 @@ import { createServer, request } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { describe, expect, it } from 'vitest';
 
-import {
-  compressNodeResponse,
-  createNodeResponseCompression,
-} from './internal-node-compression.js';
+import { compressNodeResponse, createNodeResponseCompression } from './internal-node-compression.js';
 import { createFrameworkResponse } from './internal-node-response.js';
 
 describe('Node response compression failures', () => {
@@ -64,21 +61,24 @@ describe('Node response compression failures', () => {
         readonly body: string;
         readonly statusCode: number | undefined;
       }>((resolve, reject) => {
-        const clientRequest = request({
-          host: address.address,
-          port: address.port,
-        }, (response) => {
-          const chunks: Buffer[] = [];
-          response.on('data', (chunk: Buffer) => {
-            chunks.push(chunk);
-          });
-          response.once('end', () => {
-            resolve({
-              body: Buffer.concat(chunks).toString('utf8'),
-              statusCode: response.statusCode,
+        const clientRequest = request(
+          {
+            host: address.address,
+            port: address.port,
+          },
+          (response) => {
+            const chunks: Buffer[] = [];
+            response.on('data', (chunk: Buffer) => {
+              chunks.push(chunk);
             });
-          });
-        });
+            response.once('end', () => {
+              resolve({
+                body: Buffer.concat(chunks).toString('utf8'),
+                statusCode: response.statusCode,
+              });
+            });
+          },
+        );
         clientRequest.once('error', reject);
         clientRequest.end();
       });
@@ -126,8 +126,8 @@ describe('Node response compression failures', () => {
         await responseClosed;
 
         compressionResult = await compressNodeResponse(response, Buffer.from('payload'), 'gzip').then(
-          () => ({ kind: 'resolved' } as const),
-          (error: unknown) => ({ error, kind: 'rejected' } as const),
+          () => ({ kind: 'resolved' }) as const,
+          (error: unknown) => ({ error, kind: 'rejected' }) as const,
         );
         contentEncoding = response.getHeader('Content-Encoding');
       } finally {

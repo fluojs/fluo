@@ -75,11 +75,13 @@ describe('@fluojs/platform-nodejs lifecycle integration', () => {
       await app.listen();
       const response = await requestWithEarlyHints(`${adapter.getListenTarget().url}/early-hints`);
 
-      expect(response.informational.map(({ headers, statusCode }) => ({
-        link: headers.link,
-        statusCode,
-        trace: headers['x-early-trace'],
-      }))).toEqual([
+      expect(
+        response.informational.map(({ headers, statusCode }) => ({
+          link: headers.link,
+          statusCode,
+          trace: headers['x-early-trace'],
+        })),
+      ).toEqual([
         {
           link: '</styles.css>; rel=preload; as=style',
           statusCode: 103,
@@ -112,10 +114,10 @@ describe('@fluojs/platform-nodejs lifecycle integration', () => {
     try {
       const adapter: unknown = Reflect.get(app, 'adapter');
       if (
-        typeof adapter !== 'object'
-        || adapter === null
-        || !('getServer' in adapter)
-        || typeof adapter.getServer !== 'function'
+        typeof adapter !== 'object' ||
+        adapter === null ||
+        !('getServer' in adapter) ||
+        typeof adapter.getServer !== 'function'
       ) {
         throw new Error('Expected bootstrapNodejsApplication() to own a Node.js server adapter.');
       }

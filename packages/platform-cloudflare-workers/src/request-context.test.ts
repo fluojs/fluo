@@ -1,10 +1,7 @@
 import { Controller, Get, type RequestContext } from '@fluojs/http';
 import { defineModule, FluoFactory } from '@fluojs/runtime';
 import { expect, it } from 'vitest';
-import {
-  type CloudflareWorkerExecutionContext,
-  CloudflareWorkerHttpApplicationAdapter,
-} from './adapter.js';
+import { type CloudflareWorkerExecutionContext, CloudflareWorkerHttpApplicationAdapter } from './adapter.js';
 
 it('preserves each Worker context through overlapping controller requests', async () => {
   const signals = new EventTarget();
@@ -53,16 +50,21 @@ it('preserves each Worker context through overlapping controller requests', asyn
       signals.addEventListener('both-entered', () => resolve(), { once: true });
     });
     for (const { env, executionContext, request } of requests) {
-      responses.push(adapter.fetch(request, env, executionContext).then(async (response) => ({
-        status: response.status,
-        body: await response.json(),
-      })));
+      responses.push(
+        adapter.fetch(request, env, executionContext).then(async (response) => ({
+          status: response.status,
+          body: await response.json(),
+        })),
+      );
     }
 
     const responseResults = Promise.all(responses);
-    await Promise.race([bothEntered, responseResults.then(() => {
-      throw new Error('Worker responses completed before both controllers entered.');
-    })]);
+    await Promise.race([
+      bothEntered,
+      responseResults.then(() => {
+        throw new Error('Worker responses completed before both controllers entered.');
+      }),
+    ]);
     signals.dispatchEvent(new Event('release'));
     expect(await responseResults).toEqual([
       { status: 200, body: { id: 'first' } },

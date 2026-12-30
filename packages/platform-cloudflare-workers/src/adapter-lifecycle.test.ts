@@ -96,8 +96,12 @@ describe('@fluojs/platform-cloudflare-workers lifecycle regressions', () => {
     let fetch: Promise<Response> | undefined;
     const observeClose = () => {
       const close = adapter.close().then(
-        () => { outcomes.push('closed'); },
-        (error: unknown) => { outcomes.push(error); },
+        () => {
+          outcomes.push('closed');
+        },
+        (error: unknown) => {
+          outcomes.push(error);
+        },
       );
       closes.push(close);
       return close;
@@ -111,9 +115,13 @@ describe('@fluojs/platform-cloudflare-workers lifecycle regressions', () => {
           await response.send({ ok: true });
         },
       });
-      fetch = adapter.fetch(new Request('https://worker.test/slow'), {}, createExecutionContext(
-        (promise) => { lifecycles.push(promise); },
-      ));
+      fetch = adapter.fetch(
+        new Request('https://worker.test/slow'),
+        {},
+        createExecutionContext((promise) => {
+          lifecycles.push(promise);
+        }),
+      );
       await entered.promise;
 
       observeClose();
@@ -164,14 +172,23 @@ describe('@fluojs/platform-cloudflare-workers lifecycle regressions', () => {
         },
       });
 
-      const fetch = adapter.fetch(new Request('https://worker.test/early'), {}, createExecutionContext(
-        (promise) => { registered.resolve(promise); void promise.then(() => { lifecycleSettled = true; }); },
-      ));
+      const fetch = adapter.fetch(
+        new Request('https://worker.test/early'),
+        {},
+        createExecutionContext((promise) => {
+          registered.resolve(promise);
+          void promise.then(() => {
+            lifecycleSettled = true;
+          });
+        }),
+      );
       try {
         await responseSent.promise;
         const response = await fetch;
         await expect(response.text()).resolves.toBe('data: {"ok":true}\n\n');
-        const close = adapter.close().then(() => { closeSettled = true; });
+        const close = adapter.close().then(() => {
+          closeSettled = true;
+        });
         // This public rejection observes the still-active drain, without polling or a sleep.
         await expect(adapter.listen({ async dispatch() {} })).rejects.toThrow(/still draining/);
         expect(lifecycleSettled).toBe(false);
@@ -225,125 +242,130 @@ describe('@fluojs/platform-cloudflare-workers lifecycle regressions', () => {
     });
     await adapter.close();
 
-    expect(() => installRealtimeBinding(adapter, replacementBinding)).toThrow(
-      WEBSOCKET_RECONFIGURATION_MESSAGE,
-    );
+    expect(() => installRealtimeBinding(adapter, replacementBinding)).toThrow(WEBSOCKET_RECONFIGURATION_MESSAGE);
     expect(() => installRealtimeBinding(adapter, undefined)).toThrow(WEBSOCKET_RECONFIGURATION_MESSAGE);
     expect(() => installRealtimeBinding(adapter, initialBinding)).not.toThrow();
   });
 
-  it.each([
-    'text/event-stream',
-    'text/event-stream; charset=utf-8',
-    'TeXt/EVeNt-StReAm \t; charset=utf-8',
-  ])('fetch: %s SSE -> preserves response and cancel reason while draining', async (contentType) => {
-    const adapter = CloudflareWorkerHttpApplicationAdapter.create();
-    const dispatcherCompleted = createDeferred<void>();
-    const waitUntilPromises: Array<Promise<unknown>> = [];
-    const payload = new TextEncoder().encode('data: {"ok":true}\n\n');
-    let cancelReason: unknown;
-    let closeSettled = false;
-    const streamingResponse = new Response(new ReadableStream<Uint8Array>({
-      cancel(reason) {
-        cancelReason = reason;
-      },
-      start(controller) {
-        controller.enqueue(payload);
-      },
-    }), {
-      headers: { 'content-type': contentType, 'x-stream-id': 'worker-sse' },
-      status: 202,
-      statusText: 'Accepted',
-    });
+  it.each(['text/event-stream', 'text/event-stream; charset=utf-8', 'TeXt/EVeNt-StReAm \t; charset=utf-8'])(
+    'fetch: %s SSE -> preserves response and cancel reason while draining',
+    async (contentType) => {
+      const adapter = CloudflareWorkerHttpApplicationAdapter.create();
+      const dispatcherCompleted = createDeferred<void>();
+      const waitUntilPromises: Array<Promise<unknown>> = [];
+      const payload = new TextEncoder().encode('data: {"ok":true}\n\n');
+      let cancelReason: unknown;
+      let closeSettled = false;
+      const streamingResponse = new Response(
+        new ReadableStream<Uint8Array>({
+          cancel(reason) {
+            cancelReason = reason;
+          },
+          start(controller) {
+            controller.enqueue(payload);
+          },
+        }),
+        {
+          headers: { 'content-type': contentType, 'x-stream-id': 'worker-sse' },
+          status: 202,
+          statusText: 'Accepted',
+        },
+      );
 
-    vi.spyOn(runtimeWeb, 'startWebRequestDispatch').mockReturnValue({
-      completion: dispatcherCompleted.promise,
-      response: Promise.resolve(streamingResponse),
-    });
-    await adapter.listen({
-      async dispatch(_request: FrameworkRequest, response: FrameworkResponse) {
-        response.setStatus(200);
-      },
-    });
+      vi.spyOn(runtimeWeb, 'startWebRequestDispatch').mockReturnValue({
+        completion: dispatcherCompleted.promise,
+        response: Promise.resolve(streamingResponse),
+      });
+      await adapter.listen({
+        async dispatch(_request: FrameworkRequest, response: FrameworkResponse) {
+          response.setStatus(200);
+        },
+      });
 
-    const response = await adapter.fetch(
-      new Request('https://worker.test/sse'),
-      {},
-      createExecutionContext((promise) => { waitUntilPromises.push(promise); }),
-    );
-    const closePromise = adapter.close().then(() => {
-      closeSettled = true;
-    });
+      const response = await adapter.fetch(
+        new Request('https://worker.test/sse'),
+        {},
+        createExecutionContext((promise) => {
+          waitUntilPromises.push(promise);
+        }),
+      );
+      const closePromise = adapter.close().then(() => {
+        closeSettled = true;
+      });
 
-    if (!response.body) {
-      throw new Error('Expected an SSE response body.');
-    }
+      if (!response.body) {
+        throw new Error('Expected an SSE response body.');
+      }
 
-    const reader = response.body.getReader();
-    try {
-      expect(response).not.toBe(streamingResponse);
-      expect(response.status).toBe(202);
-      expect(response.statusText).toBe('Accepted');
-      expect(response.headers.get('content-type')).toBe(contentType);
-      expect(response.headers.get('x-stream-id')).toBe('worker-sse');
-      await expect(reader.read()).resolves.toEqual({ done: false, value: payload });
-      expect(closeSettled).toBe(false);
+      const reader = response.body.getReader();
+      try {
+        expect(response).not.toBe(streamingResponse);
+        expect(response.status).toBe(202);
+        expect(response.statusText).toBe('Accepted');
+        expect(response.headers.get('content-type')).toBe(contentType);
+        expect(response.headers.get('x-stream-id')).toBe('worker-sse');
+        await expect(reader.read()).resolves.toEqual({ done: false, value: payload });
+        expect(closeSettled).toBe(false);
 
-      await reader.cancel('client-disconnected');
-      expect(closeSettled).toBe(false);
-      expect(cancelReason).toBe('client-disconnected');
-    } finally {
-      dispatcherCompleted.resolve();
-      await reader.cancel();
-      reader.releaseLock();
-      await waitUntilPromises[0];
-      await closePromise;
-    }
-    expect(closeSettled).toBe(true);
-  });
+        await reader.cancel('client-disconnected');
+        expect(closeSettled).toBe(false);
+        expect(cancelReason).toBe('client-disconnected');
+      } finally {
+        dispatcherCompleted.resolve();
+        await reader.cancel();
+        reader.releaseLock();
+        await waitUntilPromises[0];
+        await closePromise;
+      }
+      expect(closeSettled).toBe(true);
+    },
+  );
 
   it.each([
     { bodyless: false, contentType: 'application/json; profile="text/event-stream"' },
     { bodyless: false, contentType: 'text/event-streamish' },
     { bodyless: false, contentType: undefined },
     { bodyless: true, contentType: 'text/event-stream' },
-  ])('fetch: non-SSE ($contentType, bodyless=$bodyless) -> drains without touching the original body', async (
-    { bodyless, contentType },
-  ) => {
-    const adapter = CloudflareWorkerHttpApplicationAdapter.create();
-    const waitUntil = vi.fn<CloudflareWorkerExecutionContext['waitUntil']>();
-    const payload = '{"ok":true}';
-    const body = bodyless ? null : new ReadableStream<Uint8Array>({
-      start(controller) {
-        controller.enqueue(new TextEncoder().encode(payload));
-        controller.close();
-      },
-    });
-    const original = new Response(body, {
-      headers: contentType === undefined ? undefined : { 'content-type': contentType },
-      status: bodyless ? 204 : 200,
-    });
-    vi.spyOn(runtimeWeb, 'startWebRequestDispatch').mockReturnValue({
-      completion: Promise.resolve(),
-      response: Promise.resolve(original),
-    });
-    await adapter.listen({ async dispatch() {} });
+  ])(
+    'fetch: non-SSE ($contentType, bodyless=$bodyless) -> drains without touching the original body',
+    async ({ bodyless, contentType }) => {
+      const adapter = CloudflareWorkerHttpApplicationAdapter.create();
+      const waitUntil = vi.fn<CloudflareWorkerExecutionContext['waitUntil']>();
+      const payload = '{"ok":true}';
+      const body = bodyless
+        ? null
+        : new ReadableStream<Uint8Array>({
+            start(controller) {
+              controller.enqueue(new TextEncoder().encode(payload));
+              controller.close();
+            },
+          });
+      const original = new Response(body, {
+        headers: contentType === undefined ? undefined : { 'content-type': contentType },
+        status: bodyless ? 204 : 200,
+      });
+      vi.spyOn(runtimeWeb, 'startWebRequestDispatch').mockReturnValue({
+        completion: Promise.resolve(),
+        response: Promise.resolve(original),
+      });
+      await adapter.listen({ async dispatch() {} });
 
-    const response = await adapter.fetch(new Request('https://worker.test/non-sse'), {}, { waitUntil });
-    try {
-      expect(response).toBe(original);
-      expect(body?.locked ?? false).toBe(false);
-      expect(waitUntil).toHaveBeenCalledTimes(1);
-      await waitUntil.mock.calls[0]?.[0];
-      await adapter.close();
-      await expect(response.text()).resolves.toBe(bodyless ? '' : payload);
-    } finally {
-      if (!response.bodyUsed) {
-        await response.body?.cancel();
+      const response = await adapter.fetch(new Request('https://worker.test/non-sse'), {}, { waitUntil });
+      try {
+        expect(response).toBe(original);
+        expect(body?.locked ?? false).toBe(false);
+        expect(waitUntil).toHaveBeenCalledTimes(1);
+        await waitUntil.mock.calls[0]?.[0];
+        await adapter.close();
+        await expect(response.text()).resolves.toBe(bodyless ? '' : payload);
+      } finally {
+        if (!response.bodyUsed) {
+          await response.body?.cancel();
+        }
+        await adapter.close();
       }
-      await adapter.close();
-    }
-  });
+    },
+  );
 
   it('fetch: SSE body locked by another reader -> fails acquisition without canceling or unlocking it', async () => {
     const adapter = CloudflareWorkerHttpApplicationAdapter.create();
@@ -361,11 +383,9 @@ describe('@fluojs/platform-cloudflare-workers lifecycle regressions', () => {
     await adapter.listen({ async dispatch() {} });
 
     try {
-      await expect(adapter.fetch(
-        new Request('https://worker.test/sse-reader-failure'),
-        {},
-        { waitUntil },
-      )).rejects.toBeInstanceOf(TypeError);
+      await expect(
+        adapter.fetch(new Request('https://worker.test/sse-reader-failure'), {}, { waitUntil }),
+      ).rejects.toBeInstanceOf(TypeError);
       expect(body.locked).toBe(true);
       expect(cancel).not.toHaveBeenCalled();
       expect(waitUntil).toHaveBeenCalledTimes(1);
@@ -415,29 +435,36 @@ describe('@fluojs/platform-cloudflare-workers lifecycle regressions', () => {
         vi.spyOn(body, 'getReader').mockImplementationOnce(() => {
           const reader = getReader();
           const NativeReadableStream = ReadableStream;
-          vi.stubGlobal('ReadableStream', new Proxy(NativeReadableStream, {
-            construct() {
-              vi.stubGlobal('ReadableStream', NativeReadableStream);
-              throw failure;
-            },
-          }));
+          vi.stubGlobal(
+            'ReadableStream',
+            new Proxy(NativeReadableStream, {
+              construct() {
+                vi.stubGlobal('ReadableStream', NativeReadableStream);
+                throw failure;
+              },
+            }),
+          );
           return reader;
         });
         await finishProducer.promise;
         stream.close();
       },
     });
-    const other = await adapter.fetch(new Request('https://worker.test/other'), {}, createExecutionContext((promise) => {
-      void promise.then(() => { otherLifecycleSettled = true; });
-    }));
+    const other = await adapter.fetch(
+      new Request('https://worker.test/other'),
+      {},
+      createExecutionContext((promise) => {
+        void promise.then(() => {
+          otherLifecycleSettled = true;
+        });
+      }),
+    );
 
     try {
       const close = vi.fn();
-      await expect(adapter.fetch(
-        new Request('https://worker.test/sse-stream-failure'),
-        {},
-        { waitUntil: sseWaitUntil },
-      )).rejects.toBe(failure);
+      await expect(
+        adapter.fetch(new Request('https://worker.test/sse-stream-failure'), {}, { waitUntil: sseWaitUntil }),
+      ).rejects.toBe(failure);
       const closing = adapter.close().then(close);
       expect(producerClosed).toHaveBeenCalledTimes(1);
       expect(originalBody?.locked).toBe(false);
@@ -473,22 +500,23 @@ describe('@fluojs/platform-cloudflare-workers lifecycle regressions', () => {
       completion: Promise.resolve(),
       response: Promise.resolve(original),
     });
-    vi.stubGlobal('Response', new Proxy(Response, {
-      construct(target, args, newTarget) {
-        if (args[1] === original) {
-          throw failure;
-        }
-        return Reflect.construct(target, args, newTarget);
-      },
-    }));
+    vi.stubGlobal(
+      'Response',
+      new Proxy(Response, {
+        construct(target, args, newTarget) {
+          if (args[1] === original) {
+            throw failure;
+          }
+          return Reflect.construct(target, args, newTarget);
+        },
+      }),
+    );
     await adapter.listen({ async dispatch() {} });
 
     try {
-      await expect(adapter.fetch(
-        new Request('https://worker.test/sse-response-failure'),
-        {},
-        { waitUntil },
-      )).rejects.toBe(failure);
+      await expect(
+        adapter.fetch(new Request('https://worker.test/sse-response-failure'), {}, { waitUntil }),
+      ).rejects.toBe(failure);
       expect(cancel).toHaveBeenCalledTimes(1);
       expect(body.locked).toBe(false);
       expect(waitUntil).toHaveBeenCalledTimes(1);
@@ -557,7 +585,9 @@ describe('@fluojs/platform-cloudflare-workers lifecycle regressions', () => {
     const upgradePromise = adapter.fetch(
       new Request('https://worker.test/chat', { headers: { upgrade: 'websocket' } }),
       {},
-      createExecutionContext((promise) => { waitUntilPromises.push(promise); }),
+      createExecutionContext((promise) => {
+        waitUntilPromises.push(promise);
+      }),
     );
     await Promise.resolve();
 

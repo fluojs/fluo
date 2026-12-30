@@ -29,12 +29,7 @@ type SourceArtifacts = {
 let sourceArtifacts: SourceArtifacts | undefined;
 
 function readRuntimeExports(filePath: string): readonly string[] {
-  const sourceFile = ts.createSourceFile(
-    filePath,
-    readFileSync(filePath, 'utf8'),
-    ts.ScriptTarget.Latest,
-    true,
-  );
+  const sourceFile = ts.createSourceFile(filePath, readFileSync(filePath, 'utf8'), ts.ScriptTarget.Latest, true);
   const runtime = new Set<string>();
 
   for (const statement of sourceFile.statements) {
@@ -54,17 +49,9 @@ function readRuntimeExports(filePath: string): readonly string[] {
 }
 
 function normalizeAst(sourceText: string, filePath: string, scriptKind: ts.ScriptKind): string {
-  const sourceFile = ts.createSourceFile(
-    filePath,
-    sourceText,
-    ts.ScriptTarget.Latest,
-    true,
-    scriptKind,
-  );
+  const sourceFile = ts.createSourceFile(filePath, sourceText, ts.ScriptTarget.Latest, true, scriptKind);
 
-  return ts
-    .createPrinter({ newLine: ts.NewLineKind.LineFeed, removeComments: true })
-    .printFile(sourceFile);
+  return ts.createPrinter({ newLine: ts.NewLineKind.LineFeed, removeComments: true }).printFile(sourceFile);
 }
 
 async function emitSourceRuntime(): Promise<string> {
@@ -110,11 +97,13 @@ function emitSourceDeclarations(): string {
   const diagnostics = [...ts.getPreEmitDiagnostics(program), ...emitResult.diagnostics];
 
   if (diagnostics.length > 0) {
-    throw new TypeError(ts.formatDiagnosticsWithColorAndContext(diagnostics, {
-      getCanonicalFileName: (filePath) => filePath,
-      getCurrentDirectory: () => repoRootPath,
-      getNewLine: () => '\n',
-    }));
+    throw new TypeError(
+      ts.formatDiagnosticsWithColorAndContext(diagnostics, {
+        getCanonicalFileName: (filePath) => filePath,
+        getCurrentDirectory: () => repoRootPath,
+        getNewLine: () => '\n',
+      }),
+    );
   }
 
   if (adapterDeclaration === undefined) {
@@ -125,12 +114,7 @@ function emitSourceDeclarations(): string {
 }
 
 function readExportAllTargets(filePath: string): readonly string[] {
-  const sourceFile = ts.createSourceFile(
-    filePath,
-    readFileSync(filePath, 'utf8'),
-    ts.ScriptTarget.Latest,
-    true,
-  );
+  const sourceFile = ts.createSourceFile(filePath, readFileSync(filePath, 'utf8'), ts.ScriptTarget.Latest, true);
 
   return sourceFile.statements
     .filter(ts.isExportDeclaration)
@@ -163,9 +147,14 @@ describe('@fluojs/platform-cloudflare-workers published artifacts', () => {
     buildTsconfigPath = join(packageRootPath, 'tsconfig.build.json');
     const packages = resolveWorkspaceBuildOrder('@fluojs/platform-cloudflare-workers', repoRootPath);
     for (const entry of [
-      'package.json', 'pnpm-workspace.yaml', 'tsconfig.base.json',
-      'tooling/babel', 'tooling/tsconfig', 'tooling/vite',
-      'tooling/scripts/clean-dist.mjs', buildClosureScript,
+      'package.json',
+      'pnpm-workspace.yaml',
+      'tsconfig.base.json',
+      'tooling/babel',
+      'tooling/tsconfig',
+      'tooling/vite',
+      'tooling/scripts/clean-dist.mjs',
+      buildClosureScript,
       'packages/vite',
       ...packages.map((name) => `packages/${name.slice('@fluojs/'.length)}`),
     ]) {
@@ -176,12 +165,16 @@ describe('@fluojs/platform-cloudflare-workers published artifacts', () => {
       });
     }
     await symlink(join(repoRootPath, 'node_modules'), join(fixtureRootPath, 'node_modules'), 'dir');
-    await execFileAsync(process.execPath, [join(fixtureRootPath, buildClosureScript), '@fluojs/platform-cloudflare-workers'], {
-      cwd: fixtureRootPath,
-      env: process.env,
-      timeout: 240_000,
-      killSignal: 'SIGTERM',
-    });
+    await execFileAsync(
+      process.execPath,
+      [join(fixtureRootPath, buildClosureScript), '@fluojs/platform-cloudflare-workers'],
+      {
+        cwd: fixtureRootPath,
+        env: process.env,
+        timeout: 240_000,
+        killSignal: 'SIGTERM',
+      },
+    );
 
     const runtimeRootPath = resolve(packageRootPath, 'dist/index.js');
     const emittedSourceRuntimePromise = emitSourceRuntime();
@@ -216,11 +209,9 @@ describe('@fluojs/platform-cloudflare-workers published artifacts', () => {
     const generatedSourceArtifacts = getSourceArtifacts();
 
     // Then: the complete executable AST and manifest-root exports match, including lifecycle internals.
-    expect(normalizeAst(
-      readFileSync(runtimeAdapterPath, 'utf8'),
-      runtimeAdapterPath,
-      ts.ScriptKind.JS,
-    )).toEqual(normalizeAst(generatedSourceArtifacts.runtime, sourceAdapterPath, ts.ScriptKind.JS));
+    expect(normalizeAst(readFileSync(runtimeAdapterPath, 'utf8'), runtimeAdapterPath, ts.ScriptKind.JS)).toEqual(
+      normalizeAst(generatedSourceArtifacts.runtime, sourceAdapterPath, ts.ScriptKind.JS),
+    );
     expect(readExportAllTargets(runtimeRootPath)).toEqual(readExportAllTargets(sourceRootPath));
     expect(generatedSourceArtifacts.runtimeRootExports).toEqual(readRuntimeExports(sourceAdapterPath));
   });
@@ -246,11 +237,9 @@ describe('@fluojs/platform-cloudflare-workers published artifacts', () => {
     const generatedSourceArtifacts = getSourceArtifacts();
 
     // Then: every declaration member/signature and the manifest-root export graph match source.
-    expect(normalizeAst(
-      readFileSync(declarationAdapterPath, 'utf8'),
-      declarationAdapterPath,
-      ts.ScriptKind.TS,
-    )).toEqual(normalizeAst(generatedSourceArtifacts.declaration, sourceAdapterPath, ts.ScriptKind.TS));
+    expect(
+      normalizeAst(readFileSync(declarationAdapterPath, 'utf8'), declarationAdapterPath, ts.ScriptKind.TS),
+    ).toEqual(normalizeAst(generatedSourceArtifacts.declaration, sourceAdapterPath, ts.ScriptKind.TS));
     expect(readExportAllTargets(declarationRootPath)).toEqual(readExportAllTargets(sourceRootPath));
   });
 
@@ -271,17 +260,30 @@ describe('@fluojs/platform-cloudflare-workers published artifacts', () => {
       expect(generatedSourceArtifacts.runtime).not.toContain(`function ${retiredExport}`);
       expect(generatedSourceArtifacts.declaration).not.toContain(`declare function ${retiredExport}`);
     }
-    const declaration = ts.createSourceFile('adapter.d.ts', generatedSourceArtifacts.declaration, ts.ScriptTarget.Latest, true);
+    const declaration = ts.createSourceFile(
+      'adapter.d.ts',
+      generatedSourceArtifacts.declaration,
+      ts.ScriptTarget.Latest,
+      true,
+    );
     const declaredNames = declaration.statements.flatMap((node) =>
-      (ts.isInterfaceDeclaration(node) || ts.isTypeAliasDeclaration(node) ||
-       ts.isClassDeclaration(node) || ts.isFunctionDeclaration(node)) && node.name
-        ? [node.name.text] : [],
+      (ts.isInterfaceDeclaration(node) ||
+        ts.isTypeAliasDeclaration(node) ||
+        ts.isClassDeclaration(node) ||
+        ts.isFunctionDeclaration(node)) &&
+      node.name
+        ? [node.name.text]
+        : [],
     );
     for (const name of [
-      'BootstrapCloudflareWorkerApplicationOptions', 'CloudflareWorkerApplication',
-      'CloudflareWorkerEntrypoint', 'CloudflareWorkerEnvBootstrap',
-      'CloudflareWorkerEnvEntrypointFactory', 'CloudflareWorkerEnvEntrypoint',
-    ]) expect(declaredNames).not.toContain(name);
+      'BootstrapCloudflareWorkerApplicationOptions',
+      'CloudflareWorkerApplication',
+      'CloudflareWorkerEntrypoint',
+      'CloudflareWorkerEnvBootstrap',
+      'CloudflareWorkerEnvEntrypointFactory',
+      'CloudflareWorkerEnvEntrypoint',
+    ])
+      expect(declaredNames).not.toContain(name);
   });
 
   it('preserves required environment and concrete adapter types in emitted declarations', () => {
@@ -314,8 +316,10 @@ describe('@fluojs/platform-cloudflare-workers published artifacts', () => {
         ? ts.createSourceFile(fileName, consumer, languageVersion, true)
         : originalGetSourceFile(fileName, languageVersion, onError, shouldCreateNewSourceFile);
     const program = ts.createProgram([consumerPath], options, host);
-    expect(ts.getPreEmitDiagnostics(program).map((diagnostic) =>
-      ts.flattenDiagnosticMessageText(diagnostic.messageText, '\n'),
-    )).toEqual([]);
+    expect(
+      ts
+        .getPreEmitDiagnostics(program)
+        .map((diagnostic) => ts.flattenDiagnosticMessageText(diagnostic.messageText, '\n')),
+    ).toEqual([]);
   });
 });

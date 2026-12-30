@@ -14,13 +14,15 @@ const documents = [
     callerTimeout: /\b(?:timeout|times out|deadline)\b.*\brejects?\b.*\bcaller-facing\b.*`close\(\)`/iu,
     language: 'English',
     path: 'docs/getting-started/bootstrap-paths.md',
-    withoutRetainedClose: '5. Fastify waits up to `shutdownTimeoutMs`; timeout rejects the caller-facing `close()` promise.',
+    withoutRetainedClose:
+      '5. Fastify waits up to `shutdownTimeoutMs`; timeout rejects the caller-facing `close()` promise.',
   },
   {
     callerTimeout: /(?:timeout|시간 제한).*?(?:caller-facing|호출자).*?`close\(\)`.*?(?:reject|거부)/u,
     language: 'Korean',
     path: 'docs/getting-started/bootstrap-paths.ko.md',
-    withoutRetainedClose: '5. Fastify는 서버 close 완료를 `shutdownTimeoutMs`까지 대기하며, timeout되면 caller-facing `close()` promise를 reject합니다.',
+    withoutRetainedClose:
+      '5. Fastify는 서버 close 완료를 `shutdownTimeoutMs`까지 대기하며, timeout되면 caller-facing `close()` promise를 reject합니다.',
   },
 ] as const;
 
@@ -40,7 +42,9 @@ function enforceBoundedCloseExecution(adapterSource: string): void {
     `${adapterPath} must expose close() through the shutdownTimeoutMs-bounded wait.`,
   );
   assert(
-    /function waitForCloseWithTimeout\([\s\S]*?setTimeout\(\(\) => \{\s*reject\([\s\S]*?shutdown timeout exceeded[\s\S]*?void closePromise\.then\(/u.test(adapterSource),
+    /function waitForCloseWithTimeout\([\s\S]*?setTimeout\(\(\) => \{\s*reject\([\s\S]*?shutdown timeout exceeded[\s\S]*?void closePromise\.then\(/u.test(
+      adapterSource,
+    ),
     `${adapterPath} must reject the caller-facing wait on timeout while retaining the close promise.`,
   );
 }
@@ -58,7 +62,11 @@ function replaceShutdownStep(content: string, replacement: string): string {
 
   assert(mutatedSection !== shutdownSection, 'Mutation fixture must replace the Fastify shutdown step.');
 
-  return content.slice(0, shutdownHeading) + mutatedSection + content.slice(nextHeading === -1 ? content.length : nextHeading);
+  return (
+    content.slice(0, shutdownHeading) +
+    mutatedSection +
+    content.slice(nextHeading === -1 ? content.length : nextHeading)
+  );
 }
 
 function overrideDocument(
@@ -86,7 +94,8 @@ function overrideDocument(
 describe('Fastify bounded-close bootstrap documentation', () => {
   it.each(documents)('accepts wrapped semantic clauses in the $language shutdown protocol', (document) => {
     const wrapped = overrideDocument(document.path, (content) =>
-      content.replace(/(Fastify[^.\n]*shutdownTimeoutMs[^;\n]*[;.]?)/u, '$1\n  '));
+      content.replace(/(Fastify[^.\n]*shutdownTimeoutMs[^;\n]*[;.]?)/u, '$1\n  '),
+    );
 
     expect(() => enforceBoundedCloseBootstrapDocumentation(wrapped)).not.toThrow();
   });
@@ -94,9 +103,9 @@ describe('Fastify bounded-close bootstrap documentation', () => {
   it.each(documents)('rejects a forced teardown contradiction beside retained cleanup in $language', (document) => {
     const contradictory = overrideDocument(document.path, (content) => {
       const offset = content.indexOf('## Shutdown Sequence');
-      return content.slice(0, offset) + content.slice(offset).replace(
-        /^(5\..+)$/mu,
-        '$1 Timeout force-closes the Fastify server and cancels cleanup.',
+      return (
+        content.slice(0, offset) +
+        content.slice(offset).replace(/^(5\..+)$/mu, '$1 Timeout force-closes the Fastify server and cancels cleanup.')
       );
     });
 
@@ -104,10 +113,9 @@ describe('Fastify bounded-close bootstrap documentation', () => {
   });
 
   it.each(documents)('rejects a missing caller timeout in $language independently', (document) => {
-    const missingCaller = overrideDocument(document.path, (content) => content.replace(
-      document.callerTimeout,
-      'The observer stops waiting.',
-    ));
+    const missingCaller = overrideDocument(document.path, (content) =>
+      content.replace(document.callerTimeout, 'The observer stops waiting.'),
+    );
 
     expect(() => enforceBoundedCloseBootstrapDocumentation(missingCaller)).toThrow(/caller-facing/u);
   });
@@ -117,9 +125,8 @@ describe('Fastify bounded-close bootstrap documentation', () => {
   });
 
   it.each(documents)('rejects an unbounded completion guarantee in the $language bootstrap protocol', (document) => {
-    const readWithUnboundedClose = overrideDocument(
-      document.path,
-      (content) => replaceShutdownStep(content, '5. Fastify waits for server close completion.'),
+    const readWithUnboundedClose = overrideDocument(document.path, (content) =>
+      replaceShutdownStep(content, '5. Fastify waits for server close completion.'),
     );
 
     expect(() => enforceBoundedCloseBootstrapDocumentation(readWithUnboundedClose)).toThrow(
@@ -128,9 +135,8 @@ describe('Fastify bounded-close bootstrap documentation', () => {
   });
 
   it.each(documents)('rejects timeout documentation that drops retained close cleanup in $language', (document) => {
-    const readWithoutRetainedClose = overrideDocument(
-      document.path,
-      (content) => replaceShutdownStep(content, document.withoutRetainedClose),
+    const readWithoutRetainedClose = overrideDocument(document.path, (content) =>
+      replaceShutdownStep(content, document.withoutRetainedClose),
     );
 
     expect(() => enforceBoundedCloseBootstrapDocumentation(readWithoutRetainedClose)).toThrow(

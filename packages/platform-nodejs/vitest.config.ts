@@ -7,7 +7,9 @@ export default createFluoVitestWorkspaceConfig(new URL('../../', import.meta.url
     alias: [
       {
         find: '@fluojs/testing/http-adapter-portability',
-        replacement: fileURLToPath(new URL('../../packages/testing/src/portability/http-adapter-portability.ts', import.meta.url)),
+        replacement: fileURLToPath(
+          new URL('../../packages/testing/src/portability/http-adapter-portability.ts', import.meta.url),
+        ),
       },
     ],
   },

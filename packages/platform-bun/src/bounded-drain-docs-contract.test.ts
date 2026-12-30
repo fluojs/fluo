@@ -20,10 +20,7 @@ const docs = [
   },
 ] as const;
 
-function overrideFile(
-  relativePath: string,
-  transform: (content: string) => string,
-): (requestedPath: string) => string {
+function overrideFile(relativePath: string, transform: (content: string) => string): (requestedPath: string) => string {
   return (requestedPath) => {
     const original = readGovernanceText(requestedPath);
 
@@ -49,27 +46,43 @@ describe('Bun bounded-drain documentation contract', () => {
     expect(() => enforceBoundedDrainDocumentation(readMutated)).toThrow(/forced server teardown/u);
   });
 
-  it.each(docs.flatMap((document) => (document.language === 'English'
-    ? ['Overview', 'Adapter Contract'] : ['개요', '어댑터 계약'])
-    .flatMap((heading) => [
-      [document, heading, 'timeout', document.language === 'English'
-        ? /The bounded timeout only rejects the caller-facing `close\(\)` promise/u
-        : /bounded timeout은 caller-facing `close\(\)` promise만 reject합니다/u],
-      [document, heading, 'retention', document.language === 'English'
-        ? /accepted work and adapter state remain retained until the underlying drain settles/u
-        : /수락된 작업과 adapter state는 underlying drain이 끝날 때까지 유지(?:됩니다|되며)/u],
-      [document, heading, 'ingress', /503/u],
-      [document, heading, 'server-stop', /server\.stop\(stopActiveConnections\)/u],
-    ] as const)))('requires %s %s %s independently despite a healthy other section',
-    (document, heading, _name, pattern) => {
-      const readWithoutClause = overrideFile(document.path, (content) => {
-        const sectionPattern = new RegExp(`(^## ${heading}\\s*\\n)([\\s\\S]*?)(?=^## |(?![\\s\\S]))`, 'mu');
-        return content.replace(sectionPattern, (_section, title: string, body: string) =>
-          title + body.replace(pattern, 'omitted'));
-      });
-
-      expect(() => enforceBoundedDrainDocumentation(readWithoutClause)).toThrow(document.path);
+  it.each(
+    docs.flatMap((document) =>
+      (document.language === 'English' ? ['Overview', 'Adapter Contract'] : ['개요', '어댑터 계약']).flatMap(
+        (heading) =>
+          [
+            [
+              document,
+              heading,
+              'timeout',
+              document.language === 'English'
+                ? /The bounded timeout only rejects the caller-facing `close\(\)` promise/u
+                : /bounded timeout은 caller-facing `close\(\)` promise만 reject합니다/u,
+            ],
+            [
+              document,
+              heading,
+              'retention',
+              document.language === 'English'
+                ? /accepted work and adapter state remain retained until the underlying drain settles/u
+                : /수락된 작업과 adapter state는 underlying drain이 끝날 때까지 유지(?:됩니다|되며)/u,
+            ],
+            [document, heading, 'ingress', /503/u],
+            [document, heading, 'server-stop', /server\.stop\(stopActiveConnections\)/u],
+          ] as const,
+      ),
+    ),
+  )('requires %s %s %s independently despite a healthy other section', (document, heading, _name, pattern) => {
+    const readWithoutClause = overrideFile(document.path, (content) => {
+      const sectionPattern = new RegExp(`(^## ${heading}\\s*\\n)([\\s\\S]*?)(?=^## |(?![\\s\\S]))`, 'mu');
+      return content.replace(
+        sectionPattern,
+        (_section, title: string, body: string) => title + body.replace(pattern, 'omitted'),
+      );
     });
+
+    expect(() => enforceBoundedDrainDocumentation(readWithoutClause)).toThrow(document.path);
+  });
 
   it.each(docs)('rejects one missing retained-state clause while another remains in $language', (document) => {
     const missing = overrideFile(document.path, (content) => content.replace(document.retainedState, ''));
@@ -79,15 +92,23 @@ describe('Bun bounded-drain documentation contract', () => {
 
   it.each(docs)('accepts line wrapping inside $language bounded-close guidance', (document) => {
     const wrapped = overrideFile(document.path, (content) =>
-      content.replaceAll(document.timeout, document.timeout.replace('timeout only rejects', 'deadline rejects only')
-        .replace('timeout은 caller-facing', '제한 시간은 호출자').replace('reject합니다', '거부합니다').replaceAll(' ', '\n')));
+      content.replaceAll(
+        document.timeout,
+        document.timeout
+          .replace('timeout only rejects', 'deadline rejects only')
+          .replace('timeout은 caller-facing', '제한 시간은 호출자')
+          .replace('reject합니다', '거부합니다')
+          .replaceAll(' ', '\n'),
+      ),
+    );
 
     expect(() => enforceBoundedDrainDocumentation(wrapped)).not.toThrow();
   });
 
   it.each(docs)('rejects a paraphrased forced teardown in $language', (document) => {
     const contradictory = overrideFile(document.path, (content) =>
-      content.replace(document.timeout, `${document.timeout}. Timeout force-closes the server.`));
+      content.replace(document.timeout, `${document.timeout}. Timeout force-closes the server.`),
+    );
 
     expect(() => enforceBoundedDrainDocumentation(contradictory)).toThrow(/forced server teardown/u);
   });
@@ -97,9 +118,8 @@ describe('Bun bounded-drain documentation contract', () => {
   });
 
   it.each(docs)('rejects missing retained-state documentation in $language README', (document) => {
-    const readWithoutRetainedState = overrideFile(
-      document.path,
-      (content) => content.replaceAll(document.retainedState, ''),
+    const readWithoutRetainedState = overrideFile(document.path, (content) =>
+      content.replaceAll(document.retainedState, ''),
     );
 
     expect(() => enforceBoundedDrainDocumentation(readWithoutRetainedState)).toThrow(
@@ -108,9 +128,8 @@ describe('Bun bounded-drain documentation contract', () => {
   });
 
   it.each(docs)('rejects forced-teardown documentation in $language README', (document) => {
-    const readWithForcedTeardown = overrideFile(
-      document.path,
-      (content) => content.replace(document.timeout, `${document.timeout} ${document.forcedTeardown}`),
+    const readWithForcedTeardown = overrideFile(document.path, (content) =>
+      content.replace(document.timeout, `${document.timeout} ${document.forcedTeardown}`),
     );
 
     expect(() => enforceBoundedDrainDocumentation(readWithForcedTeardown)).toThrow(

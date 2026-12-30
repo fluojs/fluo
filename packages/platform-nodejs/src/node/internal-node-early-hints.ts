@@ -1,8 +1,4 @@
-import {
-  type ServerResponse,
-  validateHeaderName,
-  validateHeaderValue,
-} from 'node:http';
+import { type ServerResponse, validateHeaderName, validateHeaderValue } from 'node:http';
 
 import {
   type EarlyHintsHeaders,
@@ -25,31 +21,28 @@ export function createNodeEarlyHintsCapability(
   return {
     write(headers: EarlyHintsHeaders): Promise<void> {
       if (isCommitted() || response.headersSent || response.writableEnded) {
-        return Promise.reject(new EarlyHintsWriteError(
-          'Cannot write HTTP 103 Early Hints after the final response is committed.',
-        ));
+        return Promise.reject(
+          new EarlyHintsWriteError('Cannot write HTTP 103 Early Hints after the final response is committed.'),
+        );
       }
 
       if (response.destroyed || response.socket?.destroyed) {
-        return Promise.reject(new RequestAbortedError(
-          'Request aborted before HTTP 103 Early Hints could be written.',
-        ));
+        return Promise.reject(new RequestAbortedError('Request aborted before HTTP 103 Early Hints could be written.'));
       }
 
       let nativeHeaders: Record<string, string | string[]>;
       try {
         nativeHeaders = cloneEarlyHintsHeaders(headers);
       } catch (cause: unknown) {
-        return Promise.reject(new EarlyHintsWriteError(
-          'HTTP 103 Early Hints contains an invalid header name or value.',
-          { cause },
-        ));
+        return Promise.reject(
+          new EarlyHintsWriteError('HTTP 103 Early Hints contains an invalid header name or value.', { cause }),
+        );
       }
 
       if (!hasNonEmptyLink(nativeHeaders.link)) {
-        return Promise.reject(new EarlyHintsWriteError(
-          'HTTP 103 Early Hints requires at least one non-empty link value.',
-        ));
+        return Promise.reject(
+          new EarlyHintsWriteError('HTTP 103 Early Hints requires at least one non-empty link value.'),
+        );
       }
 
       return new Promise<void>((resolve, reject) => {
@@ -68,15 +61,14 @@ export function createNodeEarlyHintsCapability(
           action();
         };
         const onClose = () => {
-          settle(() => reject(new RequestAbortedError(
-            'Request aborted while HTTP 103 Early Hints were being written.',
-          )));
+          settle(() =>
+            reject(new RequestAbortedError('Request aborted while HTTP 103 Early Hints were being written.')),
+          );
         };
         const onError = (cause: Error) => {
-          settle(() => reject(new EarlyHintsWriteError(
-            'Native HTTP transport failed to write HTTP 103 Early Hints.',
-            { cause },
-          )));
+          settle(() =>
+            reject(new EarlyHintsWriteError('Native HTTP transport failed to write HTTP 103 Early Hints.', { cause })),
+          );
         };
         const onWritten = () => {
           settle(resolve);
@@ -88,10 +80,9 @@ export function createNodeEarlyHintsCapability(
         try {
           response.writeEarlyHints(nativeHeaders, onWritten);
         } catch (cause: unknown) {
-          settle(() => reject(new EarlyHintsWriteError(
-            'Native HTTP transport rejected HTTP 103 Early Hints.',
-            { cause },
-          )));
+          settle(() =>
+            reject(new EarlyHintsWriteError('Native HTTP transport rejected HTTP 103 Early Hints.', { cause })),
+          );
         }
       });
     },
@@ -101,14 +92,10 @@ export function createNodeEarlyHintsCapability(
 function hasNonEmptyLink(link: unknown): link is EarlyHintsHeaders['link'] {
   return typeof link === 'string'
     ? link.length > 0
-    : Array.isArray(link)
-      && link.length > 0
-      && link.every((value) => typeof value === 'string' && value.length > 0);
+    : Array.isArray(link) && link.length > 0 && link.every((value) => typeof value === 'string' && value.length > 0);
 }
 
-function cloneEarlyHintsHeaders(
-  headers: EarlyHintsHeaders,
-): Record<string, string | string[]> {
+function cloneEarlyHintsHeaders(headers: EarlyHintsHeaders): Record<string, string | string[]> {
   const cloned: Record<string, string | string[]> = Object.create(null);
   const names = new Set<string>();
 

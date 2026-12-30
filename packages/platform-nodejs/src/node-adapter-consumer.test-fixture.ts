@@ -1,7 +1,4 @@
-import {
-  NodeHttpApplicationAdapter,
-  type NodeHttpAdapterOptions,
-} from '@fluojs/platform-nodejs';
+import { NodeHttpApplicationAdapter, type NodeHttpAdapterOptions } from '@fluojs/platform-nodejs';
 import {
   NodeHttpApplicationAdapter as InternalAdapter,
   type NodeHttpAdapterOptions as InternalOptions,
@@ -25,7 +22,17 @@ const publicAdapter: InternalAdapter = NodeHttpApplicationAdapter.create(options
 const server: ReturnType<NodeHttpApplicationAdapter['getServer']> = adapter.getServer();
 class CustomAdapter extends NodeHttpApplicationAdapter {}
 const direct: NodeHttpApplicationAdapter = new CustomAdapter(
-  0, '127.0.0.1', 0, 1, true, undefined, options.multipart, 1024, true, 25, options.http,
+  0,
+  '127.0.0.1',
+  0,
+  1,
+  true,
+  undefined,
+  options.multipart,
+  1024,
+  true,
+  25,
+  options.http,
 );
 const httpsAdapter: NodeHttpApplicationAdapter = NodeHttpApplicationAdapter.create({
   https: { maxHeaderSize: 32_768 },

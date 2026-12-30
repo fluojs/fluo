@@ -1,10 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { readGovernanceText } from '../../../tooling/governance/package-documentation.mjs';
-import {
-  createServer as createHttpServer,
-  request as httpRequest,
-  type InformationEvent,
-} from 'node:http';
+import { createServer as createHttpServer, request as httpRequest, type InformationEvent } from 'node:http';
 import { request as httpsRequest } from 'node:https';
 import { type AddressInfo, createServer as createNetServer } from 'node:net';
 import { Container } from '@fluojs/di';
@@ -37,28 +33,15 @@ import {
   Version,
   VersioningType,
 } from '@fluojs/http';
-import {
-  type Application,
-  defineModule,
-  FluoFactory,
-  HealthModule,
-} from '@fluojs/runtime';
+import { type Application, defineModule, FluoFactory, HealthModule } from '@fluojs/runtime';
 import { HTTP_APPLICATION_ADAPTER } from '@fluojs/runtime/internal';
 import * as runtimeWeb from '@fluojs/runtime/web';
 import { HttpAdapterPortabilityHarness } from '@fluojs/testing/http-adapter-portability';
-import type {
-  ErrorRequestHandler,
-  Response as ExpressResponse,
-  RequestHandler,
-  Router,
-} from 'express';
+import type { ErrorRequestHandler, Response as ExpressResponse, RequestHandler, Router } from 'express';
 import ts from 'typescript';
 import { describe, expect, it, vi } from 'vitest';
 import { enforceExpressMiddlewareDocs } from '../../../tooling/governance/express-application-ownership-docs.mjs';
-import {
-  ExpressHttpApplicationAdapter,
-  isExpressMultipartTooLargeError,
-} from './adapter.js';
+import { ExpressHttpApplicationAdapter, isExpressMultipartTooLargeError } from './adapter.js';
 import {
   type ExpressTestApplicationOptions as BootstrapExpressApplicationOptions,
   createExpressTestApplication as bootstrapExpressApplication,
@@ -177,36 +160,39 @@ async function requestHttp(options: {
 }> {
   return await new Promise((resolve, reject) => {
     const informational: InformationEvent[] = [];
-    const request = httpRequest({
-      headers: options.headers,
-      host: '127.0.0.1',
-      method: options.method,
-      path: options.path,
-      port: options.port,
-    }, (response) => {
-      const chunks: Buffer[] = [];
+    const request = httpRequest(
+      {
+        headers: options.headers,
+        host: '127.0.0.1',
+        method: options.method,
+        path: options.path,
+        port: options.port,
+      },
+      (response) => {
+        const chunks: Buffer[] = [];
 
-      response.on('data', (chunk) => {
-        chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
-      });
-      response.on('end', () => {
-        const rawSetCookieHeader = response.headers['set-cookie'];
-        const setCookieHeaders = Array.isArray(rawSetCookieHeader)
-          ? rawSetCookieHeader
-          : rawSetCookieHeader === undefined
-            ? []
-            : [rawSetCookieHeader];
-
-        resolve({
-          body: Buffer.concat(chunks).toString('utf8'),
-          headers: new Headers(response.headers as Record<string, string>),
-          informational,
-          setCookieHeaders,
-          statusCode: response.statusCode ?? 0,
+        response.on('data', (chunk) => {
+          chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
         });
-      });
-      response.on('error', reject);
-    });
+        response.on('end', () => {
+          const rawSetCookieHeader = response.headers['set-cookie'];
+          const setCookieHeaders = Array.isArray(rawSetCookieHeader)
+            ? rawSetCookieHeader
+            : rawSetCookieHeader === undefined
+              ? []
+              : [rawSetCookieHeader];
+
+          resolve({
+            body: Buffer.concat(chunks).toString('utf8'),
+            headers: new Headers(response.headers as Record<string, string>),
+            informational,
+            setCookieHeaders,
+            statusCode: response.statusCode ?? 0,
+          });
+        });
+        response.on('error', reject);
+      },
+    );
 
     request.on('error', reject);
     request.on('information', (information) => {
@@ -306,7 +292,9 @@ describe('@fluojs/platform-express', () => {
 
     try {
       await app.listen();
-      const response = await fetch(`http://127.0.0.1:${String(getBoundPort((adapter as { getServer(): unknown }).getServer()))}/connection`);
+      const response = await fetch(
+        `http://127.0.0.1:${String(getBoundPort((adapter as { getServer(): unknown }).getServer()))}/connection`,
+      );
 
       expect(response.status).toBe(200);
       await expect(response.json()).resolves.toEqual({
@@ -358,11 +346,13 @@ describe('@fluojs/platform-express', () => {
         port: getBoundPort(adapter.getServer()),
       });
 
-      expect(response.informational.map(({ headers, statusCode }) => ({
-        link: headers.link,
-        statusCode,
-        trace: headers['x-early-trace'],
-      }))).toEqual([
+      expect(
+        response.informational.map(({ headers, statusCode }) => ({
+          link: headers.link,
+          statusCode,
+          trace: headers['x-early-trace'],
+        })),
+      ).toEqual([
         {
           link: '</styles.css>; rel=preload; as=style',
           statusCode: 103,
@@ -405,9 +395,11 @@ describe('@fluojs/platform-express', () => {
 
         rawResponse.once('finish', () => {
           responseCommitted.resolve();
-          void earlyHints.write({
-            link: '</late.css>; rel=preload; as=style',
-          }).then(lateWrite.resolve, lateWrite.reject);
+          void earlyHints
+            .write({
+              link: '</late.css>; rel=preload; as=style',
+            })
+            .then(lateWrite.resolve, lateWrite.reject);
         });
 
         await context.response.send({ ok: true });
@@ -464,9 +456,11 @@ describe('@fluojs/platform-express', () => {
         }
 
         rawResponse.once('close', () => {
-          void earlyHints.write({
-            link: '</disconnected.css>; rel=preload; as=style',
-          }).then(disconnectedWrite.resolve, disconnectedWrite.reject);
+          void earlyHints
+            .write({
+              link: '</disconnected.css>; rel=preload; as=style',
+            })
+            .then(disconnectedWrite.resolve, disconnectedWrite.reject);
         });
         handlerReady.resolve();
         await releaseHandler.promise;
@@ -523,8 +517,30 @@ describe('@fluojs/platform-express', () => {
   });
 
   it('separates Factory, adapter and host options in both README and linked package examples', () => {
-    const applicationOptions = new Set(['cors', 'globalPrefix', 'globalPrefixExclude', 'middleware', 'securityHeaders', 'logger', 'forceExitTimeoutMs', 'shutdownRegistration', 'shutdownSignals']);
-    const transportOptions = new Set(['port', 'host', 'https', 'rawBody', 'maxBodySize', 'multipart', 'nativeMiddleware', 'shutdownTimeoutMs', 'retryDelayMs', 'retryLimit', 'shutdownSignals']);
+    const applicationOptions = new Set([
+      'cors',
+      'globalPrefix',
+      'globalPrefixExclude',
+      'middleware',
+      'securityHeaders',
+      'logger',
+      'forceExitTimeoutMs',
+      'shutdownRegistration',
+      'shutdownSignals',
+    ]);
+    const transportOptions = new Set([
+      'port',
+      'host',
+      'https',
+      'rawBody',
+      'maxBodySize',
+      'multipart',
+      'nativeMiddleware',
+      'shutdownTimeoutMs',
+      'retryDelayMs',
+      'retryLimit',
+      'shutdownSignals',
+    ]);
     const inspectOptions = (readme: string) => {
       let adapterCalls = 0;
       let factoryCalls = 0;
@@ -534,18 +550,27 @@ describe('@fluojs/platform-express', () => {
         const visit = (node: ts.Node): void => {
           if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression)) {
             const receiver = node.expression.expression.getText(source);
-            if (node.expression.name.text === 'create' && (receiver === 'ExpressHttpApplicationAdapter' || receiver === 'FluoFactory')) {
+            if (
+              node.expression.name.text === 'create' &&
+              (receiver === 'ExpressHttpApplicationAdapter' || receiver === 'FluoFactory')
+            ) {
               const isAdapter = receiver === 'ExpressHttpApplicationAdapter';
               if (isAdapter) {
                 adapterCalls += 1;
                 if (node.arguments.length > 1) violations.push('adapter-arguments');
-              } else { factoryCalls += 1; }
+              } else {
+                factoryCalls += 1;
+              }
               const options = node.arguments[isAdapter ? 0 : 1];
               if (options && ts.isObjectLiteralExpression(options)) {
                 for (const property of options.properties) {
                   if (ts.isPropertyAssignment(property) || ts.isShorthandPropertyAssignment(property)) {
-                    const name = ts.isIdentifier(property.name) || ts.isStringLiteral(property.name) ? property.name.text : property.name.getText(source);
-                    if ((isAdapter ? applicationOptions : transportOptions).has(name)) violations.push(`${receiver}:${name}`);
+                    const name =
+                      ts.isIdentifier(property.name) || ts.isStringLiteral(property.name)
+                        ? property.name.text
+                        : property.name.getText(source);
+                    if ((isAdapter ? applicationOptions : transportOptions).has(name))
+                      violations.push(`${receiver}:${name}`);
                   }
                 }
               }
@@ -564,10 +589,16 @@ describe('@fluojs/platform-express', () => {
       expect(valid.adapterCalls).toBeGreaterThan(0);
       expect(valid.factoryCalls).toBeGreaterThan(0);
       expect(valid.violations).toEqual([]);
-      const misplacedLogger = readme.replace('ExpressHttpApplicationAdapter.create({', 'ExpressHttpApplicationAdapter.create({ logger: undefined,');
+      const misplacedLogger = readme.replace(
+        'ExpressHttpApplicationAdapter.create({',
+        'ExpressHttpApplicationAdapter.create({ logger: undefined,',
+      );
       expect(misplacedLogger).not.toBe(readme);
       expect(inspectOptions(misplacedLogger).violations).toContain('ExpressHttpApplicationAdapter:logger');
-      const misplacedMultipart = readme.replace('FluoFactory.create(AppModule, {', 'FluoFactory.create(AppModule, { multipart: {},');
+      const misplacedMultipart = readme.replace(
+        'FluoFactory.create(AppModule, {',
+        'FluoFactory.create(AppModule, { multipart: {},',
+      );
       expect(misplacedMultipart).not.toBe(readme);
       expect(inspectOptions(misplacedMultipart).violations).toContain('FluoFactory:multipart');
     }
@@ -653,8 +684,12 @@ describe('@fluojs/platform-express', () => {
     expect(() => new ExpressHttpApplicationAdapter(-1, undefined, 150, 20, undefined)).toThrow(/PORT/i);
     expect(() => new ExpressHttpApplicationAdapter(3000, undefined, -1, 20, undefined)).toThrow(/retryDelayMs/i);
     expect(() => new ExpressHttpApplicationAdapter(3000, undefined, 150, 1.5, undefined)).toThrow(/retryLimit/i);
-    expect(() => new ExpressHttpApplicationAdapter(3000, undefined, 150, 20, undefined, undefined, -1)).toThrow(/maxBodySize/i);
-    expect(() => new ExpressHttpApplicationAdapter(3000, undefined, 150, 20, undefined, undefined, 1024, false, Number.NaN)).toThrow(/shutdownTimeoutMs/i);
+    expect(() => new ExpressHttpApplicationAdapter(3000, undefined, 150, 20, undefined, undefined, -1)).toThrow(
+      /maxBodySize/i,
+    );
+    expect(
+      () => new ExpressHttpApplicationAdapter(3000, undefined, 150, 20, undefined, undefined, 1024, false, Number.NaN),
+    ).toThrow(/shutdownTimeoutMs/i);
   });
 
   it.each([-1, 65536, 1.5, Number.NaN, Number.POSITIVE_INFINITY])(
@@ -662,7 +697,9 @@ describe('@fluojs/platform-express', () => {
     (port) => {
       const expected = new Error(`Invalid PORT value: ${String(port)}.`);
 
-      expect(() => ExpressHttpApplicationAdapter.create({ port, retryDelayMs: -1, maxBodySize: -1 })).toThrowError(expected);
+      expect(() => ExpressHttpApplicationAdapter.create({ port, retryDelayMs: -1, maxBodySize: -1 })).toThrowError(
+        expected,
+      );
       expect(() => new ExpressHttpApplicationAdapter(port, undefined, -1, 20, undefined)).toThrowError(expected);
     },
   );
@@ -676,23 +713,40 @@ describe('@fluojs/platform-express', () => {
     const expected = new Error(`Invalid ${first} value: -1. Expected a non-negative integer.`);
 
     expect(() => ExpressHttpApplicationAdapter.create(options)).toThrowError(expected);
-    expect(() => new ExpressHttpApplicationAdapter(
-      3000, undefined, options.retryDelayMs, options.retryLimit, undefined, undefined,
-      options.maxBodySize, false, options.shutdownTimeoutMs,
-    )).toThrowError(expected);
+    expect(
+      () =>
+        new ExpressHttpApplicationAdapter(
+          3000,
+          undefined,
+          options.retryDelayMs,
+          options.retryLimit,
+          undefined,
+          undefined,
+          options.maxBodySize,
+          false,
+          options.shutdownTimeoutMs,
+        ),
+    ).toThrowError(expected);
   });
 
-  it.each([0, 65535])('Express create retains port %s with zero limits and an unsafe integer retry limit', async (port) => {
-    const adapter = ExpressHttpApplicationAdapter.create({
-      port, maxBodySize: 0, retryDelayMs: 0, retryLimit: 2 ** 53, shutdownTimeoutMs: 0,
-    });
+  it.each([0, 65535])(
+    'Express create retains port %s with zero limits and an unsafe integer retry limit',
+    async (port) => {
+      const adapter = ExpressHttpApplicationAdapter.create({
+        port,
+        maxBodySize: 0,
+        retryDelayMs: 0,
+        retryLimit: 2 ** 53,
+        shutdownTimeoutMs: 0,
+      });
 
-    try {
-      expect(adapter.getListenTarget().url).toBe(`http://localhost:${String(port)}`);
-    } finally {
-      await adapter.close();
-    }
-  });
+      try {
+        expect(adapter.getListenTarget().url).toBe(`http://localhost:${String(port)}`);
+      } finally {
+        await adapter.close();
+      }
+    },
+  );
 
   it('runs native Express middleware before the fluo request pipeline when it calls next', async () => {
     const lifecycle: string[] = [];
@@ -772,20 +826,27 @@ describe('@fluojs/platform-express', () => {
       class AppModule {}
       defineModule(AppModule, { controllers: [NativeBodyController] });
       const adapter = createExpressAdapter({
-        host: '127.0.0.1', port: 0, rawBody: true, nativeMiddleware: [nativeMiddleware],
+        host: '127.0.0.1',
+        port: 0,
+        rawBody: true,
+        nativeMiddleware: [nativeMiddleware],
       });
       const app = await FluoFactory.create(AppModule, { adapter });
       try {
         await app.listen();
 
         const response = await requestHttp({
-          path, port: getBoundPort(adapter.getServer()), method: 'POST',
-          headers: { 'content-type': 'text/plain' }, body: '{"value":"wire-only"}',
+          path,
+          port: getBoundPort(adapter.getServer()),
+          method: 'POST',
+          headers: { 'content-type': 'text/plain' },
+          body: '{"value":"wire-only"}',
         });
 
         expect(response.statusCode).toBe(201);
         expect(JSON.parse(response.body)).toEqual({
-          body: { value: 'wire-only' }, raw: '{"value":"wire-only"}',
+          body: { value: 'wire-only' },
+          raw: '{"value":"wire-only"}',
         });
         expect(nativeBody).toEqual({ value: 'native-only' });
       } finally {
@@ -820,7 +881,9 @@ describe('@fluojs/platform-express', () => {
 
     try {
       await app.listen();
-      const port = getBoundPort((await app.get(HTTP_APPLICATION_ADAPTER) as ExpressHttpApplicationAdapter).getServer());
+      const port = getBoundPort(
+        ((await app.get(HTTP_APPLICATION_ADAPTER)) as ExpressHttpApplicationAdapter).getServer(),
+      );
       const response = await requestHttp({
         headers: { accept: 'text/html' },
         method: 'GET',
@@ -984,10 +1047,7 @@ describe('@fluojs/platform-express', () => {
 
       @Get('/cookies')
       getCookies(_input: undefined, context: RequestContext) {
-        context.response.setHeader('Set-Cookie', [
-          'session=alpha; Path=/; HttpOnly',
-          'theme=dark; Path=/',
-        ]);
+        context.response.setHeader('Set-Cookie', ['session=alpha; Path=/; HttpOnly', 'theme=dark; Path=/']);
         context.response.setHeader('set-cookie', 'locale=en-US; Path=/');
 
         return { ok: true };
@@ -1014,7 +1074,9 @@ describe('@fluojs/platform-express', () => {
 
     try {
       await app.listen();
-      const port = getBoundPort((await app.get(HTTP_APPLICATION_ADAPTER) as ExpressHttpApplicationAdapter).getServer());
+      const port = getBoundPort(
+        ((await app.get(HTTP_APPLICATION_ADAPTER)) as ExpressHttpApplicationAdapter).getServer(),
+      );
       const objectResponse = await requestHttp({ path: '/responses/object', port });
       const arrayResponse = await requestHttp({ path: '/responses/array', port });
       const stringResponse = await requestHttp({ path: '/responses/string', port });
@@ -1066,106 +1128,114 @@ describe('@fluojs/platform-express', () => {
     { middleware: true, path: '/lazy-response/headers' },
     { middleware: false, path: '//lazy-response//headers' },
     { middleware: true, path: '//lazy-response//headers' },
-  ])('response snapshot: $path with middleware=$middleware -> retains eager normalization and native snapshots', async ({ middleware, path }) => {
-    let snapshotReads = 0;
-    const nativeMiddleware: RequestHandler = (_request, response, next) => {
-      response.setHeader('x-snapshot', 'initial');
-      response.setHeader('x-native-count', 42);
-      response.setHeader('x-native-array', ['alpha', 'beta']);
-      response.setHeader('x-remove', 'initial');
-      response.setHeader('__proto__', 'native-header');
-      response.setHeader('Set-Cookie', ['native=one; Path=/', 'native=two; Path=/']);
-      const getHeaders = response.getHeaders.bind(response);
-      response.getHeaders = () => new Proxy(getHeaders(), {
-        get(target, name, receiver) {
-          if (typeof name === 'string') {
-            snapshotReads += 1;
-          }
-          return Reflect.get(target, name, receiver);
-        },
-      });
-      next();
-    };
+  ])(
+    'response snapshot: $path with middleware=$middleware -> retains eager normalization and native snapshots',
+    async ({ middleware, path }) => {
+      let snapshotReads = 0;
+      const nativeMiddleware: RequestHandler = (_request, response, next) => {
+        response.setHeader('x-snapshot', 'initial');
+        response.setHeader('x-native-count', 42);
+        response.setHeader('x-native-array', ['alpha', 'beta']);
+        response.setHeader('x-remove', 'initial');
+        response.setHeader('__proto__', 'native-header');
+        response.setHeader('Set-Cookie', ['native=one; Path=/', 'native=two; Path=/']);
+        const getHeaders = response.getHeaders.bind(response);
+        response.getHeaders = () =>
+          new Proxy(getHeaders(), {
+            get(target, name, receiver) {
+              if (typeof name === 'string') {
+                snapshotReads += 1;
+              }
+              return Reflect.get(target, name, receiver);
+            },
+          });
+        next();
+      };
 
-    @Controller('/lazy-response')
-    class LazyResponseController {
-      @Get('/headers')
-      headers(_input: undefined, context: RequestContext) {
-        const readsBefore = snapshotReads;
-        const raw = context.response.raw as ExpressResponse;
-        raw.setHeader('x-snapshot', 'later');
-        raw.setHeader('x-native-count', 99);
-        raw.setHeader('x-native-array', ['later']);
-        context.response.setHeader('X-Fluo', 'written-before-read');
-        const snapshot = context.response.headers;
-        const readsAfterFirst = snapshotReads;
-        const sameSnapshot = snapshot === context.response.headers;
-        snapshot['X-Local'] = 'local';
-        delete snapshot['x-remove'];
-        context.response.setHeader('Set-Cookie', 'fluo=three; Path=/');
+      @Controller('/lazy-response')
+      class LazyResponseController {
+        @Get('/headers')
+        headers(_input: undefined, context: RequestContext) {
+          const readsBefore = snapshotReads;
+          const raw = context.response.raw as ExpressResponse;
+          raw.setHeader('x-snapshot', 'later');
+          raw.setHeader('x-native-count', 99);
+          raw.setHeader('x-native-array', ['later']);
+          context.response.setHeader('X-Fluo', 'written-before-read');
+          const snapshot = context.response.headers;
+          const readsAfterFirst = snapshotReads;
+          const sameSnapshot = snapshot === context.response.headers;
+          snapshot['X-Local'] = 'local';
+          delete snapshot['x-remove'];
+          context.response.setHeader('Set-Cookie', 'fluo=three; Path=/');
 
-        return {
-          array: snapshot['x-native-array'],
-          cookies: snapshot['Set-Cookie'],
-          count: snapshot['x-native-count'],
-          fluo: snapshot['X-Fluo'],
-          local: context.response.headers['X-Local'],
-          ownProto: Object.hasOwn(snapshot, '__proto__') && snapshot.__proto__,
-          readsAfterFirst,
-          readsAfterRepeated: snapshotReads,
-          readsBefore,
-          removed: !Object.hasOwn(context.response.headers, 'x-remove'),
-          sameSnapshot,
-          snapshot: snapshot['x-snapshot'],
-        };
+          return {
+            array: snapshot['x-native-array'],
+            cookies: snapshot['Set-Cookie'],
+            count: snapshot['x-native-count'],
+            fluo: snapshot['X-Fluo'],
+            local: context.response.headers['X-Local'],
+            ownProto: Object.hasOwn(snapshot, '__proto__') && snapshot.__proto__,
+            readsAfterFirst,
+            readsAfterRepeated: snapshotReads,
+            readsBefore,
+            removed: !Object.hasOwn(context.response.headers, 'x-remove'),
+            sameSnapshot,
+            snapshot: snapshot['x-snapshot'],
+          };
+        }
       }
-    }
 
-    class AppModule {}
-    defineModule(AppModule, { controllers: [LazyResponseController] });
-    const adapter = createExpressAdapter({ host: '127.0.0.1', nativeMiddleware: [nativeMiddleware], port: 0 });
-    const app = await FluoFactory.create(AppModule, {
-      adapter,
-      middleware: middleware ? [{
-        async handle(context: MiddlewareContext, next: () => Promise<void>) {
-          context.response.setHeader('X-Middleware', 'full-path');
-          await next();
-        },
-      }] : [],
-    });
-
-    try {
-      await app.listen();
-
-      const response = await requestHttp({ path, port: getBoundPort(adapter.getServer()) });
-
-      expect(response.statusCode).toBe(200);
-      const body = JSON.parse(response.body);
-      expect(body.readsBefore).toBeGreaterThan(0);
-      expect(body.readsAfterFirst).toBe(body.readsBefore);
-      expect(body.readsAfterRepeated).toBe(body.readsAfterFirst);
-      expect(body).toMatchObject({
-        array: ['alpha', 'beta'],
-        cookies: ['native=one; Path=/', 'native=two; Path=/', 'fluo=three; Path=/'],
-        count: '42',
-        fluo: 'written-before-read',
-        local: 'local',
-        ownProto: 'native-header',
-        removed: true,
-        sameSnapshot: true,
-        snapshot: 'initial',
+      class AppModule {}
+      defineModule(AppModule, { controllers: [LazyResponseController] });
+      const adapter = createExpressAdapter({ host: '127.0.0.1', nativeMiddleware: [nativeMiddleware], port: 0 });
+      const app = await FluoFactory.create(AppModule, {
+        adapter,
+        middleware: middleware
+          ? [
+              {
+                async handle(context: MiddlewareContext, next: () => Promise<void>) {
+                  context.response.setHeader('X-Middleware', 'full-path');
+                  await next();
+                },
+              },
+            ]
+          : [],
       });
-      expect(response.headers.get('x-snapshot')).toBe('later');
-      expect(response.headers.get('x-native-count')).toBe('99');
-      expect(response.headers.get('x-fluo')).toBe('written-before-read');
-      expect(response.headers.get('x-local')).toBeNull();
-      expect(response.setCookieHeaders).toEqual(['native=one; Path=/', 'native=two; Path=/', 'fluo=three; Path=/']);
-      expect(response.headers.get('x-frame-options')).toBe('SAMEORIGIN');
-      expect(response.headers.get('x-middleware')).toBe(middleware ? 'full-path' : null);
-    } finally {
-      await app.close();
-    }
-  });
+
+      try {
+        await app.listen();
+
+        const response = await requestHttp({ path, port: getBoundPort(adapter.getServer()) });
+
+        expect(response.statusCode).toBe(200);
+        const body = JSON.parse(response.body);
+        expect(body.readsBefore).toBeGreaterThan(0);
+        expect(body.readsAfterFirst).toBe(body.readsBefore);
+        expect(body.readsAfterRepeated).toBe(body.readsAfterFirst);
+        expect(body).toMatchObject({
+          array: ['alpha', 'beta'],
+          cookies: ['native=one; Path=/', 'native=two; Path=/', 'fluo=three; Path=/'],
+          count: '42',
+          fluo: 'written-before-read',
+          local: 'local',
+          ownProto: 'native-header',
+          removed: true,
+          sameSnapshot: true,
+          snapshot: 'initial',
+        });
+        expect(response.headers.get('x-snapshot')).toBe('later');
+        expect(response.headers.get('x-native-count')).toBe('99');
+        expect(response.headers.get('x-fluo')).toBe('written-before-read');
+        expect(response.headers.get('x-local')).toBeNull();
+        expect(response.setCookieHeaders).toEqual(['native=one; Path=/', 'native=two; Path=/', 'fluo=three; Path=/']);
+        expect(response.headers.get('x-frame-options')).toBe('SAMEORIGIN');
+        expect(response.headers.get('x-middleware')).toBe(middleware ? 'full-path' : null);
+      } finally {
+        await app.close();
+      }
+    },
+  );
 
   it('response facade: replaced headers and repeated stream reads -> retains mutable identity and drain cleanup', async () => {
     const observations: Record<string, unknown> = {};
@@ -1262,7 +1332,9 @@ describe('@fluojs/platform-express', () => {
 
     try {
       await app.listen();
-      const port = getBoundPort((await app.get(HTTP_APPLICATION_ADAPTER) as ExpressHttpApplicationAdapter).getServer());
+      const port = getBoundPort(
+        ((await app.get(HTTP_APPLICATION_ADAPTER)) as ExpressHttpApplicationAdapter).getServer(),
+      );
       const queryResponse = await requestHttp({
         method: 'GET',
         path: '/query-one?tag=one&tag=two&encoded=hello+world',
@@ -1474,7 +1546,7 @@ describe('@fluojs/platform-express', () => {
           removeErrorListener?.();
         }
 
-        if (await observedError.promise !== failure) {
+        if ((await observedError.promise) !== failure) {
           throw new Error('Express response stream lost the transport error.');
         }
 
@@ -1497,21 +1569,25 @@ describe('@fluojs/platform-express', () => {
 
     try {
       await app.listen();
-      const port = getBoundPort((await app.get(HTTP_APPLICATION_ADAPTER) as ExpressHttpApplicationAdapter).getServer());
+      const port = getBoundPort(
+        ((await app.get(HTTP_APPLICATION_ADAPTER)) as ExpressHttpApplicationAdapter).getServer(),
+      );
       const response = await fetch(`http://127.0.0.1:${String(port)}/events`, {
         headers: { accept: 'text/event-stream' },
       });
 
       expect(response.status).toBe(200);
       await response.text();
-      await expect(Promise.race([
-        drainSettled.promise,
-        new Promise<void>((_resolve, reject) => {
-          setTimeout(() => {
-            reject(new Error('Express response stream waitForDrain() did not settle after error.'));
-          }, 2_000);
-        }),
-      ])).resolves.toBeUndefined();
+      await expect(
+        Promise.race([
+          drainSettled.promise,
+          new Promise<void>((_resolve, reject) => {
+            setTimeout(() => {
+              reject(new Error('Express response stream waitForDrain() did not settle after error.'));
+            }, 2_000);
+          }),
+        ]),
+      ).resolves.toBeUndefined();
     } finally {
       await app.close();
     }
@@ -1584,11 +1660,13 @@ describe('@fluojs/platform-express', () => {
   it('preserves a compatible duplicate-copy HTTP 413 multipart error', async () => {
     const duplicateCopyError = Object.create(
       Error.prototype,
-      Object.getOwnPropertyDescriptors(new HttpException(413, 'Foreign multipart limit.', {
-        code: 'FOREIGN_MULTIPART_LIMIT',
-        details: [{ code: 'FOREIGN_MULTIPART_LIMIT', field: 'attachment', message: 'Foreign multipart limit.' }],
-        meta: { limit: 7 },
-      })),
+      Object.getOwnPropertyDescriptors(
+        new HttpException(413, 'Foreign multipart limit.', {
+          code: 'FOREIGN_MULTIPART_LIMIT',
+          details: [{ code: 'FOREIGN_MULTIPART_LIMIT', field: 'attachment', message: 'Foreign multipart limit.' }],
+          meta: { limit: 7 },
+        }),
+      ),
     );
     const parseMultipart = vi.spyOn(runtimeWeb, 'parseMultipart').mockRejectedValue(duplicateCopyError);
 
@@ -1661,7 +1739,9 @@ describe('@fluojs/platform-express', () => {
 
     try {
       await app.listen();
-      const port = getBoundPort((await app.get(HTTP_APPLICATION_ADAPTER) as ExpressHttpApplicationAdapter).getServer());
+      const port = getBoundPort(
+        ((await app.get(HTTP_APPLICATION_ADAPTER)) as ExpressHttpApplicationAdapter).getServer(),
+      );
 
       const form = new FormData();
       form.set('name', 'Ada');
@@ -1705,7 +1785,9 @@ describe('@fluojs/platform-express', () => {
 
     try {
       await app.listen();
-      const port = getBoundPort((await app.get(HTTP_APPLICATION_ADAPTER) as ExpressHttpApplicationAdapter).getServer());
+      const port = getBoundPort(
+        ((await app.get(HTTP_APPLICATION_ADAPTER)) as ExpressHttpApplicationAdapter).getServer(),
+      );
       const boundaryResponse = await fetch(`http://127.0.0.1:${String(port)}/body-limit`, {
         body: '12345678',
         headers: { 'content-type': 'text/plain' },
@@ -1753,7 +1835,9 @@ describe('@fluojs/platform-express', () => {
 
     try {
       await app.listen();
-      const port = getBoundPort((await app.get(HTTP_APPLICATION_ADAPTER) as ExpressHttpApplicationAdapter).getServer());
+      const port = getBoundPort(
+        ((await app.get(HTTP_APPLICATION_ADAPTER)) as ExpressHttpApplicationAdapter).getServer(),
+      );
       const emptyResponse = await fetch(`http://127.0.0.1:${String(port)}/zero-body-limit`, {
         body: '',
         headers: { 'content-type': 'text/plain' },
@@ -1790,11 +1874,13 @@ describe('@fluojs/platform-express', () => {
         }>;
         const first = await parts[Symbol.asyncIterator]().next();
 
-        return first.done ? { streamed: false } : {
-          name: first.value.name,
-          streamed: first.value.kind === 'field',
-          value: first.value.value,
-        };
+        return first.done
+          ? { streamed: false }
+          : {
+              name: first.value.name,
+              streamed: first.value.kind === 'field',
+              value: first.value.value,
+            };
       }
     }
 
@@ -1910,12 +1996,17 @@ describe('@fluojs/platform-express', () => {
         }
 
         const reader = first.value.stream.getReader();
-        context.request.signal?.addEventListener('abort', () => {
-          void reader.read().then(
-            () => fileStreamCancelled.reject(new Error('Expected the active file stream to reject after disconnect.')),
-            () => fileStreamCancelled.resolve(),
-          );
-        }, { once: true });
+        context.request.signal?.addEventListener(
+          'abort',
+          () => {
+            void reader.read().then(
+              () =>
+                fileStreamCancelled.reject(new Error('Expected the active file stream to reject after disconnect.')),
+              () => fileStreamCancelled.resolve(),
+            );
+          },
+          { once: true },
+        );
         parserReady.resolve();
         await fileStreamCancelled.promise;
 
@@ -1948,7 +2039,9 @@ describe('@fluojs/platform-express', () => {
         port: Number(target.port),
       });
       request.on('error', () => {});
-      request.write('--fluo-express-disconnect\r\ncontent-disposition: form-data; name="file"; filename="file.txt"\r\n\r\n');
+      request.write(
+        '--fluo-express-disconnect\r\ncontent-disposition: form-data; name="file"; filename="file.txt"\r\n\r\n',
+      );
       await parserReady.promise;
       request.destroy();
 
@@ -1984,7 +2077,9 @@ describe('@fluojs/platform-express', () => {
 
     try {
       await app.listen();
-      const port = getBoundPort((await app.get(HTTP_APPLICATION_ADAPTER) as ExpressHttpApplicationAdapter).getServer());
+      const port = getBoundPort(
+        ((await app.get(HTTP_APPLICATION_ADAPTER)) as ExpressHttpApplicationAdapter).getServer(),
+      );
 
       const response = await fetch(`http://127.0.0.1:${String(port)}/ping`, {
         headers: { origin: 'https://my-frontend.com' },
@@ -2023,13 +2118,17 @@ describe('@fluojs/platform-express', () => {
         host: '127.0.0.1',
         port: 0,
       });
-      const port = getBoundPort((await app.get(HTTP_APPLICATION_ADAPTER) as ExpressHttpApplicationAdapter).getServer());
+      const port = getBoundPort(
+        ((await app.get(HTTP_APPLICATION_ADAPTER)) as ExpressHttpApplicationAdapter).getServer(),
+      );
 
       const response = await fetch(`http://127.0.0.1:${String(port)}/health`);
 
       expect(response.status).toBe(200);
       await expect(response.json()).resolves.toEqual({ ok: true });
-      expect(log.mock.calls.some(([message]) => String(message).includes(`Listening on http://127.0.0.1:${String(port)}`))).toBe(true);
+      expect(
+        log.mock.calls.some(([message]) => String(message).includes(`Listening on http://127.0.0.1:${String(port)}`)),
+      ).toBe(true);
       expect(log.mock.calls.some(([message]) => String(message).includes('\u001b['))).toBe(true);
     } finally {
       try {
@@ -2112,7 +2211,9 @@ describe('@fluojs/platform-express', () => {
 
     try {
       await app.listen();
-      const port = getBoundPort((await app.get(HTTP_APPLICATION_ADAPTER) as ExpressHttpApplicationAdapter).getServer());
+      const port = getBoundPort(
+        ((await app.get(HTTP_APPLICATION_ADAPTER)) as ExpressHttpApplicationAdapter).getServer(),
+      );
 
       const response = await fetch(`http://127.0.0.1:${String(port)}/api/app/info`);
 
@@ -2149,7 +2250,9 @@ describe('@fluojs/platform-express', () => {
 
     try {
       await app.listen();
-      const port = getBoundPort((await app.get(HTTP_APPLICATION_ADAPTER) as ExpressHttpApplicationAdapter).getServer());
+      const port = getBoundPort(
+        ((await app.get(HTTP_APPLICATION_ADAPTER)) as ExpressHttpApplicationAdapter).getServer(),
+      );
 
       const [prefixedApp, prefixedHealth, health] = await Promise.all([
         fetch(`http://127.0.0.1:${String(port)}/api/app/info`),
@@ -2208,7 +2311,9 @@ describe('@fluojs/platform-express', () => {
         lifecycle.push(`observer:start:${context.requestContext.request.method}`);
       },
       onRequestSuccess(_context: RequestObservationContext, value: unknown) {
-        lifecycle.push(`observer:success:${typeof value === 'object' && value && 'route' in value ? String((value as { route: string }).route) : typeof value}`);
+        lifecycle.push(
+          `observer:success:${typeof value === 'object' && value && 'route' in value ? String((value as { route: string }).route) : typeof value}`,
+        );
       },
     };
 
@@ -2273,7 +2378,13 @@ describe('@fluojs/platform-express', () => {
 
     class AppModule {}
     defineModule(AppModule, {
-      controllers: [UsersController, VersionedController, ErrorsController, FallbackController, CustomFallbackController],
+      controllers: [
+        UsersController,
+        VersionedController,
+        ErrorsController,
+        FallbackController,
+        CustomFallbackController,
+      ],
     });
 
     const adapter = createExpressAdapter({ host: '127.0.0.1', port: 0 }) as ExpressHttpApplicationAdapter;
@@ -2291,8 +2402,9 @@ describe('@fluojs/platform-express', () => {
       await app.listen();
       const port = getBoundPort(adapter.getServer());
       const router = Reflect.get(adapter, 'router');
-      const nativeRoutes = (Reflect.get(router, '__fluoNativeRoutes') as Array<{ methods: string[]; path: string }>)
-        .flatMap((route) => route.methods.map((method) => `${method}:${route.path}`));
+      const nativeRoutes = (
+        Reflect.get(router, '__fluoNativeRoutes') as Array<{ methods: string[]; path: string }>
+      ).flatMap((route) => route.methods.map((method) => `${method}:${route.path}`));
 
       expect(nativeRoutes).toContain('GET:/users/:id');
       expect(nativeRoutes).not.toContain('GET:/versions');
@@ -2320,10 +2432,18 @@ describe('@fluojs/platform-express', () => {
       expect(lifecycle).toContain('interceptor:after:/users/:id');
       expect(lifecycle).toContain('observer:success:user');
       expect(lifecycle.indexOf('observer:start:GET')).toBeLessThan(lifecycle.indexOf('middleware:before:GET'));
-      expect(lifecycle.indexOf('middleware:before:GET')).toBeLessThan(lifecycle.indexOf('observer:matched:GET:/users/:id'));
-      expect(lifecycle.indexOf('observer:matched:GET:/users/:id')).toBeLessThan(lifecycle.indexOf('guard:/users/:id:123'));
-      expect(lifecycle.indexOf('guard:/users/:id:123')).toBeLessThan(lifecycle.indexOf('interceptor:before:/users/:id'));
-      expect(lifecycle.indexOf('interceptor:before:/users/:id')).toBeLessThan(lifecycle.indexOf('interceptor:after:/users/:id'));
+      expect(lifecycle.indexOf('middleware:before:GET')).toBeLessThan(
+        lifecycle.indexOf('observer:matched:GET:/users/:id'),
+      );
+      expect(lifecycle.indexOf('observer:matched:GET:/users/:id')).toBeLessThan(
+        lifecycle.indexOf('guard:/users/:id:123'),
+      );
+      expect(lifecycle.indexOf('guard:/users/:id:123')).toBeLessThan(
+        lifecycle.indexOf('interceptor:before:/users/:id'),
+      );
+      expect(lifecycle.indexOf('interceptor:before:/users/:id')).toBeLessThan(
+        lifecycle.indexOf('interceptor:after:/users/:id'),
+      );
       expect(lifecycle.indexOf('interceptor:after:/users/:id')).toBeLessThan(lifecycle.indexOf('middleware:after:GET'));
       expect(lifecycle.indexOf('middleware:after:GET')).toBeLessThan(lifecycle.indexOf('observer:success:user'));
       expect(lifecycle.indexOf('observer:success:user')).toBeLessThan(lifecycle.indexOf('observer:finish:GET'));
@@ -2402,9 +2522,15 @@ describe('@fluojs/platform-express', () => {
       });
       expect(lifecycle).toContain('observer:error:native route boom');
       expect(lifecycle.indexOf('observer:start:GET')).toBeLessThan(lifecycle.indexOf('middleware:before:GET'));
-      expect(lifecycle.indexOf('middleware:before:GET')).toBeLessThan(lifecycle.indexOf('observer:matched:GET:/errors'));
-      expect(lifecycle.indexOf('observer:matched:GET:/errors')).toBeLessThan(lifecycle.indexOf('observer:error:native route boom'));
-      expect(lifecycle.indexOf('observer:error:native route boom')).toBeLessThan(lifecycle.indexOf('observer:finish:GET'));
+      expect(lifecycle.indexOf('middleware:before:GET')).toBeLessThan(
+        lifecycle.indexOf('observer:matched:GET:/errors'),
+      );
+      expect(lifecycle.indexOf('observer:matched:GET:/errors')).toBeLessThan(
+        lifecycle.indexOf('observer:error:native route boom'),
+      );
+      expect(lifecycle.indexOf('observer:error:native route boom')).toBeLessThan(
+        lifecycle.indexOf('observer:finish:GET'),
+      );
       expect(lifecycle).not.toContain('observer:success:object');
 
       const missingResponse = await requestHttp({
@@ -2475,8 +2601,9 @@ describe('@fluojs/platform-express', () => {
     try {
       const listenTarget = adapter.getListenTarget();
       const router = Reflect.get(adapter, 'router');
-      const nativeRoutes = (Reflect.get(router, '__fluoNativeRoutes') as Array<{ methods: string[]; path: string }>)
-        .flatMap((route) => route.methods.map((method) => `${method}:${route.path}`));
+      const nativeRoutes = (
+        Reflect.get(router, '__fluoNativeRoutes') as Array<{ methods: string[]; path: string }>
+      ).flatMap((route) => route.methods.map((method) => `${method}:${route.path}`));
 
       expect(nativeRoutes).not.toContain('GET:/matches/:id');
       expect(nativeRoutes).not.toContain('GET:/matches/:slug');
@@ -2687,8 +2814,7 @@ describe('@fluojs/platform-express', () => {
       expect(secondResponse.statusCode).toBe(200);
       expect(JSON.parse(secondResponse.body)).toEqual({ id: 'two', route: 'second' });
       expect(secondNativeDispatch).toHaveBeenCalledTimes(1);
-      expect(secondNativeDispatch.mock.calls[0]?.[0].descriptor)
-        .toBe(secondDescribeRoutes.mock.results[0]?.value?.[0]);
+      expect(secondNativeDispatch.mock.calls[0]?.[0].descriptor).toBe(secondDescribeRoutes.mock.results[0]?.value?.[0]);
       expect(secondDispatch).not.toHaveBeenCalled();
 
       const removedResponse = await requestHttp({
@@ -2887,7 +3013,9 @@ describe('@fluojs/platform-express', () => {
 
     try {
       await app.listen();
-      const port = getBoundPort((await app.get(HTTP_APPLICATION_ADAPTER) as ExpressHttpApplicationAdapter).getServer());
+      const port = getBoundPort(
+        ((await app.get(HTTP_APPLICATION_ADAPTER)) as ExpressHttpApplicationAdapter).getServer(),
+      );
       const response = await requestHttp({
         method: 'GET',
         path: '/rewrite-source/42',
@@ -2900,10 +3028,7 @@ describe('@fluojs/platform-express', () => {
         path: '/rewrite-target/42',
         route: 'target',
       });
-      expect(lifecycle).toEqual([
-        'middleware:/rewrite-source/42',
-        'target:42',
-      ]);
+      expect(lifecycle).toEqual(['middleware:/rewrite-source/42', 'target:42']);
     } finally {
       await app.close();
     }
@@ -2960,7 +3085,9 @@ describe('@fluojs/platform-express', () => {
 
     try {
       await app.listen();
-      const port = getBoundPort((await app.get(HTTP_APPLICATION_ADAPTER) as ExpressHttpApplicationAdapter).getServer());
+      const port = getBoundPort(
+        ((await app.get(HTTP_APPLICATION_ADAPTER)) as ExpressHttpApplicationAdapter).getServer(),
+      );
 
       const response = await requestHttp({
         method: 'GET',
@@ -2975,10 +3102,7 @@ describe('@fluojs/platform-express', () => {
         path: '/rewrite-method-target/42',
         route: 'target',
       });
-      expect(lifecycle).toEqual([
-        'middleware:GET:/rewrite-method-source/42',
-        'target:POST:42',
-      ]);
+      expect(lifecycle).toEqual(['middleware:GET:/rewrite-method-source/42', 'target:POST:42']);
     } finally {
       await app.close();
     }
@@ -3052,13 +3176,17 @@ describe('@fluojs/platform-express', () => {
         },
         port: 0,
       });
-      const port = getBoundPort((await app.get(HTTP_APPLICATION_ADAPTER) as ExpressHttpApplicationAdapter).getServer());
+      const port = getBoundPort(
+        ((await app.get(HTTP_APPLICATION_ADAPTER)) as ExpressHttpApplicationAdapter).getServer(),
+      );
 
       const response = await requestHttps(`https://127.0.0.1:${String(port)}/health`);
 
       expect(response.statusCode).toBe(200);
       expect(JSON.parse(response.body)).toEqual({ ok: true });
-      expect(log.mock.calls.some(([message]) => String(message).includes(`Listening on https://127.0.0.1:${String(port)}`))).toBe(true);
+      expect(
+        log.mock.calls.some(([message]) => String(message).includes(`Listening on https://127.0.0.1:${String(port)}`)),
+      ).toBe(true);
     } finally {
       try {
         await app?.close();
@@ -3152,7 +3280,17 @@ describe('@fluojs/platform-express', () => {
     vi.useFakeTimers();
 
     try {
-      const adapter = new ExpressHttpApplicationAdapter(3000, undefined, 150, 20, undefined, undefined, 1024, false, 20);
+      const adapter = new ExpressHttpApplicationAdapter(
+        3000,
+        undefined,
+        150,
+        20,
+        undefined,
+        undefined,
+        1024,
+        false,
+        20,
+      );
       let closeCallback: ((error?: Error | null) => void) | undefined;
       const closeAllConnections = vi.fn(() => {
         closeCallback?.(undefined);
@@ -3242,7 +3380,17 @@ describe('@fluojs/platform-express', () => {
     vi.useFakeTimers();
 
     try {
-      const adapter = new ExpressHttpApplicationAdapter(3000, undefined, 150, 20, undefined, undefined, 1024, false, 20);
+      const adapter = new ExpressHttpApplicationAdapter(
+        3000,
+        undefined,
+        150,
+        20,
+        undefined,
+        undefined,
+        1024,
+        false,
+        20,
+      );
       const deferred = createDeferred<void>();
       const server = {
         close(callback: (error?: Error | null) => void) {
@@ -3299,7 +3447,17 @@ describe('@fluojs/platform-express', () => {
       });
     };
 
-    const adapter = new ExpressHttpApplicationAdapter(port, '127.0.0.1', 20, 20, undefined, undefined, 1024, false, 1_000);
+    const adapter = new ExpressHttpApplicationAdapter(
+      port,
+      '127.0.0.1',
+      20,
+      20,
+      undefined,
+      undefined,
+      1024,
+      false,
+      1_000,
+    );
     const dispatcher = {
       async dispatch(_request: FrameworkRequest, response: FrameworkResponse) {
         response.setStatus(200);
@@ -3378,7 +3536,17 @@ describe('@fluojs/platform-express', () => {
         await response.send({ dispatcher: 'second' });
       },
     };
-    const adapter = new ExpressHttpApplicationAdapter(port, '127.0.0.1', 20, 20, undefined, undefined, 1024, false, 500);
+    const adapter = new ExpressHttpApplicationAdapter(
+      port,
+      '127.0.0.1',
+      20,
+      20,
+      undefined,
+      undefined,
+      1024,
+      false,
+      500,
+    );
 
     try {
       const firstListen = adapter.listen(firstDispatcher);
@@ -3424,7 +3592,17 @@ describe('@fluojs/platform-express', () => {
         });
       });
     };
-    const adapter = new ExpressHttpApplicationAdapter(port, '127.0.0.1', 20, 20, undefined, undefined, 1024, false, 500);
+    const adapter = new ExpressHttpApplicationAdapter(
+      port,
+      '127.0.0.1',
+      20,
+      20,
+      undefined,
+      undefined,
+      1024,
+      false,
+      500,
+    );
     const dispatcher = { async dispatch() {} };
     const firstListenResult = adapter.listen(dispatcher).then(
       () => 'listened' as const,
@@ -3433,10 +3611,11 @@ describe('@fluojs/platform-express', () => {
     const activeListen = Reflect.get(adapter, 'listenInFlight') as Promise<void>;
     const relistenResult = activeListen.then(
       () => 'settled-without-cancellation' as const,
-      () => adapter.listen(dispatcher).then(
-        () => 'listened' as const,
-        (error: unknown) => error,
-      ),
+      () =>
+        adapter.listen(dispatcher).then(
+          () => 'listened' as const,
+          (error: unknown) => error,
+        ),
     );
 
     try {
@@ -3448,7 +3627,9 @@ describe('@fluojs/platform-express', () => {
 
       expect(firstResult).toBeInstanceOf(Error);
       expect(secondResult).toBeInstanceOf(Error);
-      expect(String(secondResult instanceof Error ? secondResult.message : secondResult)).toContain('close() to complete');
+      expect(String(secondResult instanceof Error ? secondResult.message : secondResult)).toContain(
+        'close() to complete',
+      );
     } finally {
       await adapter.close();
       await closeBlocker();
@@ -3492,7 +3673,17 @@ describe('@fluojs/platform-express', () => {
       });
     };
 
-    const adapter = new ExpressHttpApplicationAdapter(port, '127.0.0.1', retryDelayMs, 20, undefined, undefined, 1024, false, 500);
+    const adapter = new ExpressHttpApplicationAdapter(
+      port,
+      '127.0.0.1',
+      retryDelayMs,
+      20,
+      undefined,
+      undefined,
+      1024,
+      false,
+      500,
+    );
     const dispatcher = {
       async dispatch() {},
     };
@@ -3580,7 +3771,17 @@ describe('@fluojs/platform-express', () => {
       });
     };
 
-    const adapter = new ExpressHttpApplicationAdapter(port, '127.0.0.1', 0, 0, undefined, undefined, 1024, false, 1_000);
+    const adapter = new ExpressHttpApplicationAdapter(
+      port,
+      '127.0.0.1',
+      0,
+      0,
+      undefined,
+      undefined,
+      1024,
+      false,
+      1_000,
+    );
     const dispatcher = {
       async dispatch(_request: FrameworkRequest, response: FrameworkResponse) {
         response.setStatus(200);
@@ -3615,7 +3816,9 @@ describe('@fluojs/platform-express', () => {
     });
 
     const originalExitCode = process.exitCode;
-    const exitSpy = vi.spyOn(process, 'exit').mockImplementation(((_code?: number | string | null) => undefined as never) as typeof process.exit);
+    const exitSpy = vi
+      .spyOn(process, 'exit')
+      .mockImplementation(((_code?: number | string | null) => undefined as never) as typeof process.exit);
     let app: Application | undefined;
     let originalClose: (() => Promise<void>) | undefined;
 
@@ -3635,7 +3838,11 @@ describe('@fluojs/platform-express', () => {
 
       expect(exitSpy).not.toHaveBeenCalled();
       expect(process.exitCode).toBe(1);
-      expect(errorLog.mock.calls.some(([message]) => String(message).includes('Shutdown timeout exceeded after 25ms; leaving process termination to the host.'))).toBe(true);
+      expect(
+        errorLog.mock.calls.some(([message]) =>
+          String(message).includes('Shutdown timeout exceeded after 25ms; leaving process termination to the host.'),
+        ),
+      ).toBe(true);
     } finally {
       try {
         if (app && originalClose) {
@@ -3672,7 +3879,9 @@ describe('@fluojs/platform-express', () => {
 
     try {
       await app.listen();
-      const port = getBoundPort((await app.get(HTTP_APPLICATION_ADAPTER) as ExpressHttpApplicationAdapter).getServer());
+      const port = getBoundPort(
+        ((await app.get(HTTP_APPLICATION_ADAPTER)) as ExpressHttpApplicationAdapter).getServer(),
+      );
 
       const response = await fetch(`http://127.0.0.1:${String(port)}/cookies`, {
         headers: {
@@ -3692,10 +3901,14 @@ describe('@fluojs/platform-express', () => {
 
   it('classifies only explicit multipart limit errors as payload-too-large', () => {
     expect(isExpressMultipartTooLargeError(Object.assign(new Error('File too large'), { statusCode: 413 }))).toBe(true);
-    expect(isExpressMultipartTooLargeError(Object.assign(new Error('Multipart boundary is invalid'), {
-      code: 'MULTIPART_PARSE_FAILED',
-      statusCode: 400,
-    }))).toBe(false);
+    expect(
+      isExpressMultipartTooLargeError(
+        Object.assign(new Error('Multipart boundary is invalid'), {
+          code: 'MULTIPART_PARSE_FAILED',
+          statusCode: 400,
+        }),
+      ),
+    ).toBe(false);
   });
 
   it('propagates abort signal when the client disconnects', async () => {
@@ -3708,10 +3921,14 @@ describe('@fluojs/platform-express', () => {
       @Get('/')
       async wait(_input: undefined, context: RequestContext) {
         await new Promise<void>((resolve) => {
-          context.request.signal?.addEventListener('abort', () => {
-            aborted.resolve();
-            resolve();
-          }, { once: true });
+          context.request.signal?.addEventListener(
+            'abort',
+            () => {
+              aborted.resolve();
+              resolve();
+            },
+            { once: true },
+          );
           abortListenerInstalled.resolve();
           void releaseHandler.promise.then(resolve);
         });
@@ -3734,7 +3951,9 @@ describe('@fluojs/platform-express', () => {
 
     try {
       await app.listen();
-      const port = getBoundPort((await app.get(HTTP_APPLICATION_ADAPTER) as ExpressHttpApplicationAdapter).getServer());
+      const port = getBoundPort(
+        ((await app.get(HTTP_APPLICATION_ADAPTER)) as ExpressHttpApplicationAdapter).getServer(),
+      );
 
       request = httpRequest({
         host: '127.0.0.1',

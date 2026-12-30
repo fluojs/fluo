@@ -13,13 +13,18 @@ const baseConfig = createFluoVitestWorkspaceConfig(new URL('../../', import.meta
   },
 });
 
-export default mergeConfig(baseConfig, defineConfig({
-  resolve: {
-    alias: [
-      {
-        find: '@fluojs/testing/http-adapter-portability',
-        replacement: fileURLToPath(new URL('../testing/src/portability/http-adapter-portability.ts', import.meta.url)),
-      },
-    ],
-  },
-}));
+export default mergeConfig(
+  baseConfig,
+  defineConfig({
+    resolve: {
+      alias: [
+        {
+          find: '@fluojs/testing/http-adapter-portability',
+          replacement: fileURLToPath(
+            new URL('../testing/src/portability/http-adapter-portability.ts', import.meta.url),
+          ),
+        },
+      ],
+    },
+  }),
+);

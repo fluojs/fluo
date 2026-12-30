@@ -1,9 +1,5 @@
 declare module '@fluojs/testing/web-runtime-adapter-portability' {
-  import type {
-    ConditionalRequestOptions,
-    HttpErrorRepresentationOptions,
-    Middleware,
-  } from '@fluojs/http';
+  import type { ConditionalRequestOptions, HttpErrorRepresentationOptions, Middleware } from '@fluojs/http';
   import type { ModuleType } from '@fluojs/runtime';
 
   export type WebHttpErrorRepresentationBootstrapOptions = {
@@ -30,9 +26,7 @@ declare module '@fluojs/testing/web-runtime-adapter-portability' {
     createErrorRepresentationBootstrapOptions?: (
       options: WebHttpErrorRepresentationBootstrapOptions,
     ) => TBootstrapOptions;
-    createConditionalRequestBootstrapOptions?: (
-      options: WebConditionalRequestBootstrapOptions,
-    ) => TBootstrapOptions;
+    createConditionalRequestBootstrapOptions?: (options: WebConditionalRequestBootstrapOptions) => TBootstrapOptions;
     name: string;
   }
 

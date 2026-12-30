@@ -23,9 +23,19 @@ describe('Workers inherited bounded parser conformance', () => {
     try {
       await app.listen();
       const request = new Request('https://worker.test/body', {
-        method: 'POST', body, headers: { 'content-type': mime },
+        method: 'POST',
+        body,
+        headers: { 'content-type': mime },
       });
-      const response = await adapter.fetch(request, {}, { waitUntil: (pending) => { lifecycles.push(pending); } });
+      const response = await adapter.fetch(
+        request,
+        {},
+        {
+          waitUntil: (pending) => {
+            lifecycles.push(pending);
+          },
+        },
+      );
       expect(response.status).toBe(201);
       await expect(response.json()).resolves.toEqual({ body, mime, raw: Array.from(new TextEncoder().encode(body)) });
       expect(request.headers.get('content-type')).toBe(mime);
@@ -33,7 +43,9 @@ describe('Workers inherited bounded parser conformance', () => {
       await expect(request.text()).resolves.toBe(body);
       expect(lifecycles).toHaveLength(1);
       await Promise.all(lifecycles);
-    } finally { await app.close(); }
+    } finally {
+      await app.close();
+    }
   });
 
   it('inherits custom parsing and UTF-8 limits before invoking the callback', async () => {
@@ -49,15 +61,31 @@ describe('Workers inherited bounded parser conformance', () => {
     const lifecycles: Promise<unknown>[] = [];
     try {
       await app.listen();
-      for (const [body, status] of [['한', 201], ['한a', 413]] as const) {
-        const response = await adapter.fetch(new Request('https://worker.test/body', {
-          method: 'POST', body, headers: { 'content-type': 'application/json' },
-        }), {}, { waitUntil: (pending) => { lifecycles.push(pending); } });
+      for (const [body, status] of [
+        ['한', 201],
+        ['한a', 413],
+      ] as const) {
+        const response = await adapter.fetch(
+          new Request('https://worker.test/body', {
+            method: 'POST',
+            body,
+            headers: { 'content-type': 'application/json' },
+          }),
+          {},
+          {
+            waitUntil: (pending) => {
+              lifecycles.push(pending);
+            },
+          },
+        );
         expect(response.status).toBe(status);
-        if (status === 201) await expect(response.json()).resolves.toMatchObject({ body: { text: '한', path: '/body' } });
+        if (status === 201)
+          await expect(response.json()).resolves.toMatchObject({ body: { text: '한', path: '/body' } });
       }
       expect(calls).toBe(1);
       await Promise.all(lifecycles);
-    } finally { await app.close(); }
+    } finally {
+      await app.close();
+    }
   });
 });

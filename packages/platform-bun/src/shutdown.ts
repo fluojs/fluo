@@ -14,7 +14,9 @@ export function createBunShutdownSignalRegistration(
 ): HttpAdapterShutdownRegistration {
   return (app, logger, forceExitTimeoutMs = 30_000) => {
     if (!Number.isInteger(forceExitTimeoutMs) || forceExitTimeoutMs < 0) {
-      const error = new Error(`Invalid forceExitTimeoutMs value: ${String(forceExitTimeoutMs)}. Expected a non-negative integer.`);
+      const error = new Error(
+        `Invalid forceExitTimeoutMs value: ${String(forceExitTimeoutMs)}. Expected a non-negative integer.`,
+      );
       Object.defineProperty(error, 'code', { enumerable: true, value: 'BUN_ADAPTER_INVALID_OPTION' });
       throw error;
     }
@@ -35,7 +37,9 @@ export function createBunShutdownSignalRegistration(
     };
     try {
       for (const signal of signals) {
-        const handler = () => { void closeFromSignal(app, logger, signal, forceExitTimeoutMs); };
+        const handler = () => {
+          void closeFromSignal(app, logger, signal, forceExitTimeoutMs);
+        };
         bindings.push({ signal, handler });
         process.once(signal, handler);
       }
@@ -43,7 +47,10 @@ export function createBunShutdownSignalRegistration(
       try {
         unregister();
       } catch (cleanupError) {
-        throw new AggregateError([error, cleanupError], 'Failed to register Bun shutdown signals and roll back registered listeners.');
+        throw new AggregateError(
+          [error, cleanupError],
+          'Failed to register Bun shutdown signals and roll back registered listeners.',
+        );
       }
       throw error;
     }

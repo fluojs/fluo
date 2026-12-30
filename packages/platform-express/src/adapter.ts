@@ -1,8 +1,4 @@
-import type {
-  Server as HttpServer,
-  IncomingHttpHeaders,
-  IncomingMessage,
-} from 'node:http';
+import type { Server as HttpServer, IncomingHttpHeaders, IncomingMessage } from 'node:http';
 import { createServer as createHttpServer } from 'node:http';
 import {
   createServer as createHttpsServer,
@@ -153,9 +149,7 @@ export class ExpressHttpApplicationAdapter implements HttpApplicationAdapter {
    * @param options Transport-level Express settings such as host, port, retries, and native middleware.
    * @returns A concrete Express-backed HTTP application adapter.
    */
-  static create(
-    options: ExpressAdapterOptions = {},
-  ): ExpressHttpApplicationAdapter {
+  static create(options: ExpressAdapterOptions = {}): ExpressHttpApplicationAdapter {
     return new ExpressHttpApplicationAdapter(
       NodeHttpAdapterOptionPolicy.resolvePort(options.port),
       options.host,
@@ -163,9 +157,17 @@ export class ExpressHttpApplicationAdapter implements HttpApplicationAdapter {
       NodeHttpAdapterOptionPolicy.resolveNonNegativeIntegerOption('retryLimit', options.retryLimit, 20),
       options.https,
       options.multipart,
-      NodeHttpAdapterOptionPolicy.resolveNonNegativeIntegerOption('maxBodySize', options.maxBodySize, DEFAULT_MAX_BODY_SIZE),
+      NodeHttpAdapterOptionPolicy.resolveNonNegativeIntegerOption(
+        'maxBodySize',
+        options.maxBodySize,
+        DEFAULT_MAX_BODY_SIZE,
+      ),
       options.rawBody,
-      NodeHttpAdapterOptionPolicy.resolveNonNegativeIntegerOption('shutdownTimeoutMs', options.shutdownTimeoutMs, DEFAULT_SHUTDOWN_TIMEOUT_MS),
+      NodeHttpAdapterOptionPolicy.resolveNonNegativeIntegerOption(
+        'shutdownTimeoutMs',
+        options.shutdownTimeoutMs,
+        DEFAULT_SHUTDOWN_TIMEOUT_MS,
+      ),
       options.nativeMiddleware,
     );
   }
@@ -203,7 +205,11 @@ export class ExpressHttpApplicationAdapter implements HttpApplicationAdapter {
     NodeHttpAdapterOptionPolicy.resolveNonNegativeIntegerOption('retryDelayMs', this.retryDelayMs, 150);
     NodeHttpAdapterOptionPolicy.resolveNonNegativeIntegerOption('retryLimit', this.retryLimit, 20);
     NodeHttpAdapterOptionPolicy.resolveNonNegativeIntegerOption('maxBodySize', this.maxBodySize, DEFAULT_MAX_BODY_SIZE);
-    NodeHttpAdapterOptionPolicy.resolveNonNegativeIntegerOption('shutdownTimeoutMs', this.shutdownTimeoutMs, DEFAULT_SHUTDOWN_TIMEOUT_MS);
+    NodeHttpAdapterOptionPolicy.resolveNonNegativeIntegerOption(
+      'shutdownTimeoutMs',
+      this.shutdownTimeoutMs,
+      DEFAULT_SHUTDOWN_TIMEOUT_MS,
+    );
     this.app = express();
 
     for (const middleware of nativeMiddleware) {
@@ -424,10 +430,10 @@ export class ExpressHttpApplicationAdapter implements HttpApplicationAdapter {
     let frameworkRequest: FrameworkRequest | undefined;
 
     try {
-      frameworkRequest = attachFrameworkRequestNativeRouteHandoff(
-        await factory.createRequest(request, signal),
-        { descriptor, params },
-      );
+      frameworkRequest = attachFrameworkRequestNativeRouteHandoff(await factory.createRequest(request, signal), {
+        descriptor,
+        params,
+      });
 
       await factory.materializeRequest?.(frameworkRequest);
 
@@ -462,18 +468,23 @@ function createExpressNativeRoutes(descriptors: readonly HandlerDescriptor[]): E
   const versionSensitiveRouteKeys = collectVersionSensitiveRouteKeys(descriptors);
 
   for (const descriptor of descriptors) {
-    if (!isExpressNativeRouteDescriptor(descriptor)
-      || versionSensitiveRouteKeys.has(`${descriptor.route.method}:${descriptor.route.path}`)) {
+    if (
+      !isExpressNativeRouteDescriptor(descriptor) ||
+      versionSensitiveRouteKeys.has(`${descriptor.route.method}:${descriptor.route.path}`)
+    ) {
       continue;
     }
 
     registerExpressNativeRouteCandidate(candidates, shapePaths, descriptor);
   }
 
-  const routesByPath = new Map<string, {
-    descriptorsByMethod: Partial<Record<ExpressNativeRouteMethod, HandlerDescriptor>>;
-    methods: Set<ExpressNativeRouteMethod>;
-  }>();
+  const routesByPath = new Map<
+    string,
+    {
+      descriptorsByMethod: Partial<Record<ExpressNativeRouteMethod, HandlerDescriptor>>;
+      methods: Set<ExpressNativeRouteMethod>;
+    }
+  >();
 
   for (const candidate of candidates.values()) {
     if (shapePaths.get(candidate.shapeKey)?.size !== 1) {
@@ -504,9 +515,11 @@ function createExpressNativeRoutes(descriptors: readonly HandlerDescriptor[]): E
 function isExpressNativeRouteDescriptor(descriptor: HandlerDescriptor): descriptor is HandlerDescriptor & {
   route: HandlerDescriptor['route'] & { method: ExpressNativeRouteMethod };
 } {
-  return descriptor.route.method !== 'ALL'
-    && EXPRESS_NATIVE_ROUTE_METHODS.includes(descriptor.route.method as ExpressNativeRouteMethod)
-    && descriptor.route.version === undefined;
+  return (
+    descriptor.route.method !== 'ALL' &&
+    EXPRESS_NATIVE_ROUTE_METHODS.includes(descriptor.route.method as ExpressNativeRouteMethod) &&
+    descriptor.route.version === undefined
+  );
 }
 
 function registerExpressNativeRouteCandidate(
@@ -544,7 +557,7 @@ function canonicalizeExpressRouteShape(path: string): string {
   const segments = path
     .split('/')
     .filter(Boolean)
-    .map((segment) => segment.startsWith(':') ? ':' : segment);
+    .map((segment) => (segment.startsWith(':') ? ':' : segment));
 
   return segments.length === 0 ? '/' : `/${segments.join('/')}`;
 }
@@ -556,13 +569,7 @@ function createExpressRequestResponseFactory(
 ): RequestResponseFactory<ExpressRequest, ExpressResponse, ExpressFrameworkResponse> {
   return {
     async createRequest(request: ExpressRequest, signal: AbortSignal) {
-      return createFrameworkRequest(
-        request,
-        signal,
-        multipartOptions,
-        maxBodySize,
-        preserveRawBody,
-      );
+      return createFrameworkRequest(request, signal, multipartOptions, maxBodySize, preserveRawBody);
     },
     createRequestSignal(response: ExpressResponse) {
       return createRequestSignal(response);
@@ -621,7 +628,10 @@ function createFrameworkResponse(response: ExpressResponse): ExpressFrameworkRes
       }
 
       const existingContentType = response.getHeader('content-type');
-      const serialized = serializeResponseBody(body, typeof existingContentType === 'string' ? existingContentType : undefined);
+      const serialized = serializeResponseBody(
+        body,
+        typeof existingContentType === 'string' ? existingContentType : undefined,
+      );
 
       if (!response.hasHeader('content-type') && serialized.defaultContentType) {
         response.setHeader('content-type', serialized.defaultContentType);
@@ -764,13 +774,16 @@ async function createFrameworkRequest(
       };
 
       if ((multipartOptions as StreamingMultipartOptions | undefined)?.strategy === 'stream') {
-        frameworkRequest.body = parseMultipartStream({
-          body: request,
-          headers,
-          method: request.method,
-          signal,
-          url: rawUrl,
-        }, resolvedMultipartOptions);
+        frameworkRequest.body = parseMultipartStream(
+          {
+            body: request,
+            headers,
+            method: request.method,
+            signal,
+            url: rawUrl,
+          },
+          resolvedMultipartOptions,
+        );
         return;
       }
 
@@ -819,11 +832,8 @@ function normalizeNativeRouteParams(params: unknown): Record<string, string> {
 
   return Object.fromEntries(
     Object.entries(params).flatMap(([key, value]) =>
-      typeof value === 'string'
-        ? [[key, value] as const]
-        : value === undefined
-          ? []
-          : [[key, String(value)] as const]),
+      typeof value === 'string' ? [[key, value] as const] : value === undefined ? [] : [[key, String(value)] as const],
+    ),
   );
 }
 
@@ -858,10 +868,7 @@ async function parseMultipartRequest(
   options: MultipartOptions = {},
 ): Promise<{ fields: Record<string, string | string[]>; files: UploadedFile[] }> {
   try {
-    const result = await parseMultipart(
-      request,
-      options,
-    );
+    const result = await parseMultipart(request, options);
 
     return {
       fields: result.fields,
@@ -949,7 +956,7 @@ function resolveListenTarget(
 ): ExpressListenTarget {
   const protocol = useHttps ? 'https' : 'http';
   const resolvedPort = typeof address === 'object' && address !== null ? address.port : port;
-  const bindHost = typeof address === 'object' && address !== null ? address.address : host ?? '0.0.0.0';
+  const bindHost = typeof address === 'object' && address !== null ? address.address : (host ?? '0.0.0.0');
   const publicHost = resolvePublicHost(host ?? bindHost);
   const bindTarget = `${formatHostForAuthority(bindHost)}:${String(resolvedPort)}`;
   const url = `${protocol}://${formatHostForAuthority(publicHost)}:${String(resolvedPort)}`;
