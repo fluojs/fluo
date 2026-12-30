@@ -147,10 +147,10 @@ export function fixture(t, registered, retryPolicy, prerequisite = 4101) {
   const digest = issueDigest(issue);
   const binding = { repository, issue: issue.number, digest, branch, base, mergeBase: base, head, axes, checks: ['pnpm test:node'],
     attempt: hash(input.token), intake: hash(readFileSync(resolve(root, ledger))) };
-  function collect(target) {
+  function collect(target, commands = ['node --check fixture.mjs', 'pnpm test:node']) {
     const work = contractDigest(target);
     return { binding: target, local: null,
-      checks: ['node --check fixture.mjs', 'pnpm test:node'].map(command =>
+      checks: commands.map(command =>
         ({ work_sha256: work, ...check(root, cwd, command) })),
       reviews: axes.map(reviewer => ({
         reviewer, agent: `fluo-${reviewer}-reviewer`, reviewed_head_sha: target.head,

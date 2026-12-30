@@ -58,6 +58,32 @@ test('impact: explicit concurrency requirement survives an isolated diff', () =>
   assert.deepEqual(result.argv, ['pnpm', 'test:node']);
 });
 
+test('impact: ordinary product, test and presentation files retain focused coverage without root Node', () => {
+  for (const path of ['packages/graphql/src/schema/schema.ts', 'packages/graphql/src/schema/schema.test.ts',
+    'packages/cron/src/status.ts', 'packages/studio/src/shared/ui/EmptyState.tsx', 'packages/studio/src/styles.css']) {
+    const report = impactReport([path, '.changeset/format.md']);
+
+    assert.equal(report.nodeImpact.impacted, false, path);
+    assert.ok(report.nodeImpact.graphDigest);
+    assert.deepEqual(report.nodeImpact.argv, []);
+  }
+});
+
+test('impact: prose skips Node, but not required docs checks or stricter mixed changes', () => {
+  const paths = ['README.md', 'packages/graphql/README.md', 'docs/reference/node-support.md'];
+
+  const report = impactReport(paths);
+
+  assert.equal(report.nodeImpact.impacted, false);
+  assert.deepEqual(report.companions.map(c => c.argv), [['pnpm', 'verify:docs']]);
+  for (const extra of ['docs/contracts/testing-guide.md', 'docs/example.mdx', '.github/README.md',
+    'tooling/ci/README.md', 'pnpm-lock.yaml', 'packages/graphql/src/missing.ts', 'packages/unknown/src/test.ts',
+    'packages/graphql/src/node/graphql-websocket-transport.ts', 'packages/graphql/src/../src/schema/schema.ts']) {
+    assert.equal(selectNodeImpact([...paths, extra]).impacted, true, extra);
+  }
+  assert.equal(selectNodeImpact(paths, true).impacted, true);
+});
+
 test('workspace discovery inputs include removed owners and manifests without filesystem lookup', () => {
   for (const path of ['packages/retired/package.json', 'tooling/retired', 'integration-apps', 'pnpm-workspace.yaml']) {
     assert.ok(files([path]).includes(discovery), path);

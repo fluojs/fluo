@@ -1,5 +1,6 @@
-import { globSync, lstatSync, readFileSync } from 'node:fs';
+import { globSync, lstatSync, readFileSync, realpathSync } from 'node:fs';
 import { createRequire } from 'node:module';
+import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 const discovery = 'tooling/release/security-dependency-consumers.test.ts';
@@ -76,22 +77,29 @@ export function selectFocusedCompanions(paths) {
   return [...selected.values()].sort((a, b) => a.file < b.file ? -1 : a.file > b.file ? 1 : 0);
 }
 
-// Only these investigated boundaries are exclusion candidates. A leaf in the
-// workspace graph alone says nothing about subprocesses or shared resources.
-const isolatedProducts = new Set([
-  'packages/cron/src/expressions.ts', 'packages/cron/src/expression-contract.test.ts',
-  'packages/cron/src/task-discovery.ts', 'packages/cron/src/singleton-discovery.test.ts',
-  'packages/cron/src/discovery-contract.test.ts', 'packages/cron/src/decorator-inheritance.test.ts',
-  'packages/i18n/src/icu-pattern.ts', 'packages/i18n/src/icu.ts', 'packages/i18n/src/icu.test.ts',
-  'packages/discord/src/status.ts', 'packages/discord/src/status.test.ts',
-]);
+// A format-only claim is not a waiver. These direct signals supplement the
+// lead's assessment of shared resources and indirect callers.
+const resourcePath = /(?:^|[./_-])(?:node|workers?|process|subprocess|watch|watcher|locks?|redis|native|socket|server|listener|shutdown|fixtures?|reload|lifecycle|sandbox|spawn|signal|timer)(?:[./_-]|$)/iu;
+const resourceUse = /\b(?:child_process|worker_threads|cluster|net|http2?|https|dgram|tls)['"]|\b(?:process|globalThis)\s*[.[]|\b(?:spawn|fork|execFile|listen|watch|setInterval)\s*\(/u;
+const usesResources = source => resourceUse.test(source.replaceAll('process.env.VITEST', ''))
+  || /\bfs(?:\/promises)?['"]/u.test(source.replace(/import\s*\{\s*readFileSync\s*\}\s*from\s*['"]node:fs['"]/gu, ''));
+const prose = /^(?:docs\/.+\.(?:md|png|jpg|svg|webp)|(?:packages\/[\w.-]+\/)?(?:README|CONTRIBUTING)(?:\.ko)?\.md|\.changeset\/[a-z0-9][a-z0-9-]*\.md)$/u;
 const nodeInputs = [
   'tooling/ci/*.test.mjs', 'packages/cli/scripts/*.test.mjs', 'tooling/testing/redis-native-fixture.test.mjs',
   'tooling/testing/node-runtime-floor.test.mjs', 'tooling/testing/duplicate-module-safety.test.mjs',
   '.agents/skills/execute-lane/scripts/*.test.mjs',
 ];
 
-export function selectNodeImpact(changedPaths, resourceImpact = false) {
+export function nodeSuiteFiles(root) {
+  const { scripts } = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
+  const groups = nodeInputs.map(pattern => globSync(pattern, { cwd: root }));
+  if (scripts?.['test:node'] !== `node --test ${nodeInputs.join(' ')}` || groups.some(files => !files.length)) {
+    throw new TypeError('Unknown test:node script or incomplete inventory');
+  }
+  return groups.flat().sort();
+}
+
+export function selectNodeImpact(changedPaths, resourceImpact = false, root = process.cwd()) {
   const paths = [...new Set(changedPaths)].sort();
   const full = reason => ({ paths, impacted: true, reason, argv: ['pnpm', 'test:node'],
     cost: 'Run the original full inter-file concurrent suite after focused checks.' });
@@ -101,36 +109,41 @@ export function selectNodeImpact(changedPaths, resourceImpact = false) {
   if (!paths.length) {
     return full('Unknown impact: no paths supplied.');
   }
-  const products = paths.filter(path => !/^\.changeset\/[a-z0-9][a-z0-9-]*\.md$/u.test(path));
-  for (const path of products) {
-    if (/^(?:tooling|packages\/cli|\.agents)\//u.test(path) || sharedDeclarations.has(path)) {
-      return full(`Node suite, tooling, CLI or shared execution input: ${path}`);
-    }
-    if (!isolatedProducts.has(path)) {
-      return full(`Resource isolation not established: ${path}`);
-    }
-  }
-  const root = new URL('../../../../', import.meta.url);
   try {
-    const manifest = JSON.parse(readFileSync(new URL('package.json', root), 'utf8'));
-    if (manifest.scripts?.['test:node'] !== `node --test ${nodeInputs.join(' ')}`) {
-      return full('Unknown test:node input set or concurrency options.');
-    }
-    const counts = nodeInputs.map(pattern => globSync(pattern, { cwd: root }).length);
-    if (counts.includes(0) || !products.every(path => lstatSync(new URL(path, root)).isFile())) {
-      return full('Incomplete Node inventory or unavailable product source.');
+    const products = [];
+    for (const path of paths) {
+      if (!path || path.includes('\\') || path.split('/').some(part => !part || part === '.' || part === '..')) {
+        return full('Unknown or non-canonical path.');
+      }
+      if (prose.test(path) && !/(?:^|\/)(?:fixtures?|generated|__fixtures__)\//u.test(path)) { continue; }
+      const source = /^packages\/([\w.-]+)\/src\/(.+\.(?:tsx?|css))$/u.exec(path);
+      if (!source || source[1] === 'cli' || resourcePath.test(source[2])) {
+        return full(`Shared, resource-sensitive or unknown input: ${path}`);
+      }
+      const file = join(root, path);
+      if (!lstatSync(file).isFile() || realpathSync(file) !== file || usesResources(readFileSync(file, 'utf8'))) {
+        return full(`Resource isolation not established: ${path}`);
+      }
+      // Test-only and Studio presentation edits do not change the shipped Node entry.
+      if (!/\.test\.tsx?$/u.test(path) && !/^packages\/studio\/src\/(?:.*\/ui\/.*\.tsx|styles\.css)$/u.test(path)) {
+        products.push(path);
+      }
     }
     // Keep the original companion CLI independent of optional graph inputs.
     const { resolveVerificationScope } = createRequire(import.meta.url)('../../../../tooling/ci/detect-pr-verification-scope.mjs');
-    const scope = resolveVerificationScope(paths);
-    const owners = new Set(products.map(path => path.split('/src/')[0]));
-    if (scope.mode !== 'scoped' || !scope.graphDigest || scope.tasks.length || scope.toolingPaths.length
-      || scope.packageDirectories.length !== owners.size || scope.packageDirectories.some(dir => !owners.has(dir))) {
-      return full(`No isolated product closure: ${scope.reason}`);
+    const scope = resolveVerificationScope(paths, { root });
+    if (scope.mode === 'full') { return full(scope.reason); }
+    const files = nodeSuiteFiles(root);
+    if (products.length) {
+      const affected = products.length === paths.length ? scope : resolveVerificationScope(products, { root });
+      if (affected.mode !== 'scoped' || !affected.graphDigest || affected.toolingPaths.length || affected.tasks.length
+        || affected.packageDirectories.some(dir => dir.startsWith('tooling/') || dir === 'packages/cli')) {
+        return full(`Shared verification dependency: ${affected.reason}`);
+      }
     }
     return { paths, impacted: false, argv: [], graphDigest: scope.graphDigest,
-      reason: `Audited isolated product boundaries; no additional reverse dependents or tooling companions: ${scope.packageDirectories.join(', ')}`,
-      cost: `Focused checks avoid an additional local run of ${counts.reduce((sum, n) => sum + n, 0)} concurrent Node test files.` };
+      reason: scope.mode === 'docs' ? scope.reason : 'Resource-isolated package change; retain focused and companion checks.',
+      cost: `Focused checks avoid an additional local run of ${files.length} concurrent Node test files.` };
   } catch {
     return full('Unknown impact: unavailable Node inputs or workspace graph.');
   }

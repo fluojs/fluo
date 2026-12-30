@@ -17,6 +17,7 @@ import { aggregateReviewerGate } from '../../review-head/scripts/contracts.mjs';
 import { hasRegistrationMarker } from '../../search-issue/scripts/issue-text.mjs';
 import { readRegisteredAgents, validateDispatchRegistration } from './dispatch-targets.mjs';
 import { selectFocusedCompanions, selectNodeImpact } from './focused-companions.mjs';
+import { checkVerifyNode } from './verify-with-node.mjs';
 import { checkRegistration } from '../../../workflow-contracts/issue-approval.mjs';
 import { readIntake } from './intake.mjs';
 import { assertOwner, checkReviewFloor, issueBranch, recordLocalRequest, recordReviewFloor } from './ownership.mjs';
@@ -59,7 +60,7 @@ function candidate(root, input, intake, cleaning) {
   const required = classifyReviewAxes(paths);
   const axes = REVIEW_AXES.filter(axis => required.includes(axis) || floor.includes(axis));
   const checks = selectFocusedCompanions(paths).map(({ argv }) => argv.join(' '));
-  if (selectNodeImpact(paths, input.resourceImpact).impacted) { checks.push('pnpm test:node'); }
+  if (selectNodeImpact(paths, input.resourceImpact, cwd).impacted) { checks.push('pnpm test:node'); }
   const binding = { repository, issue: issue.number, digest: issueDigest(issue), branch, base, mergeBase, head, axes, checks,
     attempt: hash(token), intake: intake.sha256 };
   return { cwd, owner, paths, axes, checks, binding, upstream, baseBranch: intake.baseBranch };
@@ -99,11 +100,18 @@ function verifyWork(subject, proof) {
   requireMatch(Array.isArray(proof.checks) && proof.checks.length && proof.checks.every(check =>
     text(check.command) && check.exitCode === 0 && check.signal === null && text(check.log)
     && hash(readFileSync(check.log)) === check.sha256), 'failed or missing check');
-  const actual = proof.checks.map(check => check.command);
-  requireMatch(checks.every(command => actual.includes(command)), 'missing required companion check');
-  requireMatch(actual.some(command => command !== 'pnpm test:node'), 'missing focused check');
   // A new outer binding alone must not confer this attempt on old worker outputs.
   const work = contractDigest(binding);
+  const actual = proof.checks.map(check => check.command);
+  const node = 'pnpm test:node';
+  if (checks.includes(node) && !actual.includes(node)) {
+    const verify = proof.checks.filter(check => check.command === 'pnpm verify');
+    requireMatch(verify.length === 1, 'missing required companion check');
+    checkVerifyNode(verify[0].log, subject.cwd, { head: binding.head, work });
+    actual.push(node);
+  }
+  requireMatch(checks.every(command => actual.includes(command)), 'missing required companion check');
+  requireMatch(actual.some(command => command !== node && command !== 'pnpm verify'), 'missing focused check');
   const policy = { sha256: binding.digest, active_axes: axes, work_sha256: work };
   const review = aggregateReviewerGate({ head_sha: binding.head, preflight_sha256: binding.digest,
     active_axes: axes, reviews: proof.reviews }, policy);

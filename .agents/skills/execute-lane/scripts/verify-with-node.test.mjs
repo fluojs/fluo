@@ -1,0 +1,103 @@
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { createHash, randomUUID } from 'node:crypto';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import test from 'node:test';
+import { productionInputsPath, productionManifestDigest } from '../../../../tooling/governance/package-production-inputs.mjs';
+import { fixture, git } from './guard.fixture.mjs';
+
+const runner = join(import.meta.dirname, 'verify-with-node.mjs');
+const { scripts } = JSON.parse(readFileSync(new URL('../../../../package.json', import.meta.url)));
+
+function setup(t, verify = 'pnpm test:node') {
+  const context = fixture(t);
+  const { cwd, root, input, allow, collect } = context;
+  const file = join(cwd, 'package.json');
+  const manifest = JSON.parse(readFileSync(file));
+  manifest.scripts = { verify, 'test:node': scripts['test:node'] };
+  writeFileSync(file, JSON.stringify(manifest));
+  const inputs = join(cwd, productionInputsPath);
+  const definitions = JSON.parse(readFileSync(inputs));
+  definitions.manifests['package.json'] = productionManifestDigest(manifest);
+  writeFileSync(inputs, JSON.stringify(definitions));
+  for (const pattern of scripts['test:node'].split(' ').slice(2)) {
+    const path = join(cwd, pattern.replace('*', 'example'));
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, `import test from 'node:test'; test('covered', () => {});\n`);
+  }
+  git(cwd, 'add', '.');
+  git(cwd, 'commit', '-m', 'exercise real nested pnpm and Node');
+  // Make the fixture workspace the base, not a change in release inputs.
+  input.base = git(cwd, 'rev-parse', 'HEAD');
+  git(root, 'update-ref', 'refs/remotes/origin/main', input.base);
+  writeFileSync(join(cwd, 'README.md'), 'Example: 42\n');
+  git(cwd, 'add', 'README.md');
+  git(cwd, 'commit', '-m', 'focused change');
+  input.axes = ['contract', 'code', 'verification'];
+  input.resourceImpact = true;
+  const inspection = allow('inspect');
+  input.proof = collect(inspection.binding, ['node --check fixture.mjs']);
+  const capture = () => spawnSync(process.execPath, [runner, inspection.work_sha256, join(root, `${randomUUID()}.log`)], {
+    cwd, encoding: 'utf8', timeout: 60000, env: { ...process.env, NODE_TEST_CONTEXT: undefined },
+  });
+  return { ...context, capture };
+}
+
+test('guard: one observed verify covers Node, never the direct check or a different attempt', t => {
+  const { capture, input, allow, deny, own, collect } = setup(t);
+  const [focused] = input.proof.checks;
+  const run = capture();
+  assert.equal(run.status, 0, run.stderr);
+  const verify = JSON.parse(run.stdout);
+  assert.equal(verify.command, 'pnpm verify');
+  input.proof.checks = [focused, verify];
+
+  assert.equal(allow('push').action, 'push');
+
+  deny('inspect', /stale review floor/, { ...input, resourceImpact: false });
+  input.proof.checks = [verify];
+  deny('push', /missing focused/);
+  input.proof.checks = [focused, { ...verify, exitCode: 1 }];
+  deny('push', /failed or missing/);
+  input.proof.checks = [focused, { ...focused, command: 'pnpm verify' }];
+  deny('push', /Node evidence/);
+  own('push-intent');
+  own('release', '--workers-closed');
+  input.token = randomUUID();
+  own('claim', '--workers-closed', '--remote-checked');
+  const current = allow('inspect');
+  input.proof = collect(current.binding, ['node --check fixture.mjs']);
+  input.proof.checks[1] = { ...verify, work_sha256: current.work_sha256 };
+  deny('push', /Node evidence/);
+});
+
+test('guard: a partial Node inventory with a fresh outer log digest is not verify evidence', t => {
+  const { capture, input, deny } = setup(t);
+  const run = capture();
+  assert.equal(run.status, 0, run.stderr);
+  const check = JSON.parse(run.stdout);
+  const receipt = JSON.parse(readFileSync(check.log));
+  receipt.node.cases.pop();
+  const bytes = JSON.stringify(receipt);
+  writeFileSync(check.log, bytes);
+  input.proof.checks[1] = { ...check, sha256: createHash('sha256').update(bytes).digest('hex') };
+
+  deny('push', /Node evidence/);
+});
+
+for (const [label, verify] of [
+  ['echoed command', 'echo pnpm test:node'],
+  ['partial selection', 'node --test tooling/ci/example.test.mjs'],
+  ['failure after Node', 'pnpm test:node && node -e "process.exit(2)"'],
+]) {
+  test(`verify: ${label} cannot replace the concurrent Node suite`, t => {
+    const { capture } = setup(t, verify);
+
+    const run = capture();
+
+    assert.equal(run.status, 1, run.stderr);
+    assert.match(run.stderr, /Node evidence|pnpm verify failed/);
+    assert.equal(run.stdout, '');
+  });
+}

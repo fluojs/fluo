@@ -42,12 +42,24 @@ Add implicated axes; never subtract from the floor. Stop on scope drift.
 
 ## Check selection
 
-The lead supplies all likely paths and later all actual authored paths
+From the intended checkout the lead supplies all likely paths and later all actual authored paths
 (including removals) as NUL-delimited input to the trusted
 `node .agents/skills/execute-lane/scripts/focused-companions.mjs --node-impact`.
-Include direct checks **and** affected companion commands. Inspect the actual
-test graph, runner, fixtures and resource use. Add `--resource-impact` for
-shared state, subprocesses, watches, locks, graph drift or uncertainty.
+Include direct checks **and** affected companion commands. For ordinary
+package changes check the affected package and consumers, for tests run
+the changed suites and regression cases, and for prose check documentation.
+For formatting verify the formatter, lint and the actual affected paths.
+Do not infer safety from the PR title or whitespace alone.
+
+The local root Node suite is additional. The selector uses the actual
+workspace graph, shared verification dependencies and resource indicators,
+not a list of approved leaf files. Inspect both sides of the diff, indirect
+callers, fixtures and runner use. Set `--resource-impact` and guard
+`resourceImpact: true` for shared state, subprocesses, watches, locks,
+graph drift, removed resource handling or any uncertainty. A negative
+selection never cancels a required check, reviewer or GitHub CI job.
+
 When selected, run the original concurrent `pnpm test:node` after focused
-checks and before review on every new HEAD. Individual or serialized passes
-are not equivalent. A negative selection never cancels a required check.
+checks and before review on every new HEAD. If already planning `pnpm verify`,
+[capture its Node run once](../execute-lane/references/guard.md#one-node-run).
+Individual, filtered or serialized passes are not equivalent.

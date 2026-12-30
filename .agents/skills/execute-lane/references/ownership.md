@@ -141,7 +141,8 @@ node "$cli" finish "$repo" "$issue" "$reservation" --workers-closed
 
 The first two lines are alternatives. Use `implement` or `fix-back` for a
 writer. Keep each returned `reservation` with its actual task IDs; reserve
-`node` separately before any original `pnpm test:node` run. If a slot is
+`node` separately before any original `pnpm test:node` run, including
+[one inside `pnpm verify`](guard.md#one-node-run). If a slot is
 unavailable, wait for release or `status.retryAfterMs` and recheck eligibility.
 On the first provider 429 immediately use `cooldown` with the remaining
 backoff in ms (default 60000). This pauses new model groups only. If first
