@@ -1,12 +1,7 @@
 import { Container } from '@fluojs/di';
 import { describe, expect, it } from 'vitest';
 
-import type {
-  FrameworkRequest,
-  FrameworkResponse,
-  FrameworkResponseStream,
-  RequestContext,
-} from '../index.js';
+import type { FrameworkRequest, FrameworkResponse, FrameworkResponseStream, RequestContext } from '../index.js';
 import {
   Controller,
   createDispatcher,
@@ -95,7 +90,8 @@ describe('fast-path manual SSE lifecycle', () => {
       label: 'the manual SSE closes normally',
     },
     {
-      close: (abortController: AbortController, _sse: SseResponse) => abortController.abort(new Error('client disconnected')),
+      close: (abortController: AbortController, _sse: SseResponse) =>
+        abortController.abort(new Error('client disconnected')),
       label: 'the client aborts after dispatcher waiting begins',
     },
   ])('keeps a delayed fast-path manual SSE pending until $label', async ({ close }) => {

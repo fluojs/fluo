@@ -289,9 +289,11 @@ describe('request context store', () => {
       const requestContext = await import('./request-context.js');
       const context = requestContext.createRequestContext(createMockContext());
 
-      expect(() => requestContext.runWithRequestContext(context, () => {
-        throw new Error('sync failure');
-      })).toThrow('sync failure');
+      expect(() =>
+        requestContext.runWithRequestContext(context, () => {
+          throw new Error('sync failure');
+        }),
+      ).toThrow('sync failure');
     } finally {
       if (getBuiltinModuleDescriptor) {
         Object.defineProperty(process, 'getBuiltinModule', getBuiltinModuleDescriptor);

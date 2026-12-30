@@ -1,14 +1,7 @@
 import { defineDtoFieldBindingMetadata } from '@fluojs/core/request-pipeline';
 import { describe, expect, it } from 'vitest';
 
-import {
-  IsDefined,
-  IsNotEmpty,
-  IsOptional,
-  IsString,
-  ValidateIf,
-  ValidateNested,
-} from './decorators.js';
+import { IsDefined, IsNotEmpty, IsOptional, IsString, ValidateIf, ValidateNested } from './decorators.js';
 import { DefaultValidator } from './validation.js';
 
 describe('validation migration contract', () => {
@@ -138,11 +131,9 @@ describe('validation migration contract', () => {
     const validator = new DefaultValidator();
 
     // When
-    const materialization = validator.materialize(
-      { id: 'user-123', migrationMarker: 'undeclared' },
-      StrictDto,
-      { undeclaredProperties: 'reject' },
-    );
+    const materialization = validator.materialize({ id: 'user-123', migrationMarker: 'undeclared' }, StrictDto, {
+      undeclaredProperties: 'reject',
+    });
 
     // Then
     await expect(materialization).rejects.toMatchObject({
@@ -169,11 +160,9 @@ describe('validation migration contract', () => {
     const validator = new DefaultValidator();
 
     // When
-    const materialization = validator.materialize(
-      { id: 'user-123', userId: 'direct-user-id' },
-      StrictDto,
-      { undeclaredProperties: 'reject' },
-    );
+    const materialization = validator.materialize({ id: 'user-123', userId: 'direct-user-id' }, StrictDto, {
+      undeclaredProperties: 'reject',
+    });
 
     // Then
     await expect(materialization).resolves.toMatchObject({ userId: 'user-123' });
@@ -192,11 +181,9 @@ describe('validation migration contract', () => {
     const validator = new DefaultValidator();
 
     // When
-    const materialization = validator.materialize(
-      { child: { name: 'fluo', nestedMarker: 'undeclared' } },
-      ParentDto,
-      { undeclaredProperties: 'reject' },
-    );
+    const materialization = validator.materialize({ child: { name: 'fluo', nestedMarker: 'undeclared' } }, ParentDto, {
+      undeclaredProperties: 'reject',
+    });
 
     // Then
     await expect(materialization).rejects.toMatchObject({
@@ -231,11 +218,13 @@ describe('validation migration contract', () => {
 
     // Then
     await expect(materialization).rejects.toMatchObject({
-      issues: [{
-        code: 'UNDECLARED_PROPERTY',
-        field: 'items[0].nestedMarker',
-        message: 'items[0].nestedMarker is not declared by the DTO.',
-      }],
+      issues: [
+        {
+          code: 'UNDECLARED_PROPERTY',
+          field: 'items[0].nestedMarker',
+          message: 'items[0].nestedMarker is not declared by the DTO.',
+        },
+      ],
     });
   });
 
@@ -260,11 +249,13 @@ describe('validation migration contract', () => {
 
     // Then
     await expect(materialization).rejects.toMatchObject({
-      issues: [{
-        code: 'UNDECLARED_PROPERTY',
-        field: 'items[0].nestedMarker',
-        message: 'items[0].nestedMarker is not declared by the DTO.',
-      }],
+      issues: [
+        {
+          code: 'UNDECLARED_PROPERTY',
+          field: 'items[0].nestedMarker',
+          message: 'items[0].nestedMarker is not declared by the DTO.',
+        },
+      ],
     });
   });
 
@@ -289,11 +280,13 @@ describe('validation migration contract', () => {
 
     // Then
     await expect(materialization).rejects.toMatchObject({
-      issues: [{
-        code: 'UNDECLARED_PROPERTY',
-        field: 'items[0].nestedMarker',
-        message: 'items[0].nestedMarker is not declared by the DTO.',
-      }],
+      issues: [
+        {
+          code: 'UNDECLARED_PROPERTY',
+          field: 'items[0].nestedMarker',
+          message: 'items[0].nestedMarker is not declared by the DTO.',
+        },
+      ],
     });
   });
 
@@ -344,11 +337,13 @@ describe('validation migration contract', () => {
 
     // Then
     await expect(materialization).rejects.toMatchObject({
-      issues: [{
-        code: 'UNDECLARED_PROPERTY',
-        field: 'safeMarker',
-        message: 'safeMarker is not declared by the DTO.',
-      }],
+      issues: [
+        {
+          code: 'UNDECLARED_PROPERTY',
+          field: 'safeMarker',
+          message: 'safeMarker is not declared by the DTO.',
+        },
+      ],
     });
     expect(Object.hasOwn(Object.prototype, 'polluted')).toBe(false);
   });
@@ -377,5 +372,4 @@ describe('validation migration contract', () => {
     expect(Object.hasOwn(result, 'hiddenMarker')).toBe(false);
     expect(Object.hasOwn(Object.prototype, 'polluted')).toBe(false);
   });
-
 });

@@ -19,7 +19,11 @@ describe('HTTP tooling type projection', () => {
       @FromQuery('tag')
       tags: string[] = [];
 
-      @Convert({ convert(value: unknown) { return Number(value); } })
+      @Convert({
+        convert(value: unknown) {
+          return Number(value);
+        },
+      })
       @FromQuery('page')
       page = 1;
 

@@ -66,10 +66,7 @@ function createDispatcherCompletion(owner: SseResponse, onAwait: () => void): ob
         return Reflect.get(target, property, receiver);
       }
 
-      return (
-        onfulfilled?: ((value: void) => unknown) | null,
-        onrejected?: ((reason: unknown) => unknown) | null,
-      ) => {
+      return (onfulfilled?: ((value: void) => unknown) | null, onrejected?: ((reason: unknown) => unknown) | null) => {
         onAwait();
         return target.then(onfulfilled, onrejected);
       };
@@ -284,27 +281,24 @@ function createFixture(options: ManualSseFixtureOptions = {}): ManualSseFixture 
 }
 
 describe('manual SSE lifecycle', () => {
-  it.each(CLOSE_CASES)(
-    'keeps full-path lifecycle resources active until $label',
-    async ({ close, events }) => {
-      // Given
-      const fixture = createFixture();
+  it.each(CLOSE_CASES)('keeps full-path lifecycle resources active until $label', async ({ close, events }) => {
+    // Given
+    const fixture = createFixture();
 
-      // When
-      await fixture.sse;
-      await fixture.dispatcherWaiting;
+    // When
+    await fixture.sse;
+    await fixture.dispatcherWaiting;
 
-      // Then
-      expect(fixture.events).toEqual(['handler']);
+    // Then
+    expect(fixture.events).toEqual(['handler']);
 
-      await close(fixture);
-      await fixture.dispatch;
+    await close(fixture);
+    await fixture.dispatch;
 
-      expect(fixture.events).toEqual(events);
-      expect(fixture.stream.closeCalls).toBe(1);
-      expect(fixture.stream.removeCloseListenerCalls).toBe(1);
-    },
-  );
+    expect(fixture.events).toEqual(events);
+    expect(fixture.stream.closeCalls).toBe(1);
+    expect(fixture.stream.removeCloseListenerCalls).toBe(1);
+  });
 
   it('finishes the full request scope after a manual stream close throws', async () => {
     const fixture = createFixture({ closeError: new Error('stream close failed') });
@@ -319,21 +313,24 @@ describe('manual SSE lifecycle', () => {
     expect(fixture.stream.removeCloseListenerCalls).toBe(1);
   });
 
-  it.each(CLOSE_CASES)('emits one $accessOutcome access-log terminal record when $label', async ({ accessOutcome, close }) => {
-    // Given
-    const fixture = createFixture();
+  it.each(CLOSE_CASES)(
+    'emits one $accessOutcome access-log terminal record when $label',
+    async ({ accessOutcome, close }) => {
+      // Given
+      const fixture = createFixture();
 
-    // When
-    await fixture.sse;
-    await fixture.dispatcherWaiting;
-    await close(fixture);
-    await fixture.dispatch;
+      // When
+      await fixture.sse;
+      await fixture.dispatcherWaiting;
+      await close(fixture);
+      await fixture.dispatch;
 
-    // Then
-    expect(fixture.accessRecords.filter((record) => record.event === 'http.access.finish')).toEqual([
-      expect.objectContaining({ outcome: accessOutcome, status: 200 }),
-    ]);
-  });
+      // Then
+      expect(fixture.accessRecords.filter((record) => record.event === 'http.access.finish')).toEqual([
+        expect.objectContaining({ outcome: accessOutcome, status: 200 }),
+      ]);
+    },
+  );
 
   it('emits one aborted access-log terminal record when raw disconnect precedes writeFrame', async () => {
     // Given

@@ -12,7 +12,14 @@ import {
   getDispatcherFastPathStats,
   Header,
 } from '../index.js';
-import type { Dispatcher, FrameworkRequest, FrameworkResponse, HandlerMapping, Middleware, RequestContext } from '../types.js';
+import type {
+  Dispatcher,
+  FrameworkRequest,
+  FrameworkResponse,
+  HandlerMapping,
+  Middleware,
+  RequestContext,
+} from '../types.js';
 import type { CreateDispatcherOptions } from './dispatcher.js';
 import * as handlerPolicy from './dispatch-handler-policy.js';
 
@@ -84,10 +91,7 @@ afterEach(async () => {
   await Promise.all(roots.splice(0).map((root) => root.dispose()));
 });
 
-function createFixture(
-  options: Partial<CreateDispatcherOptions> = {},
-  controller: Constructor = SecurityController,
-) {
+function createFixture(options: Partial<CreateDispatcherOptions> = {}, controller: Constructor = SecurityController) {
   const root = options.rootContainer ?? new Container().register(controller);
   roots.push(root);
   const mapping = options.handlerMapping ?? createHandlerMapping([{ controllerToken: controller }]);
@@ -147,7 +151,12 @@ describe.each(['general', 'native'] as const)('security headers on %s dispatch',
       ['Referrer-Policy', 'no-referrer'],
       ['X-Frame-Options', 'DENY'],
     ]);
-    for (const name of ['Cross-Origin-Opener-Policy', 'Strict-Transport-Security', 'X-Content-Type-Options', 'X-XSS-Protection']) {
+    for (const name of [
+      'Cross-Origin-Opener-Policy',
+      'Strict-Transport-Security',
+      'X-Content-Type-Options',
+      'X-XSS-Protection',
+    ]) {
       expect(response.headers).not.toHaveProperty(name);
     }
   });
@@ -157,7 +166,9 @@ describe.each(['general', 'native'] as const)('security headers on %s dispatch',
     class OverrideController {
       @Header('X-Frame-Options', 'route')
       @Get('/')
-      getValue() { return { ok: true }; }
+      getValue() {
+        return { ok: true };
+      }
 
       @Get('/manual')
       manual(_input: unknown, context: RequestContext) {
@@ -189,28 +200,40 @@ describe.each(['general', 'native'] as const)('security headers on %s dispatch',
     expect(response.statusCode).toBe(200);
   });
 
-  it.each([new BadRequestException('invalid'), undefined, null, false, 0])('preserves thrown errors without invoking the handler twice (%s)', async (error) => {
-    const handler = vi.fn(() => { throw error; });
-    @Controller('/security')
-    class ErrorController {
-      @Get('/')
-      getValue() { return handler(); }
-    }
-    const { dispatcher, mapping } = createFixture({ logger: { error: vi.fn() } }, ErrorController);
-    const response = createResponse();
-    await dispatch(surface, dispatcher, mapping, createRequest(), response);
-    expect(response.headers).toMatchObject(defaultHeaders);
-    expect(response.statusCode).toBe(error instanceof BadRequestException ? 400 : 500);
-    expect(handler).toHaveBeenCalledTimes(1);
-  });
+  it.each([new BadRequestException('invalid'), undefined, null, false, 0])(
+    'preserves thrown errors without invoking the handler twice (%s)',
+    async (error) => {
+      const handler = vi.fn(() => {
+        throw error;
+      });
+      @Controller('/security')
+      class ErrorController {
+        @Get('/')
+        getValue() {
+          return handler();
+        }
+      }
+      const { dispatcher, mapping } = createFixture({ logger: { error: vi.fn() } }, ErrorController);
+      const response = createResponse();
+      await dispatch(surface, dispatcher, mapping, createRequest(), response);
+      expect(response.headers).toMatchObject(defaultHeaders);
+      expect(response.statusCode).toBe(error instanceof BadRequestException ? 400 : 500);
+      expect(handler).toHaveBeenCalledTimes(1);
+    },
+  );
 
   it('classifies header failures before matching a handler', async () => {
     const observedHandlers: unknown[] = [];
     const { dispatcher, mapping } = createFixture({
       errorRepresentation: {
         html: {
-          canRender(context) { observedHandlers.push(context.handler); return true; },
-          render() { return '<p>header failure</p>'; },
+          canRender(context) {
+            observedHandlers.push(context.handler);
+            return true;
+          },
+          render() {
+            return '<p>header failure</p>';
+          },
         },
       },
     });
@@ -262,7 +285,9 @@ describe.each(['general', 'native'] as const)('security headers on %s dispatch',
     @Scope('request')
     class RequestDependency {
       id = ++dependencyId;
-      onDestroy() { disposed.push(this.id); }
+      onDestroy() {
+        disposed.push(this.id);
+      }
     }
     @Scope('transient')
     @Controller('/security')
@@ -299,7 +324,10 @@ describe.each(['general', 'native'] as const)('security headers on %s dispatch',
     @Controller('/security')
     class AbortingController {
       @Get('/')
-      getValue() { abort.abort(); return { ok: true }; }
+      getValue() {
+        abort.abort();
+        return { ok: true };
+      }
     }
     const { dispatcher, mapping } = createFixture({}, AbortingController);
     const response = createResponse();
@@ -320,7 +348,8 @@ it('keeps security headers on unmatched routes without creating a scope', async 
 });
 
 it.each(['before bootstrap', 'after bootstrap', 'accessor', 'copy'] as const)(
-  'keeps modified or copied built-ins conservative (%s)', async (mutation) => {
+  'keeps modified or copied built-ins conservative (%s)',
+  async (mutation) => {
     const middleware = createSecurityHeadersMiddleware();
     const original = middleware.handle;
     const events: string[] = [];
@@ -362,7 +391,10 @@ it('preserves application/module order and keeps shared mappings dispatcher-loca
   @Controller('/security')
   class OrderedController {
     @Get('/')
-    getValue() { events.push('handler'); return { ok: true }; }
+    getValue() {
+      events.push('handler');
+      return { ok: true };
+    }
   }
   const root = new Container().register(OrderedController);
   const mapping = createHandlerMapping([{ controllerToken: OrderedController }]);
@@ -384,7 +416,9 @@ it('preserves application/module order and keeps shared mappings dispatcher-loca
   events.length = 0;
   const module = createFixture({
     rootContainer: root,
-    handlerMapping: createHandlerMapping([{ controllerToken: OrderedController, moduleMiddleware: [middleware('module')] }]),
+    handlerMapping: createHandlerMapping([
+      { controllerToken: OrderedController, moduleMiddleware: [middleware('module')] },
+    ]),
   });
   await module.dispatcher.dispatch(createRequest(), createResponse());
   expect(events).toEqual(['module:before:SAMEORIGIN', 'handler', 'module:after']);
@@ -399,7 +433,9 @@ it('retains full dispatch for request-scoped controller graphs', async () => {
   class ScopedController {
     constructor(readonly dependency: Dependency) {}
     @Get('/')
-    getValue() { return { ok: true }; }
+    getValue() {
+      return { ok: true };
+    }
   }
   const root = new Container().register(Dependency, ScopedController);
   const { dispatcher } = createFixture({ rootContainer: root }, ScopedController);

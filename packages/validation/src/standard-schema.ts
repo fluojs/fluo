@@ -49,7 +49,12 @@ function normalizeCode(code: string | undefined, fallback: string): string {
     return fallback;
   }
 
-  return code.replace(/[^A-Za-z0-9]+/g, '_').replace(/^_+|_+$/g, '').toUpperCase() || fallback;
+  return (
+    code
+      .replace(/[^A-Za-z0-9]+/g, '_')
+      .replace(/^_+|_+$/g, '')
+      .toUpperCase() || fallback
+  );
 }
 
 /**
@@ -94,10 +99,10 @@ function toStandardSchemaPath(
     }
 
     if (
-      typeof segment === 'object'
-      && segment !== null
-      && 'key' in segment
-      && (typeof segment.key === 'string' || typeof segment.key === 'number' || typeof segment.key === 'symbol')
+      typeof segment === 'object' &&
+      segment !== null &&
+      'key' in segment &&
+      (typeof segment.key === 'string' || typeof segment.key === 'number' || typeof segment.key === 'symbol')
     ) {
       segments.push(segment.key);
     }
@@ -172,8 +177,6 @@ export function createClassValidatorFromStandardSchema(schema: StandardSchemaV1L
       return [{ code: 'INVALID_SCHEMA_RESULT', message: 'Standard Schema validator returned malformed issues.' }];
     }
 
-    return result.issues.length > 0
-      ? result.issues.map((issue) => toStandardValidationIssue(issue))
-      : true;
+    return result.issues.length > 0 ? result.issues.map((issue) => toStandardValidationIssue(issue)) : true;
   };
 }

@@ -3,10 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { resolveHttpConnection } from './index.js';
 import type { FrameworkRequest } from './types.js';
 
-function createRequest(
-  headers: FrameworkRequest['headers'] = {},
-  remoteAddress = '198.51.100.42',
-): FrameworkRequest {
+function createRequest(headers: FrameworkRequest['headers'] = {}, remoteAddress = '198.51.100.42'): FrameworkRequest {
   return {
     body: undefined,
     cookies: {},
@@ -152,36 +149,29 @@ describe('resolveHttpConnection', () => {
     });
   });
 
-  it.each([
-    'example.invalid',
-    '999.999.999.999',
-    '[2001:db8::1]trailing',
-    '[2001:db8::1]:70000',
-    '[2001:db8::1',
-  ])('fails closed when a forwarded identity is invalid: %s', (identity) => {
-    const connection = resolveHttpConnection(
-      createRequest(
-        {
-          forwarded: `for=${identity}`,
-          'x-forwarded-for': '203.0.113.7',
-          'x-real-ip': '203.0.113.7',
-        },
-        '192.0.2.10',
-      ),
-      { trustProxy: 1 },
-    );
+  it.each(['example.invalid', '999.999.999.999', '[2001:db8::1]trailing', '[2001:db8::1]:70000', '[2001:db8::1'])(
+    'fails closed when a forwarded identity is invalid: %s',
+    (identity) => {
+      const connection = resolveHttpConnection(
+        createRequest(
+          {
+            forwarded: `for=${identity}`,
+            'x-forwarded-for': '203.0.113.7',
+            'x-real-ip': '203.0.113.7',
+          },
+          '192.0.2.10',
+        ),
+        { trustProxy: 1 },
+      );
 
-    expect(connection.clientAddress).toBe('192.0.2.10');
-  });
+      expect(connection.clientAddress).toBe('192.0.2.10');
+    },
+  );
 
   it('accepts an unquoted IPv4 Forwarded identity with a port', () => {
-    const connection = resolveHttpConnection(
-      createRequest(
-        { forwarded: 'for=203.0.113.7:4312' },
-        '192.0.2.10',
-      ),
-      { trustProxy: 1 },
-    );
+    const connection = resolveHttpConnection(createRequest({ forwarded: 'for=203.0.113.7:4312' }, '192.0.2.10'), {
+      trustProxy: 1,
+    });
 
     expect(connection.clientAddress).toBe('203.0.113.7');
   });
@@ -242,10 +232,7 @@ describe('resolveHttpConnection', () => {
     },
   ])('strictly parses trusted authorities: $host', ({ expected, host }) => {
     const connection = resolveHttpConnection(
-      createRequest(
-        { forwarded: `for=203.0.113.7;host="${host}"` },
-        '192.0.2.10',
-      ),
+      createRequest({ forwarded: `for=203.0.113.7;host="${host}"` }, '192.0.2.10'),
       { trustProxy: 1 },
     );
 
@@ -253,13 +240,9 @@ describe('resolveHttpConnection', () => {
   });
 
   it('normalizes IPv4-mapped IPv6 identities before IPv4 CIDR trust evaluation', () => {
-    const connection = resolveHttpConnection(
-      createRequest(
-        { forwarded: 'for=203.0.113.7' },
-        '::ffff:10.0.0.1',
-      ),
-      { trustProxy: ['10.0.0.0/8'] },
-    );
+    const connection = resolveHttpConnection(createRequest({ forwarded: 'for=203.0.113.7' }, '::ffff:10.0.0.1'), {
+      trustProxy: ['10.0.0.0/8'],
+    });
 
     expect(connection).toMatchObject({
       clientAddress: '203.0.113.7',
@@ -269,13 +252,9 @@ describe('resolveHttpConnection', () => {
   });
 
   it('matches IPv4-mapped IPv6 peers against mapped IPv6 CIDR rules', () => {
-    const connection = resolveHttpConnection(
-      createRequest(
-        { forwarded: 'for=203.0.113.7' },
-        '::ffff:10.0.0.1',
-      ),
-      { trustProxy: ['::ffff:10.0.0.0/104'] },
-    );
+    const connection = resolveHttpConnection(createRequest({ forwarded: 'for=203.0.113.7' }, '::ffff:10.0.0.1'), {
+      trustProxy: ['::ffff:10.0.0.0/104'],
+    });
 
     expect(connection).toMatchObject({
       clientAddress: '203.0.113.7',
@@ -287,10 +266,7 @@ describe('resolveHttpConnection', () => {
   it('honors a predicate policy with hop indexes and keeps the selected suffix immutable', () => {
     const predicate = vi.fn((address: string, index: number) => address === '192.0.2.10' && index === 0);
     const connection = resolveHttpConnection(
-      createRequest(
-        { 'x-forwarded-for': '203.0.113.7, 198.51.100.9' },
-        '192.0.2.10',
-      ),
+      createRequest({ 'x-forwarded-for': '203.0.113.7, 198.51.100.9' }, '192.0.2.10'),
       { trustProxy: predicate },
     );
 
@@ -303,14 +279,12 @@ describe('resolveHttpConnection', () => {
   });
 
   it('evaluates IPv6 CIDRs and preserves embedded IPv4 zero addresses', () => {
-    const ipv6 = resolveHttpConnection(
-      createRequest({ forwarded: 'for="[2001:db8:1::7]"' }, '2001:db8:2::10'),
-      { trustProxy: ['2001:db8:2::/48'] },
-    );
-    const embeddedZero = resolveHttpConnection(
-      createRequest({ forwarded: 'for=203.0.113.7' }, '::ffff:0.0.0.0'),
-      { trustProxy: ['0.0.0.0/0'] },
-    );
+    const ipv6 = resolveHttpConnection(createRequest({ forwarded: 'for="[2001:db8:1::7]"' }, '2001:db8:2::10'), {
+      trustProxy: ['2001:db8:2::/48'],
+    });
+    const embeddedZero = resolveHttpConnection(createRequest({ forwarded: 'for=203.0.113.7' }, '::ffff:0.0.0.0'), {
+      trustProxy: ['0.0.0.0/0'],
+    });
 
     expect(ipv6.clientAddress).toBe('2001:db8:1::7');
     expect(embeddedZero).toMatchObject({

@@ -9,9 +9,7 @@ import {
 } from './index.js';
 import type { FrameworkRequest, FrameworkResponse } from './types.js';
 
-function createRequest(
-  headers: FrameworkRequest['headers'],
-): FrameworkRequest {
+function createRequest(headers: FrameworkRequest['headers']): FrameworkRequest {
   return {
     body: undefined,
     cookies: {},

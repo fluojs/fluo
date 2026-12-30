@@ -2,14 +2,15 @@ import { describe, expect, it, vi } from 'vitest';
 import { Container } from '@fluojs/di';
 
 import {
-  BadRequestException, Controller, createHandlerMapping, ForbiddenException, Get,
-  type HttpErrorRepresentationContext, UnauthorizedException,
+  BadRequestException,
+  Controller,
+  createHandlerMapping,
+  ForbiddenException,
+  Get,
+  type HttpErrorRepresentationContext,
+  UnauthorizedException,
 } from '../index.js';
-import {
-  createRequest,
-  createResponse,
-  createTestDispatcher,
-} from './error-representation.test-fixture.js';
+import { createRequest, createResponse, createTestDispatcher } from './error-representation.test-fixture.js';
 
 describe('HTTP-owned error representations', () => {
   @Controller('/navigation-failures')
@@ -33,9 +34,13 @@ describe('HTTP-owned error representations', () => {
     // Given: a real dispatcher with matched auth failures and an application HTML provider.
     const canRender = vi.fn(() => true);
     const render = vi.fn(() => '<main>must not render</main>');
-    const { dispatcher } = createTestDispatcher({ canRender, render }, {
-      handlerMapping: createHandlerMapping([{ controllerToken: NavigationFailureController }]),
-    }, new Container().register(NavigationFailureController));
+    const { dispatcher } = createTestDispatcher(
+      { canRender, render },
+      {
+        handlerMapping: createHandlerMapping([{ controllerToken: NavigationFailureController }]),
+      },
+      new Container().register(NavigationFailureController),
+    );
     const response = createResponse();
     // When: the exact GET v2 protocol requests an error, not a successful destination.
     await dispatcher.dispatch(createRequest(path, 'application/vnd.fluo.react-navigation+json;v=2'), response);
@@ -72,44 +77,61 @@ describe('HTTP-owned error representations', () => {
     expect(render).not.toHaveBeenCalled();
   });
 
-  it.each(['application/json', 'text/html'])('preserves a compatible duplicate-copy HTTP exception for %s', async (accept) => {
-    const duplicateError = new BadRequestException('Invalid request.', {
-      details: [{ code: 'INVALID_NAME', field: 'name', message: 'Name is invalid.' }],
-      meta: { duplicate: true },
-    });
-    vi.resetModules();
-    const { writeErrorResponse } = await import('./dispatch-error-representation.js');
-    const render = vi.fn(({ json }: HttpErrorRepresentationContext) => JSON.stringify(json));
-    const response = createResponse();
-
-    await writeErrorResponse(duplicateError, {
-      container: {} as never,
-      metadata: {},
-      request: createRequest('/duplicate', accept),
-      requestId: 'duplicate-request',
-      response,
-    }, { representation: { html: { render } } });
-
-    expect(response.statusCode).toBe(400);
-    if (accept === 'application/json') {
-      expect(response.body).toMatchObject({
-        error: {
-          code: 'BAD_REQUEST',
-          details: [{ code: 'INVALID_NAME', field: 'name', message: 'Name is invalid.' }],
-          meta: { duplicate: true },
-          status: 400,
-        },
+  it.each(['application/json', 'text/html'])(
+    'preserves a compatible duplicate-copy HTTP exception for %s',
+    async (accept) => {
+      const duplicateError = new BadRequestException('Invalid request.', {
+        details: [{ code: 'INVALID_NAME', field: 'name', message: 'Name is invalid.' }],
+        meta: { duplicate: true },
       });
-    } else {
-      expect(render).toHaveBeenCalledOnce();
-    }
-  });
+      vi.resetModules();
+      const { writeErrorResponse } = await import('./dispatch-error-representation.js');
+      const render = vi.fn(({ json }: HttpErrorRepresentationContext) => JSON.stringify(json));
+      const response = createResponse();
+
+      await writeErrorResponse(
+        duplicateError,
+        {
+          container: {} as never,
+          metadata: {},
+          request: createRequest('/duplicate', accept),
+          requestId: 'duplicate-request',
+          response,
+        },
+        { representation: { html: { render } } },
+      );
+
+      expect(response.statusCode).toBe(400);
+      if (accept === 'application/json') {
+        expect(response.body).toMatchObject({
+          error: {
+            code: 'BAD_REQUEST',
+            details: [{ code: 'INVALID_NAME', field: 'name', message: 'Name is invalid.' }],
+            meta: { duplicate: true },
+            status: 400,
+          },
+        });
+      } else {
+        expect(render).toHaveBeenCalledOnce();
+      }
+    },
+  );
 
   it.each([
     { accept: 'application/json', contentType: 'application/json; charset=utf-8', htmlCalls: 0, kind: 'json' },
     { accept: 'text/html', contentType: 'text/html; charset=utf-8', htmlCalls: 1, kind: 'html' },
-    { accept: 'application/json;q=0.2, text/html;q=0.9', contentType: 'text/html; charset=utf-8', htmlCalls: 1, kind: 'html' },
-    { accept: 'application/json;q=0.9, text/html;q=0.2', contentType: 'application/json; charset=utf-8', htmlCalls: 0, kind: 'json' },
+    {
+      accept: 'application/json;q=0.2, text/html;q=0.9',
+      contentType: 'text/html; charset=utf-8',
+      htmlCalls: 1,
+      kind: 'html',
+    },
+    {
+      accept: 'application/json;q=0.9, text/html;q=0.2',
+      contentType: 'application/json; charset=utf-8',
+      htmlCalls: 0,
+      kind: 'json',
+    },
     { accept: 'text/*', contentType: 'text/html; charset=utf-8', htmlCalls: 1, kind: 'html' },
     { accept: 'text/html;q=0, */*;q=1', contentType: 'application/json; charset=utf-8', htmlCalls: 0, kind: 'json' },
     { accept: '*/*', contentType: 'application/json; charset=utf-8', htmlCalls: 0, kind: 'json' },
@@ -276,9 +298,11 @@ describe('HTTP-owned error representations', () => {
       response,
     );
 
-    expect(canRender).toHaveBeenCalledWith(expect.objectContaining({
-      handler: expect.objectContaining({ methodName: 'badRequest' }),
-    }));
+    expect(canRender).toHaveBeenCalledWith(
+      expect.objectContaining({
+        handler: expect.objectContaining({ methodName: 'badRequest' }),
+      }),
+    );
     expect(render).not.toHaveBeenCalled();
     expect(response.statusCode).toBe(400);
     expect(response.body).toEqual({
@@ -353,5 +377,4 @@ describe('HTTP-owned error representations', () => {
     expect(response.headers.vary).toBe('*');
     expect(response.headers['Content-Type']).toBe('application/json; charset=utf-8');
   });
-
 });

@@ -86,11 +86,7 @@ function createFinishDisposalDispatcher(events: string[], handler: () => unknown
   });
 }
 
-function createObserverOrderingDispatcher(
-  events: string[],
-  handler: () => unknown,
-  afterAppNext?: () => void,
-) {
+function createObserverOrderingDispatcher(events: string[], handler: () => unknown, afterAppNext?: () => void) {
   class AppMiddleware {
     async handle(_context: MiddlewareContext, next: Next) {
       events.push('app:before');
@@ -179,15 +175,7 @@ describe('dispatcher lifecycle ordering', () => {
     await dispatcher.dispatch(createRequest(), createResponse());
 
     // Then
-    expect(events).toEqual([
-      'app:before',
-      'module:before',
-      'handler',
-      'module:after',
-      'app:after',
-      'error',
-      'finish',
-    ]);
+    expect(events).toEqual(['app:before', 'module:before', 'handler', 'module:after', 'app:after', 'error', 'finish']);
   });
 
   it('completes onRequestFinish before request-scope disposal on the success path', async () => {
@@ -247,14 +235,16 @@ describe('dispatcher lifecycle ordering', () => {
           throw loggerError;
         },
       },
-      observers: [{
-        async onRequestFinish() {
-          events.push('finish:start');
-          await Promise.resolve();
-          events.push('finish:end');
-          throw observerError;
+      observers: [
+        {
+          async onRequestFinish() {
+            events.push('finish:start');
+            await Promise.resolve();
+            events.push('finish:end');
+            throw observerError;
+          },
         },
-      }],
+      ],
       rootContainer: new Container().register(RequestScopedController),
     });
 
@@ -265,7 +255,12 @@ describe('dispatcher lifecycle ordering', () => {
 
     await expect(dispatch).rejects.toBe(loggerError);
     expect(events).toEqual([
-      'finish:start', 'finish:end', 'log:error', observerError, 'dispose:complete', 'dispatch:rejected',
+      'finish:start',
+      'finish:end',
+      'log:error',
+      observerError,
+      'dispose:complete',
+      'dispatch:rejected',
     ]);
   });
 });

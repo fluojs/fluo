@@ -16,11 +16,7 @@ type RecordedResponse = FrameworkResponse & {
   readonly sentBodies: unknown[];
 };
 
-function createRequest(
-  path: string,
-  headers: FrameworkRequest['headers'] = {},
-  method = 'GET',
-): FrameworkRequest {
+function createRequest(path: string, headers: FrameworkRequest['headers'] = {}, method = 'GET'): FrameworkRequest {
   return {
     body: undefined,
     cookies: {},
@@ -157,9 +153,12 @@ describe('static asset middleware', () => {
       source: { resolve },
     });
 
-    const { response } = await invokeStaticMiddleware(middleware, createRequest('/assets/app.js', {
-      'accept-encoding': 'gzip;q=0.5, br, *;q=0.25',
-    }));
+    const { response } = await invokeStaticMiddleware(
+      middleware,
+      createRequest('/assets/app.js', {
+        'accept-encoding': 'gzip;q=0.5, br, *;q=0.25',
+      }),
+    );
 
     expect(response.statusCode).toBe(200);
   });
@@ -183,9 +182,12 @@ describe('static asset middleware', () => {
       source: { resolve },
     });
 
-    await invokeStaticMiddleware(middleware, createRequest('/assets/app.js', {
-      'accept-encoding': acceptEncoding,
-    }));
+    await invokeStaticMiddleware(
+      middleware,
+      createRequest('/assets/app.js', {
+        'accept-encoding': acceptEncoding,
+      }),
+    );
   });
 
   it('returns an explicit denial for dotfiles while ignore falls through', async () => {
@@ -265,9 +267,12 @@ describe('static asset middleware', () => {
       },
     });
 
-    const { response } = await invokeStaticMiddleware(middleware, createRequest('/assets/app.js', {
-      'accept-encoding': 'identity',
-    }));
+    const { response } = await invokeStaticMiddleware(
+      middleware,
+      createRequest('/assets/app.js', {
+        'accept-encoding': 'identity',
+      }),
+    );
 
     expect(response.statusCode).toBe(406);
     expect(dispose).toHaveBeenCalledOnce();
@@ -290,9 +295,12 @@ describe('static asset middleware', () => {
       },
     });
 
-    await invokeStaticMiddleware(middleware, createRequest('/assets/app.js', {
-      'if-none-match': '"asset-v1"',
-    }));
+    await invokeStaticMiddleware(
+      middleware,
+      createRequest('/assets/app.js', {
+        'if-none-match': '"asset-v1"',
+      }),
+    );
 
     expect(dispose).toHaveBeenCalledOnce();
   });
@@ -327,16 +335,29 @@ describe('static asset middleware', () => {
       },
     });
 
-    const range = await invokeStaticMiddleware(middleware, createRequest('/assets/app.js', {
-      'if-range': '"asset-v1"',
-      range: 'bytes=2-4',
-    }));
-    const notModified = await invokeStaticMiddleware(middleware, createRequest('/assets/app.js', {
-      'if-none-match': '"asset-v1"',
-    }));
-    const head = await invokeStaticMiddleware(middleware, createRequest('/assets/stream.js', {
-      range: 'bytes=2-4',
-    }, 'HEAD'));
+    const range = await invokeStaticMiddleware(
+      middleware,
+      createRequest('/assets/app.js', {
+        'if-range': '"asset-v1"',
+        range: 'bytes=2-4',
+      }),
+    );
+    const notModified = await invokeStaticMiddleware(
+      middleware,
+      createRequest('/assets/app.js', {
+        'if-none-match': '"asset-v1"',
+      }),
+    );
+    const head = await invokeStaticMiddleware(
+      middleware,
+      createRequest(
+        '/assets/stream.js',
+        {
+          range: 'bytes=2-4',
+        },
+        'HEAD',
+      ),
+    );
 
     expect(range.response.statusCode).toBe(206);
     expect(range.response.headers).toMatchObject({
@@ -381,7 +402,9 @@ describe('static asset middleware', () => {
                 opened += 1;
                 return new ReadableStream<Uint8Array>();
               },
-              dispose() { disposed += 1; },
+              dispose() {
+                disposed += 1;
+              },
             };
           },
         },
@@ -416,10 +439,13 @@ describe('static asset middleware', () => {
         },
       });
 
-      const { response } = await invokeStaticMiddleware(middleware, createRequest('/asset', {
-        'accept-encoding': 'gzip',
-        range,
-      }));
+      const { response } = await invokeStaticMiddleware(
+        middleware,
+        createRequest('/asset', {
+          'accept-encoding': 'gzip',
+          range,
+        }),
+      );
 
       expect(response.statusCode).toBe(206);
       expect(response.headers['Content-Range']).toBe('bytes 0-5/6');

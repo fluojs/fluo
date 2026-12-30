@@ -316,8 +316,14 @@ describe('mapped DTO helpers', () => {
 
     const validator = new DefaultValidator();
 
-    await expect(validator.materialize({ email: 'hello@example.com' }, UserEmailDto)).resolves.toBeInstanceOf(UserEmailDto);
-    await expect(validator.materialize({ email: 'hello@example.com' }, PublicUserDto)).resolves.toBeInstanceOf(PublicUserDto);
-    await expect(validator.materialize({ email: 'hello@example.com' }, UpdateUserDto)).resolves.toBeInstanceOf(UpdateUserDto);
+    await expect(validator.materialize({ email: 'hello@example.com' }, UserEmailDto)).resolves.toBeInstanceOf(
+      UserEmailDto,
+    );
+    await expect(validator.materialize({ email: 'hello@example.com' }, PublicUserDto)).resolves.toBeInstanceOf(
+      PublicUserDto,
+    );
+    await expect(validator.materialize({ email: 'hello@example.com' }, UpdateUserDto)).resolves.toBeInstanceOf(
+      UpdateUserDto,
+    );
   });
 });

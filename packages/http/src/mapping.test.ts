@@ -275,10 +275,12 @@ describe('handler mapping', () => {
     }
 
     const sourceConfig = { middleware: RouteMiddleware, routes: ['/users/*'] };
-    const mapping = createHandlerMapping([{
-      controllerToken: UsersController,
-      moduleMiddleware: [sourceConfig],
-    }]);
+    const mapping = createHandlerMapping([
+      {
+        controllerToken: UsersController,
+        moduleMiddleware: [sourceConfig],
+      },
+    ]);
     const descriptor = mapping.match({
       body: undefined,
       cookies: {},
@@ -340,10 +342,12 @@ describe('handler mapping', () => {
     }
 
     const sourceConfig = { middleware: RouteMiddleware, routes: ['/users/*'] };
-    const mapping = createHandlerMapping([{
-      controllerToken: UsersController,
-      moduleMiddleware: [sourceConfig],
-    }]);
+    const mapping = createHandlerMapping([
+      {
+        controllerToken: UsersController,
+        moduleMiddleware: [sourceConfig],
+      },
+    ]);
     const descriptor = mapping.match({
       body: undefined,
       cookies: {},
@@ -402,10 +406,7 @@ describe('handler mapping', () => {
     }
 
     expect(() =>
-      createHandlerMapping([
-        { controllerToken: HealthController },
-        { controllerToken: DuplicateHealthController },
-      ]),
+      createHandlerMapping([{ controllerToken: HealthController }, { controllerToken: DuplicateHealthController }]),
     ).toThrow(RouteConflictError);
   });
 
@@ -538,10 +539,7 @@ describe('handler mapping', () => {
     }
 
     expect(() =>
-      createHandlerMapping([
-        { controllerToken: UsersV1Controller },
-        { controllerToken: UsersAliasController },
-      ]),
+      createHandlerMapping([{ controllerToken: UsersV1Controller }, { controllerToken: UsersAliasController }]),
     ).toThrow(RouteConflictError);
   });
 
@@ -561,10 +559,9 @@ describe('handler mapping', () => {
       }
     }
 
-    const mapping = createHandlerMapping(
-      [{ controllerToken: UsersController }],
-      { versioning: { header: 'x-api-version', type: VersioningType.HEADER } },
-    );
+    const mapping = createHandlerMapping([{ controllerToken: UsersController }], {
+      versioning: { header: 'x-api-version', type: VersioningType.HEADER },
+    });
 
     const v1Match = mapping.match({
       body: undefined,
@@ -623,10 +620,9 @@ describe('handler mapping', () => {
       }
     }
 
-    const mapping = createHandlerMapping(
-      [{ controllerToken: UsersController }],
-      { versioning: { key: 'v=', type: VersioningType.MEDIA_TYPE } },
-    );
+    const mapping = createHandlerMapping([{ controllerToken: UsersController }], {
+      versioning: { key: 'v=', type: VersioningType.MEDIA_TYPE },
+    });
 
     const v2Match = mapping.match({
       body: undefined,
@@ -659,10 +655,9 @@ describe('handler mapping', () => {
       }
     }
 
-    const mapping = createHandlerMapping(
-      [{ controllerToken: UsersController }],
-      { versioning: { key: 'v=', type: VersioningType.MEDIA_TYPE } },
-    );
+    const mapping = createHandlerMapping([{ controllerToken: UsersController }], {
+      versioning: { key: 'v=', type: VersioningType.MEDIA_TYPE },
+    });
 
     const v2Match = mapping.match({
       body: undefined,
@@ -698,10 +693,9 @@ describe('handler mapping', () => {
       }
     }
 
-    const mapping = createHandlerMapping(
-      [{ controllerToken: UsersController }],
-      { versioning: { key: 'v=', type: VersioningType.MEDIA_TYPE } },
-    );
+    const mapping = createHandlerMapping([{ controllerToken: UsersController }], {
+      versioning: { key: 'v=', type: VersioningType.MEDIA_TYPE },
+    });
 
     const v2Match = mapping.match({
       body: undefined,
@@ -737,18 +731,15 @@ describe('handler mapping', () => {
       }
     }
 
-    const mapping = createHandlerMapping(
-      [{ controllerToken: UsersController }],
-      {
-        versioning: {
-          extractor: (request) => {
-            const raw = request.headers['x-custom-version'];
-            return Array.isArray(raw) ? raw[0] : raw;
-          },
-          type: VersioningType.CUSTOM,
+    const mapping = createHandlerMapping([{ controllerToken: UsersController }], {
+      versioning: {
+        extractor: (request) => {
+          const raw = request.headers['x-custom-version'];
+          return Array.isArray(raw) ? raw[0] : raw;
         },
+        type: VersioningType.CUSTOM,
       },
-    );
+    });
 
     const v1Match = mapping.match({
       body: undefined,
@@ -780,10 +771,9 @@ describe('handler mapping', () => {
       }
     }
 
-    const mapping = createHandlerMapping(
-      [{ controllerToken: UsersController }],
-      { versioning: { header: 'x-api-version', type: VersioningType.HEADER } },
-    );
+    const mapping = createHandlerMapping([{ controllerToken: UsersController }], {
+      versioning: { header: 'x-api-version', type: VersioningType.HEADER },
+    });
 
     const fallbackMatch = mapping.match({
       body: undefined,
@@ -831,7 +821,7 @@ describe('handler mapping', () => {
     expect(match?.params).toEqual({ id: '42' });
   });
 
-  it.each(['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS', 'HEAD']) (
+  it.each(['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS', 'HEAD'])(
     'prefers an existing explicit %s route before ALL',
     (method) => {
       class ExplicitController {
@@ -893,21 +883,21 @@ describe('handler mapping', () => {
       }
     }
 
-    const mapping = createHandlerMapping(
-      [{ controllerToken: SearchController }],
-      { versioning: { header: 'x-api-version', type: VersioningType.HEADER } },
-    );
-    const request = (method: string, version?: string) => mapping.match({
-      body: undefined,
-      cookies: {},
-      headers: version === undefined ? {} : { 'x-api-version': version },
-      method,
-      params: {},
-      path: '/search/cache',
-      query: {},
-      raw: {},
-      url: '/search/cache',
+    const mapping = createHandlerMapping([{ controllerToken: SearchController }], {
+      versioning: { header: 'x-api-version', type: VersioningType.HEADER },
     });
+    const request = (method: string, version?: string) =>
+      mapping.match({
+        body: undefined,
+        cookies: {},
+        headers: version === undefined ? {} : { 'x-api-version': version },
+        method,
+        params: {},
+        path: '/search/cache',
+        query: {},
+        raw: {},
+        url: '/search/cache',
+      });
 
     expect(request('query', '1')?.descriptor.methodName).toBe('queryV1');
     expect(request('PURGE', '2')?.descriptor.methodName).toBe('purgeV2');
@@ -979,10 +969,7 @@ describe('handler mapping', () => {
     });
 
     const mapping = createHandlerMapping(
-      [
-        { controllerToken: HealthController },
-        { controllerToken: AnyMethodController },
-      ],
+      [{ controllerToken: HealthController }, { controllerToken: AnyMethodController }],
       { versioning: { header: 'x-api-version', type: VersioningType.HEADER } },
     );
 

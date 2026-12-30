@@ -1,7 +1,4 @@
-import type {
-  Constructor,
-  MetadataPropertyKey,
-} from '@fluojs/core';
+import type { Constructor, MetadataPropertyKey } from '@fluojs/core';
 import type { ClassValidationRule, DtoFieldValidationRule } from '@fluojs/core/request-pipeline';
 
 import { DtoValidationError } from './errors.js';
@@ -54,7 +51,12 @@ async function evaluateCustomRule(
   fallback: { code: string; message: string },
 ): Promise<ValidationIssue[]> {
   if (!rule.each) {
-    return normalizeResult(await rule.validate(value, { dto, propertyKey }), fieldPath, rule.source ?? source, fallback);
+    return normalizeResult(
+      await rule.validate(value, { dto, propertyKey }),
+      fieldPath,
+      rule.source ?? source,
+      fallback,
+    );
   }
 
   const issues: ValidationIssue[] = [];
@@ -117,12 +119,18 @@ async function validateNestedRule(
     }
 
     const nestedDto = createNestedDtoInstance(resolvedDto, entry, context, nestedPath);
-    const shouldTrackEntry = trackedEntry && !(entry instanceof resolvedDto)
-      ? enterTraversal(trackedEntry, context)
-      : false;
+    const shouldTrackEntry =
+      trackedEntry && !(entry instanceof resolvedDto) ? enterTraversal(trackedEntry, context) : false;
 
     try {
-      issues.push(...(await collectValidationIssuesInternal(resolvedDto, nestedDto, { fieldPrefix: nestedPath, inheritedSource }, context)));
+      issues.push(
+        ...(await collectValidationIssuesInternal(
+          resolvedDto,
+          nestedDto,
+          { fieldPrefix: nestedPath, inheritedSource },
+          context,
+        )),
+      );
     } finally {
       if (trackedEntry && shouldTrackEntry) {
         exitTraversal(trackedEntry, context);
@@ -240,13 +248,21 @@ async function collectValidationIssuesInternal<T>(
     for (const entry of metadata.dtoValidationSchema) {
       const fieldValue = (value as Record<PropertyKey, unknown>)[entry.propertyKey];
       const source = metadata.bindingMap.get(entry.propertyKey)?.source ?? context.inheritedSource;
-      const fieldPath = context.fieldPrefix ? joinFieldPath(context.fieldPrefix, toFieldName(entry.propertyKey)) : toFieldName(entry.propertyKey);
-      issues.push(...(await applyPropertyRules(entry.rules, fieldValue, value, entry.propertyKey, fieldPath, source, traversal)));
+      const fieldPath = context.fieldPrefix
+        ? joinFieldPath(context.fieldPrefix, toFieldName(entry.propertyKey))
+        : toFieldName(entry.propertyKey);
+      issues.push(
+        ...(await applyPropertyRules(entry.rules, fieldValue, value, entry.propertyKey, fieldPath, source, traversal)),
+      );
     }
 
     for (const rule of metadata.classValidationRules) {
       const classIssues = await validateClassRule(rule, value);
-      issues.push(...(context.fieldPrefix ? prefixIssues(classIssues, context.fieldPrefix, context.inheritedSource) : classIssues));
+      issues.push(
+        ...(context.fieldPrefix
+          ? prefixIssues(classIssues, context.fieldPrefix, context.inheritedSource)
+          : classIssues),
+      );
     }
 
     return issues;

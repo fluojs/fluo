@@ -23,11 +23,7 @@ function createResponse(): FrameworkResponse {
 
       if (name.toLowerCase() === 'set-cookie') {
         const existing = this.headers[storedName];
-        const existingValues = existing === undefined
-          ? []
-          : Array.isArray(existing)
-            ? existing
-            : [existing];
+        const existingValues = existing === undefined ? [] : Array.isArray(existing) ? existing : [existing];
         const nextValues = Array.isArray(value) ? value : [value];
 
         this.headers[storedName] = [...existingValues, ...nextValues];

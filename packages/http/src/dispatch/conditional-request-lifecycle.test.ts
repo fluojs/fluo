@@ -79,13 +79,15 @@ describe('conditional request lifecycle', () => {
     }
 
     const dispatcher = createDispatcher({
-      appMiddleware: [{
-        async handle(_context, next) {
-          events.push('app-before');
-          await next();
-          events.push('app-after');
+      appMiddleware: [
+        {
+          async handle(_context, next) {
+            events.push('app-before');
+            await next();
+            events.push('app-after');
+          },
         },
-      }],
+      ],
       conditionalRequest: {
         resolve() {
           events.push('resolver');
@@ -95,23 +97,18 @@ describe('conditional request lifecycle', () => {
           };
         },
       },
-      handlerMapping: createHandlerMapping([{
-        controllerToken: ValidatorsController,
-        moduleMiddleware: [AuditMiddleware],
-      }]),
+      handlerMapping: createHandlerMapping([
+        {
+          controllerToken: ValidatorsController,
+          moduleMiddleware: [AuditMiddleware],
+        },
+      ]),
       rootContainer: new Container().register(AuditGuard, AuditMiddleware, ValidatorsController),
     });
 
     await dispatcher.dispatch(createRequest({ 'if-none-match': '"resource-v1"' }), createResponse());
 
-    expect(events).toEqual([
-      'app-before',
-      'module-before',
-      'guard',
-      'resolver',
-      'module-after',
-      'app-after',
-    ]);
+    expect(events).toEqual(['app-before', 'module-before', 'guard', 'resolver', 'module-after', 'app-after']);
   });
 
   it('continues from a successful If-Match to If-None-Match before conditionally writing the handler result', async () => {
@@ -143,10 +140,13 @@ describe('conditional request lifecycle', () => {
     });
     const response = createResponse();
 
-    await dispatcher.dispatch(createRequest({
-      'if-match': '"resource-v1"',
-      'if-none-match': 'W/"resource-v1"',
-    }), response);
+    await dispatcher.dispatch(
+      createRequest({
+        'if-match': '"resource-v1"',
+        'if-none-match': 'W/"resource-v1"',
+      }),
+      response,
+    );
 
     expect(response.statusCode).toBe(304);
     expect(handlerCalls).toBe(0);

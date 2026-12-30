@@ -74,51 +74,55 @@ describe('conditional request policy', () => {
     ['HEAD', '"asset-v1"', undefined, 200],
     ['HEAD', '"asset-v1"', '"asset-v1"', 304],
     ['GET', '"asset-v1"', '"asset-v1"', 304],
-  ] as const)('resolves validators once for %s If-Range %s and If-None-Match %s', async (
-    method, ifRange, ifNoneMatch, status,
-  ) => {
-    let resolverCalls = 0;
-    let handlerCalls = 0;
-    @Controller('/validators')
-    class ValidatorsController {
-      @Get('/resource')
-      getResource() {
-        handlerCalls += 1;
-        return createByteRangeResponse(new Uint8Array([0, 1, 2, 3, 4, 5]));
-      }
+  ] as const)(
+    'resolves validators once for %s If-Range %s and If-None-Match %s',
+    async (method, ifRange, ifNoneMatch, status) => {
+      let resolverCalls = 0;
+      let handlerCalls = 0;
+      @Controller('/validators')
+      class ValidatorsController {
+        @Get('/resource')
+        getResource() {
+          handlerCalls += 1;
+          return createByteRangeResponse(new Uint8Array([0, 1, 2, 3, 4, 5]));
+        }
 
-      @Head('/resource')
-      headResource() {
-        return this.getResource();
+        @Head('/resource')
+        headResource() {
+          return this.getResource();
+        }
       }
-    }
-    const dispatcher = createDispatcher({
-      conditionalRequest: {
-        resolve() {
-          resolverCalls += 1;
-          return { exists: true, validators: { etag: { opaqueValue: 'asset-v1', strength: 'strong' } } };
+      const dispatcher = createDispatcher({
+        conditionalRequest: {
+          resolve() {
+            resolverCalls += 1;
+            return { exists: true, validators: { etag: { opaqueValue: 'asset-v1', strength: 'strong' } } };
+          },
         },
-      },
-      handlerMapping: createHandlerMapping([{ controllerToken: ValidatorsController }]),
-      rootContainer: new Container().register(ValidatorsController),
-    });
-    const response = createResponse();
+        handlerMapping: createHandlerMapping([{ controllerToken: ValidatorsController }]),
+        rootContainer: new Container().register(ValidatorsController),
+      });
+      const response = createResponse();
 
-    await dispatcher.dispatch(createRequest(method, {
-      'if-range': ifRange,
-      'if-none-match': ifNoneMatch,
-      range: 'bytes=0-999999999999999999999',
-    }), response);
+      await dispatcher.dispatch(
+        createRequest(method, {
+          'if-range': ifRange,
+          'if-none-match': ifNoneMatch,
+          range: 'bytes=0-999999999999999999999',
+        }),
+        response,
+      );
 
-    expect(resolverCalls).toBe(1);
-    expect(response.statusCode).toBe(status);
-    expect(response.headers['Content-Range']).toBe(status === 206 ? 'bytes 0-5/6' : undefined);
-    expect(handlerCalls).toBe(status === 304 ? 0 : 1);
-    if (method === 'HEAD' && status === 200) {
-      expect(response.headers['Content-Length']).toBe('6');
-      expect(response.sentBodies).toEqual([undefined]);
-    }
-  });
+      expect(resolverCalls).toBe(1);
+      expect(response.statusCode).toBe(status);
+      expect(response.headers['Content-Range']).toBe(status === 206 ? 'bytes 0-5/6' : undefined);
+      expect(handlerCalls).toBe(status === 304 ? 0 : 1);
+      if (method === 'HEAD' && status === 200) {
+        expect(response.headers['Content-Length']).toBe('6');
+        expect(response.sentBodies).toEqual([undefined]);
+      }
+    },
+  );
 
   it('gives If-Match precedence over If-Unmodified-Since before invoking an unsafe handler', async () => {
     let handlerCalls = 0;
@@ -151,10 +155,13 @@ describe('conditional request policy', () => {
 
     // Given: a stale strong If-Match and a later If-Unmodified-Since date.
     // When: the dispatcher receives the POST request.
-    await dispatcher.dispatch(createRequest('POST', {
-      'if-match': '"different-resource"',
-      'if-unmodified-since': 'Thu, 01 Jan 2026 01:00:00 GMT',
-    }), response);
+    await dispatcher.dispatch(
+      createRequest('POST', {
+        'if-match': '"different-resource"',
+        'if-unmodified-since': 'Thu, 01 Jan 2026 01:00:00 GMT',
+      }),
+      response,
+    );
 
     // Then: RFC validator precedence rejects the formatter-managed response before mutation.
     expect(response.statusCode).toBe(412);
@@ -191,11 +198,14 @@ describe('conditional request policy', () => {
 
     // Given: a fresh cache validator alongside a satisfiable range and If-Range validator.
     // When: the dispatcher receives the request.
-    await dispatcher.dispatch(createRequest('GET', {
-      'if-none-match': '"resource-v1"',
-      'if-range': '"resource-v1"',
-      range: 'bytes=0-3',
-    }), response);
+    await dispatcher.dispatch(
+      createRequest('GET', {
+        'if-none-match': '"resource-v1"',
+        'if-range': '"resource-v1"',
+        range: 'bytes=0-3',
+      }),
+      response,
+    );
 
     // Then: conditional evaluation short-circuits before the range response policy runs.
     expect(response.statusCode).toBe(304);
@@ -326,10 +336,13 @@ describe('conditional request policy', () => {
     });
     const response = createResponse();
 
-    await dispatcher.dispatch(createRequest('GET', {
-      'if-modified-since': 'Thu, 01 Jan 2026 01:00:00 GMT',
-      'if-none-match': '"different-resource"',
-    }), response);
+    await dispatcher.dispatch(
+      createRequest('GET', {
+        'if-modified-since': 'Thu, 01 Jan 2026 01:00:00 GMT',
+        'if-none-match': '"different-resource"',
+      }),
+      response,
+    );
 
     expect(response.statusCode).toBe(200);
   });
@@ -404,12 +417,14 @@ describe('conditional request policy', () => {
         },
       },
       contentNegotiation: {
-        formatters: [{
-          format(body) {
-            return JSON.stringify(body);
+        formatters: [
+          {
+            format(body) {
+              return JSON.stringify(body);
+            },
+            mediaType: 'application/json',
           },
-          mediaType: 'application/json',
-        }],
+        ],
       },
       handlerMapping: createHandlerMapping([{ controllerToken: ValidatorsController }]),
       rootContainer: new Container().register(ValidatorsController),
@@ -426,22 +441,50 @@ describe('conditional request policy', () => {
     // Given: validator matches are scoped to an application/json representation.
     // When: GET and HEAD select it, a validator misses it, and Accept selects no representation.
     await Promise.all([
-      dispatcher.dispatch(createRequest('GET', {
-        accept: 'application/json',
-        'if-none-match': '"resource-v1"',
-      }, '/validators/negotiated'), getResponse),
-      dispatcher.dispatch(createRequest('HEAD', {
-        accept: 'application/json',
-        'if-none-match': '"resource-v1"',
-      }, '/validators/negotiated'), headResponse),
-      dispatcher.dispatch(createRequest('GET', {
-        accept: 'application/json',
-        'if-none-match': '"different-resource"',
-      }, '/validators/negotiated'), nonmatchingResponse),
-      dispatcher.dispatch(createRequest('GET', {
-        accept: 'text/plain',
-        'if-none-match': '"resource-v1"',
-      }, '/validators/negotiated'), unacceptableResponse),
+      dispatcher.dispatch(
+        createRequest(
+          'GET',
+          {
+            accept: 'application/json',
+            'if-none-match': '"resource-v1"',
+          },
+          '/validators/negotiated',
+        ),
+        getResponse,
+      ),
+      dispatcher.dispatch(
+        createRequest(
+          'HEAD',
+          {
+            accept: 'application/json',
+            'if-none-match': '"resource-v1"',
+          },
+          '/validators/negotiated',
+        ),
+        headResponse,
+      ),
+      dispatcher.dispatch(
+        createRequest(
+          'GET',
+          {
+            accept: 'application/json',
+            'if-none-match': '"different-resource"',
+          },
+          '/validators/negotiated',
+        ),
+        nonmatchingResponse,
+      ),
+      dispatcher.dispatch(
+        createRequest(
+          'GET',
+          {
+            accept: 'text/plain',
+            'if-none-match': '"resource-v1"',
+          },
+          '/validators/negotiated',
+        ),
+        unacceptableResponse,
+      ),
     ]);
 
     // Then: negotiation wins over 304, while negotiated 304s retain canonical cache metadata.
@@ -520,12 +563,14 @@ describe('conditional request policy', () => {
           },
         },
         handlerMapping: createHandlerMapping([{ controllerToken: ValidatorsController }]),
-        interceptors: [{
-          async intercept(_context, next) {
-            interceptorCalls += 1;
-            return next.handle();
+        interceptors: [
+          {
+            async intercept(_context, next) {
+              interceptorCalls += 1;
+              return next.handle();
+            },
           },
-        }],
+        ],
         rootContainer: new Container().register(ValidatorsController),
       });
       const response = createResponse();
@@ -586,5 +631,4 @@ describe('conditional request policy', () => {
     expect(headResponse.headers['Last-Modified']).toBe(getResponse.headers['Last-Modified']);
     expect(headResponse.sentBodies).toEqual([undefined]);
   });
-
 });

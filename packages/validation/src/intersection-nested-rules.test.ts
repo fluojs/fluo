@@ -115,11 +115,9 @@ describe('IntersectionType nested rules', () => {
     const validator = new DefaultValidator();
 
     // When
-    const result = validator.materialize(
-      { child: { extra: true, name: 'fluo', rank: 1 } },
-      CombinedParentDto,
-      { undeclaredProperties: 'reject' },
-    );
+    const result = validator.materialize({ child: { extra: true, name: 'fluo', rank: 1 } }, CombinedParentDto, {
+      undeclaredProperties: 'reject',
+    });
 
     // Then
     await expect(result).rejects.toMatchObject({

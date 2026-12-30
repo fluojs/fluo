@@ -156,9 +156,11 @@ describe('SseResponse', () => {
     expect(foreign).not.toBeInstanceOf(SseResponse);
     expect(isCompatibleSseResponse(foreign)).toBe(true);
     expect(isCompatibleSseResponse({ completion: Promise.resolve() })).toBe(false);
-    expect(isCompatibleSseResponse({
-      [Symbol.for('@fluojs/http/SseResponse.owner')]: { owner: '@fluojs/http', version: 1 },
-    })).toBe(false);
+    expect(
+      isCompatibleSseResponse({
+        [Symbol.for('@fluojs/http/SseResponse.owner')]: { owner: '@fluojs/http', version: 1 },
+      }),
+    ).toBe(false);
 
     const completion = waitForSseResponseCompletion(foreign);
     foreign.close();
@@ -173,18 +175,21 @@ describe('SseResponse', () => {
     const publicCompletion = vi.fn(() => {
       throw new Error('public completion getter must not be read');
     });
-    const response = Object.defineProperties({}, {
-      [Symbol.for('@fluojs/http/SseResponse.owner')]: {
-        value: {
-          completion: markerCompletion,
-          owner: '@fluojs/http',
-          version: 1,
+    const response = Object.defineProperties(
+      {},
+      {
+        [Symbol.for('@fluojs/http/SseResponse.owner')]: {
+          value: {
+            completion: markerCompletion,
+            owner: '@fluojs/http',
+            version: 1,
+          },
+        },
+        completion: {
+          get: publicCompletion,
         },
       },
-      completion: {
-        get: publicCompletion,
-      },
-    });
+    );
 
     expect(isCompatibleSseResponse(response)).toBe(true);
 

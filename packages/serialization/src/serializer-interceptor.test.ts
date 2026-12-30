@@ -1,9 +1,4 @@
-import type {
-  CallHandler,
-  FrameworkResponse,
-  InterceptorContext,
-  RequestContext,
-} from '@fluojs/http';
+import type { CallHandler, FrameworkResponse, InterceptorContext, RequestContext } from '@fluojs/http';
 import { describe, expect, it, vi } from 'vitest';
 
 import { Exclude } from './decorators/exclude.js';
@@ -148,7 +143,11 @@ describe('SerializerInterceptor', () => {
       const interceptor = new SerializerInterceptor();
       const context = createInterceptorContext({}, [mediaType]);
 
-      const result = await interceptor.intercept(context, { async handle() { return source; } });
+      const result = await interceptor.intercept(context, {
+        async handle() {
+          return source;
+        },
+      });
 
       expect(result).toBe(source);
       expect(started).toBe(false);
@@ -173,7 +172,11 @@ describe('SerializerInterceptor', () => {
     const interceptor = new SerializerInterceptor();
     const context = createInterceptorContext({}, ['text/event-stream']);
 
-    const result = await interceptor.intercept(context, { async handle() { return source; } });
+    const result = await interceptor.intercept(context, {
+      async handle() {
+        return source;
+      },
+    });
 
     expect(result).toBe(source);
     expect(acquisitions).toBe(0);
@@ -189,7 +192,11 @@ describe('SerializerInterceptor', () => {
     const interceptor = new SerializerInterceptor();
     const context = createInterceptorContext({}, ['text/event-stream']);
 
-    const result = await interceptor.intercept(context, { async handle() { return new UserView(); } });
+    const result = await interceptor.intercept(context, {
+      async handle() {
+        return new UserView();
+      },
+    });
 
     expect(result).toEqual({ id: 'u-1' });
   });
@@ -210,7 +217,11 @@ describe('SerializerInterceptor', () => {
       const interceptor = new SerializerInterceptor();
       const context = createInterceptorContext({}, [mediaType]);
 
-      const result = await interceptor.intercept(context, { async handle() { return new UserView(); } });
+      const result = await interceptor.intercept(context, {
+        async handle() {
+          return new UserView();
+        },
+      });
 
       expect(result).toEqual({ id: 'u-1' });
     },

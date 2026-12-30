@@ -46,7 +46,11 @@ export function prefixIssues(
   fieldPrefix: string,
   source: ValidationIssue['source'],
 ): ValidationIssue[] {
-  return issues.map((issue) => ({ ...issue, field: joinFieldPath(fieldPrefix, issue.field), source: issue.source ?? source }));
+  return issues.map((issue) => ({
+    ...issue,
+    field: joinFieldPath(fieldPrefix, issue.field),
+    source: issue.source ?? source,
+  }));
 }
 
 export function buildIssue(

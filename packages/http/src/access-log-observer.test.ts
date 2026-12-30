@@ -99,9 +99,12 @@ describe('createAccessLogObserver', () => {
     const response = createResponse();
 
     // When
-    await dispatcher.dispatch(createRequest('/access-log-correlation', {
-      headers: { 'X-Correlation-Id': 'legacy-correlation-42' },
-    }), response);
+    await dispatcher.dispatch(
+      createRequest('/access-log-correlation', {
+        headers: { 'X-Correlation-Id': 'legacy-correlation-42' },
+      }),
+      response,
+    );
 
     // Then
     expect(response.headers['x-request-id']).toBe('legacy-correlation-42');
@@ -195,13 +198,8 @@ describe('createAccessLogObserver', () => {
 
     // Then
     const terminalRecords = records.filter((record) => record.event === 'http.access.finish');
-    expect(records.map((record) => record.event)).toEqual([
-      'http.access.start',
-      'http.access.finish',
-    ]);
-    expect(terminalRecords).toEqual([
-      expect.objectContaining({ outcome: 'aborted', status: 200 }),
-    ]);
+    expect(records.map((record) => record.event)).toEqual(['http.access.start', 'http.access.finish']);
+    expect(terminalRecords).toEqual([expect.objectContaining({ outcome: 'aborted', status: 200 })]);
   });
 
   it('emits redacted start and terminal records with monotonic duration and a trusted client', async () => {
@@ -340,7 +338,10 @@ describe('createAccessLogObserver', () => {
     await dispatcher.dispatch(createRequest('/access-log-errors/handled'), createResponse());
     await dispatcher.dispatch(createRequest('/access-log-errors/unhandled'), createResponse());
     await dispatcher.dispatch(createRequest('/access-log-errors/missing'), createResponse());
-    await dispatcher.dispatch(createRequest('/access-log-errors/handled', { signal: abortController.signal }), createResponse());
+    await dispatcher.dispatch(
+      createRequest('/access-log-errors/handled', { signal: abortController.signal }),
+      createResponse(),
+    );
 
     // Then
     expect(records.filter((record) => record.event === 'http.access.error')).toEqual([
@@ -403,11 +404,13 @@ describe('createAccessLogObserver', () => {
     await dispatcher.dispatch(createRequest('/access-log-manual'), createResponse());
 
     // Then
-    expect(records).toContainEqual(expect.objectContaining({
-      event: 'http.access.finish',
-      outcome: 'success',
-      status: 200,
-    }));
+    expect(records).toContainEqual(
+      expect.objectContaining({
+        event: 'http.access.finish',
+        outcome: 'success',
+        status: 200,
+      }),
+    );
   });
 
   it('records aborted terminal outcomes for signal and adapter-probe cancellation during dispatch', async () => {
@@ -491,15 +494,19 @@ describe('createAccessLogObserver', () => {
     await dispatcher.dispatch(createRequest('/access-log-undefined-error'), createResponse());
 
     // Then
-    expect(records).toContainEqual(expect.objectContaining({
-      errorName: 'UnknownError',
-      event: 'http.access.error',
-    }));
-    expect(records).toContainEqual(expect.objectContaining({
-      event: 'http.access.finish',
-      outcome: 'unhandled_error',
-      status: 500,
-    }));
+    expect(records).toContainEqual(
+      expect.objectContaining({
+        errorName: 'UnknownError',
+        event: 'http.access.error',
+      }),
+    );
+    expect(records).toContainEqual(
+      expect.objectContaining({
+        event: 'http.access.finish',
+        outcome: 'unhandled_error',
+        status: 500,
+      }),
+    );
   });
 
   it('awaits asynchronous sink emission through the terminal lifecycle', async () => {
@@ -555,7 +562,7 @@ describe('createAccessLogObserver', () => {
     const directRecords: AccessLogEvent[] = [];
     const forwardedRecords: AccessLogEvent[] = [];
     const omittedRecords: AccessLogEvent[] = [];
-    const createObserver = (records: AccessLogEvent[], clientIdentity?: http.ResolveHttpConnectionOptions) => (
+    const createObserver = (records: AccessLogEvent[], clientIdentity?: http.ResolveHttpConnectionOptions) =>
       http.createAccessLogObserver({
         ...(clientIdentity === undefined ? {} : { clientIdentity }),
         sink: {
@@ -563,8 +570,7 @@ describe('createAccessLogObserver', () => {
             records.push(record);
           },
         },
-      })
-    );
+      });
 
     @Controller('/access-log-identity')
     class IdentityController {

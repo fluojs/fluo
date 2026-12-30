@@ -162,11 +162,7 @@ function createFastPathResponse(): FrameworkResponse & {
   };
 }
 
-function createRequest(
-  path: string,
-  method = 'GET',
-  headers: FrameworkRequest['headers'] = {},
-): FrameworkRequest {
+function createRequest(path: string, method = 'GET', headers: FrameworkRequest['headers'] = {}): FrameworkRequest {
   return {
     body: undefined,
     cookies: {},
@@ -328,7 +324,10 @@ describe('dispatcher runtime', () => {
       const missing = await dispatchWith('/converter-own-values/required', {}, {});
       const omitted = await dispatchWith('/converter-own-values/optional', {}, {});
 
-      expect(getDispatcherFastPathStats(dispatcher)?.routes.map((route) => route.executionPath)).toEqual(['full', 'full']);
+      expect(getDispatcherFastPathStats(dispatcher)?.routes.map((route) => route.executionPath)).toEqual([
+        'full',
+        'full',
+      ]);
       expect(missing.statusCode).toBe(400);
       expect(missing.body).toMatchObject({
         error: {
@@ -343,11 +342,7 @@ describe('dispatcher runtime', () => {
       expect(calls).toEqual([]);
       expect(handler).toHaveBeenCalledTimes(1);
 
-      const present = await dispatchWith(
-        '/converter-own-values/required',
-        { toString: 'body' },
-        { constructor: null },
-      );
+      const present = await dispatchWith('/converter-own-values/required', { toString: 'body' }, { constructor: null });
 
       expect(present.statusCode).toBe(200);
       if (mode === 'global-and-field') {
@@ -388,15 +383,25 @@ describe('dispatcher runtime', () => {
       save(input: SaveRequest) {
         saves += 1;
         savedName = input.name;
-        return representation(formMediaType, {
-          version: 1, outcome: 'saved', destination: '/form-prefetch', followUp: 'refresh',
-        }, 'POST');
+        return representation(
+          formMediaType,
+          {
+            version: 1,
+            outcome: 'saved',
+            destination: '/form-prefetch',
+            followUp: 'refresh',
+          },
+          'POST',
+        );
       }
 
       @Get('/')
       page() {
         return representation(navigationMediaType, {
-          version: 2, buildId: 'test-build', url: '/form-prefetch', params: {},
+          version: 2,
+          buildId: 'test-build',
+          url: '/form-prefetch',
+          params: {},
           destination: { module: './page.ts', props: { name: savedName } },
         });
       }
@@ -418,7 +423,10 @@ describe('dispatcher runtime', () => {
     expect(saves).toBe(1);
     expect(acknowledgement.statusCode).toBe(200);
     expect(acknowledgement.body).toEqual({
-      version: 1, outcome: 'saved', destination: '/form-prefetch', followUp: 'refresh',
+      version: 1,
+      outcome: 'saved',
+      destination: '/form-prefetch',
+      followUp: 'refresh',
     });
     expect(acknowledgement.headers['X-Fluo-Navigation-Prefetch']).toBeUndefined();
     expect(acknowledgement.headers['Cache-Control']).toBe('private, no-store');
@@ -459,7 +467,10 @@ describe('dispatcher runtime', () => {
 
     // When: the actual dispatcher handles the failed DTO and redirect.
     await dispatcher.dispatch(createRequest('/navigation-prefetch-negative/dto', 'GET', requestHeaders), dtoResponse);
-    await dispatcher.dispatch(createRequest('/navigation-prefetch-negative/redirect', 'GET', requestHeaders), redirectResponse);
+    await dispatcher.dispatch(
+      createRequest('/navigation-prefetch-negative/redirect', 'GET', requestHeaders),
+      redirectResponse,
+    );
 
     // Then: both keep their HTTP-owned status and never emit the reuse grant.
     expect(dtoResponse.statusCode).toBe(400);
@@ -656,41 +667,88 @@ describe('dispatcher runtime', () => {
     expect(root.requestScopeDisposeCount).toBe(2);
   });
 
-  it.each(['dispatch', 'native'] as const)('lazily promotes manual RequestContext container access to a request scope during %s dispatch', async (mode) => {
-    let created = 0;
+  it.each(['dispatch', 'native'] as const)(
+    'lazily promotes manual RequestContext container access to a request scope during %s dispatch',
+    async (mode) => {
+      let created = 0;
 
-    @ScopeDecorator('request')
-    class RequestStore {
-      readonly id = ++created;
-    }
-
-    @Controller('/manual-context')
-    class ManualContextController {
-      @Get('/')
-      async getValue() {
-        const context = getCurrentRequestContext();
-
-        if (!context) {
-          throw new Error('Expected an active request context.');
-        }
-
-        const store = await context.container.resolve(RequestStore);
-
-        return { store: store.id };
+      @ScopeDecorator('request')
+      class RequestStore {
+        readonly id = ++created;
       }
-    }
 
-    const root = new CountingContainer().register(RequestStore, ManualContextController);
-    const handlerMapping = createHandlerMapping([{ controllerToken: ManualContextController }]);
-    const dispatcher = createDispatcher({
-      handlerMapping,
-      rootContainer: root,
-    });
+      @Controller('/manual-context')
+      class ManualContextController {
+        @Get('/')
+        async getValue() {
+          const context = getCurrentRequestContext();
 
-    const responses = [];
-    for (let index = 0; index < 2; index += 1) {
-      const request = createRequest('/manual-context', 'GET');
+          if (!context) {
+            throw new Error('Expected an active request context.');
+          }
+
+          const store = await context.container.resolve(RequestStore);
+
+          return { store: store.id };
+        }
+      }
+
+      const root = new CountingContainer().register(RequestStore, ManualContextController);
+      const handlerMapping = createHandlerMapping([{ controllerToken: ManualContextController }]);
+      const dispatcher = createDispatcher({
+        handlerMapping,
+        rootContainer: root,
+      });
+
+      const responses = [];
+      for (let index = 0; index < 2; index += 1) {
+        const request = createRequest('/manual-context', 'GET');
+        const response = createResponse();
+        if (mode === 'native') {
+          const match = handlerMapping.match(request);
+          if (!match || !dispatcher.dispatchNativeRoute) {
+            throw new Error('Expected native route dispatch support.');
+          }
+          expect(await dispatcher.dispatchNativeRoute(match, request, response)).toBe(true);
+        } else {
+          await dispatcher.dispatch(request, response);
+        }
+        responses.push(response);
+      }
+
+      expect(responses[0].body).toEqual({ store: 1 });
+      expect(responses[1].body).toEqual({ store: 2 });
+      expect(root.requestScopeCreateCount).toBe(2);
+      expect(root.requestScopeDisposeCount).toBe(2);
+    },
+  );
+
+  it.each(['dispatch', 'native'] as const)(
+    'does not create a late request scope when captured RequestContext.container is read after %s dispatch',
+    async (mode) => {
+      let capturedContext: RequestContext | undefined;
+
+      @ScopeDecorator('request')
+      class RequestStore {}
+
+      @Controller('/captured-context')
+      class CapturedContextController {
+        @Get('/')
+        getValue() {
+          capturedContext = getCurrentRequestContext();
+          return { ok: true };
+        }
+      }
+
+      const root = new CountingContainer().register(RequestStore, CapturedContextController);
+      const handlerMapping = createHandlerMapping([{ controllerToken: CapturedContextController }]);
+      const dispatcher = createDispatcher({
+        handlerMapping,
+        rootContainer: root,
+      });
       const response = createResponse();
+      const request = createRequest('/captured-context', 'GET');
+
       if (mode === 'native') {
         const match = handlerMapping.match(request);
         if (!match || !dispatcher.dispatchNativeRoute) {
@@ -700,62 +758,21 @@ describe('dispatcher runtime', () => {
       } else {
         await dispatcher.dispatch(request, response);
       }
-      responses.push(response);
-    }
 
-    expect(responses[0].body).toEqual({ store: 1 });
-    expect(responses[1].body).toEqual({ store: 2 });
-    expect(root.requestScopeCreateCount).toBe(2);
-    expect(root.requestScopeDisposeCount).toBe(2);
-  });
-
-  it.each(['dispatch', 'native'] as const)('does not create a late request scope when captured RequestContext.container is read after %s dispatch', async (mode) => {
-    let capturedContext: RequestContext | undefined;
-
-    @ScopeDecorator('request')
-    class RequestStore {}
-
-    @Controller('/captured-context')
-    class CapturedContextController {
-      @Get('/')
-      getValue() {
-        capturedContext = getCurrentRequestContext();
-        return { ok: true };
+      expect(response.body).toEqual({ ok: true });
+      if (!capturedContext) {
+        throw new Error('Expected a captured request context.');
       }
-    }
+      expect(root.requestScopeCreateCount).toBe(0);
 
-    const root = new CountingContainer().register(RequestStore, CapturedContextController);
-    const handlerMapping = createHandlerMapping([{ controllerToken: CapturedContextController }]);
-    const dispatcher = createDispatcher({
-      handlerMapping,
-      rootContainer: root,
-    });
-    const response = createResponse();
-    const request = createRequest('/captured-context', 'GET');
+      const lateContainer = capturedContext.container;
 
-    if (mode === 'native') {
-      const match = handlerMapping.match(request);
-      if (!match || !dispatcher.dispatchNativeRoute) {
-        throw new Error('Expected native route dispatch support.');
-      }
-      expect(await dispatcher.dispatchNativeRoute(match, request, response)).toBe(true);
-    } else {
-      await dispatcher.dispatch(request, response);
-    }
-
-    expect(response.body).toEqual({ ok: true });
-    if (!capturedContext) {
-      throw new Error('Expected a captured request context.');
-    }
-    expect(root.requestScopeCreateCount).toBe(0);
-
-    const lateContainer = capturedContext.container;
-
-    expect(lateContainer).toBe(root);
-    expect(root.requestScopeCreateCount).toBe(0);
-    expect(root.requestScopeDisposeCount).toBe(0);
-    await expect(lateContainer.resolve(RequestStore)).rejects.toThrow('outside request scope');
-  });
+      expect(lateContainer).toBe(root);
+      expect(root.requestScopeCreateCount).toBe(0);
+      expect(root.requestScopeDisposeCount).toBe(0);
+      await expect(lateContainer.resolve(RequestStore)).rejects.toThrow('outside request scope');
+    },
+  );
 
   it('creates and disposes isolated request scopes for request-scoped controllers', async () => {
     const instanceIds: number[] = [];
@@ -1010,8 +1027,14 @@ describe('dispatcher runtime', () => {
 
     expect(responses.map((response) => response.body)).toEqual([{ id: '1' }, { id: '2' }]);
     expect(events).toEqual([
-      'middleware:/users/1:1', 'handler:/users/1', 'after:1', 'dispose:1',
-      'middleware:/users/2:2', 'handler:/users/2', 'after:2', 'dispose:2',
+      'middleware:/users/1:1',
+      'handler:/users/1',
+      'after:1',
+      'dispose:1',
+      'middleware:/users/2:2',
+      'handler:/users/2',
+      'after:2',
+      'dispose:2',
     ]);
     expect(root.requestScopeCreateCount).toBe(2);
     expect(root.requestScopeDisposeCount).toBe(2);
@@ -1423,9 +1446,7 @@ describe('dispatcher runtime', () => {
       }
     }
 
-    const root = new Container()
-      .register(FullPathVisibilityController)
-      .register(VisibilityGuard);
+    const root = new Container().register(FullPathVisibilityController).register(VisibilityGuard);
     const dispatcher = createDispatcher({
       fastPathDebugHeaders: true,
       handlerMapping: createHandlerMapping([{ controllerToken: FullPathVisibilityController }]),
@@ -1467,9 +1488,7 @@ describe('dispatcher runtime', () => {
       }
     }
 
-    const root = new Container()
-      .register(GlobalInterceptorVisibilityController)
-      .register(VisibilityInterceptor);
+    const root = new Container().register(GlobalInterceptorVisibilityController).register(VisibilityInterceptor);
     const dispatcher = createDispatcher({
       fastPathDebugHeaders: true,
       handlerMapping: createHandlerMapping([{ controllerToken: GlobalInterceptorVisibilityController }]),
@@ -1595,18 +1614,22 @@ describe('dispatcher runtime', () => {
     const dispatcher = createDispatcher({
       handlerMapping: createHandlerMapping([{ controllerToken: ExtensionsController }]),
       rootContainer: new Container().register(ExtensionsController),
-      observers: [{
-        onRequestStart() {
-          readsBeforePipeline.push([...reads]);
+      observers: [
+        {
+          onRequestStart() {
+            readsBeforePipeline.push([...reads]);
+          },
         },
-      }],
-      appMiddleware: [{
-        async handle({ request }, next) {
-          initialParams.push(request.params);
-          request.params = { stage: 'middleware' };
-          await next();
+      ],
+      appMiddleware: [
+        {
+          async handle({ request }, next) {
+            initialParams.push(request.params);
+            request.params = { stage: 'middleware' };
+            await next();
+          },
         },
-      }],
+      ],
     });
     const withExtension = Object.assign(createRequest('/extensions/first'), {
       adapterContext: extension,
@@ -1617,10 +1640,31 @@ describe('dispatcher runtime', () => {
       ['__proto__']: { enumerable: true, value: adapterPrototype },
       constructor: { enumerable: true, value: extension },
       params: { value: Object.freeze({ seed: 'original' }), writable: false },
-      headers: { get() { reads.push('headers'); return {}; } },
-      query: { get() { reads.push('query'); return {}; } },
-      cookies: { get() { reads.push('cookies'); return {}; } },
-      signal: { enumerable: true, get() { reads.push('signal'); return undefined; } },
+      headers: {
+        get() {
+          reads.push('headers');
+          return {};
+        },
+      },
+      query: {
+        get() {
+          reads.push('query');
+          return {};
+        },
+      },
+      cookies: {
+        get() {
+          reads.push('cookies');
+          return {};
+        },
+      },
+      signal: {
+        enumerable: true,
+        get() {
+          reads.push('signal');
+          return undefined;
+        },
+      },
     });
     const withoutExtension = createRequest('/extensions/second');
     const firstResponse = createResponse();
@@ -2169,8 +2213,14 @@ describe('dispatcher runtime', () => {
     const getResponse = createResponse();
     const headResponse = createResponse();
 
-    await dispatcher.dispatch(createRequest('/negotiation-head/formatted', 'GET', { accept: 'text/plain' }), getResponse);
-    await dispatcher.dispatch(createRequest('/negotiation-head/formatted', 'HEAD', { accept: 'text/plain' }), headResponse);
+    await dispatcher.dispatch(
+      createRequest('/negotiation-head/formatted', 'GET', { accept: 'text/plain' }),
+      getResponse,
+    );
+    await dispatcher.dispatch(
+      createRequest('/negotiation-head/formatted', 'HEAD', { accept: 'text/plain' }),
+      headResponse,
+    );
 
     expect(getResponse.body).toBe('plain:{"ok":true}');
     expect(headResponse.statusCode).toBe(200);
@@ -2600,10 +2650,7 @@ describe('dispatcher runtime', () => {
     });
     const response = createResponse();
 
-    await dispatcher.dispatch(
-      createRequest('/negotiation-suffix', 'GET', { accept: 'application/*+json' }),
-      response,
-    );
+    await dispatcher.dispatch(createRequest('/negotiation-suffix', 'GET', { accept: 'application/*+json' }), response);
 
     expect(response.statusCode).toBe(200);
     expect(response.headers['Content-Type']).toBe('application/problem+json');
@@ -3057,74 +3104,77 @@ describe('dispatcher runtime', () => {
     expect(cleanupCalled).toBe(true);
   });
 
-  it.each(['abort', 'disconnect'] as const)('awaits native async generator cleanup on %s during a pending read', async (termination) => {
-    const controller = new AbortController();
-    const secondReadStarted = createDeferred();
-    const pendingRead = createDeferred();
-    const transportClosed = createDeferred();
-    let generatorFinallyReached = false;
+  it.each(['abort', 'disconnect'] as const)(
+    'awaits native async generator cleanup on %s during a pending read',
+    async (termination) => {
+      const controller = new AbortController();
+      const secondReadStarted = createDeferred();
+      const pendingRead = createDeferred();
+      const transportClosed = createDeferred();
+      let generatorFinallyReached = false;
 
-    async function* source() {
-      try {
-        yield 'first';
-        secondReadStarted.resolve();
-        await pendingRead.promise;
-        yield 'unreachable';
-      } finally {
-        generatorFinallyReached = true;
+      async function* source() {
+        try {
+          yield 'first';
+          secondReadStarted.resolve();
+          await pendingRead.promise;
+          yield 'unreachable';
+        } finally {
+          generatorFinallyReached = true;
+        }
       }
-    }
 
-    @Controller('/managed-pending-read')
-    class ManagedPendingReadController {
-      @Sse('/')
-      stream() {
-        return source();
+      @Controller('/managed-pending-read')
+      class ManagedPendingReadController {
+        @Sse('/')
+        stream() {
+          return source();
+        }
       }
-    }
 
-    const root = new Container().register(ManagedPendingReadController);
-    const dispatcher = createDispatcher({
-      handlerMapping: createHandlerMapping([{ controllerToken: ManagedPendingReadController }]),
-      rootContainer: root,
-    });
-    const request = createRequest('/managed-pending-read', 'GET');
-    if (termination === 'abort') {
-      request.signal = controller.signal;
-    }
-    const response = createStreamingResponse();
-    const framesAtClose: Array<string | Uint8Array> = [];
-    const close = response.stream.close.bind(response.stream);
-    response.stream.close = () => {
-      framesAtClose.push(...response.stream.writes);
-      close();
-      transportClosed.resolve();
-    };
-    let dispatchSettled = false;
-    const dispatch = dispatcher.dispatch(request, response).finally(() => {
-      dispatchSettled = true;
-    });
-    try {
-      await withinSseDeadline(secondReadStarted.promise, 'second read to start');
+      const root = new Container().register(ManagedPendingReadController);
+      const dispatcher = createDispatcher({
+        handlerMapping: createHandlerMapping([{ controllerToken: ManagedPendingReadController }]),
+        rootContainer: root,
+      });
+      const request = createRequest('/managed-pending-read', 'GET');
       if (termination === 'abort') {
-        controller.abort(new Error('client disconnected'));
-      } else {
-        response.stream.emitClose();
+        request.signal = controller.signal;
       }
-      await withinSseDeadline(transportClosed.promise, 'transport to close');
-      expect(framesAtClose).toEqual(['data: first\n\n']);
-      expect(response.stream.closeCalls).toBe(1);
-      expect(dispatchSettled).toBe(false);
-      expect(generatorFinallyReached).toBe(false);
-    } finally {
-      pendingRead.resolve();
-      await withinSseDeadline(dispatch, 'dispatch to finish after releasing the second read');
-    }
+      const response = createStreamingResponse();
+      const framesAtClose: Array<string | Uint8Array> = [];
+      const close = response.stream.close.bind(response.stream);
+      response.stream.close = () => {
+        framesAtClose.push(...response.stream.writes);
+        close();
+        transportClosed.resolve();
+      };
+      let dispatchSettled = false;
+      const dispatch = dispatcher.dispatch(request, response).finally(() => {
+        dispatchSettled = true;
+      });
+      try {
+        await withinSseDeadline(secondReadStarted.promise, 'second read to start');
+        if (termination === 'abort') {
+          controller.abort(new Error('client disconnected'));
+        } else {
+          response.stream.emitClose();
+        }
+        await withinSseDeadline(transportClosed.promise, 'transport to close');
+        expect(framesAtClose).toEqual(['data: first\n\n']);
+        expect(response.stream.closeCalls).toBe(1);
+        expect(dispatchSettled).toBe(false);
+        expect(generatorFinallyReached).toBe(false);
+      } finally {
+        pendingRead.resolve();
+        await withinSseDeadline(dispatch, 'dispatch to finish after releasing the second read');
+      }
 
-    expect(response.stream.writes).toEqual(['data: first\n\n']);
-    expect(response.stream.closeCalls).toBe(1);
-    expect(generatorFinallyReached).toBe(true);
-  });
+      expect(response.stream.writes).toEqual(['data: first\n\n']);
+      expect(response.stream.closeCalls).toBe(1);
+      expect(generatorFinallyReached).toBe(true);
+    },
+  );
 
   it('finishes managed SSE iterator cleanup before disposing the request scope', async () => {
     const controller = new AbortController();
@@ -3478,7 +3528,13 @@ describe('dispatcher runtime', () => {
       }
     }
 
-    const root = new Container().register(AppMiddleware, ModuleMiddleware, HealthGuard, HealthInterceptor, HealthController);
+    const root = new Container().register(
+      AppMiddleware,
+      ModuleMiddleware,
+      HealthGuard,
+      HealthInterceptor,
+      HealthController,
+    );
     const dispatcher = createDispatcher({
       appMiddleware: [AppMiddleware],
       handlerMapping: createHandlerMapping([
@@ -3553,13 +3609,7 @@ describe('dispatcher runtime', () => {
 
     expect(response.statusCode).toBe(200);
     expect(response.body).toEqual({ ok: true });
-    expect(events).toEqual([
-      'global:before',
-      'route:before',
-      'handler',
-      'route:after',
-      'global:after',
-    ]);
+    expect(events).toEqual(['global:before', 'route:before', 'handler', 'route:after', 'global:after']);
   });
 
   it('notifies request observers across start, match, success, error, and finish seams', async () => {
@@ -3611,7 +3661,10 @@ describe('dispatcher runtime', () => {
     await dispatcher.dispatch(createRequest('/health', 'GET', { 'x-request-id': 'req-observer-1' }), successResponse);
 
     const errorResponse = createResponse();
-    await dispatcher.dispatch(createRequest('/health/boom', 'GET', { 'x-request-id': 'req-observer-2' }), errorResponse);
+    await dispatcher.dispatch(
+      createRequest('/health/boom', 'GET', { 'x-request-id': 'req-observer-2' }),
+      errorResponse,
+    );
 
     expect(events).toEqual([
       'start:req-observer-1',
@@ -3730,16 +3783,7 @@ describe('dispatcher runtime', () => {
     await dispatcher.dispatch(createRequest('/observer-order/failure', 'GET'), createResponse());
 
     // Then
-    expect(events).toEqual([
-      'start',
-      'matched',
-      'success',
-      'finish',
-      'start',
-      'matched',
-      'error',
-      'finish',
-    ]);
+    expect(events).toEqual(['start', 'matched', 'success', 'finish', 'start', 'matched', 'error', 'finish']);
     expect(logger.error).toHaveBeenCalledTimes(8);
   });
 
@@ -3857,7 +3901,10 @@ describe('dispatcher runtime', () => {
     });
     const response = createResponse();
 
-    await dispatcher.dispatch(createRequest('/health/boom', 'GET', { 'x-request-id': 'req-observer-handler' }), response);
+    await dispatcher.dispatch(
+      createRequest('/health/boom', 'GET', { 'x-request-id': 'req-observer-handler' }),
+      response,
+    );
 
     expect(response.statusCode).toBe(500);
     expect(events).toEqual(['error:fail']);
@@ -3897,7 +3944,9 @@ describe('dispatcher runtime', () => {
         events.push(`observer:start:${context.requestContext.request.path}`);
       },
       onRequestSuccess(_context: RequestObservationContext, value: unknown) {
-        events.push(`observer:success:${typeof value === 'object' && value && 'id' in value ? String((value as { id: string }).id) : 'none'}`);
+        events.push(
+          `observer:success:${typeof value === 'object' && value && 'id' in value ? String((value as { id: string }).id) : 'none'}`,
+        );
       },
     };
 

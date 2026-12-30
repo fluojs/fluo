@@ -14,24 +14,35 @@ describe('shared Accept grammar through dispatch', () => {
   }
 
   function createNegotiatingDispatcher(defaultMediaType = 'text/html') {
-    return createTestDispatcher({ render: () => '<main>NOT_FOUND</main>' }, {
-      contentNegotiation: {
-        defaultMediaType,
-        formatters: [
-          { mediaType: 'text/html', format: () => '<main>ok</main>' },
-          { mediaType: 'application/json', format: (body) => JSON.stringify(body) },
-          { mediaType: 'application/problem+json', format: (body) => JSON.stringify(body) },
-        ],
+    return createTestDispatcher(
+      { render: () => '<main>NOT_FOUND</main>' },
+      {
+        contentNegotiation: {
+          defaultMediaType,
+          formatters: [
+            { mediaType: 'text/html', format: () => '<main>ok</main>' },
+            { mediaType: 'application/json', format: (body) => JSON.stringify(body) },
+            { mediaType: 'application/problem+json', format: (body) => JSON.stringify(body) },
+          ],
+        },
+        handlerMapping: createHandlerMapping([{ controllerToken: AcceptController }]),
       },
-      handlerMapping: createHandlerMapping([{ controllerToken: AcceptController }]),
-    }, new Container().register(AcceptController)).dispatcher;
+      new Container().register(AcceptController),
+    ).dispatcher;
   }
 
   it.each([
-    'text/html;q=0x1', 'text/html/garbage', '*/html',
-    'text/html;q=0.1234', 'text/html;q=1.0000',
-    'text/html;q=0.5;q=1', 'text/html;q=0.5;q=0.5',
-    'text/html;q', 'text/html;q=', 'text/html;q=-0.1', 'text/html;q=1.001',
+    'text/html;q=0x1',
+    'text/html/garbage',
+    '*/html',
+    'text/html;q=0.1234',
+    'text/html;q=1.0000',
+    'text/html;q=0.5;q=1',
+    'text/html;q=0.5;q=0.5',
+    'text/html;q',
+    'text/html;q=',
+    'text/html;q=-0.1',
+    'text/html;q=1.001',
   ])('rejects malformed Accept=%s for success and errors with canonical 406', async (accept) => {
     const dispatcher = createNegotiatingDispatcher();
 
@@ -62,9 +73,7 @@ describe('shared Accept grammar through dispatch', () => {
       await dispatcher.dispatch(createRequest(path, accept), response);
 
       expect(response.statusCode).toBe(path === '/accept' ? 200 : 404);
-      expect(response.headers['Content-Type']).toBe(
-        path === '/accept' ? mediaType : `${mediaType}; charset=utf-8`,
-      );
+      expect(response.headers['Content-Type']).toBe(path === '/accept' ? mediaType : `${mediaType}; charset=utf-8`);
     }
   });
 

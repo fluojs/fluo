@@ -30,18 +30,20 @@ import type {
 import * as portableHttpPublicApi from './index.portable.js';
 import * as httpInternalApi from './internal.js';
 
-type TypeEquals<Left, Right> = (<Value>() => Value extends Left ? 1 : 2) extends (<Value>() => Value extends Right ? 1 : 2)
-  ? (<Value>() => Value extends Right ? 1 : 2) extends (<Value>() => Value extends Left ? 1 : 2)
-    ? true
-    : false
-  : false;
+type TypeEquals<Left, Right> =
+  (<Value>() => Value extends Left ? 1 : 2) extends <Value>() => Value extends Right ? 1 : 2
+    ? (<Value>() => Value extends Right ? 1 : 2) extends <Value>() => Value extends Left ? 1 : 2
+      ? true
+      : false
+    : false;
 
 type AssertTrue<Condition extends true> = Condition;
 
 type MutableHeader = { name: string; value: string };
 type MutableRedirect = { statusCode?: number; url: string };
 
-const runtimeStaticModuleSpecifierPattern = /(?:^|\n)\s*(?:import|export)\s+(?!type\b)(?:[^'"]*?\s+from\s+)?['"]([^'"]+)['"]/g;
+const runtimeStaticModuleSpecifierPattern =
+  /(?:^|\n)\s*(?:import|export)\s+(?!type\b)(?:[^'"]*?\s+from\s+)?['"]([^'"]+)['"]/g;
 const runtimeDynamicModuleSpecifierPattern = /\bimport\(\s*['"]([^'"]+)['"]\s*\)/g;
 const runtimeDynamicTemplateModuleSpecifierPattern = /\bimport\(\s*`([^`]*)`\s*\)/g;
 
@@ -83,11 +85,12 @@ function resolveWorkspacePackageSourceUrl(specifier: string): URL | undefined {
   }
 
   const exportDefinition = Reflect.get(exports, match?.[2] === undefined ? '.' : `./${match[2]}`);
-  const importTarget = typeof exportDefinition === 'string'
-    ? exportDefinition
-    : typeof exportDefinition === 'object' && exportDefinition !== null
-      ? Reflect.get(exportDefinition, 'import')
-      : undefined;
+  const importTarget =
+    typeof exportDefinition === 'string'
+      ? exportDefinition
+      : typeof exportDefinition === 'object' && exportDefinition !== null
+        ? Reflect.get(exportDefinition, 'import')
+        : undefined;
 
   if (typeof importTarget !== 'string' || !importTarget.startsWith('./dist/') || !importTarget.endsWith('.js')) {
     throw new TypeError(`Missing ESM source mapping for ${specifier}.`);
@@ -98,15 +101,11 @@ function resolveWorkspacePackageSourceUrl(specifier: string): URL | undefined {
 
 function resolveRuntimeSourceUrl(specifier: string, importer: URL): URL | undefined {
   if (specifier.startsWith('.')) {
-    const sourceSpecifier = specifier.endsWith('.js')
-      ? `${specifier.slice(0, -3)}.ts`
-      : specifier;
+    const sourceSpecifier = specifier.endsWith('.js') ? `${specifier.slice(0, -3)}.ts` : specifier;
     return new URL(sourceSpecifier, importer);
   }
 
-  return specifier.startsWith('@fluojs/')
-    ? resolveWorkspacePackageSourceUrl(specifier)
-    : undefined;
+  return specifier.startsWith('@fluojs/') ? resolveWorkspacePackageSourceUrl(specifier) : undefined;
 }
 
 function collectRuntimeDependencyGraph(entrypoint: URL) {
@@ -165,14 +164,17 @@ describe('@fluojs/http public API surface', () => {
     expectTypeOf<MemoryRateLimitStoreOptions>().toEqualTypeOf<{ maxKeys?: number }>();
     expectTypeOf<RateLimitOptions['maxKeys']>().toEqualTypeOf<number | undefined>();
     expect(httpPublicApi.createMemoryRateLimitStore({ maxKeys: 1 }).consume?.('a', { now: 0, windowMs: 1 })).toEqual({
-      count: 1, resetAt: 1,
+      count: 1,
+      resetAt: 1,
     });
     expect(portableHttpPublicApi.createMemoryRateLimitStore({ maxKeys: 1 }).consume).toEqual(expect.any(Function));
   });
 
   it('declares portable response cookie APIs', () => {
     expectTypeOf<CookieSameSite>().toEqualTypeOf<'lax' | 'none' | 'strict'>();
-    expectTypeOf<keyof CookieOptions>().toEqualTypeOf<'domain' | 'expires' | 'httpOnly' | 'maxAgeSeconds' | 'path' | 'sameSite' | 'secure'>();
+    expectTypeOf<keyof CookieOptions>().toEqualTypeOf<
+      'domain' | 'expires' | 'httpOnly' | 'maxAgeSeconds' | 'path' | 'sameSite' | 'secure'
+    >();
     expectTypeOf<keyof ClearCookieOptions>().toEqualTypeOf<'domain' | 'httpOnly' | 'path' | 'sameSite' | 'secure'>();
     expectTypeOf<HttpConnection['proxyChain']>().toEqualTypeOf<readonly string[]>();
   });
@@ -312,10 +314,7 @@ describe('@fluojs/http public API surface', () => {
 
   it('reads static dynamic-import templates without treating interpolated templates as dependencies', () => {
     // Given
-    const source = [
-      "void import(`node:async_hooks`);",
-      `void import(\`@fluojs/\${packageName}\`);`,
-    ].join('\n');
+    const source = ['void import(`node:async_hooks`);', `void import(\`@fluojs/\${packageName}\`);`].join('\n');
 
     // When
     const specifiers = readRuntimeModuleSpecifiers(source);
@@ -379,7 +378,8 @@ describe('@fluojs/http public API surface', () => {
     const metadata: Record<symbol, unknown> = {};
     const writer = (): void => {};
     const firstFinalizer = ({ value }: { readonly value: unknown }): unknown => `${String(value)}:first`;
-    const secondFinalizer = async ({ value }: { readonly value: unknown }): Promise<unknown> => `${String(value)}:second`;
+    const secondFinalizer = async ({ value }: { readonly value: unknown }): Promise<unknown> =>
+      `${String(value)}:second`;
 
     // When: integrations register a writer and ordered synchronous/asynchronous finalizers.
     httpInternalApi.registerFrameworkResponseWriter(entry, writer);

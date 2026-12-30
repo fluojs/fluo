@@ -2,7 +2,10 @@ import type { MetadataPropertyKey } from '@fluojs/core';
 import type { ClassValidationRule, DtoFieldValidationRule } from '@fluojs/core/request-pipeline';
 
 export type ClassDecoratorFn = (value: Function, context: ClassDecoratorContext) => void;
-export type FieldDecoratorFn = <This, Value>(value: undefined, context: ClassFieldDecoratorContext<This, Value>) => void;
+export type FieldDecoratorFn = <This, Value>(
+  value: undefined,
+  context: ClassFieldDecoratorContext<This, Value>,
+) => void;
 
 type StandardMetadataBag = Record<PropertyKey, unknown>;
 
@@ -11,7 +14,9 @@ const standardClassValidationMetadataKey = Symbol.for('fluo.standard.class-valid
 
 function getStandardMetadataBag(metadata: unknown): StandardMetadataBag {
   if (metadata === null || metadata === undefined) {
-    throw new Error('Decorator metadata is not available. Ensure your environment supports TC39 decorator metadata (Stage 3).');
+    throw new Error(
+      'Decorator metadata is not available. Ensure your environment supports TC39 decorator metadata (Stage 3).',
+    );
   }
 
   return metadata as StandardMetadataBag;
@@ -19,7 +24,9 @@ function getStandardMetadataBag(metadata: unknown): StandardMetadataBag {
 
 function getStandardDtoValidationMap(metadata: unknown): Map<MetadataPropertyKey, DtoFieldValidationRule[]> {
   const bag = getStandardMetadataBag(metadata);
-  const current = bag[standardDtoValidationMetadataKey] as Map<MetadataPropertyKey, DtoFieldValidationRule[]> | undefined;
+  const current = bag[standardDtoValidationMetadataKey] as
+    | Map<MetadataPropertyKey, DtoFieldValidationRule[]>
+    | undefined;
 
   if (current && Object.hasOwn(bag, standardDtoValidationMetadataKey)) {
     return current;

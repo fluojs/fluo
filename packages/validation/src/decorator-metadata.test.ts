@@ -13,11 +13,9 @@ describe('validation decorator metadata inheritance', () => {
       value = 'base-value';
     }
 
-    @ValidateClass((dto: unknown) => (
-      dto instanceof DerivedDto
-        ? true
-        : { code: 'DERIVED_CLASS', message: 'derived class rule must stay isolated' }
-    ))
+    @ValidateClass((dto: unknown) =>
+      dto instanceof DerivedDto ? true : { code: 'DERIVED_CLASS', message: 'derived class rule must stay isolated' },
+    )
     class DerivedDto extends BaseDto {
       @IsEmail({ message: 'derived field rule must stay isolated' })
       override value = 'derived@example.com';
@@ -26,10 +24,9 @@ describe('validation decorator metadata inheritance', () => {
     const validator = new DefaultValidator();
 
     // When / Then
-    await expect(Promise.all([
-      validator.validate(new BaseDto(), BaseDto),
-      validator.validate(new DerivedDto(), DerivedDto),
-    ])).resolves.toEqual([undefined, undefined]);
+    await expect(
+      Promise.all([validator.validate(new BaseDto(), BaseDto), validator.validate(new DerivedDto(), DerivedDto)]),
+    ).resolves.toEqual([undefined, undefined]);
   });
 
   it('preserves inherited base rules when a subclass adds its own rules', async () => {
@@ -79,9 +76,11 @@ describe('validation decorator metadata inheritance', () => {
     const validator = new DefaultValidator();
 
     // When / Then
-    await expect(Promise.all([
-      validator.validate(new UpdateUserDto(), UpdateUserDto),
-      validator.validate(new EmailUpdateUserDto(), EmailUpdateUserDto),
-    ])).resolves.toEqual([undefined, undefined]);
+    await expect(
+      Promise.all([
+        validator.validate(new UpdateUserDto(), UpdateUserDto),
+        validator.validate(new EmailUpdateUserDto(), EmailUpdateUserDto),
+      ]),
+    ).resolves.toEqual([undefined, undefined]);
   });
 });

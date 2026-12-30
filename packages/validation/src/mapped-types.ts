@@ -17,10 +17,7 @@ function setClassName(target: Function, name: string): void {
   });
 }
 
-function createDerivedDto(
-  name: string,
-  initializer: (instance: Record<PropertyKey, unknown>) => void,
-): DtoConstructor {
+function createDerivedDto(name: string, initializer: (instance: Record<PropertyKey, unknown>) => void): DtoConstructor {
   class DerivedDto {
     constructor() {
       initializer(this as Record<PropertyKey, unknown>);
@@ -160,11 +157,13 @@ export function OmitType<TBase extends DtoConstructor, TKey extends Extract<keyo
   return OmittedDto as DtoConstructor<Omit<InstanceType<TBase>, TKey>>;
 }
 
-type UnionToIntersection<T> = (
-  T extends unknown ? (value: T) => void : never
-) extends (value: infer TResult) => void ? TResult : never;
+type UnionToIntersection<T> = (T extends unknown ? (value: T) => void : never) extends (value: infer TResult) => void
+  ? TResult
+  : never;
 
-type IntersectionInstance<TBaseDtos extends readonly DtoConstructor[]> = UnionToIntersection<InstanceType<TBaseDtos[number]>>;
+type IntersectionInstance<TBaseDtos extends readonly DtoConstructor[]> = UnionToIntersection<
+  InstanceType<TBaseDtos[number]>
+>;
 
 /**
  * Combine multiple DTO classes into one intersection DTO.
@@ -231,7 +230,9 @@ export function IntersectionType<TBaseDtos extends readonly [DtoConstructor, Dto
  * class UpdateUserDto extends PartialType(CreateUserDto) {}
  * ```
  */
-export function PartialType<TBase extends DtoConstructor>(BaseDto: TBase): DtoConstructor<Partial<InstanceType<TBase>>> {
+export function PartialType<TBase extends DtoConstructor>(
+  BaseDto: TBase,
+): DtoConstructor<Partial<InstanceType<TBase>>> {
   const baseKeys = collectDtoKeys(BaseDto);
   const PartialDto = createDerivedDto(`${BaseDto.name}PartialType`, (instance) => {
     for (const key of baseKeys) {

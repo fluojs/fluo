@@ -2,12 +2,7 @@ import { Scope as ScopeDecorator } from '@fluojs/core';
 import { Container } from '@fluojs/di';
 import { describe, expect, it, vi } from 'vitest';
 
-import type {
-  FrameworkRequest,
-  FrameworkResponse,
-  FrameworkResponseStream,
-  Middleware,
-} from '../index.js';
+import type { FrameworkRequest, FrameworkResponse, FrameworkResponseStream, Middleware } from '../index.js';
 import { assertRequestContext, Controller, createDispatcher, createHandlerMapping, Sse } from '../index.js';
 
 interface BlockingDrainStream extends FrameworkResponseStream {
@@ -289,7 +284,13 @@ describe('managed SSE backpressure cancellation', () => {
       let resourceActive = true;
       async function* source() {
         try {
-          yield operation === 'encode' ? { toJSON() { throw failure; } } : 'first';
+          yield operation === 'encode'
+            ? {
+                toJSON() {
+                  throw failure;
+                },
+              }
+            : 'first';
         } finally {
           startCleanup();
           await cleanupGate;
@@ -334,10 +335,10 @@ describe('managed SSE backpressure cancellation', () => {
       const dispatch = dispatcher.dispatch(request, response);
       try {
         // Then
-        const cleanupBegan = await withinSseDeadline(Promise.race([
-          cleanupStarted.then(() => true),
-          dispatch.then(() => false),
-        ]), 'iterator cleanup to start');
+        const cleanupBegan = await withinSseDeadline(
+          Promise.race([cleanupStarted.then(() => true), dispatch.then(() => false)]),
+          'iterator cleanup to start',
+        );
         expect(cleanupBegan).toBe(true);
         expect(response.stream.closeCalls).toBe(1);
         expect(iteratorReturn).toHaveBeenCalledTimes(1);
@@ -371,7 +372,13 @@ describe('managed SSE backpressure cancellation', () => {
       const closeFailure = operation === 'close' ? failure : new Error('transport close failed');
       async function* source() {
         try {
-          yield operation === 'encode' ? { toJSON() { throw failure; } } : 'first';
+          yield operation === 'encode'
+            ? {
+                toJSON() {
+                  throw failure;
+                },
+              }
+            : 'first';
         } finally {
           await Promise.reject(cleanupFailure);
         }
@@ -492,15 +499,17 @@ describe('managed SSE backpressure cancellation', () => {
     root.register(ManagedAcquisitionFailureController);
     const dispatcher = createDispatcher({
       handlerMapping: createHandlerMapping([{ controllerToken: ManagedAcquisitionFailureController }]),
-      observers: [{
-        onRequestError(_context, error) {
-          expect(error).toBe(failure);
-          events.push('onRequestError');
+      observers: [
+        {
+          onRequestError(_context, error) {
+            expect(error).toBe(failure);
+            events.push('onRequestError');
+          },
+          onRequestFinish() {
+            events.push('onRequestFinish');
+          },
         },
-        onRequestFinish() {
-          events.push('onRequestFinish');
-        },
-      }],
+      ],
       onError,
       rootContainer: root,
     });
@@ -654,13 +663,21 @@ describe('managed SSE backpressure cancellation', () => {
       const escapedAbortErrors: unknown[] = [];
       const activeAbortListeners = trackAbortListeners(abortController.signal, escapedAbortErrors);
       let markDrainStarted = () => {};
-      const drainStarted = new Promise<void>((resolve) => { markDrainStarted = resolve; });
+      const drainStarted = new Promise<void>((resolve) => {
+        markDrainStarted = resolve;
+      });
       let finishDrain = () => {};
-      const blockedDrain = new Promise<void>((resolve) => { finishDrain = resolve; });
+      const blockedDrain = new Promise<void>((resolve) => {
+        finishDrain = resolve;
+      });
       let markCleanupStarted = () => {};
-      const cleanupStarted = new Promise<void>((resolve) => { markCleanupStarted = resolve; });
+      const cleanupStarted = new Promise<void>((resolve) => {
+        markCleanupStarted = resolve;
+      });
       let finishCleanup = () => {};
-      const cleanupGate = new Promise<void>((resolve) => { finishCleanup = resolve; });
+      const cleanupGate = new Promise<void>((resolve) => {
+        finishCleanup = resolve;
+      });
       let committedAtFlush = false;
       const response = createBackpressureResponse({
         blockedDrain,
@@ -863,40 +880,43 @@ describe('managed SSE backpressure cancellation', () => {
     },
   );
 
-  it.each(FAILURE_CASES)('preserves the original managed SSE $label error before a later abort', async ({ createOptions, drainCalls, label }) => {
-    // Given
-    const abortController = new AbortController();
-    const failure = new Error(`${label} failed`);
-    const onRequestError = vi.fn();
+  it.each(FAILURE_CASES)(
+    'preserves the original managed SSE $label error before a later abort',
+    async ({ createOptions, drainCalls, label }) => {
+      // Given
+      const abortController = new AbortController();
+      const failure = new Error(`${label} failed`);
+      const onRequestError = vi.fn();
 
-    @Controller('/managed-backpressure-error')
-    class ManagedBackpressureErrorController {
-      @Sse('/')
-      async *stream() {
-        yield 'first';
+      @Controller('/managed-backpressure-error')
+      class ManagedBackpressureErrorController {
+        @Sse('/')
+        async *stream() {
+          yield 'first';
+        }
       }
-    }
 
-    const root = new Container().register(ManagedBackpressureErrorController);
-    const dispatcher = createDispatcher({
-      handlerMapping: createHandlerMapping([{ controllerToken: ManagedBackpressureErrorController }]),
-      observers: [{ onRequestError }],
-      rootContainer: root,
-    });
-    const request = createRequest('/managed-backpressure-error');
-    request.signal = abortController.signal;
-    const response = createBackpressureResponse({
-      ...createOptions(failure),
-      afterFailure: () => abortController.abort(new Error('client disconnected')),
-    });
+      const root = new Container().register(ManagedBackpressureErrorController);
+      const dispatcher = createDispatcher({
+        handlerMapping: createHandlerMapping([{ controllerToken: ManagedBackpressureErrorController }]),
+        observers: [{ onRequestError }],
+        rootContainer: root,
+      });
+      const request = createRequest('/managed-backpressure-error');
+      request.signal = abortController.signal;
+      const response = createBackpressureResponse({
+        ...createOptions(failure),
+        afterFailure: () => abortController.abort(new Error('client disconnected')),
+      });
 
-    // When
-    await dispatcher.dispatch(request, response);
+      // When
+      await dispatcher.dispatch(request, response);
 
-    // Then
-    expect(request.signal.aborted).toBe(true);
-    expect(onRequestError).toHaveBeenCalledWith(expect.any(Object), failure);
-    expect(response.stream.drainCalls).toBe(drainCalls);
-    expect(response.stream.closeCalls).toBe(1);
-  });
+      // Then
+      expect(request.signal.aborted).toBe(true);
+      expect(onRequestError).toHaveBeenCalledWith(expect.any(Object), failure);
+      expect(response.stream.drainCalls).toBe(drainCalls);
+      expect(response.stream.closeCalls).toBe(1);
+    },
+  );
 });

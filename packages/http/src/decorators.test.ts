@@ -76,15 +76,18 @@ describe('http decorators', () => {
     }
 
     @ValidateClass((value: unknown) => {
-      const count = typeof value === 'object' && value !== null && 'requestCount' in value
-        ? (value as { requestCount?: number }).requestCount
-        : undefined;
+      const count =
+        typeof value === 'object' && value !== null && 'requestCount' in value
+          ? (value as { requestCount?: number }).requestCount
+          : undefined;
 
-      return typeof count === 'number' && count > 0 || {
-        code: 'REQUIRED',
-        field: 'requestCount',
-        message: 'requestCount is required',
-      };
+      return (
+        (typeof count === 'number' && count > 0) || {
+          code: 'REQUIRED',
+          field: 'requestCount',
+          message: 'requestCount is required',
+        }
+      );
     })
     @Controller('/users')
     @UseGuards(ClassGuard)
@@ -140,10 +143,7 @@ describe('http decorators', () => {
     expect(getDtoValidationSchema(GetUserRequest)).toEqual([
       {
         propertyKey: 'note',
-        rules: [
-          { code: 'REQUIRED', kind: 'minLength', message: 'note is required', value: 1 },
-          { kind: 'string' },
-        ],
+        rules: [{ code: 'REQUIRED', kind: 'minLength', message: 'note is required', value: 1 }, { kind: 'string' }],
       },
     ]);
 
@@ -193,15 +193,39 @@ describe('http decorators', () => {
 
     const getUserDescriptor = Object.getOwnPropertyDescriptor(LegacyController.prototype, 'getUser') ?? {};
 
-    (UseInterceptors(MethodInterceptor) as unknown as LegacyMethodDecoratorFn)(LegacyController.prototype, 'getUser', getUserDescriptor);
-    (UseGuards(MethodGuard) as unknown as LegacyMethodDecoratorFn)(LegacyController.prototype, 'getUser', getUserDescriptor);
-    (Redirect('/users/1', 302) as unknown as LegacyMethodDecoratorFn)(LegacyController.prototype, 'getUser', getUserDescriptor);
-    (Header('x-test', 'legacy') as unknown as LegacyMethodDecoratorFn)(LegacyController.prototype, 'getUser', getUserDescriptor);
+    (UseInterceptors(MethodInterceptor) as unknown as LegacyMethodDecoratorFn)(
+      LegacyController.prototype,
+      'getUser',
+      getUserDescriptor,
+    );
+    (UseGuards(MethodGuard) as unknown as LegacyMethodDecoratorFn)(
+      LegacyController.prototype,
+      'getUser',
+      getUserDescriptor,
+    );
+    (Redirect('/users/1', 302) as unknown as LegacyMethodDecoratorFn)(
+      LegacyController.prototype,
+      'getUser',
+      getUserDescriptor,
+    );
+    (Header('x-test', 'legacy') as unknown as LegacyMethodDecoratorFn)(
+      LegacyController.prototype,
+      'getUser',
+      getUserDescriptor,
+    );
     (Get('/:id') as unknown as LegacyMethodDecoratorFn)(LegacyController.prototype, 'getUser', getUserDescriptor);
-    (Produces('application/json') as unknown as LegacyMethodDecoratorFn)(LegacyController.prototype, 'getUser', getUserDescriptor);
+    (Produces('application/json') as unknown as LegacyMethodDecoratorFn)(
+      LegacyController.prototype,
+      'getUser',
+      getUserDescriptor,
+    );
     (Version('1') as unknown as LegacyMethodDecoratorFn)(LegacyController.prototype, 'getUser', getUserDescriptor);
     (HttpCode(202) as unknown as LegacyMethodDecoratorFn)(LegacyController.prototype, 'getUser', getUserDescriptor);
-    (RequestDto(LegacyRequest) as unknown as LegacyMethodDecoratorFn)(LegacyController.prototype, 'getUser', getUserDescriptor);
+    (RequestDto(LegacyRequest) as unknown as LegacyMethodDecoratorFn)(
+      LegacyController.prototype,
+      'getUser',
+      getUserDescriptor,
+    );
 
     (UseInterceptors(ClassInterceptor) as unknown as LegacyClassDecoratorFn)(LegacyController);
     (UseGuards(ClassGuard) as unknown as LegacyClassDecoratorFn)(LegacyController);
@@ -228,11 +252,20 @@ describe('http decorators', () => {
     });
     expect(getRouteProducesMetadata(LegacyController, 'getUser')).toEqual(['application/json']);
 
-    (Get('/without-descriptor') as unknown as LegacyMethodDecoratorFn)(LegacyController.prototype, 'getUserWithoutDescriptor');
-    (Produces('application/json') as unknown as LegacyMethodDecoratorFn)(LegacyController.prototype, 'getUserWithoutDescriptor');
+    (Get('/without-descriptor') as unknown as LegacyMethodDecoratorFn)(
+      LegacyController.prototype,
+      'getUserWithoutDescriptor',
+    );
+    (Produces('application/json') as unknown as LegacyMethodDecoratorFn)(
+      LegacyController.prototype,
+      'getUserWithoutDescriptor',
+    );
     (Version('1') as unknown as LegacyMethodDecoratorFn)(LegacyController.prototype, 'getUserWithoutDescriptor');
     (HttpCode(204) as unknown as LegacyMethodDecoratorFn)(LegacyController.prototype, 'getUserWithoutDescriptor');
-    (RequestDto(LegacyRequest) as unknown as LegacyMethodDecoratorFn)(LegacyController.prototype, 'getUserWithoutDescriptor');
+    (RequestDto(LegacyRequest) as unknown as LegacyMethodDecoratorFn)(
+      LegacyController.prototype,
+      'getUserWithoutDescriptor',
+    );
 
     expect(getRouteMetadata(LegacyController.prototype, 'getUserWithoutDescriptor')).toEqual({
       guards: undefined,
@@ -354,8 +387,7 @@ describe('http decorators', () => {
   it('rejects unsupported controller and route path syntax at decoration time', () => {
     expect(() => {
       @Controller('/files/*')
-      class InvalidController {
-      }
+      class InvalidController {}
 
       return InvalidController;
     }).toThrow(InvalidRoutePathError);

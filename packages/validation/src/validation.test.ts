@@ -4,7 +4,84 @@ import { email, object, pipe, string } from 'valibot';
 import { describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 
-import { ArrayContains, ArrayMaxSize, ArrayMinSize, ArrayNotContains, ArrayNotEmpty, ArrayUnique, Contains, Equals, IsAlpha, IsAlphanumeric, IsArray, IsAscii, IsBase64, IsBoolean, IsBooleanString, IsCurrency, IsDataURI, IsDate, IsDateString, IsDecimal, IsDefined, IsDivisibleBy, IsEmail, IsEmpty, IsEnum, IsFQDN, IsHexadecimal, IsHexColor, IsIn, IsInt, IsIP, IsISBN, IsISO8601, IsISSN, IsJSON, IsJWT, IsLatitude, IsLatLong, IsLocale, IsLongitude, IsLowercase, IsMagnetURI, IsMimeType, IsMobilePhone, IsMongoId, IsNegative, IsNotEmpty, IsNotIn, IsNumber, IsNumberString, IsObject, IsOptional, IsPort, IsPositive, IsPostalCode, IsRFC3339, IsRgbColor, IsSemVer, IsString, IsUppercase, IsUrl, IsUUID, Length, Matches, Max, MaxDate, MaxLength, Min, MinDate, MinLength, NotContains, NotEquals, Validate, ValidateClass, ValidateIf, ValidateNested } from './decorators.js';
+import {
+  ArrayContains,
+  ArrayMaxSize,
+  ArrayMinSize,
+  ArrayNotContains,
+  ArrayNotEmpty,
+  ArrayUnique,
+  Contains,
+  Equals,
+  IsAlpha,
+  IsAlphanumeric,
+  IsArray,
+  IsAscii,
+  IsBase64,
+  IsBoolean,
+  IsBooleanString,
+  IsCurrency,
+  IsDataURI,
+  IsDate,
+  IsDateString,
+  IsDecimal,
+  IsDefined,
+  IsDivisibleBy,
+  IsEmail,
+  IsEmpty,
+  IsEnum,
+  IsFQDN,
+  IsHexadecimal,
+  IsHexColor,
+  IsIn,
+  IsInt,
+  IsIP,
+  IsISBN,
+  IsISO8601,
+  IsISSN,
+  IsJSON,
+  IsJWT,
+  IsLatitude,
+  IsLatLong,
+  IsLocale,
+  IsLongitude,
+  IsLowercase,
+  IsMagnetURI,
+  IsMimeType,
+  IsMobilePhone,
+  IsMongoId,
+  IsNegative,
+  IsNotEmpty,
+  IsNotIn,
+  IsNumber,
+  IsNumberString,
+  IsObject,
+  IsOptional,
+  IsPort,
+  IsPositive,
+  IsPostalCode,
+  IsRFC3339,
+  IsRgbColor,
+  IsSemVer,
+  IsString,
+  IsUppercase,
+  IsUrl,
+  IsUUID,
+  Length,
+  Matches,
+  Max,
+  MaxDate,
+  MaxLength,
+  Min,
+  MinDate,
+  MinLength,
+  NotContains,
+  NotEquals,
+  Validate,
+  ValidateClass,
+  ValidateIf,
+  ValidateNested,
+} from './decorators.js';
 import { DtoValidationError } from './errors.js';
 import type { StandardSchemaV1Like } from './index.js';
 import { DefaultValidator } from './validation.js';
@@ -32,7 +109,10 @@ describe('DefaultValidator', () => {
     const validator = new DefaultValidator();
 
     await expect(
-      validator.validate(Object.assign(new CreateScheduleDto(), { scheduledAt: '2026-03-30T10:00:00.000Z' }), CreateScheduleDto),
+      validator.validate(
+        Object.assign(new CreateScheduleDto(), { scheduledAt: '2026-03-30T10:00:00.000Z' }),
+        CreateScheduleDto,
+      ),
     ).resolves.toBeUndefined();
 
     await expect(
@@ -486,7 +566,11 @@ describe('DefaultValidator', () => {
       ['postalText', 'not postal', ['POSTALCODE']],
       ['rgbText', 'not rgb', ['RGBCOLOR']],
       ['currencyText', 'not money', ['CURRENCY']],
-      ['arrayValues', ['legacy', 'extra', 'overflow', 'http'], ['ARRAY_MAX_SIZE', 'ARRAY_NOT_CONTAINS', 'ARRAY_CONTAINS']],
+      [
+        'arrayValues',
+        ['legacy', 'extra', 'overflow', 'http'],
+        ['ARRAY_MAX_SIZE', 'ARRAY_NOT_CONTAINS', 'ARRAY_CONTAINS'],
+      ],
     ] satisfies [keyof ExtendedValidatorsDto, unknown, string[]][];
 
     for (const [field, value, codes] of invalidCases) {
@@ -570,7 +654,9 @@ describe('DefaultValidator', () => {
 
     const validator = new DefaultValidator();
 
-    await expect(validator.validate(new AdditionalDocumentedValidatorsDto(), AdditionalDocumentedValidatorsDto)).resolves.toBeUndefined();
+    await expect(
+      validator.validate(new AdditionalDocumentedValidatorsDto(), AdditionalDocumentedValidatorsDto),
+    ).resolves.toBeUndefined();
     await expect(
       validator.validate(
         Object.assign(new AdditionalDocumentedValidatorsDto(), {
@@ -961,7 +1047,9 @@ describe('DefaultValidator', () => {
 
     const validator = new DefaultValidator();
 
-    await expect(validator.materialize({ email: 'not-an-email' }, CreateUserDto)).rejects.toBeInstanceOf(DtoValidationError);
+    await expect(validator.materialize({ email: 'not-an-email' }, CreateUserDto)).rejects.toBeInstanceOf(
+      DtoValidationError,
+    );
   });
 
   it('does not coerce scalar payload values during materialize', async () => {
@@ -1083,9 +1171,7 @@ describe('DefaultValidator', () => {
     const payload: { child?: unknown; name: string } = { name: 'root' };
     payload.child = payload;
 
-    await expect(
-      validator.validate(Object.assign(new NodeDto(), payload), NodeDto),
-    ).rejects.toMatchObject({
+    await expect(validator.validate(Object.assign(new NodeDto(), payload), NodeDto)).rejects.toMatchObject({
       issues: [{ code: 'INVALID_NESTED', field: 'child.child', message: 'child.child contains invalid nested data.' }],
     });
   });
@@ -1103,9 +1189,7 @@ describe('DefaultValidator', () => {
     const root = Object.assign(new NodeDto(), { name: 'root' });
     root.child = root;
 
-    await expect(
-      validator.validate(root, NodeDto),
-    ).rejects.toMatchObject({
+    await expect(validator.validate(root, NodeDto)).rejects.toMatchObject({
       issues: [{ code: 'INVALID_NESTED', field: 'child', message: 'child contains invalid nested data.' }],
     });
   });
@@ -1123,9 +1207,7 @@ describe('DefaultValidator', () => {
     const root = Object.assign(new NodeDto(), { name: 'root' });
     root.children = [root];
 
-    await expect(
-      validator.validate(root, NodeDto),
-    ).rejects.toMatchObject({
+    await expect(validator.validate(root, NodeDto)).rejects.toMatchObject({
       issues: [{ code: 'INVALID_NESTED', field: 'children[0]', message: 'children[0] contains invalid nested data.' }],
     });
   });
@@ -1396,11 +1478,11 @@ describe('DefaultValidator', () => {
 
   it('supports custom validators on scalar fields', async () => {
     class CustomScalarDto {
-      @Validate((value: unknown) => (
+      @Validate((value: unknown) =>
         typeof value === 'string' && value.startsWith('token_')
           ? true
-          : { code: 'CUSTOM_TOKEN', message: 'token must use the token_ prefix' }
-      ))
+          : { code: 'CUSTOM_TOKEN', message: 'token must use the token_ prefix' },
+      )
       token = '';
     }
 
@@ -1552,11 +1634,11 @@ describe('DefaultValidator', () => {
       '~standard': {
         validate: async (value) => {
           if (
-            typeof value === 'object'
-            && value !== null
-            && 'email' in value
-            && typeof value.email === 'string'
-            && value.email === 'hello@fluo.dev'
+            typeof value === 'object' &&
+            value !== null &&
+            'email' in value &&
+            typeof value.email === 'string' &&
+            value.email === 'hello@fluo.dev'
           ) {
             return { value: { email: value.email } };
           }

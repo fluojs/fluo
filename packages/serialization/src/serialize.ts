@@ -1,9 +1,19 @@
 import type { MetadataPropertyKey } from '@fluojs/core';
 
-import { getClassSerializationOptions, getFieldSerializationMetadata, type SerializationFieldMetadata } from './metadata.js';
+import {
+  getClassSerializationOptions,
+  getFieldSerializationMetadata,
+  type SerializationFieldMetadata,
+} from './metadata.js';
 
 interface SerializationContext {
-  metadataCache: WeakMap<Function, { classOptions: ReturnType<typeof getClassSerializationOptions>; fieldMetadata: ReturnType<typeof getFieldSerializationMetadata> }>;
+  metadataCache: WeakMap<
+    Function,
+    {
+      classOptions: ReturnType<typeof getClassSerializationOptions>;
+      fieldMetadata: ReturnType<typeof getFieldSerializationMetadata>;
+    }
+  >;
   references: WeakMap<object, { active: boolean; value: unknown }>;
 }
 
@@ -22,21 +32,21 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
 
 function isOpaqueObject(value: object): boolean {
   return (
-    value instanceof Date
-    || value instanceof Map
-    || value instanceof Set
-    || value instanceof WeakMap
-    || value instanceof WeakSet
-    || value instanceof URL
-    || value instanceof URLSearchParams
-    || value instanceof RegExp
-    || value instanceof Error
-    || value instanceof ArrayBuffer
-    || ArrayBuffer.isView(value)
-    || value instanceof Promise
-    || (typeof Blob === 'function' && value instanceof Blob)
-    || (typeof ReadableStream === 'function' && value instanceof ReadableStream)
-    || hasOpaqueBrand(value)
+    value instanceof Date ||
+    value instanceof Map ||
+    value instanceof Set ||
+    value instanceof WeakMap ||
+    value instanceof WeakSet ||
+    value instanceof URL ||
+    value instanceof URLSearchParams ||
+    value instanceof RegExp ||
+    value instanceof Error ||
+    value instanceof ArrayBuffer ||
+    ArrayBuffer.isView(value) ||
+    value instanceof Promise ||
+    (typeof Blob === 'function' && value instanceof Blob) ||
+    (typeof ReadableStream === 'function' && value instanceof ReadableStream) ||
+    hasOpaqueBrand(value)
   );
 }
 
@@ -51,12 +61,22 @@ function hasInternalSlot(probe: (this: object) => unknown, value: object): boole
 
 const getRegExpSource = Object.getOwnPropertyDescriptor(RegExp.prototype, 'source')!.get!;
 const getArrayBufferByteLength = Object.getOwnPropertyDescriptor(ArrayBuffer.prototype, 'byteLength')!.get!;
-const probeMap = function (this: object) { return Map.prototype.has.call(this, undefined); };
-const probeSet = function (this: object) { return Set.prototype.has.call(this, undefined); };
-const probeWeakMap = function (this: object) { return WeakMap.prototype.has.call(this, {}); };
-const probeWeakSet = function (this: object) { return WeakSet.prototype.has.call(this, {}); };
+const probeMap = function (this: object) {
+  return Map.prototype.has.call(this, undefined);
+};
+const probeSet = function (this: object) {
+  return Set.prototype.has.call(this, undefined);
+};
+const probeWeakMap = function (this: object) {
+  return WeakMap.prototype.has.call(this, {});
+};
+const probeWeakSet = function (this: object) {
+  return WeakSet.prototype.has.call(this, {});
+};
 const getURLHref = Object.getOwnPropertyDescriptor(URL.prototype, 'href')!.get!;
-const probeURLSearchParams = function (this: object) { return URLSearchParams.prototype.has.call(this, ''); };
+const probeURLSearchParams = function (this: object) {
+  return URLSearchParams.prototype.has.call(this, '');
+};
 
 /**
  * `Object.prototype.toString` reports `[object Error]` from the `[[ErrorData]]` slot only when no string
@@ -112,7 +132,11 @@ function hasOpaqueBrand(value: object): boolean {
  * `Object.prototype`, so plain and null-prototype records only qualify through their own property.
  */
 function hasCallableToJSON(value: Record<string | symbol, unknown>): boolean {
-  for (let holder: object | null = value; holder !== null && holder !== Object.prototype; holder = Object.getPrototypeOf(holder)) {
+  for (
+    let holder: object | null = value;
+    holder !== null && holder !== Object.prototype;
+    holder = Object.getPrototypeOf(holder)
+  ) {
     if (Object.hasOwn(holder, 'toJSON')) {
       return typeof Reflect.get(holder, 'toJSON', value) === 'function';
     }
@@ -161,9 +185,7 @@ function assignSerializedProperty(
 }
 
 function getEnumerableOwnSymbolKeys(value: Record<string | symbol, unknown>): symbol[] {
-  return Object.getOwnPropertySymbols(value).filter((key) => (
-    Object.prototype.propertyIsEnumerable.call(value, key)
-  ));
+  return Object.getOwnPropertySymbols(value).filter((key) => Object.prototype.propertyIsEnumerable.call(value, key));
 }
 
 function resolveCandidateKeys(
@@ -177,10 +199,7 @@ function resolveCandidateKeys(
       .map(([propertyKey]) => propertyKey);
   }
 
-  const keys = new Set<MetadataPropertyKey>([
-    ...Object.keys(value),
-    ...getEnumerableOwnSymbolKeys(value),
-  ]);
+  const keys = new Set<MetadataPropertyKey>([...Object.keys(value), ...getEnumerableOwnSymbolKeys(value)]);
 
   for (const [propertyKey, metadata] of fieldMetadata) {
     if (metadata.exposed === true) {
@@ -194,7 +213,10 @@ function resolveCandidateKeys(
 function getCachedMetadata(
   constructor: Function,
   context: SerializationContext,
-): { classOptions: ReturnType<typeof getClassSerializationOptions>; fieldMetadata: ReturnType<typeof getFieldSerializationMetadata> } {
+): {
+  classOptions: ReturnType<typeof getClassSerializationOptions>;
+  fieldMetadata: ReturnType<typeof getFieldSerializationMetadata>;
+} {
   const cached = context.metadataCache.get(constructor);
 
   if (cached) {
@@ -281,26 +303,31 @@ function serializeClassInstance(
     return hasCallableToJSON(value) ? value : serializeRecord(value, context);
   }
 
-  return serializeWithTrackedReference<Record<string | symbol, unknown>>(value, context, () => ({}), (serialized) => {
-    const candidateKeys = resolveCandidateKeys(value, fieldMetadata, classOptions.excludeExtraneous === true);
+  return serializeWithTrackedReference<Record<string | symbol, unknown>>(
+    value,
+    context,
+    () => ({}),
+    (serialized) => {
+      const candidateKeys = resolveCandidateKeys(value, fieldMetadata, classOptions.excludeExtraneous === true);
 
-    for (const propertyKey of candidateKeys) {
-      const metadata = fieldMetadata.get(propertyKey);
+      for (const propertyKey of candidateKeys) {
+        const metadata = fieldMetadata.get(propertyKey);
 
-      if (metadata?.excluded) {
-        continue;
+        if (metadata?.excluded) {
+          continue;
+        }
+
+        const raw = value[propertyKey as keyof typeof value];
+
+        if (raw === undefined && classOptions.excludeExtraneous === true && metadata?.exposed !== true) {
+          continue;
+        }
+
+        const transformed = metadata ? applyTransforms(raw, metadata) : raw;
+        assignSerializedProperty(serialized, propertyKey, serializeInternal(transformed, context));
       }
-
-      const raw = value[propertyKey as keyof typeof value];
-
-      if (raw === undefined && classOptions.excludeExtraneous === true && metadata?.exposed !== true) {
-        continue;
-      }
-
-      const transformed = metadata ? applyTransforms(raw, metadata) : raw;
-      assignSerializedProperty(serialized, propertyKey, serializeInternal(transformed, context));
-    }
-  });
+    },
+  );
 }
 
 function serializeRecord(
@@ -310,12 +337,17 @@ function serializeRecord(
   const symbolKeys = getEnumerableOwnSymbolKeys(value);
   const keys: Array<string | symbol> = [...Object.keys(value), ...symbolKeys];
 
-  return serializeWithTrackedReference<Record<string | symbol, unknown>>(value, context, () => ({}), (serialized) => {
-    for (const propertyKey of keys) {
-      const propertyValue = value[propertyKey];
-      assignSerializedProperty(serialized, propertyKey, serializeInternal(propertyValue, context));
-    }
-  });
+  return serializeWithTrackedReference<Record<string | symbol, unknown>>(
+    value,
+    context,
+    () => ({}),
+    (serialized) => {
+      for (const propertyKey of keys) {
+        const propertyValue = value[propertyKey];
+        assignSerializedProperty(serialized, propertyKey, serializeInternal(propertyValue, context));
+      }
+    },
+  );
 }
 
 function serializeInternal<T = unknown>(value: T, context: SerializationContext): unknown {
@@ -324,11 +356,16 @@ function serializeInternal<T = unknown>(value: T, context: SerializationContext)
   }
 
   if (Array.isArray(value)) {
-    return serializeWithTrackedReference<unknown[]>(value, context, () => [], (serialized) => {
-      for (const item of value) {
-        serialized.push(serializeInternal(item, context));
-      }
-    });
+    return serializeWithTrackedReference<unknown[]>(
+      value,
+      context,
+      () => [],
+      (serialized) => {
+        for (const item of value) {
+          serialized.push(serializeInternal(item, context));
+        }
+      },
+    );
   }
 
   if (isObjectLike(value)) {

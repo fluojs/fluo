@@ -55,16 +55,13 @@ function canMaterialize<T>(value: unknown, target: Constructor<T>): value is obj
   return value instanceof target || isPlainObject(value);
 }
 
-function collectDeclaredKeys(
-  instance: Record<PropertyKey, unknown>,
-  target: Constructor,
-): Set<PropertyKey> {
+function collectDeclaredKeys(instance: Record<PropertyKey, unknown>, target: Constructor): Set<PropertyKey> {
   const metadata = getCachedDtoMetadata(target);
 
   return new Set<PropertyKey>([
     ...Reflect.ownKeys(instance),
     ...metadata.mergedPropertyKeys,
-    ...Array.from(metadata.bindingMap.values()).flatMap((binding) => binding.key === undefined ? [] : [binding.key]),
+    ...Array.from(metadata.bindingMap.values()).flatMap((binding) => (binding.key === undefined ? [] : [binding.key])),
   ]);
 }
 
@@ -213,9 +210,7 @@ export function createNestedDtoInstance<T>(
       const nestedTargets = metadata.nestedDtoTransforms
         .filter((candidate) => candidate.propertyKey === nestedEntry.propertyKey)
         .map((candidate) => candidate.target);
-      const hasConflictingTarget = nestedTargets.some(
-        (candidate) => candidate !== nestedEntry.target,
-      );
+      const hasConflictingTarget = nestedTargets.some((candidate) => candidate !== nestedEntry.target);
       if (hasConflictingTarget) {
         rememberConflictingNestedKeys(instance[nestedEntry.propertyKey], nestedTargets, context);
         continue;
@@ -229,7 +224,12 @@ export function createNestedDtoInstance<T>(
       const fieldPath = fieldPrefix
         ? joinFieldPath(fieldPrefix, String(nestedEntry.propertyKey))
         : String(nestedEntry.propertyKey);
-      instance[nestedEntry.propertyKey] = transformNestedCollectionValue(currentValue, nestedEntry.target, context, fieldPath);
+      instance[nestedEntry.propertyKey] = transformNestedCollectionValue(
+        currentValue,
+        nestedEntry.target,
+        context,
+        fieldPath,
+      );
     }
 
     return instance as T;
@@ -270,17 +270,20 @@ function transformNestedCollectionValue(
   }
 
   if (value instanceof Set) {
-    return new Set(Array.from(
-      value.values(),
-      (item, index) => transformNestedValue(item, target, context, `${fieldPrefix}[${String(index)}]`),
-    ));
+    return new Set(
+      Array.from(value.values(), (item, index) =>
+        transformNestedValue(item, target, context, `${fieldPrefix}[${String(index)}]`),
+      ),
+    );
   }
 
   if (value instanceof Map) {
-    return new Map(Array.from(
-      value.entries(),
-      ([key, item], index) => [key, transformNestedValue(item, target, context, `${fieldPrefix}[${String(index)}]`)],
-    ));
+    return new Map(
+      Array.from(value.entries(), ([key, item], index) => [
+        key,
+        transformNestedValue(item, target, context, `${fieldPrefix}[${String(index)}]`),
+      ]),
+    );
   }
 
   return transformNestedValue(value, target, context, fieldPrefix);
