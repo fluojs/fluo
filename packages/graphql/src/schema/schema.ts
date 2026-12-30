@@ -329,7 +329,9 @@ function createSubscriptionField(
       const value = await invokeResolver(descriptor, handler, rawArgs, contextValue);
 
       if (!isAsyncIterable(value)) {
-        throw new Error(`Subscription resolver ${descriptor.targetName}.${handler.methodName} must return AsyncIterable.`);
+        throw new Error(
+          `Subscription resolver ${descriptor.targetName}.${handler.methodName} must return AsyncIterable.`,
+        );
       }
 
       return value;
@@ -383,9 +385,10 @@ function pickFieldsByType(
         outputRef,
         transformObjectFields,
       );
-      const rootOutputType = handler.nullable === false && !isNonNullOutputType(outputType)
-        ? new deps.GraphQLNonNull(outputType)
-        : outputType;
+      const rootOutputType =
+        handler.nullable === false && !isNonNullOutputType(outputType)
+          ? new deps.GraphQLNonNull(outputType)
+          : outputType;
 
       if (Object.hasOwn(fields, handler.fieldName)) {
         throw new Error(
@@ -626,7 +629,8 @@ export function createCodeFirstSchema(
           attachObjectFieldResolvers,
         ),
       (handler) => createFieldArgs(deps, handler),
-      (descriptor, handler, args, source, contextValue) => invokeResolver(descriptor, handler, args, contextValue, source),
+      (descriptor, handler, args, source, contextValue) =>
+        invokeResolver(descriptor, handler, args, contextValue, source),
     );
   }
 

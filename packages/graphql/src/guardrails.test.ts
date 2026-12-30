@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest';
 
-import { parse, validate, GraphQLObjectType, GraphQLSchema, GraphQLString, type ExecutionResult, type ValidationRule } from 'graphql';
+import {
+  parse,
+  validate,
+  GraphQLObjectType,
+  GraphQLSchema,
+  GraphQLString,
+  type ExecutionResult,
+  type ValidationRule,
+} from 'graphql';
 
 import { createGraphqlValidationPlugin, resolveGraphqlRequestLimits } from './guardrails.js';
 
@@ -32,7 +40,10 @@ const schema = new GraphQLSchema({
   }),
 });
 
-function createValidationRules(options: { introspection: boolean; limits?: false | { maxComplexity?: number; maxCost?: number; maxDepth?: number } }) {
+function createValidationRules(options: {
+  introspection: boolean;
+  limits?: false | { maxComplexity?: number; maxCost?: number; maxDepth?: number };
+}) {
   const plugin = createGraphqlValidationPlugin({
     introspection: options.introspection,
     limits: resolveGraphqlRequestLimits(options.limits),
@@ -83,7 +94,11 @@ describe('graphql guardrails', () => {
   });
 
   it('disables introspection unless explicitly enabled', () => {
-    const errors = validate(schema, parse('{ __schema { queryType { name } } }'), createValidationRules({ introspection: false }));
+    const errors = validate(
+      schema,
+      parse('{ __schema { queryType { name } } }'),
+      createValidationRules({ introspection: false }),
+    );
 
     expect(errors[0]?.message).toContain('introspection');
   });
@@ -106,7 +121,9 @@ describe('graphql guardrails', () => {
     });
 
     expect(depthErrors?.errors?.[0]?.message).toBe('GraphQL query depth 3 exceeds the configured limit of 2.');
-    expect(complexityErrors?.errors?.[0]?.message).toBe('GraphQL query complexity 3 exceeds the configured limit of 2.');
+    expect(complexityErrors?.errors?.[0]?.message).toBe(
+      'GraphQL query complexity 3 exceeds the configured limit of 2.',
+    );
     expect(costErrors?.errors?.[0]?.message).toBe('GraphQL query cost 6 exceeds the configured limit of 5.');
   });
 });

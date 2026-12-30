@@ -18,8 +18,8 @@ describe('@fluojs/graphql runtime support metadata', () => {
   });
 
   it('checks mandatory dependencies against the supported Node.js runtime window', () => {
-    expect(() => enforceMandatoryFirstPartyDependencyEngineAlignment(
-      undefined, new Set(['@fluojs/graphql']),
-    )).not.toThrow();
+    expect(() =>
+      enforceMandatoryFirstPartyDependencyEngineAlignment(undefined, new Set(['@fluojs/graphql'])),
+    ).not.toThrow();
   });
 });

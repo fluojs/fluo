@@ -12,11 +12,14 @@ interface OpenApiReferenceObject {
 interface OpenApiServerObject {
   url: string;
   description?: string;
-  variables?: Record<string, {
-    default: string;
-    description?: string;
-    enum?: string[];
-  }>;
+  variables?: Record<
+    string,
+    {
+      default: string;
+      description?: string;
+      enum?: string[];
+    }
+  >;
 }
 
 /**

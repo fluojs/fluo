@@ -35,7 +35,8 @@ export async function readSsePayload(
       for (let boundary = frameBoundary.exec(buffer); boundary; boundary = frameBoundary.exec(buffer)) {
         const frame = buffer.slice(0, boundary.index);
         buffer = buffer.slice(boundary.index + boundary[0].length);
-        const data = frame.split(/\r?\n/u)
+        const data = frame
+          .split(/\r?\n/u)
           .filter((line) => line.startsWith('data:'))
           .map((line) => line.slice('data:'.length).replace(/^ /u, ''));
 

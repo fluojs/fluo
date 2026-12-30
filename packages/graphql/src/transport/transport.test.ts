@@ -76,16 +76,19 @@ describe('writeFetchResponse', () => {
   });
 
   it('streams fetch bodies through the explicit response.stream contract', async () => {
-    const fetchResponse = new Response(new ReadableStream({
-      start(controller) {
-        controller.enqueue(new TextEncoder().encode('chunk-1'));
-        controller.enqueue(new TextEncoder().encode('chunk-2'));
-        controller.close();
+    const fetchResponse = new Response(
+      new ReadableStream({
+        start(controller) {
+          controller.enqueue(new TextEncoder().encode('chunk-1'));
+          controller.enqueue(new TextEncoder().encode('chunk-2'));
+          controller.close();
+        },
+      }),
+      {
+        headers: { 'content-type': 'text/event-stream' },
+        status: 200,
       },
-    }), {
-      headers: { 'content-type': 'text/event-stream' },
-      status: 200,
-    });
+    );
     const frameworkResponse = createFrameworkResponseMock();
 
     await writeFetchResponse(fetchResponse, frameworkResponse);
@@ -93,21 +96,27 @@ describe('writeFetchResponse', () => {
     expect(frameworkResponse.send).not.toHaveBeenCalled();
     expect(frameworkResponse.stream?.flush).toHaveBeenCalledOnce();
     expect(frameworkResponse.stream?.close).toHaveBeenCalledOnce();
-    expect(frameworkResponse.writes.map((chunk: Uint8Array) => Buffer.from(chunk).toString('utf8'))).toEqual(['chunk-1', 'chunk-2']);
+    expect(frameworkResponse.writes.map((chunk: Uint8Array) => Buffer.from(chunk).toString('utf8'))).toEqual([
+      'chunk-1',
+      'chunk-2',
+    ]);
   });
 
   it('cancels the upstream fetch body when the downstream stream closes during a write', async () => {
     const cancel = vi.fn();
-    const fetchResponse = new Response(new ReadableStream<Uint8Array>({
-      cancel,
-      start(controller) {
-        controller.enqueue(new TextEncoder().encode('chunk-1'));
-        controller.enqueue(new TextEncoder().encode('chunk-2'));
+    const fetchResponse = new Response(
+      new ReadableStream<Uint8Array>({
+        cancel,
+        start(controller) {
+          controller.enqueue(new TextEncoder().encode('chunk-1'));
+          controller.enqueue(new TextEncoder().encode('chunk-2'));
+        },
+      }),
+      {
+        headers: { 'content-type': 'text/event-stream' },
+        status: 200,
       },
-    }), {
-      headers: { 'content-type': 'text/event-stream' },
-      status: 200,
-    });
+    );
     const frameworkResponse = createFrameworkResponseMock();
     const stream = frameworkResponse.stream;
 
@@ -125,21 +134,26 @@ describe('writeFetchResponse', () => {
 
     expect(cancel).toHaveBeenCalledOnce();
     expect(stream.close).not.toHaveBeenCalled();
-    expect(frameworkResponse.writes.map((chunk: Uint8Array) => Buffer.from(chunk).toString('utf8'))).toEqual(['chunk-1']);
+    expect(frameworkResponse.writes.map((chunk: Uint8Array) => Buffer.from(chunk).toString('utf8'))).toEqual([
+      'chunk-1',
+    ]);
   });
 
   it('cancels the upstream fetch body when downstream backpressure errors', async () => {
     const cancel = vi.fn();
-    const fetchResponse = new Response(new ReadableStream<Uint8Array>({
-      cancel,
-      start(controller) {
-        controller.enqueue(new TextEncoder().encode('chunk-1'));
-        controller.enqueue(new TextEncoder().encode('chunk-2'));
+    const fetchResponse = new Response(
+      new ReadableStream<Uint8Array>({
+        cancel,
+        start(controller) {
+          controller.enqueue(new TextEncoder().encode('chunk-1'));
+          controller.enqueue(new TextEncoder().encode('chunk-2'));
+        },
+      }),
+      {
+        headers: { 'content-type': 'text/event-stream' },
+        status: 200,
       },
-    }), {
-      headers: { 'content-type': 'text/event-stream' },
-      status: 200,
-    });
+    );
     const frameworkResponse = createFrameworkResponseMock();
     const stream = frameworkResponse.stream;
     const downstreamError = new Error('downstream closed with error');
@@ -182,15 +196,18 @@ describe('writeFetchResponse', () => {
       notifyCancellationFinished?.();
       throw cancellationError;
     });
-    const fetchResponse = new Response(new ReadableStream<Uint8Array>({
-      cancel,
-      start(controller) {
-        controller.enqueue(new TextEncoder().encode('chunk-1'));
+    const fetchResponse = new Response(
+      new ReadableStream<Uint8Array>({
+        cancel,
+        start(controller) {
+          controller.enqueue(new TextEncoder().encode('chunk-1'));
+        },
+      }),
+      {
+        headers: { 'content-type': 'text/event-stream' },
+        status: 200,
       },
-    }), {
-      headers: { 'content-type': 'text/event-stream' },
-      status: 200,
-    });
+    );
     const frameworkResponse = createFrameworkResponseMock();
     const stream = frameworkResponse.stream;
     const downstreamError = new Error('downstream closed with error');
@@ -227,12 +244,15 @@ describe('writeFetchResponse', () => {
 
   it('cancels and settles a pending upstream read when the downstream stream closes', async () => {
     const cancel = vi.fn(async () => {});
-    const fetchResponse = new Response(new ReadableStream<Uint8Array>({
-      cancel,
-    }), {
-      headers: { 'content-type': 'text/event-stream' },
-      status: 200,
-    });
+    const fetchResponse = new Response(
+      new ReadableStream<Uint8Array>({
+        cancel,
+      }),
+      {
+        headers: { 'content-type': 'text/event-stream' },
+        status: 200,
+      },
+    );
     const frameworkResponse = createFrameworkResponseMock();
     const stream = frameworkResponse.stream;
     let closeListener: (() => void) | undefined;

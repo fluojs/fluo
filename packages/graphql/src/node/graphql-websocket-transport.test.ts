@@ -31,7 +31,7 @@ describe('Node GraphQL websocket transport cleanup', () => {
     const server = createServer();
     defer(async () => {
       if (!server.listening) return;
-      await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+      await new Promise<void>((resolve, reject) => server.close((error) => (error ? reject(error) : resolve())));
     });
     const adapter: HttpApplicationAdapter = {
       async close() {},
@@ -83,9 +83,12 @@ describe('Node GraphQL websocket transport cleanup', () => {
     } finally {
       clearTimeout(timeout);
     }
-    await expect(transport.dispose()).rejects.toSatisfy((error: unknown) =>
-      error instanceof AggregateError && error.errors.length === 2 &&
-      disconnectErrors.every(failure => error.errors.includes(failure)));
+    await expect(transport.dispose()).rejects.toSatisfy(
+      (error: unknown) =>
+        error instanceof AggregateError &&
+        error.errors.length === 2 &&
+        disconnectErrors.every((failure) => error.errors.includes(failure)),
+    );
     await expect(transport.dispose()).resolves.toBeUndefined();
     disposed = true;
   });

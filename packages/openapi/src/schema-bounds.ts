@@ -29,11 +29,9 @@ function normalizeSchemaList(
   path: string,
   normalizedSchemas: NormalizedSchemaCache,
 ): OpenApiSchemaObject[] {
-  return schemas.map((schema, index) => normalizeOpenApiSchemaBounds(
-    schema,
-    `${path}[${String(index)}]`,
-    normalizedSchemas,
-  ));
+  return schemas.map((schema, index) =>
+    normalizeOpenApiSchemaBounds(schema, `${path}[${String(index)}]`, normalizedSchemas),
+  );
 }
 
 function normalizeOpenApiSchemaBounds(
@@ -189,7 +187,7 @@ function normalizePaths(
     const normalizedPathItem: OpenApiPathItemObject = {};
 
     if (pathItem.parameters) {
-      normalizedPathItem.parameters = pathItem.parameters.map((parameter, index) => (
+      normalizedPathItem.parameters = pathItem.parameters.map((parameter, index) =>
         'schema' in parameter
           ? {
               ...parameter,
@@ -199,8 +197,8 @@ function normalizePaths(
                 normalizedSchemas,
               ),
             }
-          : { ...parameter }
-      ));
+          : { ...parameter },
+      );
     }
 
     for (const [key, value] of Object.entries(pathItem)) {

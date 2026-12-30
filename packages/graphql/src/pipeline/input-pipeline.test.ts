@@ -44,7 +44,7 @@ function createHandlerDescriptor(inputClass: Function): ResolverHandlerDescripto
 }
 
 describe('graphql input pipeline helpers', () => {
-it('infers scalar types from dto metadata', () => {
+  it('infers scalar types from dto metadata', () => {
     const scalarHandler = createHandlerDescriptor(ScalarInput);
 
     expect(resolveArgScalarType(scalarHandler, 'count')).toBe('int');
@@ -87,7 +87,9 @@ it('infers scalar types from dto metadata', () => {
     maliciousArgs.unsafe = maliciousArgs.__proto__;
     maliciousArgs.value = 'updated';
 
-    const input = (await createGraphqlInput(UnsafeInput, maliciousArgs, argFields)) as UnsafeInput & { polluted?: boolean };
+    const input = (await createGraphqlInput(UnsafeInput, maliciousArgs, argFields)) as UnsafeInput & {
+      polluted?: boolean;
+    };
 
     expect(input.value).toBe('updated');
     expect(Object.getPrototypeOf(input)).toBe(UnsafeInput.prototype);
@@ -133,10 +135,14 @@ describe('symbol-keyed GraphQL DTO arguments', () => {
   afterAll(() => container.dispose());
 
   it('exposes only the explicit names with matching Int argument types', async () => {
-    const schema = createCodeFirstSchema({
-      ...graphql,
-      createGraphQLError: (message, options) => new graphql.GraphQLError(message, options),
-    }, container, descriptors);
+    const schema = createCodeFirstSchema(
+      {
+        ...graphql,
+        createGraphQLError: (message, options) => new graphql.GraphQLError(message, options),
+      },
+      container,
+      descriptors,
+    );
 
     const args = schema.getQueryType()?.getFields().count?.args;
     expect(args?.map(({ name, type }) => [name, type])).toEqual([

@@ -37,10 +37,14 @@ describe('Swagger UI document URL', () => {
   it('serializes route strings without allowing them to escape the inline script', () => {
     const documentPath = '/openapi/"</script><script>alert(1)</script>&.json';
     const uiPath = '/docs/"</script>';
-    const html = createSwaggerUiHtml('<Docs & "API">', {
-      cssUrl: '/assets/ui.css?theme="dark"&mode=<safe>',
-      jsBundleUrl: '/assets/ui.js?mode=<safe>',
-    }, { documentPath, uiPath });
+    const html = createSwaggerUiHtml(
+      '<Docs & "API">',
+      {
+        cssUrl: '/assets/ui.css?theme="dark"&mode=<safe>',
+        jsBundleUrl: '/assets/ui.js?mode=<safe>',
+      },
+      { documentPath, uiPath },
+    );
     const scripts = [...html.matchAll(/<script>\s*([\s\S]*?)<\/script>/g)];
     const script = scripts[0]?.[1];
     if (!script) {
@@ -48,9 +52,8 @@ describe('Swagger UI document URL', () => {
     }
     const options: unknown[] = [];
 
-    new Function('window', 'SwaggerUIBundle', script)(
-      { location: { pathname: uiPath } },
-      (value: unknown) => options.push(value),
+    new Function('window', 'SwaggerUIBundle', script)({ location: { pathname: uiPath } }, (value: unknown) =>
+      options.push(value),
     );
 
     expect(scripts).toHaveLength(1);

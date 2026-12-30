@@ -26,7 +26,10 @@ export function collectCleanupError(errors: unknown[], error: unknown): void {
 export class HttpOperationScopes {
   private readonly containers = new Map<Request, Container>();
 
-  constructor(private readonly runtimeContainer: Container, private readonly logger: ApplicationLogger) {}
+  constructor(
+    private readonly runtimeContainer: Container,
+    private readonly logger: ApplicationLogger,
+  ) {}
 
   getOrCreate(request: Request): Container {
     const existing = this.containers.get(request);
@@ -81,7 +84,10 @@ export class WebSocketOperationScopes {
   private readonly inFlight = new Map<Container, Promise<unknown>>();
   private attemptedInCleanup: Set<Container> | undefined;
 
-  constructor(private readonly runtimeContainer: Container, private readonly logger: ApplicationLogger) {}
+  constructor(
+    private readonly runtimeContainer: Container,
+    private readonly logger: ApplicationLogger,
+  ) {}
 
   beginCleanupPass(): void {
     this.attemptedInCleanup = new Set<Container>();
@@ -159,7 +165,11 @@ export class WebSocketOperationScopes {
           const failedContainers = this.failed.get(socketKey) ?? new Set<Container>();
           failedContainers.add(operationContainer);
           this.failed.set(socketKey, failedContainers);
-          this.logger.error('Failed to dispose GraphQL websocket operation container.', error, 'GraphqlLifecycleService');
+          this.logger.error(
+            'Failed to dispose GraphQL websocket operation container.',
+            error,
+            'GraphqlLifecycleService',
+          );
           return error;
         },
       )

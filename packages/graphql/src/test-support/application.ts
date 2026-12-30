@@ -11,10 +11,7 @@ export type GraphqlTestApplicationOptions = Omit<CreateApplicationOptions, 'adap
  * @param options Application and transport configuration.
  * @returns The initialized application without implicit listening.
  */
-export function createNodeTestApplication(
-  rootModule: ModuleType,
-  options: GraphqlTestApplicationOptions = {},
-) {
+export function createNodeTestApplication(rootModule: ModuleType, options: GraphqlTestApplicationOptions = {}) {
   return FluoFactory.create(rootModule, {
     ...options,
     adapter: NodeHttpApplicationAdapter.create(options),

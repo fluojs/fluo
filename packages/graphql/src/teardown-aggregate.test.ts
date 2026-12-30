@@ -7,7 +7,12 @@ import { describe, expect, it } from 'vitest';
 import { Query, Resolver, Subscription } from './decorators.js';
 import { GraphqlModule } from './module.js';
 
-import { createNetworkResources, getBoundPort, onceWebSocketClosed, readGraphqlWebSocketMessages } from './network.test-fixture.js';
+import {
+  createNetworkResources,
+  getBoundPort,
+  onceWebSocketClosed,
+  readGraphqlWebSocketMessages,
+} from './network.test-fixture.js';
 
 const { connect: connectGraphqlWebSocket, defer } = createNetworkResources();
 
@@ -111,13 +116,15 @@ describe('GraphQL teardown error aggregation', () => {
 
     const socket = await connectGraphqlWebSocket(port);
     const subscriptionMessages = readGraphqlWebSocketMessages(socket, 2);
-    socket.send(JSON.stringify({
-      id: 'teardown-errors',
-      payload: {
-        query: 'subscription { websocketCleanup }',
-      },
-      type: 'subscribe',
-    }));
+    socket.send(
+      JSON.stringify({
+        id: 'teardown-errors',
+        payload: {
+          query: 'subscription { websocketCleanup }',
+        },
+        type: 'subscribe',
+      }),
+    );
     await expect(subscriptionMessages).resolves.toEqual([
       {
         id: 'teardown-errors',
@@ -136,9 +143,13 @@ describe('GraphQL teardown error aggregation', () => {
 
     const socketClosed = onceWebSocketClosed(socket);
     await Promise.all([
-      expect(app.close()).rejects.toSatisfy((error: unknown) =>
-        error instanceof AggregateError && error.errors.length === 2 &&
-        error.errors.includes(httpFailure) && error.errors.includes(websocketFailure)),
+      expect(app.close()).rejects.toSatisfy(
+        (error: unknown) =>
+          error instanceof AggregateError &&
+          error.errors.length === 2 &&
+          error.errors.includes(httpFailure) &&
+          error.errors.includes(websocketFailure),
+      ),
       socketClosed,
     ]);
 

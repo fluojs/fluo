@@ -44,14 +44,16 @@ describe('OpenAPI 3.1 exclusive bounds', () => {
   });
 
   it.each([NaN, Infinity, -Infinity])('rejects a non-finite inclusive bound (%s) after transform', (value) => {
-    expect(() => OpenApiDocumentBuilder.build({
-      documentTransform: (document) => ({
-        ...document,
-        components: { schemas: { Invalid: { items: { minimum: value, type: 'number' }, type: 'array' } } },
+    expect(() =>
+      OpenApiDocumentBuilder.build({
+        documentTransform: (document) => ({
+          ...document,
+          components: { schemas: { Invalid: { items: { minimum: value, type: 'number' }, type: 'array' } } },
+        }),
+        title: 'Bounds API',
+        version: '1',
       }),
-      title: 'Bounds API',
-      version: '1',
-    })).toThrowError(/minimum must be a finite number/);
+    ).toThrowError(/minimum must be a finite number/);
   });
 
   it.each([NaN, Infinity, -Infinity])('rejects non-finite generated numeric bounds (%s)', (value) => {
@@ -62,11 +64,13 @@ describe('OpenAPI 3.1 exclusive bounds', () => {
       score = 0;
     }
 
-    expect(() => OpenApiDocumentBuilder.build({
-      extraModels: [InvalidDto],
-      title: 'Invalid DTO',
-      version: '1',
-    })).toThrowError(/minimum must be a finite number/);
+    expect(() =>
+      OpenApiDocumentBuilder.build({
+        extraModels: [InvalidDto],
+        title: 'Invalid DTO',
+        version: '1',
+      }),
+    ).toThrowError(/minimum must be a finite number/);
   });
 
   it.each([NaN, Infinity, -Infinity, -1, 1.5])('rejects unrepresentable generated length bounds (%s)', (value) => {
@@ -76,11 +80,13 @@ describe('OpenAPI 3.1 exclusive bounds', () => {
       text = '';
     }
 
-    expect(() => OpenApiDocumentBuilder.build({
-      extraModels: [InvalidDto],
-      title: 'Invalid DTO',
-      version: '1',
-    })).toThrowError(/minLength must be a non-negative integer/);
+    expect(() =>
+      OpenApiDocumentBuilder.build({
+        extraModels: [InvalidDto],
+        title: 'Invalid DTO',
+        version: '1',
+      }),
+    ).toThrowError(/minLength must be a non-negative integer/);
   });
 
   it.each([NaN, Infinity, -Infinity, -1, 1.5])('rejects unrepresentable generated array size bounds (%s)', (value) => {
@@ -90,11 +96,13 @@ describe('OpenAPI 3.1 exclusive bounds', () => {
       items = [];
     }
 
-    expect(() => OpenApiDocumentBuilder.build({
-      extraModels: [InvalidDto],
-      title: 'Invalid DTO',
-      version: '1',
-    })).toThrowError(/maxItems must be a non-negative integer/);
+    expect(() =>
+      OpenApiDocumentBuilder.build({
+        extraModels: [InvalidDto],
+        title: 'Invalid DTO',
+        version: '1',
+      }),
+    ).toThrowError(/maxItems must be a non-negative integer/);
   });
 
   it.each([NaN, Infinity, -Infinity])('rejects invalid request and response boundaries (%s)', (value) => {
@@ -112,27 +120,34 @@ describe('OpenAPI 3.1 exclusive bounds', () => {
       create() {}
     }
 
-    expect(() => OpenApiDocumentBuilder.build({
-      sources: [{ controllerToken: RequestController }],
-      title: 'Invalid Request',
-      version: '1',
-    })).toThrowError(/requestBody.*maximum must be a finite number/);
-    expect(() => OpenApiDocumentBuilder.build({
-      sources: [{ controllerToken: ResponseController }],
-      title: 'Invalid Response',
-      version: '1',
-    })).toThrowError(/responses.*exclusiveMaximum must be a finite number/);
+    expect(() =>
+      OpenApiDocumentBuilder.build({
+        sources: [{ controllerToken: RequestController }],
+        title: 'Invalid Request',
+        version: '1',
+      }),
+    ).toThrowError(/requestBody.*maximum must be a finite number/);
+    expect(() =>
+      OpenApiDocumentBuilder.build({
+        sources: [{ controllerToken: ResponseController }],
+        title: 'Invalid Response',
+        version: '1',
+      }),
+    ).toThrowError(/responses.*exclusiveMaximum must be a finite number/);
   });
 
   it('rejects boolean exclusive bounds injected by an untyped transform', () => {
-    expect(() => OpenApiDocumentBuilder.build({
-      defaultErrorResponsesPolicy: 'omit',
-      documentTransform: (document) => ({
-        ...document,
-        components: { schemas: { Legacy: { exclusiveMinimum: true, type: 'number' } } },
-      }) as unknown as typeof document,
-      title: 'Legacy Bounds API',
-      version: '1.0.0',
-    })).toThrowError(/boolean exclusiveMinimum/i);
+    expect(() =>
+      OpenApiDocumentBuilder.build({
+        defaultErrorResponsesPolicy: 'omit',
+        documentTransform: (document) =>
+          ({
+            ...document,
+            components: { schemas: { Legacy: { exclusiveMinimum: true, type: 'number' } } },
+          }) as unknown as typeof document,
+        title: 'Legacy Bounds API',
+        version: '1.0.0',
+      }),
+    ).toThrowError(/boolean exclusiveMinimum/i);
   });
 });

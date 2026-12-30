@@ -3,7 +3,12 @@ import { type DtoFieldValidationRule, getDtoValidationSchema } from '@fluojs/cor
 import { DefaultValidator } from '@fluojs/validation';
 
 import { isGraphqlListTypeRef } from '../types.js';
-import type { GraphqlArgType, GraphqlRootOutputType, GraphqlScalarTypeName, ResolverHandlerDescriptor } from '../types.js';
+import type {
+  GraphqlArgType,
+  GraphqlRootOutputType,
+  GraphqlScalarTypeName,
+  ResolverHandlerDescriptor,
+} from '../types.js';
 
 const defaultValidator = new DefaultValidator();
 const blockedGraphqlInputKeys = new Set(['__proto__', 'constructor', 'prototype']);

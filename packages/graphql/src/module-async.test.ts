@@ -112,9 +112,7 @@ async function connectGraphqlWebSocket(port: number): Promise<WebSocket> {
   const acknowledgment = waitForWebSocketMessage(socket);
   socket.send(JSON.stringify({ type: 'connection_init' }));
 
-  expect(toWebSocketText(await acknowledgment)).toBe(
-    JSON.stringify({ type: 'connection_ack' }),
-  );
+  expect(toWebSocketText(await acknowledgment)).toBe(JSON.stringify({ type: 'connection_ack' }));
 
   return socket;
 }
@@ -154,10 +152,7 @@ describe('GraphqlModule.forRootAsync', () => {
           },
         }),
       ],
-      providers: [
-        AsyncOptionsResolver,
-        { provide: GRAPHQL_SETTINGS, useValue: 'configured' },
-      ],
+      providers: [AsyncOptionsResolver, { provide: GRAPHQL_SETTINGS, useValue: 'configured' }],
     });
 
     const port = await findAvailablePort();
@@ -196,7 +191,7 @@ describe('GraphqlModule.forRootAsync', () => {
         factoryCalls += 1;
 
         if (factoryCalls === 1) {
-            throw new Error('async GraphQL configuration failed');
+          throw new Error('async GraphQL configuration failed');
         }
 
         return { resolvers: [RetryAsyncOptionsResolver] };
@@ -238,9 +233,7 @@ describe('GraphqlModule.forRootAsync', () => {
         useFactory: () => ({}),
       };
 
-      expect(() => GraphqlModule.forRootAsync(options)).toThrow(
-        'GraphqlModule.forRootAsync does not support',
-      );
+      expect(() => GraphqlModule.forRootAsync(options)).toThrow('GraphqlModule.forRootAsync does not support');
     }
   });
 });

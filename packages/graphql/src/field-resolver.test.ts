@@ -89,7 +89,6 @@ class NullableBookFieldResolver {
   }
 }
 
-
 async function postGraphql(port: number, query: string): Promise<unknown> {
   const response = await fetch(`http://127.0.0.1:${String(port)}/graphql`, {
     body: JSON.stringify({ query }),
@@ -134,7 +133,9 @@ describe('GraphQL object field resolvers', () => {
     // Given
     class AppModule {}
     defineModule(AppModule, {
-      imports: [GraphqlModule.forRoot({ graphiql: true, resolvers: [NullableBookQueryResolver, NullableBookFieldResolver] })],
+      imports: [
+        GraphqlModule.forRoot({ graphiql: true, resolvers: [NullableBookQueryResolver, NullableBookFieldResolver] }),
+      ],
       providers: [NullableBookQueryResolver, NullableBookFieldResolver],
     });
     const app = await createNodeTestApplication(AppModule, { cors: false, port: 0 });
@@ -212,7 +213,9 @@ describe('GraphQL object field resolvers', () => {
 
     class AppModule {}
     defineModule(AppModule, {
-      imports: [GraphqlModule.forRoot({ resolvers: [BookQueryResolver, BookFieldResolver, DuplicateBookFieldResolver] })],
+      imports: [
+        GraphqlModule.forRoot({ resolvers: [BookQueryResolver, BookFieldResolver, DuplicateBookFieldResolver] }),
+      ],
       providers: [BookQueryResolver, BookFieldResolver, DuplicateBookFieldResolver],
     });
 

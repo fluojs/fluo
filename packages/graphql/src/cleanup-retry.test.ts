@@ -7,7 +7,12 @@ import { describe, expect, it } from 'vitest';
 import { Resolver, Subscription } from './decorators.js';
 import { GraphqlModule } from './module.js';
 
-import { createNetworkResources, getBoundPort, onceWebSocketClosed, readGraphqlWebSocketMessages } from './network.test-fixture.js';
+import {
+  createNetworkResources,
+  getBoundPort,
+  onceWebSocketClosed,
+  readGraphqlWebSocketMessages,
+} from './network.test-fixture.js';
 
 const { connect: connectGraphqlWebSocket, defer } = createNetworkResources();
 
@@ -69,13 +74,15 @@ describe('GraphQL cleanup retry ownership', () => {
 
     const socket = await connectGraphqlWebSocket(port);
     const firstMessages = readGraphqlWebSocketMessages(socket, 2);
-    socket.send(JSON.stringify({
-      id: 'retryable-operation',
-      payload: {
-        query: 'subscription { scopeId }',
-      },
-      type: 'subscribe',
-    }));
+    socket.send(
+      JSON.stringify({
+        id: 'retryable-operation',
+        payload: {
+          query: 'subscription { scopeId }',
+        },
+        type: 'subscribe',
+      }),
+    );
     await expect(firstMessages).resolves.toEqual([
       {
         id: 'retryable-operation',
@@ -93,13 +100,15 @@ describe('GraphQL cleanup retry ownership', () => {
     ]);
 
     const secondMessages = readGraphqlWebSocketMessages(socket, 2);
-    socket.send(JSON.stringify({
-      id: 'retryable-operation',
-      payload: {
-        query: 'subscription { scopeId }',
-      },
-      type: 'subscribe',
-    }));
+    socket.send(
+      JSON.stringify({
+        id: 'retryable-operation',
+        payload: {
+          query: 'subscription { scopeId }',
+        },
+        type: 'subscribe',
+      }),
+    );
     await expect(secondMessages).resolves.toEqual([
       {
         id: 'retryable-operation',

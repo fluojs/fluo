@@ -30,10 +30,7 @@ function escapeRegularExpression(value: string): string {
 }
 
 function serializeInlineScriptString(value: string): string {
-  return JSON.stringify(value)
-    .replace(/</g, '\\u003c')
-    .replace(/>/g, '\\u003e')
-    .replace(/&/g, '\\u0026');
+  return JSON.stringify(value).replace(/</g, '\\u003c').replace(/>/g, '\\u003e').replace(/&/g, '\\u0026');
 }
 
 /**
@@ -64,11 +61,13 @@ export function createSwaggerUiHtml(
   assets: Required<OpenApiSwaggerUiAssetsOptions>,
   routes: SwaggerUiRoutes,
 ): string {
-  const uiPathPattern = routes.uiPath === '/'
-    ? '/?$'
-    : `${routes.uiPath.split('/').map((segment) => (
-      segment.startsWith(':') ? '[^/]+' : escapeRegularExpression(segment)
-    )).join('/')}/?$`;
+  const uiPathPattern =
+    routes.uiPath === '/'
+      ? '/?$'
+      : `${routes.uiPath
+          .split('/')
+          .map((segment) => (segment.startsWith(':') ? '[^/]+' : escapeRegularExpression(segment)))
+          .join('/')}/?$`;
 
   return `<!doctype html>
 <html lang="en">

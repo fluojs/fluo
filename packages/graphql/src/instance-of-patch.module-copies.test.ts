@@ -40,8 +40,7 @@ it.each([
     releases[firstRelease]();
 
     // Then
-    const activeCrossRealmSchema =
-      firstRelease === 'first' ? secondCrossRealmSchema : firstCrossRealmSchema;
+    const activeCrossRealmSchema = firstRelease === 'first' ? secondCrossRealmSchema : firstCrossRealmSchema;
     expect(instanceOfModule.instanceOf(activeCrossRealmSchema, GraphQLSchemaConstructor)).toBe(true);
 
     releases[secondRelease]();
@@ -83,8 +82,7 @@ it.each([
     releases[firstRelease]();
 
     // Then
-    const activeCrossRealmSchema =
-      firstRelease === 'first' ? secondCrossRealmSchema : firstCrossRealmSchema;
+    const activeCrossRealmSchema = firstRelease === 'first' ? secondCrossRealmSchema : firstCrossRealmSchema;
     expect(instanceOfModule.instanceOf(activeCrossRealmSchema, GraphQLSchemaConstructor)).toBe(true);
 
     releases[secondRelease]();

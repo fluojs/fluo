@@ -41,14 +41,17 @@ describe('OpenAPI 3.1 null schemas', () => {
   });
 
   it('rejects legacy nullable input injected by an untyped transform', () => {
-    expect(() => OpenApiDocumentBuilder.build({
-      defaultErrorResponsesPolicy: 'omit',
-      documentTransform: (document) => ({
-        ...document,
-        components: { schemas: { Legacy: { nullable: true, type: 'string' } } },
-      }) as unknown as typeof document,
-      title: 'Legacy Nullable API',
-      version: '1.0.0',
-    })).toThrowError(/legacy nullable/i);
+    expect(() =>
+      OpenApiDocumentBuilder.build({
+        defaultErrorResponsesPolicy: 'omit',
+        documentTransform: (document) =>
+          ({
+            ...document,
+            components: { schemas: { Legacy: { nullable: true, type: 'string' } } },
+          }) as unknown as typeof document,
+        title: 'Legacy Nullable API',
+        version: '1.0.0',
+      }),
+    ).toThrowError(/legacy nullable/i);
   });
 });

@@ -28,13 +28,15 @@ function resolveLocalJsonPointerTarget(value: unknown, pointer: string): unknown
     return undefined;
   }
 
-  return decodeURIComponent(pointer.slice(2)).split('/').reduce<unknown>((current, token) => {
-    if (typeof current !== 'object' || current === null) {
-      return undefined;
-    }
+  return decodeURIComponent(pointer.slice(2))
+    .split('/')
+    .reduce<unknown>((current, token) => {
+      if (typeof current !== 'object' || current === null) {
+        return undefined;
+      }
 
-    return Reflect.get(current, token.replaceAll('~1', '/').replaceAll('~0', '~'));
-  }, value);
+      return Reflect.get(current, token.replaceAll('~1', '/').replaceAll('~0', '~'));
+    }, value);
 }
 
 function collectLocalJsonReferences(value: unknown): string[] {
@@ -54,7 +56,9 @@ describe('OpenAPI Path Item validation', () => {
     // Given
     @Controller('/fallback')
     class FallbackController {
-      @All('/') handle() { return undefined; }
+      @All('/') handle() {
+        return undefined;
+      }
     }
     const descriptors = createHandlerMapping([{ controllerToken: FallbackController }]).descriptors;
 
@@ -69,7 +73,9 @@ describe('OpenAPI Path Item validation', () => {
     // Given
     @Controller('/unsupported')
     class UnsupportedController {
-      @Route(method, '/') handle() { return undefined; }
+      @Route(method, '/') handle() {
+        return undefined;
+      }
     }
     const descriptors = createHandlerMapping([{ controllerToken: UnsupportedController }]).descriptors;
 
@@ -77,14 +83,18 @@ describe('OpenAPI Path Item validation', () => {
     const buildDocument = () => buildOpenApiDocument({ ...DOCUMENT_OPTIONS, descriptors });
 
     // Then
-    expect(buildDocument).toThrow(`OpenAPI cannot document unsupported HTTP method "${method}" for path "/unsupported".`);
+    expect(buildDocument).toThrow(
+      `OpenAPI cannot document unsupported HTTP method "${method}" for path "/unsupported".`,
+    );
   });
 
   it('emits TRACE descriptors as standard OpenAPI operations', () => {
     // Given
     @Controller('/trace')
     class TraceController {
-      @Route('TRACE', '/') trace() { return undefined; }
+      @Route('TRACE', '/') trace() {
+        return undefined;
+      }
     }
     const descriptors = createHandlerMapping([{ controllerToken: TraceController }]).descriptors;
 
@@ -92,22 +102,38 @@ describe('OpenAPI Path Item validation', () => {
     const document = buildOpenApiDocument({ ...DOCUMENT_OPTIONS, descriptors });
 
     // Then
-    expect(document.paths['/trace']?.trace).toEqual(expect.objectContaining({
-      operationId: 'TraceController_trace_trace_trace',
-    }));
+    expect(document.paths['/trace']?.trace).toEqual(
+      expect.objectContaining({
+        operationId: 'TraceController_trace_trace_trace',
+      }),
+    );
   });
 
   it('emits every operation supported by Fluo descriptors', () => {
     // Given
     @Controller('/methods')
     class MethodsController {
-      @Get('/') get() { return undefined; }
-      @Put('/') put() { return undefined; }
-      @Post('/') post() { return undefined; }
-      @Delete('/') delete() { return undefined; }
-      @Options('/') options() { return undefined; }
-      @Head('/') head() { return undefined; }
-      @Patch('/') patch() { return undefined; }
+      @Get('/') get() {
+        return undefined;
+      }
+      @Put('/') put() {
+        return undefined;
+      }
+      @Post('/') post() {
+        return undefined;
+      }
+      @Delete('/') delete() {
+        return undefined;
+      }
+      @Options('/') options() {
+        return undefined;
+      }
+      @Head('/') head() {
+        return undefined;
+      }
+      @Patch('/') patch() {
+        return undefined;
+      }
     }
     const descriptors = createHandlerMapping([{ controllerToken: MethodsController }]).descriptors;
 
@@ -116,7 +142,13 @@ describe('OpenAPI Path Item validation', () => {
 
     // Then
     expect(Object.keys(document.paths['/methods'] ?? {}).sort()).toEqual([
-      'delete', 'get', 'head', 'options', 'patch', 'post', 'put',
+      'delete',
+      'get',
+      'head',
+      'options',
+      'patch',
+      'post',
+      'put',
     ]);
     expect(document.openapi).toBe('3.1.0');
   });
@@ -125,23 +157,26 @@ describe('OpenAPI Path Item validation', () => {
     // Given
     @Controller('/health')
     class HealthController {
-      @Get('/') getHealth() { return undefined; }
+      @Get('/') getHealth() {
+        return undefined;
+      }
     }
     const descriptors = createHandlerMapping([{ controllerToken: HealthController }]).descriptors;
 
     // When
-    const buildDocument = () => buildOpenApiDocument({
-      ...DOCUMENT_OPTIONS,
-      descriptors,
-      documentTransform: (document) => {
-        const pathItem = document.paths['/health'];
-        if (pathItem === undefined) {
-          throw new TypeError('Expected the transformed document to contain the health path.');
-        }
-        Reflect.set(pathItem, key, pathItem.get);
-        return document;
-      },
-    });
+    const buildDocument = () =>
+      buildOpenApiDocument({
+        ...DOCUMENT_OPTIONS,
+        descriptors,
+        documentTransform: (document) => {
+          const pathItem = document.paths['/health'];
+          if (pathItem === undefined) {
+            throw new TypeError('Expected the transformed document to contain the health path.');
+          }
+          Reflect.set(pathItem, key, pathItem.get);
+          return document;
+        },
+      });
 
     // Then
     expect(buildDocument).toThrow(`OpenAPI Path Item for path "/health" contains unsupported key "${key}".`);
@@ -152,27 +187,31 @@ describe('OpenAPI Path Item validation', () => {
     const descriptors: readonly [] = [];
 
     // When
-    const buildDocument = () => buildOpenApiDocument({
-      ...DOCUMENT_OPTIONS,
-      descriptors,
-      documentTransform: (generatedDocument) => ({
-        ...generatedDocument,
-        paths: {
-          '/scores': {
-            parameters: [{
-              in: 'query',
-              name: 'minimum-score',
-              schema: {
-                exclusiveMinimum: true,
-                minimum: 0,
-                nullable: true,
-                type: 'number',
+    const buildDocument = () =>
+      buildOpenApiDocument({
+        ...DOCUMENT_OPTIONS,
+        descriptors,
+        documentTransform: (generatedDocument) =>
+          ({
+            ...generatedDocument,
+            paths: {
+              '/scores': {
+                parameters: [
+                  {
+                    in: 'query',
+                    name: 'minimum-score',
+                    schema: {
+                      exclusiveMinimum: true,
+                      minimum: 0,
+                      nullable: true,
+                      type: 'number',
+                    },
+                  },
+                ],
               },
-            }],
-          },
-        },
-      }) as unknown as typeof generatedDocument,
-    });
+            },
+          }) as unknown as typeof generatedDocument,
+      });
 
     // Then
     expect(buildDocument).toThrowError(/legacy nullable/i);
@@ -182,7 +221,9 @@ describe('OpenAPI Path Item validation', () => {
     // Given
     @Controller('/health')
     class HealthController {
-      @Get('/') getHealth() { return undefined; }
+      @Get('/') getHealth() {
+        return undefined;
+      }
     }
     const descriptors = createHandlerMapping([{ controllerToken: HealthController }]).descriptors;
 
@@ -243,8 +284,9 @@ describe('OpenAPI Path Item validation', () => {
     });
     const localReferences = collectLocalJsonReferences(serializedDocument);
     expect(localReferences).toEqual(['#/paths/~1health']);
-    expect(localReferences.filter((reference) => resolveLocalJsonPointerTarget(serializedDocument, reference) === undefined))
-      .toEqual([]);
+    expect(
+      localReferences.filter((reference) => resolveLocalJsonPointerTarget(serializedDocument, reference) === undefined),
+    ).toEqual([]);
     expect(resolveLocalJsonPointerTarget(serializedDocument, '#/paths/~1health')).toMatchObject({
       get: { responses: { 200: { description: 'OK' } } },
       trace: { responses: { 200: { description: 'OK' } } },

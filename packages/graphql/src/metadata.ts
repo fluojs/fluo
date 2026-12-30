@@ -1,5 +1,9 @@
 import type { MetadataPropertyKey } from '@fluojs/core';
-import { ensureSymbolMetadataPolyfill, getStandardConstructorMetadataBag, getStandardMetadataBag } from '@fluojs/core/internal';
+import {
+  ensureSymbolMetadataPolyfill,
+  getStandardConstructorMetadataBag,
+  getStandardMetadataBag,
+} from '@fluojs/core/internal';
 
 import type {
   ArgFieldMetadata,
@@ -136,10 +140,7 @@ function getMergedMetadataEntries<T>(
       metadata: resolve(target, propertyKey),
       propertyKey,
     }))
-    .filter(
-      (entry): entry is { metadata: T; propertyKey: MetadataPropertyKey } =>
-        entry.metadata !== undefined,
-    );
+    .filter((entry): entry is { metadata: T; propertyKey: MetadataPropertyKey } => entry.metadata !== undefined);
 }
 
 /**
@@ -231,7 +232,11 @@ export function getResolverHandlerMetadataEntries(
  * @param propertyKey The property key.
  * @param metadata The metadata.
  */
-export function defineArgFieldMetadata(target: object, propertyKey: MetadataPropertyKey, metadata: ArgFieldMetadata): void {
+export function defineArgFieldMetadata(
+  target: object,
+  propertyKey: MetadataPropertyKey,
+  metadata: ArgFieldMetadata,
+): void {
   getOrCreateArgFieldMetadataMap(target).set(propertyKey, cloneArgFieldMetadata(metadata));
 }
 
@@ -263,7 +268,12 @@ export function getArgFieldMetadata(target: object, propertyKey: MetadataPropert
 export function getArgFieldMetadataEntries(
   target: object,
 ): Array<{ metadata: ArgFieldMetadata; propertyKey: MetadataPropertyKey }> {
-  return getMergedMetadataEntries(target, argFieldMetadataStore.get(target), getStandardArgFieldMap(target), getArgFieldMetadata);
+  return getMergedMetadataEntries(
+    target,
+    argFieldMetadataStore.get(target),
+    getStandardArgFieldMap(target),
+    getArgFieldMetadata,
+  );
 }
 
 /**

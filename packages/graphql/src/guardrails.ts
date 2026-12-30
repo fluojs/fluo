@@ -119,7 +119,9 @@ function createDisableIntrospectionRule(): ValidationRule {
       const fieldName = node.name.value;
 
       if (fieldName === '__schema' || fieldName === '__type') {
-        context.reportError(new GraphQLError(`GraphQL introspection is disabled, but the query requested "${fieldName}".`));
+        context.reportError(
+          new GraphQLError(`GraphQL introspection is disabled, but the query requested "${fieldName}".`),
+        );
       }
     },
   });
@@ -229,7 +231,11 @@ function analyzeGraphqlOperation(
     walkSelectionSet(fragment.selectionSet, depth, activeFragments);
   };
 
-  const walkFragmentSpread = (fragmentSpread: FragmentSpreadNode, depth: number, activeFragments: Set<string>): void => {
+  const walkFragmentSpread = (
+    fragmentSpread: FragmentSpreadNode,
+    depth: number,
+    activeFragments: Set<string>,
+  ): void => {
     const fragmentName = fragmentSpread.name.value;
 
     if (activeFragments.has(fragmentName)) {

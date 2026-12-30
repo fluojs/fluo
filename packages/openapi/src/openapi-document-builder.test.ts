@@ -46,11 +46,13 @@ describe('OpenApiDocumentBuilder', () => {
   });
 
   it('accepts no descriptors or sources without emitting empty paths', () => {
-    expect(OpenApiDocumentBuilder.build({
-      defaultErrorResponsesPolicy: 'omit',
-      title: 'Empty Builder API',
-      version: '1.0.0',
-    }).paths).toEqual({});
+    expect(
+      OpenApiDocumentBuilder.build({
+        defaultErrorResponsesPolicy: 'omit',
+        title: 'Empty Builder API',
+        version: '1.0.0',
+      }).paths,
+    ).toEqual({});
   });
 
   it('does not mutate explicit descriptor snapshots while prefixing operations', () => {
@@ -78,39 +80,45 @@ describe('OpenApiDocumentBuilder', () => {
   });
 
   it('rejects legacy schema fields injected by an untyped document transform', () => {
-    expect(() => OpenApiDocumentBuilder.build({
-      defaultErrorResponsesPolicy: 'omit',
-      documentTransform: (document) => ({
-        ...document,
-        components: {
-          schemas: {
-            Legacy: {
-              nullable: true,
-              type: 'string',
+    expect(() =>
+      OpenApiDocumentBuilder.build({
+        defaultErrorResponsesPolicy: 'omit',
+        documentTransform: (document) =>
+          ({
+            ...document,
+            components: {
+              schemas: {
+                Legacy: {
+                  nullable: true,
+                  type: 'string',
+                },
+              },
             },
-          },
-        },
-      }) as unknown as typeof document,
-      title: 'Legacy Schema API',
-      version: '1.0.0',
-    })).toThrowError(/legacy nullable/i);
+          }) as unknown as typeof document,
+        title: 'Legacy Schema API',
+        version: '1.0.0',
+      }),
+    ).toThrowError(/legacy nullable/i);
 
-    expect(() => OpenApiDocumentBuilder.build({
-      defaultErrorResponsesPolicy: 'omit',
-      documentTransform: (document) => ({
-        ...document,
-        components: {
-          schemas: {
-            Legacy: {
-              exclusiveMinimum: true,
-              minimum: 0,
-              type: 'number',
+    expect(() =>
+      OpenApiDocumentBuilder.build({
+        defaultErrorResponsesPolicy: 'omit',
+        documentTransform: (document) =>
+          ({
+            ...document,
+            components: {
+              schemas: {
+                Legacy: {
+                  exclusiveMinimum: true,
+                  minimum: 0,
+                  type: 'number',
+                },
+              },
             },
-          },
-        },
-      }) as unknown as typeof document,
-      title: 'Legacy Bound API',
-      version: '1.0.0',
-    })).toThrowError(/boolean exclusiveMinimum/i);
+          }) as unknown as typeof document,
+        title: 'Legacy Bound API',
+        version: '1.0.0',
+      }),
+    ).toThrowError(/boolean exclusiveMinimum/i);
   });
 });

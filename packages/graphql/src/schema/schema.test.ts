@@ -32,7 +32,8 @@ const deps = {
   GraphQLString,
   GraphQLUnionType,
   buildSchema,
-  createGraphQLError: (message: string, options: { extensions?: Record<string, unknown> }) => new GraphQLError(message, options),
+  createGraphQLError: (message: string, options: { extensions?: Record<string, unknown> }) =>
+    new GraphQLError(message, options),
 };
 
 const fakeContainer = {} as unknown as Container;
@@ -72,10 +73,7 @@ function makeDescriptor(
 
 describe('createCodeFirstSchema – duplicate fieldName detection', () => {
   it('throws when two resolvers register the same query fieldName', () => {
-    const descriptors: ResolverDescriptor[] = [
-      makeDescriptor('QueryA', 'user'),
-      makeDescriptor('QueryB', 'user'),
-    ];
+    const descriptors: ResolverDescriptor[] = [makeDescriptor('QueryA', 'user'), makeDescriptor('QueryB', 'user')];
 
     expect(() => createCodeFirstSchema(deps, fakeContainer, descriptors)).toThrow(
       /field "user" on query type is registered more than once/,
@@ -87,13 +85,27 @@ describe('createCodeFirstSchema – duplicate fieldName detection', () => {
       {
         ...makeDescriptor('MutationA', 'createUser'),
         handlers: [
-          { argFields: [], fieldName: 'createUser', methodKey: 'exec', methodName: 'exec', parameterBindings: [], type: 'mutation' },
+          {
+            argFields: [],
+            fieldName: 'createUser',
+            methodKey: 'exec',
+            methodName: 'exec',
+            parameterBindings: [],
+            type: 'mutation',
+          },
         ],
       },
       {
         ...makeDescriptor('MutationB', 'createUser'),
         handlers: [
-          { argFields: [], fieldName: 'createUser', methodKey: 'exec', methodName: 'exec', parameterBindings: [], type: 'mutation' },
+          {
+            argFields: [],
+            fieldName: 'createUser',
+            methodKey: 'exec',
+            methodName: 'exec',
+            parameterBindings: [],
+            type: 'mutation',
+          },
         ],
       },
     ];
@@ -104,10 +116,7 @@ describe('createCodeFirstSchema – duplicate fieldName detection', () => {
   });
 
   it('allows distinct fieldNames across multiple resolvers', () => {
-    const descriptors: ResolverDescriptor[] = [
-      makeDescriptor('QueryA', 'user'),
-      makeDescriptor('QueryB', 'post'),
-    ];
+    const descriptors: ResolverDescriptor[] = [makeDescriptor('QueryA', 'user'), makeDescriptor('QueryB', 'post')];
 
     expect(() => createCodeFirstSchema(deps, fakeContainer, descriptors)).not.toThrow();
   });
@@ -133,8 +142,12 @@ describe('createCodeFirstSchema – root object output foundation', () => {
     const mutationOutput = schema.getMutationType()?.getFields().updateSummary?.type;
     const subscriptionOutput = schema.getSubscriptionType()?.getFields().summaryStream?.type;
 
-    expect('name' in (queryOutput ?? {}) ? (queryOutput as { name: string }).name : undefined).toBe('RootOperationPayload');
-    expect('name' in (mutationOutput ?? {}) ? (mutationOutput as { name: string }).name : undefined).toBe('RootOperationPayload');
+    expect('name' in (queryOutput ?? {}) ? (queryOutput as { name: string }).name : undefined).toBe(
+      'RootOperationPayload',
+    );
+    expect('name' in (mutationOutput ?? {}) ? (mutationOutput as { name: string }).name : undefined).toBe(
+      'RootOperationPayload',
+    );
     expect('name' in (subscriptionOutput ?? {}) ? (subscriptionOutput as { name: string }).name : undefined).toBe(
       'RootOperationPayload',
     );
@@ -212,7 +225,10 @@ describe('createCodeFirstSchema – root object output foundation', () => {
     const schema = createCodeFirstSchema(deps, fakeContainer, [
       makeDescriptor('QueryResolver', 'result', { outputType: unionPayloadType, type: 'query' }),
       makeDescriptor('MutationResolver', 'updateResult', { outputType: unionPayloadType, type: 'mutation' }),
-      makeDescriptor('SubscriptionResolver', 'resultStream', { outputType: listOf(unionPayloadType), type: 'subscription' }),
+      makeDescriptor('SubscriptionResolver', 'resultStream', {
+        outputType: listOf(unionPayloadType),
+        type: 'subscription',
+      }),
     ]);
 
     const queryOutput = schema.getQueryType()?.getFields().result?.type;
@@ -261,7 +277,11 @@ describe('createCodeFirstSchema – union type resolution', () => {
   }
 
   it.each([
-    ['__typename', { __typename: 'NamedUnionMember', label: 'named' }, { __typename: 'NamedUnionMember', label: 'named' }],
+    [
+      '__typename',
+      { __typename: 'NamedUnionMember', label: 'named' },
+      { __typename: 'NamedUnionMember', label: 'named' },
+    ],
     ['isTypeOf', { kind: 'typed', code: 'typed' }, { __typename: 'TypedUnionMember', code: 'typed' }],
   ])('uses the default union resolver with %s', async (_hint, value, result) => {
     await expect(executeResult(value)).resolves.toEqual({ data: { result } });
@@ -302,34 +322,52 @@ describe('createCodeFirstSchema – root return nullability', () => {
   });
   const unionType = new GraphQLUnionType({
     name: 'RequiredRootUnion',
-    types: [objectType, new GraphQLObjectType({
-      fields: { value: { type: GraphQLString } },
-      name: 'OtherRootObject',
-    })],
+    types: [
+      objectType,
+      new GraphQLObjectType({
+        fields: { value: { type: GraphQLString } },
+        name: 'OtherRootObject',
+      }),
+    ],
   });
 
   it.each([
     ['query', 'getQueryType'],
     ['mutation', 'getMutationType'],
     ['subscription', 'getSubscriptionType'],
-  ] as const)('preserves nullable defaults and wraps required %s roots without changing list items', (operation, getRoot) => {
-    const schema = createCodeFirstSchema(deps, fakeContainer, [
-      makeDescriptor('DefaultResolver', 'defaultString', { type: operation }),
-      makeDescriptor('NullableResolver', 'nullableString', { nullable: true, type: operation }),
-      makeDescriptor('RequiredResolver', 'requiredString', { nullable: false, type: operation }),
-      makeDescriptor('ObjectResolver', 'requiredObject', { nullable: false, outputType: objectType, type: operation }),
-      makeDescriptor('UnionResolver', 'requiredUnion', { nullable: false, outputType: unionType, type: operation }),
-      makeDescriptor('ListResolver', 'requiredList', { nullable: false, outputType: listOf(objectType), type: operation }),
-      makeDescriptor('NullableListResolver', 'nullableList', { nullable: true, outputType: listOf('string'), type: operation }),
-    ]);
-    const fields = schema[getRoot]()?.getFields();
+  ] as const)(
+    'preserves nullable defaults and wraps required %s roots without changing list items',
+    (operation, getRoot) => {
+      const schema = createCodeFirstSchema(deps, fakeContainer, [
+        makeDescriptor('DefaultResolver', 'defaultString', { type: operation }),
+        makeDescriptor('NullableResolver', 'nullableString', { nullable: true, type: operation }),
+        makeDescriptor('RequiredResolver', 'requiredString', { nullable: false, type: operation }),
+        makeDescriptor('ObjectResolver', 'requiredObject', {
+          nullable: false,
+          outputType: objectType,
+          type: operation,
+        }),
+        makeDescriptor('UnionResolver', 'requiredUnion', { nullable: false, outputType: unionType, type: operation }),
+        makeDescriptor('ListResolver', 'requiredList', {
+          nullable: false,
+          outputType: listOf(objectType),
+          type: operation,
+        }),
+        makeDescriptor('NullableListResolver', 'nullableList', {
+          nullable: true,
+          outputType: listOf('string'),
+          type: operation,
+        }),
+      ]);
+      const fields = schema[getRoot]()?.getFields();
 
-    expect(fields?.defaultString?.type.toString()).toBe('String');
-    expect(fields?.nullableString?.type.toString()).toBe('String');
-    expect(fields?.requiredString?.type.toString()).toBe('String!');
-    expect(fields?.requiredObject?.type.toString()).toBe('RequiredRootObject!');
-    expect(fields?.requiredUnion?.type.toString()).toBe('RequiredRootUnion!');
-    expect(fields?.requiredList?.type.toString()).toBe('[RequiredRootObject]!');
-    expect(fields?.nullableList?.type.toString()).toBe('[String]');
-  });
+      expect(fields?.defaultString?.type.toString()).toBe('String');
+      expect(fields?.nullableString?.type.toString()).toBe('String');
+      expect(fields?.requiredString?.type.toString()).toBe('String!');
+      expect(fields?.requiredObject?.type.toString()).toBe('RequiredRootObject!');
+      expect(fields?.requiredUnion?.type.toString()).toBe('RequiredRootUnion!');
+      expect(fields?.requiredList?.type.toString()).toBe('[RequiredRootObject]!');
+      expect(fields?.nullableList?.type.toString()).toBe('[String]');
+    },
+  );
 });

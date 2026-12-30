@@ -22,7 +22,4 @@ export type {
   ResolverHandlerType,
   ResolverMetadata,
 } from './types.js';
-export {
-  isGraphqlListTypeRef,
-  listOf,
-} from './types.js';
+export { isGraphqlListTypeRef, listOf } from './types.js';

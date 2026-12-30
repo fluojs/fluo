@@ -24,13 +24,9 @@ interface GraphqlInstanceOfPatchStateRegistry {
   readonly states: WeakMap<GraphqlInstanceOfModule, GraphqlInstanceOfPatchState>;
 }
 
-const graphqlInstanceOfPatchStateRegistryKey = Symbol.for(
-  '@fluojs/graphql.instance-of-patch-state-registry/v1',
-);
+const graphqlInstanceOfPatchStateRegistryKey = Symbol.for('@fluojs/graphql.instance-of-patch-state-registry/v1');
 
-function isGraphqlInstanceOfPatchStateRegistry(
-  value: unknown,
-): value is GraphqlInstanceOfPatchStateRegistry {
+function isGraphqlInstanceOfPatchStateRegistry(value: unknown): value is GraphqlInstanceOfPatchStateRegistry {
   if (typeof value !== 'object' || value === null) {
     return false;
   }
@@ -38,10 +34,7 @@ function isGraphqlInstanceOfPatchStateRegistry(
   return Reflect.get(value, 'states') instanceof WeakMap;
 }
 
-function getGraphqlInstanceOfPatchStates(): WeakMap<
-  GraphqlInstanceOfModule,
-  GraphqlInstanceOfPatchState
-> {
+function getGraphqlInstanceOfPatchStates(): WeakMap<GraphqlInstanceOfModule, GraphqlInstanceOfPatchState> {
   const registeredValue: unknown = Reflect.get(globalThis, graphqlInstanceOfPatchStateRegistryKey);
 
   if (isGraphqlInstanceOfPatchStateRegistry(registeredValue)) {
@@ -62,9 +55,7 @@ function getGraphqlInstanceOfPatchStates(): WeakMap<
   return registry.states;
 }
 
-function createGraphqlInstanceOfPatchState(
-  originalInstanceOf: GraphqlInstanceOf,
-): GraphqlInstanceOfPatchState {
+function createGraphqlInstanceOfPatchState(originalInstanceOf: GraphqlInstanceOf): GraphqlInstanceOfPatchState {
   let patchState: GraphqlInstanceOfPatchState;
   const allowedObjectSets = new Set<WeakSet<object>>();
   const patchedInstanceOf: GraphqlInstanceOf = (value, constructor) => {
@@ -122,11 +113,10 @@ function getCrossRealmGraphqlTag(value: unknown, constructor: GraphqlConstructor
   }
 
   const valueConstructor = Reflect.get(value, 'constructor');
-  const valueClassName = (
-    typeof valueConstructor === 'object' && valueConstructor !== null
-  ) || typeof valueConstructor === 'function'
-    ? Reflect.get(valueConstructor, 'name')
-    : undefined;
+  const valueClassName =
+    (typeof valueConstructor === 'object' && valueConstructor !== null) || typeof valueConstructor === 'function'
+      ? Reflect.get(valueConstructor, 'name')
+      : undefined;
 
   return typeof valueClassName === 'string' && valueClassName === className ? className : undefined;
 }

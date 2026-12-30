@@ -12,7 +12,10 @@ describe('OpenAPI Path Item exclusion', () => {
     @Controller('/fallback')
     class FallbackController {
       @ApiExcludeEndpoint()
-      @All('/') handle() { return undefined; }
+      @All('/')
+      handle() {
+        return undefined;
+      }
     }
     const descriptors = createHandlerMapping([{ controllerToken: FallbackController }]).descriptors;
 

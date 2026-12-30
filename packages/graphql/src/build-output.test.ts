@@ -33,10 +33,14 @@ async function runNodeProcess(
   child.stdout.on('data', onStdout);
   child.stderr.on('data', onStderr);
   let spawnError: Error | undefined;
-  const onError = (error: Error) => { spawnError ??= error; };
+  const onError = (error: Error) => {
+    spawnError ??= error;
+  };
   child.on('error', onError);
   let exited = false;
-  const onExit = () => { exited = true; };
+  const onExit = () => {
+    exited = true;
+  };
   child.once('exit', onExit);
   const terminate = (signal: NodeJS.Signals) => {
     try {
@@ -61,7 +65,16 @@ async function runNodeProcess(
     const result = await Promise.race([
       Promise.all([completion, exercise?.(child)]).then(([result]) => result),
       new Promise<never>((_, reject) => {
-        timer = setTimeout(() => reject(spawnError ?? new Error(`Node process timed out after ${timeoutMs}ms\n${Buffer.concat(stdout)}\n${Buffer.concat(stderr)}`)), timeoutMs);
+        timer = setTimeout(
+          () =>
+            reject(
+              spawnError ??
+                new Error(
+                  `Node process timed out after ${timeoutMs}ms\n${Buffer.concat(stdout)}\n${Buffer.concat(stderr)}`,
+                ),
+            ),
+          timeoutMs,
+        );
       }),
     ]);
     if (spawnError) throw spawnError;
@@ -76,7 +89,10 @@ async function runNodeProcess(
         await Promise.race([
           completion,
           new Promise<never>((_, reject) => {
-            settlementTimer = setTimeout(() => reject(new Error('Owned build child did not close after termination')), 5_000);
+            settlementTimer = setTimeout(
+              () => reject(new Error('Owned build child did not close after termination')),
+              5_000,
+            );
           }),
         ]);
       } catch (error) {
@@ -96,14 +112,27 @@ async function runNodeProcess(
 
 it('settles real Node process diagnostics, nonzero exit, signal and spawn error', async () => {
   let closed = false;
-  const result = await runNodeProcess(['-e', 'process.stdout.write("out"); process.stderr.write("err"); process.exitCode = 7'], packagePath, 15_000, async (child) => {
-    child.once('close', () => { closed = true; });
-  });
+  const result = await runNodeProcess(
+    ['-e', 'process.stdout.write("out"); process.stderr.write("err"); process.exitCode = 7'],
+    packagePath,
+    15_000,
+    async (child) => {
+      child.once('close', () => {
+        closed = true;
+      });
+    },
+  );
   expect(closed).toBe(true);
   expect(result).toEqual({ exitCode: 7, signal: null, stdout: 'out', stderr: 'err' });
-  expect(await runNodeProcess(['-e', 'process.kill(process.pid, "SIGTERM")'], packagePath, 15_000))
-    .toEqual({ exitCode: null, signal: 'SIGTERM', stdout: '', stderr: '' });
-  await expect(runNodeProcess([], `${packagePath}/nonexistent-build-directory`, 15_000)).rejects.toMatchObject({ code: 'ENOENT' });
+  expect(await runNodeProcess(['-e', 'process.kill(process.pid, "SIGTERM")'], packagePath, 15_000)).toEqual({
+    exitCode: null,
+    signal: 'SIGTERM',
+    stdout: '',
+    stderr: '',
+  });
+  await expect(runNodeProcess([], `${packagePath}/nonexistent-build-directory`, 15_000)).rejects.toMatchObject({
+    code: 'ENOENT',
+  });
 }, 65_000);
 
 it('settles a completed Node child only after inherited stdout and stderr have drained', async () => {
@@ -113,20 +142,32 @@ it('settles a completed Node child only after inherited stdout and stderr have d
     process.stdin.pause();
   });`;
   let child!: ChildProcessWithoutNullStreams;
-  const result = runNodeProcess(['-e', `
+  const result = runNodeProcess(
+    [
+      '-e',
+      `
     const { spawn } = require('node:child_process');
     spawn(process.execPath, ['-e', ${JSON.stringify(descendantSource)}], { stdio: [3, 1, 2] }).unref();
-  `], packagePath, 15_000, async (owned) => { child = owned; });
+  `,
+    ],
+    packagePath,
+    15_000,
+    async (owned) => {
+      child = owned;
+    },
+  );
   const exited = once(child, 'exit', { signal: AbortSignal.timeout(10_000) });
   const closed = once(child, 'close', { signal: AbortSignal.timeout(15_000) });
   const release = child.stdio[3];
   if (!release || !('end' in release)) throw new Error('Expected the owned release pipe');
   try {
     expect(await exited).toEqual([0, null]);
-    expect(await Promise.race([
-      result.then(() => 'returned'),
-      new Promise((resolve) => setImmediate(() => resolve('pending'))),
-    ])).toBe('pending');
+    expect(
+      await Promise.race([
+        result.then(() => 'returned'),
+        new Promise((resolve) => setImmediate(() => resolve('pending'))),
+      ]),
+    ).toBe('pending');
     release.end('release');
     expect(await result).toEqual({ exitCode: 0, signal: null, stdout: 'late stdout', stderr: 'late stderr' });
   } finally {
@@ -142,19 +183,29 @@ it('settles a real pending Node process before returning its timeout or assertio
     let child!: ChildProcessWithoutNullStreams;
     let closed = false;
     try {
-      const result = runNodeProcess(['-e', `
+      const result = runNodeProcess(
+        [
+          '-e',
+          `
       process.on('SIGTERM', () => {});
       process.stdout.write('ready');
       process.stderr.write('diagnostic');
       setInterval(() => {}, 1000);
-      `], directory, 2_000, async (owned) => {
-        child = owned;
-        child.once('close', () => { closed = true; });
-        if (assertionFailure) {
-          await new Promise<void>((resolve) => child.stdout.once('data', () => resolve()));
-          throw primary;
-        }
-      });
+      `,
+        ],
+        directory,
+        2_000,
+        async (owned) => {
+          child = owned;
+          child.once('close', () => {
+            closed = true;
+          });
+          if (assertionFailure) {
+            await new Promise<void>((resolve) => child.stdout.once('data', () => resolve()));
+            throw primary;
+          }
+        },
+      );
       if (assertionFailure) await expect(result).rejects.toBe(primary);
       else await expect(result).rejects.toThrow('Node process timed out after 2000ms\nready\ndiagnostic');
       expect(closed).toBe(true);
@@ -294,10 +345,7 @@ it('boots the built ESM runtime while patching the mutable GraphQL helper owner'
   `;
 
   // When
-  const driverResult = await runNodeProcess(
-    ['--input-type=module', '--eval', driver],
-    packagePath,
-  );
+  const driverResult = await runNodeProcess(['--input-type=module', '--eval', driver], packagePath);
 
   // Then
   expect(driverResult.exitCode, [driverResult.stdout, driverResult.stderr].filter(Boolean).join('\n')).toBe(0);

@@ -1,5 +1,9 @@
 import type { Constructor, MetadataPropertyKey } from '@fluojs/core';
-import { type DtoFieldValidationRule, getDtoBindingSchema, getDtoValidationSchema } from '@fluojs/core/request-pipeline';
+import {
+  type DtoFieldValidationRule,
+  getDtoBindingSchema,
+  getDtoValidationSchema,
+} from '@fluojs/core/request-pipeline';
 import { createHandlerMapping, type HandlerDescriptor, type HandlerSource, type HttpMethod } from '@fluojs/http';
 import {
   type ApiParameterMetadata,
@@ -272,13 +276,15 @@ function normalizeOperationPathPrefix(prefix: string | undefined): string {
 }
 
 function prependOperationPath(path: string, prefix: string): string {
-  return `/${[prefix, path].flatMap((part) => part.split('/')).filter(Boolean).join('/')}`;
+  return `/${[prefix, path]
+    .flatMap((part) => part.split('/'))
+    .filter(Boolean)
+    .join('/')}`;
 }
 
 function resolveBuilderDescriptors(options: OpenApiDocumentBuilderOptions): HandlerDescriptor[] {
-  const sourceDescriptors = options.sources && options.sources.length > 0
-    ? createHandlerMapping([...options.sources]).descriptors
-    : [];
+  const sourceDescriptors =
+    options.sources && options.sources.length > 0 ? createHandlerMapping([...options.sources]).descriptors : [];
   const prefix = normalizeOperationPathPrefix(options.operationPathPrefix);
 
   return [...sourceDescriptors, ...(options.descriptors ?? [])].map((descriptor) => ({
@@ -424,7 +430,14 @@ function composeNestedTargetsSchema(
     const resolvedDto = resolveNestedDto(rule.dto);
     if (!seen.has(resolvedDto)) {
       seen.add(resolvedDto);
-      targets.push({ dto: resolvedDto, name: getDtoSchemaName(resolvedDto, context, request && hasRequestAliases(resolvedDto, context) ? 'Request' : '') });
+      targets.push({
+        dto: resolvedDto,
+        name: getDtoSchemaName(
+          resolvedDto,
+          context,
+          request && hasRequestAliases(resolvedDto, context) ? 'Request' : '',
+        ),
+      });
     }
   }
 
@@ -443,7 +456,7 @@ function composeNestedTargetsSchema(
     const entries = collectDtoEntries(target.dto, context);
     const requestAliases = request && hasRequestAliases(target.dto, context);
     for (const entry of entries) {
-      properties[requestAliases ? entry.binding?.metadata.key ?? entry.name : entry.name] = {};
+      properties[requestAliases ? (entry.binding?.metadata.key ?? entry.name) : entry.name] = {};
     }
 
     // Only the composition owns the closure over the union of declared fields.
@@ -602,11 +615,20 @@ function applyRuleToProfile(profile: RuleProfile, rule: DtoFieldValidationRule):
     return;
   }
 
-  if (rule.each && (
-    rule.kind === 'string' || rule.kind === 'int' || rule.kind === 'number' || rule.kind === 'boolean'
-    || rule.kind === 'min' || rule.kind === 'max' || rule.kind === 'length'
-    || rule.kind === 'minLength' || rule.kind === 'maxLength' || rule.kind === 'enum' || rule.kind === 'in'
-  )) {
+  if (
+    rule.each &&
+    (rule.kind === 'string' ||
+      rule.kind === 'int' ||
+      rule.kind === 'number' ||
+      rule.kind === 'boolean' ||
+      rule.kind === 'min' ||
+      rule.kind === 'max' ||
+      rule.kind === 'length' ||
+      rule.kind === 'minLength' ||
+      rule.kind === 'maxLength' ||
+      rule.kind === 'enum' ||
+      rule.kind === 'in')
+  ) {
     profile.eachProfile ??= createRuleProfile();
     applyRuleToProfile(profile.eachProfile, { ...rule, each: false });
   }
@@ -773,9 +795,8 @@ function inferScalarSchema(profile: RuleProfile, target: 'field' | 'item' = 'fie
 
   // Only the field itself skips validation for null. An array element must
   // satisfy every applicable each rule, even when its enum contains null.
-  const values = target === 'item' && schema
-    ? profile.enumValues?.filter((value) => value !== null)
-    : profile.enumValues;
+  const values =
+    target === 'item' && schema ? profile.enumValues?.filter((value) => value !== null) : profile.enumValues;
   const enumSchema = values ? createEnumSchema(values) : undefined;
   if (!schema || enumSchema?.not || enumSchema?.type === 'null') {
     return enumSchema;
@@ -814,7 +835,10 @@ function inferEachItemSchema(
   return undefined;
 }
 
-function applyValidationConstraints(schema: OpenApiSchemaObject, rules: readonly DtoFieldValidationRule[]): OpenApiSchemaObject {
+function applyValidationConstraints(
+  schema: OpenApiSchemaObject,
+  rules: readonly DtoFieldValidationRule[],
+): OpenApiSchemaObject {
   return applyProfileConstraints(schema, getRuleProfile(rules));
 }
 
@@ -950,10 +974,14 @@ function buildComponentSchemaShape(
     ensureNestedSchemasFromRules(rules, componentSchemas, context, projection !== 'model');
 
     const inferred = inferPrimitiveTypeFromRules(rules, context, projection !== 'model') ?? {};
-    const name = projection !== 'model' ? entry.binding?.metadata.key ?? entry.name : entry.name;
+    const name = projection !== 'model' ? (entry.binding?.metadata.key ?? entry.name) : entry.name;
     properties[name] = applyValidationConstraints(inferred, rules);
 
-    if (projection === 'request-body' ? entry.binding?.metadata.optional !== true : isPropertyRequired(entry.binding, entry.validation)) {
+    if (
+      projection === 'request-body'
+        ? entry.binding?.metadata.optional !== true
+        : isPropertyRequired(entry.binding, entry.validation)
+    ) {
       required.push(name);
     }
   }
@@ -969,7 +997,13 @@ function ensureComponentSchema(
 ): OpenApiSchemaObject {
   const requestAliases = request && hasRequestAliases(dto, context);
   const schemaName = getDtoSchemaName(dto, context, requestAliases ? 'Request' : '');
-  return ensureComponentSchemaFromEntries(schemaName, collectDtoEntries(dto, context), componentSchemas, context, requestAliases ? 'request-nested' : 'model');
+  return ensureComponentSchemaFromEntries(
+    schemaName,
+    collectDtoEntries(dto, context),
+    componentSchemas,
+    context,
+    requestAliases ? 'request-nested' : 'model',
+  );
 }
 
 function createParameters(
@@ -978,13 +1012,12 @@ function createParameters(
   context: BuildSchemaContext,
 ): OpenApiParameterObject[] {
   const entries = dto
-    ? collectDtoEntries(dto, context)
-      .filter(
+    ? collectDtoEntries(dto, context).filter(
         (entry): entry is typeof entry & { binding: DtoBindingEntry } =>
-          entry.binding?.metadata.source === 'path'
-          || entry.binding?.metadata.source === 'query'
-          || entry.binding?.metadata.source === 'header'
-          || entry.binding?.metadata.source === 'cookie',
+          entry.binding?.metadata.source === 'path' ||
+          entry.binding?.metadata.source === 'query' ||
+          entry.binding?.metadata.source === 'header' ||
+          entry.binding?.metadata.source === 'cookie',
       )
     : [];
   const parameters = entries.map((entry) => {
@@ -992,11 +1025,12 @@ function createParameters(
     const rules = entry.validation?.rules ?? [];
     const profile = getRuleProfile(rules);
     // Project nested metadata before model inference can register composition components.
-    const inferred: OpenApiSchemaObject = profile.nestedEachRules.length > 0
-      ? { items: { type: 'string' }, type: 'array' }
-      : profile.nestedRules.length > 0
-        ? { type: 'string' }
-        : inferPrimitiveTypeFromRules(rules, context) ?? {};
+    const inferred: OpenApiSchemaObject =
+      profile.nestedEachRules.length > 0
+        ? { items: { type: 'string' }, type: 'array' }
+        : profile.nestedRules.length > 0
+          ? { type: 'string' }
+          : (inferPrimitiveTypeFromRules(rules, context) ?? {});
     const schema = alignParameterSchemaWithRuntimeBindingContract(applyValidationConstraints(inferred, rules), source);
     const isRequired = source === 'path' ? true : entry.binding.metadata.optional !== true;
 
@@ -1121,12 +1155,15 @@ function createRequestBody(
     return undefined;
   }
 
-  const schemaName = entries.length === dtoEntries.length
-    && entries.every((entry) => entry.binding?.metadata.key === undefined || entry.binding.metadata.key === entry.name)
-    && entries.every((entry) => (entry.binding?.metadata.optional !== true) === isPropertyRequired(entry.binding, entry.validation))
-    && !hasRequestAliases(dto, context)
-    ? getDtoSchemaName(dto, context)
-    : getDtoSchemaName(dto, context, 'RequestBody');
+  const schemaName =
+    entries.length === dtoEntries.length &&
+    entries.every((entry) => entry.binding?.metadata.key === undefined || entry.binding.metadata.key === entry.name) &&
+    entries.every(
+      (entry) => (entry.binding?.metadata.optional !== true) === isPropertyRequired(entry.binding, entry.validation),
+    ) &&
+    !hasRequestAliases(dto, context)
+      ? getDtoSchemaName(dto, context)
+      : getDtoSchemaName(dto, context, 'RequestBody');
   ensureComponentSchemaFromEntries(schemaName, entries, componentSchemas, context, 'request-body');
 
   return {
@@ -1140,7 +1177,13 @@ function createRequestBody(
 }
 
 function scalarizeArraySchemaItems(items: OpenApiSchemaObject | undefined): OpenApiSchemaObject {
-  if (!items || items.$ref !== undefined || items.type === undefined || items.type === 'array' || items.type === 'object') {
+  if (
+    !items ||
+    items.$ref !== undefined ||
+    items.type === undefined ||
+    items.type === 'array' ||
+    items.type === 'object'
+  ) {
     return { type: 'string' };
   }
 
@@ -1288,10 +1331,17 @@ function createOperationResponses(
 
   if (methodMeta?.responses && methodMeta.responses.length > 0) {
     for (const response of methodMeta.responses) {
-      responses[String(response.status)] = createResponseObject(response, responseMediaTypes, componentSchemas, context);
+      responses[String(response.status)] = createResponseObject(
+        response,
+        responseMediaTypes,
+        componentSchemas,
+        context,
+      );
     }
   } else {
-    responses[String(descriptor.route.successStatus ?? resolveDocumentedDefaultSuccessStatus(descriptor.route.method))] = {
+    responses[
+      String(descriptor.route.successStatus ?? resolveDocumentedDefaultSuccessStatus(descriptor.route.method))
+    ] = {
       description: 'OK',
     };
   }
@@ -1398,7 +1448,15 @@ function buildOperationEntry(
     context,
   );
   const security = createOperationSecurity(methodMeta);
-  const operation = createOperationObject(descriptor, methodMeta, responses, componentSchemas, security, context, usedOperationIds);
+  const operation = createOperationObject(
+    descriptor,
+    methodMeta,
+    responses,
+    componentSchemas,
+    security,
+    context,
+    usedOperationIds,
+  );
 
   return {
     method,
@@ -1450,13 +1508,13 @@ function registerExtraModels(
  */
 export class OpenApiDocumentBuilder {
   /**
- * Build an OpenAPI 3.1 document from discovered Fluo HTTP handler descriptors.
- *
- * @param options Document assembly options, descriptors, and optional schema transforms.
- * @returns A fully normalized OpenAPI document ready to serve or snapshot in tests.
- *
- * @example
- * ```ts
+   * Build an OpenAPI 3.1 document from discovered Fluo HTTP handler descriptors.
+   *
+   * @param options Document assembly options, descriptors, and optional schema transforms.
+   * @returns A fully normalized OpenAPI document ready to serve or snapshot in tests.
+   *
+   * @example
+   * ```ts
    * const document = OpenApiDocumentBuilder.build({
    *   descriptors,
    *   title: 'Public API',
@@ -1465,58 +1523,58 @@ export class OpenApiDocumentBuilder {
    * ```
    */
   static build(options: OpenApiDocumentBuilderOptions): OpenApiDocument {
-  const paths: Record<string, OpenApiPathItemObject> = {};
-  const componentSchemas: Record<string, OpenApiSchemaObject> = {};
-  const defaultErrorResponsesPolicy = options.defaultErrorResponsesPolicy ?? 'inject';
-  const context: BuildSchemaContext = {
-    componentSchemas,
-    dtoEntries: new WeakMap(),
-    dtoSchemaNames: new WeakMap(),
-    usedSchemaNames: new Set(defaultErrorResponsesPolicy === 'inject' ? ['ErrorResponse'] : []),
-  };
-  let hasBearerAuth = false;
-  const usedOperationIds = new Set<string>();
-
-  registerExtraModels(options.extraModels, componentSchemas, context);
-
-  for (const descriptor of dedupeDescriptorsByOperation(resolveBuilderDescriptors(options))) {
-    const entry = buildOperationEntry(
-      descriptor,
+    const paths: Record<string, OpenApiPathItemObject> = {};
+    const componentSchemas: Record<string, OpenApiSchemaObject> = {};
+    const defaultErrorResponsesPolicy = options.defaultErrorResponsesPolicy ?? 'inject';
+    const context: BuildSchemaContext = {
       componentSchemas,
-      defaultErrorResponsesPolicy,
-      context,
-      usedOperationIds,
-    );
+      dtoEntries: new WeakMap(),
+      dtoSchemaNames: new WeakMap(),
+      usedSchemaNames: new Set(defaultErrorResponsesPolicy === 'inject' ? ['ErrorResponse'] : []),
+    };
+    let hasBearerAuth = false;
+    const usedOperationIds = new Set<string>();
 
-    if (!entry) {
-      continue;
+    registerExtraModels(options.extraModels, componentSchemas, context);
+
+    for (const descriptor of dedupeDescriptorsByOperation(resolveBuilderDescriptors(options))) {
+      const entry = buildOperationEntry(
+        descriptor,
+        componentSchemas,
+        defaultErrorResponsesPolicy,
+        context,
+        usedOperationIds,
+      );
+
+      if (!entry) {
+        continue;
+      }
+
+      const { method, openApiPath, operation, requiresBearerAuth } = entry;
+
+      if (requiresBearerAuth) {
+        hasBearerAuth = true;
+      }
+
+      const pathItem = paths[openApiPath] ?? {};
+      pathItem[method] = operation;
+      paths[openApiPath] = pathItem;
     }
 
-    const { method, openApiPath, operation, requiresBearerAuth } = entry;
+    const components = createOpenApiComponents(componentSchemas, hasBearerAuth, options.securitySchemes);
 
-    if (requiresBearerAuth) {
-      hasBearerAuth = true;
-    }
+    const document: OpenApiDocument = {
+      ...(Object.keys(components).length > 0 && { components }),
+      info: {
+        title: options.title,
+        version: options.version,
+      },
+      openapi: '3.1.0',
+      paths,
+    };
 
-    const pathItem = paths[openApiPath] ?? {};
-    pathItem[method] = operation;
-    paths[openApiPath] = pathItem;
-  }
-
-  const components = createOpenApiComponents(componentSchemas, hasBearerAuth, options.securitySchemes);
-
-  const document: OpenApiDocument = {
-    ...(Object.keys(components).length > 0 && { components }),
-    info: {
-      title: options.title,
-      version: options.version,
-    },
-    openapi: '3.1.0',
-    paths,
-  };
-
-  const transformedDocument = options.documentTransform ? options.documentTransform(document) : document;
-  validateOpenApiPathItemKeys(transformedDocument.paths);
+    const transformedDocument = options.documentTransform ? options.documentTransform(document) : document;
+    validateOpenApiPathItemKeys(transformedDocument.paths);
     return normalizeOpenApiDocumentSchemaBounds(transformedDocument);
   }
 }

@@ -1,5 +1,14 @@
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
 
@@ -50,10 +59,12 @@ function runPublishedCommand(
       shutdownDeadline = setTimeout(() => {
         child.stdout.destroy();
         child.stderr.destroy();
-        reject(new Error(
-          `Published contract command timed out after ${options.timeoutMs}ms and did not close within 5000ms of SIGKILL.`
-            + `\nstdout:\n${stdout}\nstderr:\n${stderr}`,
-        ));
+        reject(
+          new Error(
+            `Published contract command timed out after ${options.timeoutMs}ms and did not close within 5000ms of SIGKILL.` +
+              `\nstdout:\n${stdout}\nstderr:\n${stderr}`,
+          ),
+        );
       }, 5_000);
       if (child.pid !== undefined) {
         try {
@@ -67,21 +78,27 @@ function runPublishedCommand(
       }
     }, options.timeoutMs);
 
-    child.stdout.setEncoding('utf8').on('data', (chunk: string) => { stdout += chunk; });
-    child.stderr.setEncoding('utf8').on('data', (chunk: string) => { stderr += chunk; });
-    child.on('error', (error: NodeJS.ErrnoException) => { spawnError = error; });
+    child.stdout.setEncoding('utf8').on('data', (chunk: string) => {
+      stdout += chunk;
+    });
+    child.stderr.setEncoding('utf8').on('data', (chunk: string) => {
+      stderr += chunk;
+    });
+    child.on('error', (error: NodeJS.ErrnoException) => {
+      spawnError = error;
+    });
     child.on('close', (status, signal) => {
       clearTimeout(deadline);
       clearTimeout(shutdownDeadline);
       const reason = timedOut
         ? `timed out after ${options.timeoutMs}ms (SIGKILL)`
         : spawnError
-        ? `spawn failed (${spawnError.code}): ${spawnError.message}`
-        : signal
-        ? `terminated by signal ${signal}`
-        : status !== 0
-        ? `exited with status ${status}`
-        : undefined;
+          ? `spawn failed (${spawnError.code}): ${spawnError.message}`
+          : signal
+            ? `terminated by signal ${signal}`
+            : status !== 0
+              ? `exited with status ${status}`
+              : undefined;
 
       if (reason !== undefined) {
         reject(new Error(`Published contract command ${reason}.\nstdout:\n${stdout}\nstderr:\n${stderr}`));
@@ -96,9 +113,7 @@ function runPublishedCommand(
 function normalizeRuntimeAst(sourceText: string, filePath: string): string {
   const sourceFile = ts.createSourceFile(filePath, sourceText, ts.ScriptTarget.Latest, true, ts.ScriptKind.JS);
 
-  return ts
-    .createPrinter({ newLine: ts.NewLineKind.LineFeed, removeComments: true })
-    .printFile(sourceFile);
+  return ts.createPrinter({ newLine: ts.NewLineKind.LineFeed, removeComments: true }).printFile(sourceFile);
 }
 
 const publishedContractProbe = `
@@ -186,11 +201,14 @@ describe('published contract subprocess failures', () => {
     { reason: 'exited with status 17', script: 'process.exitCode = 17;' },
     { reason: 'terminated by signal SIGTERM', script: 'process.kill(process.pid, "SIGTERM");' },
   ])('reports $reason with both output streams before parsing a marker', async ({ reason, script }) => {
-    const args = ['--eval', `
+    const args = [
+      '--eval',
+      `
       process.stdout.write(${JSON.stringify(`${publishedResultMarker}{}\n`)});
       process.stderr.write('probe stderr\\n');
       ${script}
-    `];
+    `,
+    ];
 
     const result = runPublishedCommand(args, { cwd: packageRootPath, timeoutMs: 10_000 });
 
@@ -209,7 +227,10 @@ describe('published contract subprocess failures', () => {
   });
 
   it('kills a timed out process group including a descendant that ignores SIGTERM', async () => {
-    const args = ['--input-type=module', '--eval', `
+    const args = [
+      '--input-type=module',
+      '--eval',
+      `
       import { spawn } from 'node:child_process';
       process.on('SIGTERM', () => {});
       const descendant = spawn(process.execPath, ['--eval', \`
@@ -221,10 +242,12 @@ describe('published contract subprocess failures', () => {
         process.stdout.write('process group=' + process.pid + '\\n');
         process.stderr.write('timeout stderr\\n');
       });
-    `];
+    `,
+    ];
 
-    const failure: unknown = await runPublishedCommand(args, { cwd: packageRootPath, timeoutMs: 5_000 })
-      .catch((error: unknown) => error);
+    const failure: unknown = await runPublishedCommand(args, { cwd: packageRootPath, timeoutMs: 5_000 }).catch(
+      (error: unknown) => error,
+    );
 
     expect(failure).toBeInstanceOf(Error);
     if (!(failure instanceof Error)) {
@@ -240,10 +263,12 @@ describe('published contract subprocess failures', () => {
     const processes = spawnSync('ps', ['-axo', 'pgid=,stat='], { encoding: 'utf8', timeout: 5_000 });
     expect(processes.error).toBeUndefined();
     expect(processes.status, processes.stderr).toBe(0);
-    expect(processes.stdout.split('\n').filter((line) => {
-      const [pgid, state] = line.trim().split(/\s+/);
-      return pgid === group && !state?.startsWith('Z');
-    })).toEqual([]);
+    expect(
+      processes.stdout.split('\n').filter((line) => {
+        const [pgid, state] = line.trim().split(/\s+/);
+        return pgid === group && !state?.startsWith('Z');
+      }),
+    ).toEqual([]);
   }, 20_000);
 });
 
@@ -253,21 +278,23 @@ describe('@fluojs/openapi published contract', () => {
     expect(requiredArtifactPaths.every((artifactPath) => existsSync(artifactPath))).toBe(true);
 
     // When
-    const runtimeComparisons = await Promise.all(publishedRuntimePairs.map(async ({ runtimePath, sourcePath }) => {
-      const transformedSource = await transformFileAsync(sourcePath, {
-        babelrc: false,
-        configFile: babelConfigPath,
-      });
+    const runtimeComparisons = await Promise.all(
+      publishedRuntimePairs.map(async ({ runtimePath, sourcePath }) => {
+        const transformedSource = await transformFileAsync(sourcePath, {
+          babelrc: false,
+          configFile: babelConfigPath,
+        });
 
-      if (typeof transformedSource?.code !== 'string') {
-        throw new TypeError(`Babel did not emit ${sourcePath}.`);
-      }
+        if (typeof transformedSource?.code !== 'string') {
+          throw new TypeError(`Babel did not emit ${sourcePath}.`);
+        }
 
-      return {
-        emitted: normalizeRuntimeAst(transformedSource.code, sourcePath),
-        published: normalizeRuntimeAst(readFileSync(runtimePath, 'utf8'), runtimePath),
-      };
-    }));
+        return {
+          emitted: normalizeRuntimeAst(transformedSource.code, sourcePath),
+          published: normalizeRuntimeAst(readFileSync(runtimePath, 'utf8'), runtimePath),
+        };
+      }),
+    );
 
     // Then
     for (const comparison of runtimeComparisons) {
@@ -294,7 +321,9 @@ describe('@fluojs/openapi published contract', () => {
       symlinkSync(packageRootPath, resolve(scope, 'openapi'), 'dir');
       symlinkSync(resolve(packageRootPath, 'node_modules/@fluojs/http'), resolve(scope, 'http'), 'dir');
       symlinkSync(resolve(repoRootPath, 'node_modules/@types'), resolve(directory, 'node_modules/@types'), 'dir');
-      writeFileSync(supportedPath, `
+      writeFileSync(
+        supportedPath,
+        `
         import {
           OpenApiDocumentBuilder,
           type OpenApiDocumentBuilderOptions,
@@ -314,7 +343,8 @@ describe('@fluojs/openapi published contract', () => {
         const document: OpenApiDocument = OpenApiDocumentBuilder.build(options);
         const version: '3.1.0' = document.openapi;
         void version;
-      `);
+      `,
+      );
       for (const [index, path] of legacyPaths.entries()) {
         writeFileSync(path, `import { ${legacySymbols[index]} } from '@fluojs/openapi';`);
       }
@@ -339,20 +369,26 @@ describe('@fluojs/openapi published contract', () => {
       const resolved = ts.resolveModuleName('@fluojs/openapi', supportedPath, options, ts.sys).resolvedModule;
       expect(resolved?.resolvedFileName).toBe(realpathSync(resolve(packageRootPath, 'dist/index.d.ts')));
       for (const path of ['index.d.ts', 'schema-builder.d.ts', 'openapi-module.d.ts']) {
-        expect(program.getSourceFile(realpathSync(resolve(packageRootPath, 'dist', path)))?.isDeclarationFile).toBe(true);
+        expect(program.getSourceFile(realpathSync(resolve(packageRootPath, 'dist', path)))?.isDeclarationFile).toBe(
+          true,
+        );
       }
-      expect(program.getSourceFiles().filter((file) => file.fileName.startsWith(resolve(packageRootPath, 'src'))))
-        .toEqual([]);
-      expect(diagnostics.filter((diagnostic) => !legacyPaths.includes(diagnostic.file?.fileName ?? '')), diagnosticText)
-        .toEqual([]);
+      expect(
+        program.getSourceFiles().filter((file) => file.fileName.startsWith(resolve(packageRootPath, 'src'))),
+      ).toEqual([]);
+      expect(
+        diagnostics.filter((diagnostic) => !legacyPaths.includes(diagnostic.file?.fileName ?? '')),
+        diagnosticText,
+      ).toEqual([]);
       expect(diagnostics, diagnosticText).toHaveLength(legacySymbols.length);
       for (const [index, path] of legacyPaths.entries()) {
         const errors = diagnostics.filter((diagnostic) => diagnostic.file?.fileName === path);
         expect(errors, diagnosticText).toHaveLength(1);
         const error = errors[0];
         expect([2305, 2724], diagnosticText).toContain(error?.code);
-        expect(error?.file?.text.slice(error.start, (error.start ?? 0) + (error.length ?? 0)), diagnosticText)
-          .toBe(legacySymbols[index]);
+        expect(error?.file?.text.slice(error.start, (error.start ?? 0) + (error.length ?? 0)), diagnosticText).toBe(
+          legacySymbols[index],
+        );
       }
     } finally {
       rmSync(directory, { recursive: true, force: true });
@@ -383,9 +419,7 @@ describe('@fluojs/openapi published contract', () => {
       cwd: packageRootPath,
       timeoutMs: 30_000,
     });
-    const serializedResult = result.stdout
-      .split('\n')
-      .find((line) => line.startsWith(publishedResultMarker));
+    const serializedResult = result.stdout.split('\n').find((line) => line.startsWith(publishedResultMarker));
 
     // Then
     expect(serializedResult, result.stdout).toBeDefined();
@@ -408,8 +442,10 @@ describe('@fluojs/openapi published contract', () => {
       documentStatus: 200,
       uiStatus: 200,
     });
-    expect(publishedResult).toEqual(expect.objectContaining({
-      uiBody: expect.stringContaining('/contracts/openapi.json'),
-    }));
+    expect(publishedResult).toEqual(
+      expect.objectContaining({
+        uiBody: expect.stringContaining('/contracts/openapi.json'),
+      }),
+    );
   }, 40_000);
 });

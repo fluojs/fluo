@@ -77,9 +77,7 @@ describe('OperationScopedDataLoader.create', () => {
       ['3', 'Charlie'],
     ]);
 
-    const batchFn = vi.fn(async (ids: readonly string[]) =>
-      ids.map((id) => db.get(id) ?? null),
-    );
+    const batchFn = vi.fn(async (ids: readonly string[]) => ids.map((id) => db.get(id) ?? null));
 
     const getUserById = OperationScopedDataLoader.create<string, string | null>(batchFn);
 
@@ -97,9 +95,7 @@ describe('OperationScopedDataLoader.create', () => {
   });
 
   it('reuses the same DataLoader instance within a single operation context', () => {
-    const getUserById = OperationScopedDataLoader.create<string, string | null>(async (ids) =>
-      ids.map(() => null),
-    );
+    const getUserById = OperationScopedDataLoader.create<string, string | null>(async (ids) => ids.map(() => null));
 
     const context = createContext();
     const first = getUserById(context);
@@ -109,9 +105,7 @@ describe('OperationScopedDataLoader.create', () => {
   });
 
   it('creates isolated DataLoader instances across different operation contexts', () => {
-    const getUserById = OperationScopedDataLoader.create<string, string | null>(async (ids) =>
-      ids.map(() => null),
-    );
+    const getUserById = OperationScopedDataLoader.create<string, string | null>(async (ids) => ids.map(() => null));
 
     const contextA = createContext();
     const contextB = createContext();
@@ -120,28 +114,20 @@ describe('OperationScopedDataLoader.create', () => {
   });
 
   it('batches multiple .load() calls into a single batch function invocation', async () => {
-    const batchFn = vi.fn(async (ids: readonly string[]) =>
-      ids.map((id) => `value-${id}`),
-    );
+    const batchFn = vi.fn(async (ids: readonly string[]) => ids.map((id) => `value-${id}`));
 
     const getItem = OperationScopedDataLoader.create<string, string>(batchFn);
     const context = createContext();
     const loader = getItem(context);
 
-    const results = await Promise.all([
-      loader.load('a'),
-      loader.load('b'),
-      loader.load('c'),
-    ]);
+    const results = await Promise.all([loader.load('a'), loader.load('b'), loader.load('c')]);
 
     expect(results).toEqual(['value-a', 'value-b', 'value-c']);
     expect(batchFn).toHaveBeenCalledTimes(1);
   });
 
   it('caches individual keys within the same operation', async () => {
-    const batchFn = vi.fn(async (ids: readonly string[]) =>
-      ids.map((id) => `val-${id}`),
-    );
+    const batchFn = vi.fn(async (ids: readonly string[]) => ids.map((id) => `val-${id}`));
 
     const getItem = OperationScopedDataLoader.create<string, string>(batchFn);
     const context = createContext();
@@ -156,9 +142,7 @@ describe('OperationScopedDataLoader.create', () => {
   });
 
   it('respects custom DataLoader options', async () => {
-    const batchFn = vi.fn(async (ids: readonly string[]) =>
-      ids.map((id) => `val-${id}`),
-    );
+    const batchFn = vi.fn(async (ids: readonly string[]) => ids.map((id) => `val-${id}`));
 
     const getItem = OperationScopedDataLoader.create<string, string>(batchFn, { cache: false });
     const context = createContext();
@@ -173,14 +157,12 @@ describe('OperationScopedDataLoader.create', () => {
   it('supports explicit cache key for loader deduplication', () => {
     const loaderKey = Symbol('shared-loader');
 
-    const accessorA = OperationScopedDataLoader.create<string, string>(
-      async (ids) => ids.map(() => 'a'),
-      { key: loaderKey },
-    );
-    const accessorB = OperationScopedDataLoader.create<string, string>(
-      async (ids) => ids.map(() => 'b'),
-      { key: loaderKey },
-    );
+    const accessorA = OperationScopedDataLoader.create<string, string>(async (ids) => ids.map(() => 'a'), {
+      key: loaderKey,
+    });
+    const accessorB = OperationScopedDataLoader.create<string, string>(async (ids) => ids.map(() => 'b'), {
+      key: loaderKey,
+    });
 
     const context = createContext();
 
@@ -199,12 +181,8 @@ describe('createDataLoaderMap', () => {
       ['p2', 'Second Post'],
     ]);
 
-    const userBatch = vi.fn(async (ids: readonly string[]) =>
-      ids.map((id) => users.get(id) ?? null),
-    );
-    const postBatch = vi.fn(async (ids: readonly string[]) =>
-      ids.map((id) => posts.get(id) ?? null),
-    );
+    const userBatch = vi.fn(async (ids: readonly string[]) => ids.map((id) => users.get(id) ?? null));
+    const postBatch = vi.fn(async (ids: readonly string[]) => ids.map((id) => posts.get(id) ?? null));
 
     const loaders = createDataLoaderMap({
       userById: { batch: userBatch },
@@ -217,10 +195,7 @@ describe('createDataLoaderMap', () => {
     expect(userById).toBeInstanceOf(DataLoader);
     expect(postById).toBeInstanceOf(DataLoader);
 
-    const [alice, post] = await Promise.all([
-      userById.load('u1'),
-      postById.load('p1'),
-    ]);
+    const [alice, post] = await Promise.all([userById.load('u1'), postById.load('p1')]);
 
     expect(alice).toBe('Alice');
     expect(post).toBe('Hello World');
@@ -270,34 +245,22 @@ describe('end-to-end: N+1 batching through first-party DataLoader API', () => {
       return ids.map((id) => map.get(id) ?? null);
     });
 
-    const getUserById = OperationScopedDataLoader.create<string, User | null>(async (ids) =>
-      findManyByIds(ids),
-    );
+    const getUserById = OperationScopedDataLoader.create<string, User | null>(async (ids) => findManyByIds(ids));
 
     const context = createContext();
 
-    const resolverCalls = ['1', '2', '3', '1', '2'].map((id) =>
-      getUserById(context).load(id),
-    );
+    const resolverCalls = ['1', '2', '3', '1', '2'].map((id) => getUserById(context).load(id));
 
     const results = await Promise.all(resolverCalls);
 
-    expect(results.map((u) => u?.name)).toEqual([
-      'Alice',
-      'Bob',
-      'Charlie',
-      'Alice',
-      'Bob',
-    ]);
+    expect(results.map((u) => u?.name)).toEqual(['Alice', 'Bob', 'Charlie', 'Alice', 'Bob']);
 
     expect(findManyByIds).toHaveBeenCalledTimes(1);
     expect(findManyByIds).toHaveBeenCalledWith(['1', '2', '3']);
   });
 
   it('isolates DataLoader state across concurrent operations', async () => {
-    const batchFn = vi.fn(async (ids: readonly string[]) =>
-      ids.map((id) => `result-${id}`),
-    );
+    const batchFn = vi.fn(async (ids: readonly string[]) => ids.map((id) => `result-${id}`));
 
     const getItem = OperationScopedDataLoader.create<string, string>(batchFn);
 
@@ -392,20 +355,14 @@ describe('OperationScopedDataLoader error key eviction and retry', () => {
     const context = createContext();
     const loader = getResource(context);
 
-    const [firstA, firstB] = await Promise.allSettled([
-      loader.load('a'),
-      loader.load('b'),
-    ]);
+    const [firstA, firstB] = await Promise.allSettled([loader.load('a'), loader.load('b')]);
 
     expect(firstA.status).toBe('rejected');
     expect(firstB.status).toBe('rejected');
     expect(batchFn).toHaveBeenCalledTimes(1);
 
     // Upstream DataLoader clears all keys on rejected batch: retry should call batchFn again
-    const [retryA, retryB] = await Promise.all([
-      loader.load('a'),
-      loader.load('b'),
-    ]);
+    const [retryA, retryB] = await Promise.all([loader.load('a'), loader.load('b')]);
 
     expect(retryA).toBe('recovered-a');
     expect(retryB).toBe('recovered-b');
@@ -442,10 +399,7 @@ describe('OperationScopedDataLoader error key eviction and retry', () => {
     const keyGood: CompositeKey = { id: 'good', tenant: 't1' };
     const keyErr: CompositeKey = { id: 'err', tenant: 't1' };
 
-    const [rGood, rErr] = await Promise.allSettled([
-      loader.load(keyGood),
-      loader.load(keyErr),
-    ]);
+    const [rGood, rErr] = await Promise.allSettled([loader.load(keyGood), loader.load(keyErr)]);
 
     expect(rGood.status).toBe('fulfilled');
     expect(rErr.status).toBe('rejected');
@@ -473,8 +427,7 @@ describe('DataLoader custom cache-key generic C and non-public constructor regre
 
     type CacheKeyString = string;
 
-    const batchFn = async (keys: readonly EntityKey[]): Promise<string[]> =>
-      keys.map((k) => `${k.tenantId}:${k.id}`);
+    const batchFn = async (keys: readonly EntityKey[]): Promise<string[]> => keys.map((k) => `${k.tenantId}:${k.id}`);
 
     const accessor = OperationScopedDataLoader.create<EntityKey, string, CacheKeyString>(batchFn, {
       cacheKeyFn: (key) => `${key.tenantId}:${key.id}`,
