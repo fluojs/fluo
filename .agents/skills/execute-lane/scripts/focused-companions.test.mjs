@@ -69,6 +69,31 @@ test('impact: ordinary product, test and presentation files retain focused cover
   }
 });
 
+test('impact: validation data is not an HTTP import; actual subprocess and listener tests require Node', () => {
+  assert.equal(impactReport(['packages/validation/src/validation.test.ts']).nodeImpact.impacted, false);
+  for (const path of ['packages/vite/src/index.test.ts', 'packages/graphql/src/field-resolver-input.test.ts']) {
+    assert.equal(impactReport([path]).nodeImpact.impacted, true, path);
+  }
+});
+
+test('impact: package guides retain documentation coverage without exempting fixtures', () => {
+  const guide = 'packages/graphql/docs/guides/resolvers.ko.md';
+  const report = impactReport([guide]);
+
+  assert.equal(report.nodeImpact.impacted, false);
+  assert.deepEqual(report.companions.map(c => c.argv), [['pnpm', 'verify:docs']]);
+  assert.equal(selectNodeImpact([guide, 'packages/graphql/docs/fixtures/input.md']).impacted, true);
+});
+
+test('impact: a resource removed from a previously shared file still requires Node', () => {
+  const path = 'packages/graphql/src/schema/schema.test.ts';
+  for (const previous of ["import { request } from 'node:http';", "await import('fs/promises');",
+    'await import(moduleName);', "require('node:' + moduleName);",
+    "process.env.VITEST = 'true';", 'setTimeout(callback, 5);']) {
+    assert.equal(selectNodeImpact([path], false, process.cwd(), () => previous).impacted, true, previous);
+  }
+});
+
 test('impact: prose skips Node, but not required docs checks or stricter mixed changes', () => {
   const paths = ['README.md', 'packages/graphql/README.md', 'docs/reference/node-support.md'];
 

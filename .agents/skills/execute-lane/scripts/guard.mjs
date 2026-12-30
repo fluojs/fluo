@@ -60,7 +60,9 @@ function candidate(root, input, intake, cleaning) {
   const required = classifyReviewAxes(paths);
   const axes = REVIEW_AXES.filter(axis => required.includes(axis) || floor.includes(axis));
   const checks = selectFocusedCompanions(paths).map(({ argv }) => argv.join(' '));
-  if (selectNodeImpact(paths, input.resourceImpact, cwd).impacted) { checks.push('pnpm test:node'); }
+  const previousSource = path => git(cwd, 'ls-tree', '-z', mergeBase, '--', `:(literal)${path}`)
+    ? git(cwd, 'cat-file', 'blob', `${mergeBase}:${path}`) : '';
+  if (selectNodeImpact(paths, input.resourceImpact, cwd, previousSource).impacted) { checks.push('pnpm test:node'); }
   const binding = { repository, issue: issue.number, digest: issueDigest(issue), branch, base, mergeBase, head, axes, checks,
     attempt: hash(token), intake: intake.sha256 };
   return { cwd, owner, paths, axes, checks, binding, upstream, baseBranch: intake.baseBranch };
@@ -97,21 +99,25 @@ function verifyLocal(subject, local, accepted) {
 function verifyWork(subject, proof) {
   const { binding, axes, checks } = subject;
   requireMatch(isDeepStrictEqual(binding, proof?.binding), 'stale issue, checkout or attempt');
-  requireMatch(Array.isArray(proof.checks) && proof.checks.length && proof.checks.every(check =>
-    text(check.command) && check.exitCode === 0 && check.signal === null && text(check.log)
-    && hash(readFileSync(check.log)) === check.sha256), 'failed or missing check');
+  requireMatch(Array.isArray(proof.checks) && proof.checks.length, 'failed or missing check');
   // A new outer binding alone must not confer this attempt on old worker outputs.
   const work = contractDigest(binding);
-  const actual = proof.checks.map(check => check.command);
+  const actual = new Set(proof.checks.map(check => check.command));
   const node = 'pnpm test:node';
-  if (checks.includes(node) && !actual.includes(node)) {
-    const verify = proof.checks.filter(check => check.command === 'pnpm verify');
-    requireMatch(verify.length === 1, 'missing required companion check');
-    checkVerifyNode(verify[0].log, subject.cwd, { head: binding.head, work });
-    actual.push(node);
+  const needsCoverage = checks.includes(node) && !actual.has(node);
+  for (const check of proof.checks) {
+    requireMatch(text(check.command) && check.exitCode === 0 && check.signal === null && text(check.log),
+      'failed or missing check');
+    const bytes = readFileSync(check.log);
+    requireMatch(hash(bytes) === check.sha256, 'failed or missing check');
+    if (needsCoverage && check.command === 'pnpm verify') {
+      requireMatch(!actual.has(node), 'duplicate verify Node evidence');
+      checkVerifyNode(bytes, subject.cwd, { head: binding.head, work });
+      actual.add(node);
+    }
   }
-  requireMatch(checks.every(command => actual.includes(command)), 'missing required companion check');
-  requireMatch(actual.some(command => command !== node && command !== 'pnpm verify'), 'missing focused check');
+  requireMatch(checks.every(command => actual.has(command)), 'missing required companion check');
+  requireMatch(proof.checks.some(({ command }) => command !== node && command !== 'pnpm verify'), 'missing focused check');
   const policy = { sha256: binding.digest, active_axes: axes, work_sha256: work };
   const review = aggregateReviewerGate({ head_sha: binding.head, preflight_sha256: binding.digest,
     active_axes: axes, reviews: proof.reviews }, policy);

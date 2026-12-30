@@ -6,6 +6,7 @@ import { pathToFileURL } from 'node:url';
 const discovery = 'tooling/release/security-dependency-consumers.test.ts';
 const babel = 'tooling/babel/babel8-baseline.test.ts';
 const vite = 'tooling/governance/vite-compatibility-contract.test.ts';
+const packageGuide = /^packages\/[\w.-]+\/docs\/.+\.md$/u;
 const owner = /^(?:packages|tooling|integration-apps)(?:\/(?:[^/]+\/package\.json|[^/.]+))?$/u;
 const discoveryInputs = new Set(['package.json', 'pnpm-workspace.yaml', 'pnpm-lock.yaml', '.npmrc']);
 const sharedDeclarations = new Set([
@@ -52,7 +53,8 @@ export function selectFocusedCompanions(paths) {
         }
       }
     }
-    if (/^docs\/(?:contracts|reference|guides|getting-started)\/.+\.md$/u.test(path) || /^docs\/CONTEXT(?:\.ko)?\.md$/u.test(path)) {
+    if (packageGuide.test(path) || /^docs\/(?:contracts|reference|guides|getting-started)\/.+\.md$/u.test(path)
+      || /^docs\/CONTEXT(?:\.ko)?\.md$/u.test(path)) {
       add('tooling/docs/verify-docs-knowledge.mjs', path, 'documentation ownership and evidence', ['pnpm', 'verify:docs']);
     }
     if (/^tooling\/ci\/(?:local-verification-manifest\.json|verification-plan\.mjs|detect-pr-verification-scope\.mjs)$/u.test(path)) {
@@ -80,9 +82,18 @@ export function selectFocusedCompanions(paths) {
 // A format-only claim is not a waiver. These direct signals supplement the
 // lead's assessment of shared resources and indirect callers.
 const resourcePath = /(?:^|[./_-])(?:node|workers?|process|subprocess|watch|watcher|locks?|redis|native|socket|server|listener|shutdown|fixtures?|reload|lifecycle|sandbox|spawn|signal|timer)(?:[./_-]|$)/iu;
-const resourceUse = /\b(?:child_process|worker_threads|cluster|net|http2?|https|dgram|tls)['"]|\b(?:process|globalThis)\s*[.[]|\b(?:spawn|fork|execFile|listen|watch|setInterval)\s*\(/u;
-const usesResources = source => resourceUse.test(source.replaceAll('process.env.VITEST', ''))
-  || /\bfs(?:\/promises)?['"]/u.test(source.replace(/import\s*\{\s*readFileSync\s*\}\s*from\s*['"]node:fs['"]/gu, ''));
+const resourceModule = /^(?:node:)?(?:child_process|worker_threads|cluster|net|http2?|https|dgram|tls|process|timers|fs)(?:\/promises)?$/u;
+const resourceUse = /\b(?:process|globalThis)\s*[.[]|\b(?:spawn|fork|execFile|listen|watch|setInterval|setTimeout|setImmediate|fetch|Worker|WebSocket)\s*\(/u;
+const unresolvedImport = /\b(?:import|require)\s*\((?!\s*(?:['"][^'"]+['"]\s*[,)]|`\$\{new URL\(['"]\.\.?\/))/u;
+function usesResources(source) {
+  if (unresolvedImport.test(source) || resourceUse.test(source.replace(/\bprocess\.env\.VITEST(?=\s*\?(?![?.]))/gu, ''))) {
+    return true;
+  }
+  // Resolve module references, not incidental strings such as a validation enum's 'http'.
+  const { preProcessFile } = createRequire(import.meta.url)('typescript');
+  const code = source.replace(/import\s*\{\s*readFileSync\s*\}\s*from\s*['"]node:fs['"]/gu, '');
+  return preProcessFile(code, true, true).importedFiles.some(({ fileName }) => resourceModule.test(fileName));
+}
 const prose = /^(?:docs\/.+\.(?:md|png|jpg|svg|webp)|(?:packages\/[\w.-]+\/)?(?:README|CONTRIBUTING)(?:\.ko)?\.md|\.changeset\/[a-z0-9][a-z0-9-]*\.md)$/u;
 const nodeInputs = [
   'tooling/ci/*.test.mjs', 'packages/cli/scripts/*.test.mjs', 'tooling/testing/redis-native-fixture.test.mjs',
@@ -99,7 +110,7 @@ export function nodeSuiteFiles(root) {
   return groups.flat().sort();
 }
 
-export function selectNodeImpact(changedPaths, resourceImpact = false, root = process.cwd()) {
+export function selectNodeImpact(changedPaths, resourceImpact = false, root = process.cwd(), previousSource) {
   const paths = [...new Set(changedPaths)].sort();
   const full = reason => ({ paths, impacted: true, reason, argv: ['pnpm', 'test:node'],
     cost: 'Run the original full inter-file concurrent suite after focused checks.' });
@@ -115,13 +126,16 @@ export function selectNodeImpact(changedPaths, resourceImpact = false, root = pr
       if (!path || path.includes('\\') || path.split('/').some(part => !part || part === '.' || part === '..')) {
         return full('Unknown or non-canonical path.');
       }
-      if (prose.test(path) && !/(?:^|\/)(?:fixtures?|generated|__fixtures__)\//u.test(path)) { continue; }
+      if ((prose.test(path) || packageGuide.test(path)) && !/(?:^|\/)(?:fixtures?|generated|__fixtures__)\//u.test(path)) {
+        continue;
+      }
       const source = /^packages\/([\w.-]+)\/src\/(.+\.(?:tsx?|css))$/u.exec(path);
-      if (!source || source[1] === 'cli' || resourcePath.test(source[2])) {
+      if (!source || source[1] === 'cli' || resourcePath.test(path)) {
         return full(`Shared, resource-sensitive or unknown input: ${path}`);
       }
       const file = join(root, path);
-      if (!lstatSync(file).isFile() || realpathSync(file) !== file || usesResources(readFileSync(file, 'utf8'))) {
+      if (!lstatSync(file).isFile() || realpathSync(file) !== file || usesResources(readFileSync(file, 'utf8'))
+        || (previousSource && usesResources(previousSource(path)))) {
         return full(`Resource isolation not established: ${path}`);
       }
       // Test-only and Studio presentation edits do not change the shipped Node entry.

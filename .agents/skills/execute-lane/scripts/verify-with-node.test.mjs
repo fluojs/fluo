@@ -72,18 +72,27 @@ test('guard: one observed verify covers Node, never the direct check or a differ
   deny('push', /Node evidence/);
 });
 
-test('guard: a partial Node inventory with a fresh outer log digest is not verify evidence', t => {
+test('guard: altered Node observations with a fresh outer log digest are not verify evidence', t => {
   const { capture, input, deny } = setup(t);
   const run = capture();
   assert.equal(run.status, 0, run.stderr);
   const check = JSON.parse(run.stdout);
-  const receipt = JSON.parse(readFileSync(check.log));
-  receipt.node.cases.pop();
-  const bytes = JSON.stringify(receipt);
-  writeFileSync(check.log, bytes);
-  input.proof.checks[1] = { ...check, sha256: createHash('sha256').update(bytes).digest('hex') };
+  const original = readFileSync(check.log, 'utf8');
+  for (const change of [
+    receipt => receipt.node.cases.pop(),
+    receipt => { receipt.node.headSha = input.base; },
+    receipt => { receipt.node.optionsMatch = false; },
+    receipt => { receipt.output += `\n${receipt.output.match(/^# fluo-node-inventory .+$/mu)[0]}\n`; },
+    receipt => { receipt.exitCode = 1; },
+  ]) {
+    const receipt = JSON.parse(original);
+    change(receipt);
+    const bytes = JSON.stringify(receipt);
+    writeFileSync(check.log, bytes);
+    input.proof.checks[1] = { ...check, sha256: createHash('sha256').update(bytes).digest('hex') };
 
-  deny('push', /Node evidence/);
+    deny('push', /Node evidence/);
+  }
 });
 
 for (const [label, verify] of [

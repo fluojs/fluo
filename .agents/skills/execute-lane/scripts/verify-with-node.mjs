@@ -10,9 +10,9 @@ import { nodeSuiteFiles } from './focused-companions.mjs';
 
 const verify = { executable: 'pnpm', argv: ['verify'] };
 
-export function checkVerifyNode(log, root, { head, work }) {
+export function checkVerifyNode(bytes, root, { head, work }) {
   try {
-    const { node, output, exitCode, signal } = JSON.parse(readFileSync(log, 'utf8'));
+    const { node, output, exitCode, signal } = JSON.parse(bytes);
     if (exitCode !== 0 || signal !== null || node?.runner !== 'node' || node.scope !== 'root'
       || node.status !== 'passed' || node.root !== root || node.headSha !== head || node.attempt !== work
       || node.commandDigest !== commandDigest(verify) || !node.counts.passed
@@ -59,7 +59,7 @@ async function run(work, log) {
     throw new Error(`pnpm verify failed: ${result.error?.message ?? result.signal ?? result.status}; see ${log}`);
   }
   assertClean();
-  checkVerifyNode(log, root, { head, work });
+  checkVerifyNode(readFileSync(log), root, { head, work });
   return { command: 'pnpm verify', exitCode: 0, signal: null, log,
     sha256: createHash('sha256').update(bytes).digest('hex'), work_sha256: work };
 }
