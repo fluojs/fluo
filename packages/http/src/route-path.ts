@@ -34,12 +34,7 @@ function describeSegment(segment: string): string {
   return `"${segment}"`;
 }
 
-function throwInvalidRoutePath(
-  label: string | undefined,
-  path: string,
-  segment: string,
-  reason: string,
-): never {
+function throwInvalidRoutePath(label: string | undefined, path: string, segment: string, reason: string): never {
   throw new InvalidRoutePathError(
     `${normalizeLabel(label)} "${path}" is invalid at segment ${describeSegment(segment)}: ${reason}. ${supportedRouteSyntaxDescription}`,
   );
@@ -117,7 +112,7 @@ export function validateRoutePath(path: string, label?: string): void {
  * @returns The extract route path params result.
  */
 export function extractRoutePathParams(path: string): string[] {
-  return parseRoutePath(path).flatMap((segment) => segment.kind === 'param' ? [segment.name] : []);
+  return parseRoutePath(path).flatMap((segment) => (segment.kind === 'param' ? [segment.name] : []));
 }
 
 /**

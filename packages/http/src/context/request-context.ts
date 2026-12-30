@@ -145,10 +145,7 @@ function getResolvedRequestContextStore(): RequestContextStore | undefined {
   return undefined;
 }
 
-async function runWithResolvedRequestContextStore<T>(
-  context: RequestContext,
-  callback: () => T,
-): Promise<Awaited<T>> {
+async function runWithResolvedRequestContextStore<T>(context: RequestContext, callback: () => T): Promise<Awaited<T>> {
   const store = await resolveRequestContextStore();
 
   return store.run(context, callback) as Awaited<T>;

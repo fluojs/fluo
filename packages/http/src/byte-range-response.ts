@@ -8,12 +8,7 @@ import {
 
 const DEFAULT_CONTENT_TYPE = 'application/octet-stream';
 
-type ByteRangeSource = (
-  | (() => ReadableStream<Uint8Array>)
-  | ArrayBuffer
-  | ReadableStream<Uint8Array>
-  | Uint8Array
-);
+type ByteRangeSource = (() => ReadableStream<Uint8Array>) | ArrayBuffer | ReadableStream<Uint8Array> | Uint8Array;
 
 type ResolvedByteRange =
   | { readonly kind: 'full' }
@@ -113,20 +108,15 @@ export function isByteRangeByteSource(value: unknown): value is ArrayBuffer | Ui
  * @param validators Selected response validators used to evaluate `If-Range`.
  * @returns `true` when the request has a valid byte range and `If-Range` permits it.
  */
-export function shouldApplyByteRange(
-  request: FrameworkRequest,
-  validators: ResponseValidators | undefined,
-): boolean {
-  return isByteRangeRequestMethod(request.method)
-    && parseByteRangeHeader(readFirstNonEmptyRequestHeaderValue(request, 'range')) !== undefined
-    && matchesIfRange(request, validators);
+export function shouldApplyByteRange(request: FrameworkRequest, validators: ResponseValidators | undefined): boolean {
+  return (
+    isByteRangeRequestMethod(request.method) &&
+    parseByteRangeHeader(readFirstNonEmptyRequestHeaderValue(request, 'range')) !== undefined &&
+    matchesIfRange(request, validators)
+  );
 }
 
-function resolveByteRange(
-  rangeHeader: string | undefined,
-  size: number,
-  ifRangeMatches: boolean,
-): ResolvedByteRange {
+function resolveByteRange(rangeHeader: string | undefined, size: number, ifRangeMatches: boolean): ResolvedByteRange {
   const match = parseByteRangeHeader(rangeHeader);
 
   if (!match || !ifRangeMatches) {
@@ -177,9 +167,7 @@ function parseByteRangeHeader(rangeHeader: string | undefined): RegExpExecArray 
 
   const match = /^bytes=(\d*)-(\d*)$/.exec(rangeHeader.trim());
 
-  return match && (match[1]?.length ?? 0) + (match[2]?.length ?? 0) > 0
-    ? match
-    : undefined;
+  return match && (match[1]?.length ?? 0) + (match[2]?.length ?? 0) > 0 ? match : undefined;
 }
 
 /**
@@ -188,9 +176,7 @@ function parseByteRangeHeader(rangeHeader: string | undefined): RegExpExecArray 
  * @param options Request, response, validators, and representation metadata.
  * @returns A promise that settles after the representation completes or fails.
  */
-export async function writeByteRangeResponse(
-  options: ByteRangeResponseWriteOptions,
-): Promise<void> {
+export async function writeByteRangeResponse(options: ByteRangeResponseWriteOptions): Promise<void> {
   const { entry, request, response, validators } = options;
 
   if (response.committed) {
@@ -206,9 +192,7 @@ export async function writeByteRangeResponse(
 
   const acceptsByteRange = isByteRangeRequestMethod(request.method) && response.statusCode === 200;
   const range = resolveByteRange(
-    acceptsByteRange
-      ? readFirstNonEmptyRequestHeaderValue(request, 'range')
-      : undefined,
+    acceptsByteRange ? readFirstNonEmptyRequestHeaderValue(request, 'range') : undefined,
     entry.size,
     acceptsByteRange && matchesIfRange(request, validators),
   );
@@ -325,10 +309,9 @@ function isByteRangeRequestMethod(method: string): boolean {
 }
 
 function isReadableStream(source: unknown): source is ReadableStream<Uint8Array> {
-  return typeof source === 'object'
-    && source !== null
-    && 'getReader' in source
-    && typeof source.getReader === 'function';
+  return (
+    typeof source === 'object' && source !== null && 'getReader' in source && typeof source.getReader === 'function'
+  );
 }
 
 function openByteRangeStream(source: ByteRangeResponseSource): ReadableStream<Uint8Array> | undefined {
@@ -463,16 +446,11 @@ async function raceWithStop<T>(
   stop: Promise<void>,
   transportFailure?: Promise<void>,
 ): Promise<T | undefined> {
-  const terminalSignals: Promise<T | undefined>[] = [
-    operation,
-    stop.then(() => undefined),
-  ];
+  const terminalSignals: Promise<T | undefined>[] = [operation, stop.then(() => undefined)];
 
   if (transportFailure) {
     terminalSignals.push(transportFailure.then(() => undefined));
   }
 
-  return await Promise.race([
-    ...terminalSignals,
-  ]);
+  return await Promise.race([...terminalSignals]);
 }

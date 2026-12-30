@@ -2,7 +2,8 @@ import type { FrameworkResponse } from './types.js';
 
 const COOKIE_DELETION_EXPIRES = new Date(0);
 const COOKIE_NAME_TOKEN = /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/;
-const COOKIE_DOMAIN = /^(?:\.)?(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)*[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?$/;
+const COOKIE_DOMAIN =
+  /^(?:\.)?(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)*[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?$/;
 
 /** SameSite policies supported by the portable cookie serializer. */
 export type CookieSameSite = 'lax' | 'none' | 'strict';
@@ -44,15 +45,7 @@ type CookieOptionValues = {
 };
 
 function readCookieOptions(options: CookieOptions): CookieOptionValues {
-  const {
-    domain,
-    expires,
-    httpOnly,
-    maxAgeSeconds,
-    path,
-    sameSite,
-    secure,
-  } = options;
+  const { domain, expires, httpOnly, maxAgeSeconds, path, sameSite, secure } = options;
 
   return {
     domain,
@@ -80,12 +73,7 @@ function validateOptionalBoolean(value: boolean | undefined, optionName: string)
 function validateDomain(domain: string): void {
   const host = domain.startsWith('.') ? domain.slice(1) : domain;
 
-  if (
-    typeof domain !== 'string'
-    || host.length === 0
-    || host.length > 253
-    || !COOKIE_DOMAIN.test(domain)
-  ) {
+  if (typeof domain !== 'string' || host.length === 0 || host.length > 253 || !COOKIE_DOMAIN.test(domain)) {
     throw new TypeError('Cookie domains must be valid ASCII DNS names.');
   }
 }
@@ -154,9 +142,9 @@ function serializeCookie(name: string, value: string, options: CookieOptionValue
 
   if (options.maxAgeSeconds !== undefined) {
     if (
-      typeof options.maxAgeSeconds !== 'number'
-      || !Number.isSafeInteger(options.maxAgeSeconds)
-      || options.maxAgeSeconds < 0
+      typeof options.maxAgeSeconds !== 'number' ||
+      !Number.isSafeInteger(options.maxAgeSeconds) ||
+      options.maxAgeSeconds < 0
     ) {
       throw new TypeError('maxAgeSeconds must be a non-negative safe integer.');
     }
@@ -214,12 +202,7 @@ function serializeCookie(name: string, value: string, options: CookieOptionValue
  * @param options Explicit cookie attributes shared by all supported adapters.
  * @returns Nothing. The response receives one independent cookie field.
  */
-export function setCookie(
-  response: FrameworkResponse,
-  name: string,
-  value: string,
-  options: CookieOptions = {},
-): void {
+export function setCookie(response: FrameworkResponse, name: string, value: string, options: CookieOptions = {}): void {
   response.setHeader('Set-Cookie', serializeCookie(name, value, readCookieOptions(options)));
 }
 
@@ -231,11 +214,7 @@ export function setCookie(
  * @param options Original Path and Domain attributes required to target the same cookie.
  * @returns Nothing. The response receives one independent deletion cookie field.
  */
-export function clearCookie(
-  response: FrameworkResponse,
-  name: string,
-  options: ClearCookieOptions = {},
-): void {
+export function clearCookie(response: FrameworkResponse, name: string, options: ClearCookieOptions = {}): void {
   const values = readCookieOptions(options);
   response.setHeader(
     'Set-Cookie',

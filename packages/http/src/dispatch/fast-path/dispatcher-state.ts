@@ -72,9 +72,11 @@ export function createDispatcherFastPathState(
 
       // Middleware objects remain mutable after bootstrap. Never execute a replaced
       // built-in handler through its original framework-only capability.
-      if (eligibility?.executionPath === 'fast'
-        && ((options.appMiddleware?.length ?? 0) > 1
-          || options.appMiddleware?.some((definition) => getSecurityHeadersApplier(definition) === undefined))) {
+      if (
+        eligibility?.executionPath === 'fast' &&
+        ((options.appMiddleware?.length ?? 0) > 1 ||
+          options.appMiddleware?.some((definition) => getSecurityHeadersApplier(definition) === undefined))
+      ) {
         return compileFastPathEligibility(descriptor, options, adapter).eligibility;
       }
 

@@ -145,9 +145,10 @@ export function createMemoryRateLimitStore(options: MemoryRateLimitStoreOptions 
         }
       }
 
-      const current = !entry || now >= entry.resetAt
-        ? { count: 1, resetAt: now + windowMs }
-        : { count: entry.count + 1, resetAt: entry.resetAt };
+      const current =
+        !entry || now >= entry.resetAt
+          ? { count: 1, resetAt: now + windowMs }
+          : { count: entry.count + 1, resetAt: entry.resetAt };
 
       store(key, current);
       return { ...current };

@@ -106,10 +106,9 @@ export function registerFrameworkResponseValueFinalizer(
   const previousFinalizer = existingFinalizer as FrameworkResponseValueFinalizer;
   context.metadata[FRAMEWORK_RESPONSE_VALUE_FINALIZER] = async (
     finalizerContext: FrameworkResponseValueFinalizerContext,
-  ) => (
+  ) =>
     finalizer({
       ...finalizerContext,
       value: await previousFinalizer(finalizerContext),
-    })
-  );
+    });
 }

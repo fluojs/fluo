@@ -2,27 +2,13 @@ import type { MaybePromise } from '@fluojs/core';
 
 import { resolveHttpConnection, type ResolveHttpConnectionOptions } from './connection.js';
 import { isRequestContextAborted } from './dispatch/request-abort.js';
-import type {
-  FrameworkRequest,
-  RequestContext,
-  RequestObservationContext,
-  RequestObserver,
-} from './types.js';
+import type { FrameworkRequest, RequestContext, RequestObservationContext, RequestObserver } from './types.js';
 
 const REDACTED_HEADER_VALUE = '[REDACTED]';
-const DEFAULT_REDACTED_HEADERS = new Set([
-  'authorization',
-  'cookie',
-  'proxy-authorization',
-  'set-cookie',
-  'x-api-key',
-]);
+const DEFAULT_REDACTED_HEADERS = new Set(['authorization', 'cookie', 'proxy-authorization', 'set-cookie', 'x-api-key']);
 
 /** Structured lifecycle event emitted by {@link createAccessLogObserver}. */
-export type AccessLogEvent =
-  | AccessLogStartEvent
-  | AccessLogErrorEvent
-  | AccessLogFinishEvent;
+export type AccessLogEvent = AccessLogStartEvent | AccessLogErrorEvent | AccessLogFinishEvent;
 
 /** A non-terminal access log record emitted when dispatch begins. */
 export interface AccessLogStartEvent extends AccessLogRequestFields {
@@ -55,12 +41,7 @@ export interface AccessLogRequestFields {
 }
 
 /** Terminal request result classified from the observed dispatch lifecycle. */
-export type AccessLogOutcome =
-  | 'aborted'
-  | 'handled_error'
-  | 'not_found'
-  | 'success'
-  | 'unhandled_error';
+export type AccessLogOutcome = 'aborted' | 'handled_error' | 'not_found' | 'success' | 'unhandled_error';
 
 /** Consumer-owned structured event sink used by an access log observer. */
 export interface AccessLogSink {
@@ -191,9 +172,7 @@ function resolveOutcome(
     return 'not_found';
   }
 
-  return (status ?? 500) < 500
-    ? 'handled_error'
-    : 'unhandled_error';
+  return (status ?? 500) < 500 ? 'handled_error' : 'unhandled_error';
 }
 
 /**
@@ -228,11 +207,13 @@ export function createAccessLogObserver(options: CreateAccessLogObserverOptions)
       }
 
       state.hasError = true;
-      await options.sink.emit(freezeAccessLogEvent({
-        ...requestFields(state),
-        errorName: readErrorName(error),
-        event: 'http.access.error',
-      }));
+      await options.sink.emit(
+        freezeAccessLogEvent({
+          ...requestFields(state),
+          errorName: readErrorName(error),
+          event: 'http.access.error',
+        }),
+      );
     },
     async onRequestFinish(context) {
       const state = states.get(context.requestContext);
@@ -245,38 +226,39 @@ export function createAccessLogObserver(options: CreateAccessLogObserverOptions)
       const responseHeaders = collectAllowedHeaders(context.requestContext.response.headers, headerPolicy);
       const status = resolveFinalStatus(context.requestContext.response);
 
-      await options.sink.emit(freezeAccessLogEvent({
-        ...requestFields(state),
-        durationMs: Math.max(0, clock() - state.startedAt),
-        event: 'http.access.finish',
-        outcome: resolveOutcome(state, context, status),
-        ...(responseHeaders === undefined ? {} : { responseHeaders }),
-        ...(status === undefined
-          ? {}
-          : { status }),
-      }));
+      await options.sink.emit(
+        freezeAccessLogEvent({
+          ...requestFields(state),
+          durationMs: Math.max(0, clock() - state.startedAt),
+          event: 'http.access.finish',
+          outcome: resolveOutcome(state, context, status),
+          ...(responseHeaders === undefined ? {} : { responseHeaders }),
+          ...(status === undefined ? {} : { status }),
+        }),
+      );
     },
     async onRequestStart(context) {
       const requestHeaders = collectAllowedHeaders(context.requestContext.request.headers, headerPolicy);
-      const clientAddress = options.clientIdentity === undefined
-        ? undefined
-        : resolveHttpConnection(context.requestContext.request, options.clientIdentity).clientAddress;
+      const clientAddress =
+        options.clientIdentity === undefined
+          ? undefined
+          : resolveHttpConnection(context.requestContext.request, options.clientIdentity).clientAddress;
       const state: AccessLogState = {
         ...(clientAddress === undefined ? {} : { clientAddress }),
         hasError: false,
         request: context.requestContext.request,
         ...(requestHeaders === undefined ? {} : { requestHeaders }),
-        ...(context.requestContext.requestId === undefined
-          ? {}
-          : { requestId: context.requestContext.requestId }),
+        ...(context.requestContext.requestId === undefined ? {} : { requestId: context.requestContext.requestId }),
         startedAt: clock(),
       };
 
       states.set(context.requestContext, state);
-      await options.sink.emit(freezeAccessLogEvent({
-        ...requestFields(state),
-        event: 'http.access.start',
-      }));
+      await options.sink.emit(
+        freezeAccessLogEvent({
+          ...requestFields(state),
+          event: 'http.access.start',
+        }),
+      );
     },
   };
 }

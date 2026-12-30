@@ -40,8 +40,10 @@ export function registerAuthoritativeAbortProbe(
 export function isRequestAborted(request: FrameworkRequest): boolean {
   const authoritativeProbe = authoritativeProbes.get(request);
   if (authoritativeProbe && request.isAborted === authoritativeProbe.probe) {
-    return authoritativeProbe.probe.call(request)
-      || (!authoritativeProbe.signalIsAuthoritativelyObserved && request.signal?.aborted === true);
+    return (
+      authoritativeProbe.probe.call(request) ||
+      (!authoritativeProbe.signalIsAuthoritativelyObserved && request.signal?.aborted === true)
+    );
   }
   return request.isAborted?.() === true || request.signal?.aborted === true;
 }
@@ -53,8 +55,7 @@ export function isRequestAborted(request: FrameworkRequest): boolean {
  * @returns Whether cancellation has been observed.
  */
 export function isRequestContextAborted(context: RequestContext): boolean {
-  return isRequestAborted(context.request)
-    || context.metadata[REQUEST_ABORTED_BY_RESPONSE_STREAM] === true;
+  return isRequestAborted(context.request) || context.metadata[REQUEST_ABORTED_BY_RESPONSE_STREAM] === true;
 }
 
 /**

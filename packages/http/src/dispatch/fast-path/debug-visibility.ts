@@ -16,13 +16,11 @@ export function createPathDebugInfo(eligibility: FastPathEligibility): PathDebug
   };
 }
 
-export function addPathDebugHeader(
-  setHeader: (name: string, value: string) => void,
-  info: PathDebugInfo,
-): void {
-  const value = info.executionPath === 'fast'
-    ? `fast; route=${info.routeId}`
-    : `full; route=${info.routeId}; reason=${info.fallbackReason ?? 'none'}`;
+export function addPathDebugHeader(setHeader: (name: string, value: string) => void, info: PathDebugInfo): void {
+  const value =
+    info.executionPath === 'fast'
+      ? `fast; route=${info.routeId}`
+      : `full; route=${info.routeId}; reason=${info.fallbackReason ?? 'none'}`;
 
   setHeader(DEBUG_HEADER_NAME, value);
 }
@@ -46,12 +44,10 @@ export function createFastPathStats(eligibilities: readonly FastPathEligibility[
  * @returns A human-readable route breakdown.
  */
 export function formatFastPathStats(stats: FastPathStats): string {
-  const fastPathPercent = stats.totalRoutes === 0
-    ? '0.0'
-    : ((stats.fastPathRoutes / stats.totalRoutes) * 100).toFixed(1);
-  const fullPathPercent = stats.totalRoutes === 0
-    ? '0.0'
-    : ((stats.fullPathRoutes / stats.totalRoutes) * 100).toFixed(1);
+  const fastPathPercent =
+    stats.totalRoutes === 0 ? '0.0' : ((stats.fastPathRoutes / stats.totalRoutes) * 100).toFixed(1);
+  const fullPathPercent =
+    stats.totalRoutes === 0 ? '0.0' : ((stats.fullPathRoutes / stats.totalRoutes) * 100).toFixed(1);
   const lines: string[] = [
     '=== Fast Path Statistics ===',
     `Total routes: ${String(stats.totalRoutes)}`,

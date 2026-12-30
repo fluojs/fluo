@@ -1,9 +1,5 @@
 import { type Constructor, InvariantError } from '@fluojs/core';
-import {
-  isDtoValidationError,
-  parseStandardSchema,
-  type StandardSchemaV1Like,
-} from '@fluojs/validation';
+import { isDtoValidationError, parseStandardSchema, type StandardSchemaV1Like } from '@fluojs/validation';
 
 import { DefaultBinder, prepareBindingRequest } from './adapters/binding.js';
 import { BadRequestException } from './exceptions.js';
@@ -66,20 +62,17 @@ export function createSchemaDto<Input, Output>(
  * @param options Input mappings and body policy to snapshot.
  * @returns The request token; StandardSchemaBinder produces its handler value.
  */
-export function createSchemaDto(
-  schema: StandardSchemaV1Like,
-  options: SchemaDtoOptions,
-): Constructor {
+export function createSchemaDto(schema: StandardSchemaV1Like, options: SchemaDtoOptions): Constructor {
   const entries = Object.entries(options.fields).map(([name, field]) => {
     const key = field.key ?? name;
     if (
-      dangerousKeys.has(name)
-      || dangerousKeys.has(key)
-      || typeof key !== 'string'
-      || !['body', 'path', 'query'].includes(field.source)
-      || (field.source === 'query'
-        && field.repeatedQuery !== undefined
-        && !['preserve', 'first', 'last', 'reject'].includes(field.repeatedQuery))
+      dangerousKeys.has(name) ||
+      dangerousKeys.has(key) ||
+      typeof key !== 'string' ||
+      !['body', 'path', 'query'].includes(field.source) ||
+      (field.source === 'query' &&
+        field.repeatedQuery !== undefined &&
+        !['preserve', 'first', 'last', 'reject'].includes(field.repeatedQuery))
     ) {
       throw new TypeError('Invalid Standard Schema input mapping.');
     }
@@ -125,25 +118,24 @@ export class StandardSchemaBinder implements Binder {
     for (const [name, field] of definition.entries) {
       const key = field.key ?? name;
       const source = field.source === 'body' ? request.body : field.source === 'path' ? request.params : request.query;
-      let value = source !== undefined && source !== null && Object.hasOwn(source, key)
-        ? (source as Record<string, unknown>)[key]
-        : undefined;
+      let value =
+        source !== undefined && source !== null && Object.hasOwn(source, key)
+          ? (source as Record<string, unknown>)[key]
+          : undefined;
       if (field.source === 'query' && Array.isArray(value)) {
         if (field.repeatedQuery === 'reject' && value.length > 1) {
           throw new BadRequestException('Repeated query values are not allowed.', {
-            details: [toInputErrorDetail({
-              code: 'REPEATED_QUERY',
-              field: name,
-              message: `Repeated query field ${key} is not allowed.`,
-              source: 'query',
-            })],
+            details: [
+              toInputErrorDetail({
+                code: 'REPEATED_QUERY',
+                field: name,
+                message: `Repeated query field ${key} is not allowed.`,
+                source: 'query',
+              }),
+            ],
           });
         }
-        value = field.repeatedQuery === 'first'
-          ? value[0]
-          : field.repeatedQuery === 'last'
-            ? value.at(-1)
-            : [...value];
+        value = field.repeatedQuery === 'first' ? value[0] : field.repeatedQuery === 'last' ? value.at(-1) : [...value];
       }
       if (value !== undefined) {
         input[name] = value;

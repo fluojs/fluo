@@ -53,20 +53,20 @@ const dtoBindingPlanCache = new WeakMap<Constructor, CompiledDtoBindingPlan>();
 function createSourceReader(source: MetadataSource, sourceKey: string): (request: FrameworkRequest) => unknown {
   switch (source) {
     case 'path':
-      return (request) => Object.hasOwn(request.params, sourceKey) ? request.params[sourceKey] : undefined;
+      return (request) => (Object.hasOwn(request.params, sourceKey) ? request.params[sourceKey] : undefined);
     case 'query':
-      return (request) => Object.hasOwn(request.query, sourceKey) ? request.query[sourceKey] : undefined;
+      return (request) => (Object.hasOwn(request.query, sourceKey) ? request.query[sourceKey] : undefined);
     case 'header':
       return (request) => getRequestHeader(request, sourceKey);
     case 'cookie':
-      return (request) => Object.hasOwn(request.cookies, sourceKey) ? request.cookies[sourceKey] : undefined;
+      return (request) => (Object.hasOwn(request.cookies, sourceKey) ? request.cookies[sourceKey] : undefined);
     case 'body':
-      return (request) => request.body !== undefined && request.body !== null && Object.hasOwn(request.body, sourceKey)
-        ? (request.body as Record<string, unknown>)[sourceKey]
-        : undefined;
-    case 'files':
       return (request) =>
-        request.files?.filter((file) => file.fieldname === sourceKey).map(toPortableRequestFile);
+        request.body !== undefined && request.body !== null && Object.hasOwn(request.body, sourceKey)
+          ? (request.body as Record<string, unknown>)[sourceKey]
+          : undefined;
+    case 'files':
+      return (request) => request.files?.filter((file) => file.fieldname === sourceKey).map(toPortableRequestFile);
     default:
       return () => undefined;
   }
@@ -76,9 +76,7 @@ function identityValidationValue(value: unknown): unknown {
   return value;
 }
 
-function createValidationValueFilter(
-  propertyKeys: readonly MetadataPropertyKey[],
-): (value: unknown) => unknown {
+function createValidationValueFilter(propertyKeys: readonly MetadataPropertyKey[]): (value: unknown) => unknown {
   return (value: unknown): unknown => {
     if (typeof value !== 'object' || value === null) {
       return value;
@@ -124,18 +122,25 @@ export function getCompiledDtoBindingPlan(dto: Constructor): CompiledDtoBindingP
   const propertyKeys = entries.map((entry: CompiledDtoBindingPlanEntry) => entry.propertyKey);
   const boundPropertyKeys = new Set(propertyKeys);
   const validationSchema = getDtoValidationSchema(dto);
-  const validationPropertyKeys = validationSchema.map((entry: { propertyKey: MetadataPropertyKey }) => entry.propertyKey);
+  const validationPropertyKeys = validationSchema.map(
+    (entry: { propertyKey: MetadataPropertyKey }) => entry.propertyKey,
+  );
   const hasClassValidationRules = getClassValidationRules(dto).length > 0;
   const hasDtoAwareValidationRules = validationSchema.some((entry: { rules: readonly DtoFieldValidationRule[] }) =>
-    entry.rules.some((rule: DtoFieldValidationRule) => isDtoAwareValidationRule(rule))
+    entry.rules.some((rule: DtoFieldValidationRule) => isDtoAwareValidationRule(rule)),
   );
   const needsValidation = hasClassValidationRules || validationPropertyKeys.length > 0;
-  const requiresValidationFilter = hasClassValidationRules
-    || hasDtoAwareValidationRules
-    || validationPropertyKeys.some((propertyKey: MetadataPropertyKey) => !boundPropertyKeys.has(propertyKey));
+  const requiresValidationFilter =
+    hasClassValidationRules ||
+    hasDtoAwareValidationRules ||
+    validationPropertyKeys.some((propertyKey: MetadataPropertyKey) => !boundPropertyKeys.has(propertyKey));
 
   const next: CompiledDtoBindingPlan = {
-    bodyKeys: new Set(entries.filter((entry: CompiledDtoBindingPlanEntry) => entry.source === 'body').map((entry: CompiledDtoBindingPlanEntry) => entry.sourceKey)),
+    bodyKeys: new Set(
+      entries
+        .filter((entry: CompiledDtoBindingPlanEntry) => entry.source === 'body')
+        .map((entry: CompiledDtoBindingPlanEntry) => entry.sourceKey),
+    ),
     entries,
     hasFieldConverters: entries.some((entry: CompiledDtoBindingPlanEntry) => entry.converter !== undefined),
     needsValidation,

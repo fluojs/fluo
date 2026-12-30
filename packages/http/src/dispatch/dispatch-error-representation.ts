@@ -23,17 +23,14 @@ import type {
   HttpErrorRepresentationOptions,
   RequestContext,
 } from '../types.js';
-import {
-  canNegotiateHtml,
-  readAcceptHeader,
-  selectErrorRepresentation,
-} from './dispatch-error-negotiation.js';
+import { canNegotiateHtml, readAcceptHeader, selectErrorRepresentation } from './dispatch-error-negotiation.js';
 import { isRequestAborted } from './request-abort.js';
 
 const HTML_CONTENT_TYPE = 'text/html; charset=utf-8';
 const JSON_CONTENT_TYPE = 'application/json; charset=utf-8';
 const NOT_ACCEPTABLE_MESSAGE = 'No acceptable response representation found.';
-const PROVIDER_FAILURE_MESSAGE = 'HTML error representation provider threw before response commit; falling back to canonical JSON.';
+const PROVIDER_FAILURE_MESSAGE =
+  'HTML error representation provider threw before response commit; falling back to canonical JSON.';
 
 type WriteErrorResponseOptions = {
   readonly handler?: HandlerDescriptor;
@@ -67,8 +64,11 @@ function createRepresentationContext(
   return {
     container: requestContext.container,
     error,
-    ...(readHttpFormRejection(error) !== undefined ? { validationOrigin: 'form' as const }
-      : requestContext.metadata[HTTP_FORM_VALIDATION] === error ? { validationOrigin: 'dto' as const } : {}),
+    ...(readHttpFormRejection(error) !== undefined
+      ? { validationOrigin: 'form' as const }
+      : requestContext.metadata[HTTP_FORM_VALIDATION] === error
+        ? { validationOrigin: 'dto' as const }
+        : {}),
     ...(handler === undefined ? {} : { handler }),
     json: createErrorResponse(error, requestContext.requestId),
     request: requestContext.request,
@@ -80,7 +80,7 @@ async function isHtmlAvailable(
   provider: HtmlErrorRepresentationProvider,
   context: HttpErrorRepresentationContext,
 ): Promise<boolean> {
-  return provider.canRender === undefined || await provider.canRender(context);
+  return provider.canRender === undefined || (await provider.canRender(context));
 }
 
 function setNegotiatedHeaders(response: FrameworkResponse, contentType: string): void {
@@ -137,28 +137,39 @@ export async function writeErrorResponse(
   const provider = options.representation?.html;
   const acceptHeader = readAcceptHeader(requestContext);
   const representationContext = createRepresentationContext(httpError, requestContext, options.handler);
-  if (requestContext.request.method.toUpperCase() === 'GET'
-    && acceptHeader?.trim().toLowerCase() === 'application/vnd.fluo.react-navigation+json;v=2') {
+  if (
+    requestContext.request.method.toUpperCase() === 'GET' &&
+    acceptHeader?.trim().toLowerCase() === 'application/vnd.fluo.react-navigation+json;v=2'
+  ) {
     await writeCanonicalJson(httpError, requestContext);
     return;
   }
-  if (requestContext.request.method.toUpperCase() === 'POST'
-    && acceptHeader?.trim().toLowerCase() === HTTP_FORM_MEDIA_TYPE) {
+  if (
+    requestContext.request.method.toUpperCase() === 'POST' &&
+    acceptHeader?.trim().toLowerCase() === HTTP_FORM_MEDIA_TYPE
+  ) {
     let errors = readHttpFormRejection(httpError);
     if (errors === undefined && representationContext.validationOrigin === 'dto' && options.representation?.form) {
       try {
         errors = parseHttpFormErrors(await options.representation.form.project(representationContext));
       } catch (providerError) {
         if (isRequestAborted(requestContext.request)) return;
-        options.logger?.error('Form error projection failed; retaining canonical JSON.', providerError, 'HttpDispatcher');
+        options.logger?.error(
+          'Form error projection failed; retaining canonical JSON.',
+          providerError,
+          'HttpDispatcher',
+        );
       }
     }
     if (errors !== undefined) {
-      requestContext.response.setHeader('Cache-Control', [
-        requestContext.response.headers['Cache-Control'], 'private, no-store',
-      ].filter(Boolean).join(', '));
+      requestContext.response.setHeader(
+        'Cache-Control',
+        [requestContext.response.headers['Cache-Control'], 'private, no-store'].filter(Boolean).join(', '),
+      );
       await writeBody(requestContext, httpError.status, HTTP_FORM_MEDIA_TYPE, {
-        version: 1, outcome: 'validation', ...errors,
+        version: 1,
+        outcome: 'validation',
+        ...errors,
       });
       return;
     }
@@ -180,7 +191,7 @@ export async function writeErrorResponse(
   let htmlAvailable = false;
 
   try {
-    htmlAvailable = canNegotiateHtml(acceptHeader) && await isHtmlAvailable(provider, representationContext);
+    htmlAvailable = canNegotiateHtml(acceptHeader) && (await isHtmlAvailable(provider, representationContext));
   } catch (providerError) {
     if (isRequestAborted(requestContext.request)) {
       return;

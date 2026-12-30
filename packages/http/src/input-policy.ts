@@ -1,8 +1,5 @@
 import type { Constructor, MetadataPropertyKey } from '@fluojs/core';
-import {
-  ensureRequestPipelineMetadataSymbol,
-  getRequestPipelineMetadataBag,
-} from '@fluojs/core/request-pipeline';
+import { ensureRequestPipelineMetadataSymbol, getRequestPipelineMetadataBag } from '@fluojs/core/request-pipeline';
 
 import type { HandlerDescriptor } from './types.js';
 
@@ -25,8 +22,15 @@ export interface InputPolicyOptions {
 type StandardClassDecoratorFn = (value: Function, context: ClassDecoratorContext) => void;
 type StandardMethodDecoratorFn = (value: Function, context: ClassMethodDecoratorContext) => void;
 type LegacyClassDecoratorFn = (target: Function) => void;
-type LegacyMethodDecoratorFn = (target: object, propertyKey: MetadataPropertyKey, descriptor?: PropertyDescriptor) => void;
-type InputPolicyDecorator = StandardClassDecoratorFn & StandardMethodDecoratorFn & LegacyClassDecoratorFn & LegacyMethodDecoratorFn;
+type LegacyMethodDecoratorFn = (
+  target: object,
+  propertyKey: MetadataPropertyKey,
+  descriptor?: PropertyDescriptor,
+) => void;
+type InputPolicyDecorator = StandardClassDecoratorFn &
+  StandardMethodDecoratorFn &
+  LegacyClassDecoratorFn &
+  LegacyMethodDecoratorFn;
 
 type PolicyMap = ReadonlyMap<MetadataPropertyKey, Readonly<InputPolicyOptions>>;
 type PolicyOwner = {
@@ -45,8 +49,8 @@ type PolicyOwner = {
  */
 export function InputPolicy(options: InputPolicyOptions): InputPolicyDecorator {
   if (
-    (options.unknownFields !== undefined && options.unknownFields !== 'reject' && options.unknownFields !== 'strip')
-    || (options.nonObjects !== undefined && options.nonObjects !== 'reject' && options.nonObjects !== 'empty')
+    (options.unknownFields !== undefined && options.unknownFields !== 'reject' && options.unknownFields !== 'strip') ||
+    (options.nonObjects !== undefined && options.nonObjects !== 'reject' && options.nonObjects !== 'empty')
   ) {
     throw new TypeError('Unsupported HTTP input policy.');
   }

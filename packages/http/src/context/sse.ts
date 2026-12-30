@@ -21,12 +21,12 @@ function resolveSseResponseCapability(value: unknown): SseResponseCapability | u
   }
 
   const candidate = capability as Partial<SseResponseCapability>;
-  return candidate.owner === '@fluojs/http'
-    && candidate.version === SSE_RESPONSE_OWNER_VERSION
-    && typeof candidate.completion === 'object'
-    && candidate.completion !== null
-    && typeof candidate.completion.then === 'function'
-    ? candidate as SseResponseCapability
+  return candidate.owner === '@fluojs/http' &&
+    candidate.version === SSE_RESPONSE_OWNER_VERSION &&
+    typeof candidate.completion === 'object' &&
+    candidate.completion !== null &&
+    typeof candidate.completion.then === 'function'
+    ? (candidate as SseResponseCapability)
     : undefined;
 }
 

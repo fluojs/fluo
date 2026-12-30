@@ -1,15 +1,8 @@
 export * from './adapter.js';
 export * from './access-log-observer.js';
-export {
-  createByteRangeResponse,
-} from './byte-range-response.js';
-export type {
-  ByteRangeResponseOptions,
-  ByteRangeResponseSource,
-} from './byte-range-response.js';
-export {
-  createStaticAssetsMiddleware,
-} from './static-assets.js';
+export { createByteRangeResponse } from './byte-range-response.js';
+export type { ByteRangeResponseOptions, ByteRangeResponseSource } from './byte-range-response.js';
+export { createStaticAssetsMiddleware } from './static-assets.js';
 export type {
   StaticAsset,
   StaticAssetAcceptedEncoding,

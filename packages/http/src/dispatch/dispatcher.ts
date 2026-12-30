@@ -4,7 +4,13 @@ import { getCompiledDtoBindingPlan } from '../adapters/dto-binding-plan.js';
 import { createRequestContext, runWithRequestContext } from '../context/request-context.js';
 import { resolveRequestId } from '../context/request-id.js';
 import { hasAbsentRequestId } from '../context/request-id-snapshot.js';
-import { encodeSseMessage, isCompatibleSseResponse, isSseMessage, type SseSendOptions, waitForSseResponseCompletion } from '../context/sse.js';
+import {
+  encodeSseMessage,
+  isCompatibleSseResponse,
+  isSseMessage,
+  type SseSendOptions,
+  waitForSseResponseCompletion,
+} from '../context/sse.js';
 import { isRequestAbortedError, RequestAbortedError } from '../errors.js';
 import { runGuardChain } from '../guards.js';
 import { runInterceptorChain } from '../interceptors.js';
@@ -37,10 +43,7 @@ import type {
   RequestObserverLike,
   ResponseValidators,
 } from '../types.js';
-import {
-  type ConditionalRequestOutcome,
-  resolveConditionalRequest,
-} from './conditional-request-policy.js';
+import { type ConditionalRequestOutcome, resolveConditionalRequest } from './conditional-request-policy.js';
 import { isContentNegotiationNotAcceptableException } from './dispatch-content-negotiation.js';
 import { invokeControllerHandler } from './dispatch-handler-policy.js';
 import {
@@ -72,7 +75,12 @@ export type { FastPathEligibility, FastPathStats } from './fast-path/index.js';
 export { FAST_PATH_ELIGIBILITY_SYMBOL, FAST_PATH_STATS_SYMBOL } from './fast-path/index.js';
 
 /** Type definition for a global HTTP error handler function. */
-export type ErrorHandler = (error: unknown, request: FrameworkRequest, response: FrameworkResponse, requestId?: string) => Promise<boolean | void> | boolean | void;
+export type ErrorHandler = (
+  error: unknown,
+  request: FrameworkRequest,
+  response: FrameworkResponse,
+  requestId?: string,
+) => Promise<boolean | void> | boolean | void;
 
 /** Options for creating an HTTP {@link Dispatcher}. */
 export interface CreateDispatcherOptions {
@@ -166,11 +174,7 @@ class ManagedSseOperationError extends Error {
   }
 }
 
-function logDispatchFailure(
-  logger: DispatcherLogger | undefined,
-  message: string,
-  error: unknown,
-): void {
+function logDispatchFailure(logger: DispatcherLogger | undefined, message: string, error: unknown): void {
   if (logger) {
     logger.error(message, error, 'HttpDispatcher');
     return;
@@ -394,7 +398,9 @@ function compiledMiddlewareMayRequireRequestScope(
   plan: CompiledMiddlewareScopePlan,
   request: FrameworkRequest,
 ): boolean {
-  return plan.alwaysRequiresRequestScope || activeMiddlewareMayRequireRequestScope(plan.conditionalDefinitions, request);
+  return (
+    plan.alwaysRequiresRequestScope || activeMiddlewareMayRequireRequestScope(plan.conditionalDefinitions, request)
+  );
 }
 
 function requestDtoMayRequireRequestScope(handler: HandlerDescriptor, options: CreateDispatcherOptions): boolean {
@@ -422,10 +428,12 @@ function handlerMethodMayUseRequestContext(handler: HandlerDescriptor): boolean 
 }
 
 function hasRequestScopeInspector(container: unknown): container is RequestScopeInspector {
-  return typeof container === 'object'
-    && container !== null
-    && 'hasRequestScopedDependency' in container
-    && typeof container.hasRequestScopedDependency === 'function';
+  return (
+    typeof container === 'object' &&
+    container !== null &&
+    'hasRequestScopedDependency' in container &&
+    typeof container.hasRequestScopedDependency === 'function'
+  );
 }
 
 function compileHandlerExecutionPlan(
@@ -440,22 +448,19 @@ function compileHandlerExecutionPlan(
     mergedInterceptors,
     requestScope,
     requiresRequestScope:
-      routeGuards.length > 0
-      || mergedInterceptors.length > 0
-      || requestScope.alwaysRequiresRequestScope
-      || requestDtoMayRequireRequestScope(handler, options)
-      || handlerMethodMayUseRequestContext(handler)
-      || (hasRequestScopeInspector(options.rootContainer)
+      routeGuards.length > 0 ||
+      mergedInterceptors.length > 0 ||
+      requestScope.alwaysRequiresRequestScope ||
+      requestDtoMayRequireRequestScope(handler, options) ||
+      handlerMethodMayUseRequestContext(handler) ||
+      (hasRequestScopeInspector(options.rootContainer)
         ? options.rootContainer.hasRequestScopedDependency(handler.controllerToken)
         : true),
     routeGuards,
   };
 }
 
-function handlerMayRequireRequestScope(
-  plan: CompiledHandlerExecutionPlan,
-  request: FrameworkRequest,
-): boolean {
+function handlerMayRequireRequestScope(plan: CompiledHandlerExecutionPlan, request: FrameworkRequest): boolean {
   return plan.requiresRequestScope || compiledMiddlewareMayRequireRequestScope(plan.requestScope, request);
 }
 
@@ -471,10 +476,7 @@ function compileDispatchStartPlan(
   };
 }
 
-function dispatchStartMayRequireRequestScope(
-  plan: CompiledDispatchStartPlan,
-  request: FrameworkRequest,
-): boolean {
+function dispatchStartMayRequireRequestScope(plan: CompiledDispatchStartPlan, request: FrameworkRequest): boolean {
   return plan.requiresRequestScope || compiledMiddlewareMayRequireRequestScope(plan.requestScope, request);
 }
 
@@ -517,10 +519,12 @@ function isSseRoute(handler: HandlerDescriptor): boolean {
 }
 
 function isAsyncIterable(value: unknown): value is AsyncIterable<unknown> {
-  return typeof value === 'object'
-    && value !== null
-    && Symbol.asyncIterator in value
-    && typeof value[Symbol.asyncIterator] === 'function';
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    Symbol.asyncIterator in value &&
+    typeof value[Symbol.asyncIterator] === 'function'
+  );
 }
 
 function resolveManagedSseFrame(value: unknown): { data: unknown; options: SseSendOptions } {
@@ -759,10 +763,10 @@ async function dispatchMatchedHandler(
   }
 
   if (
-    contentNegotiation
-    && handler.route.produces?.length
-    && handler.route.redirect === undefined
-    && typeof requestContext.metadata[FRAMEWORK_RESPONSE_VALUE_FINALIZER] !== 'function'
+    contentNegotiation &&
+    handler.route.produces?.length &&
+    handler.route.redirect === undefined &&
+    typeof requestContext.metadata[FRAMEWORK_RESPONSE_VALUE_FINALIZER] !== 'function'
   ) {
     resolveResponsePolicy(handler, requestContext.request, contentNegotiation);
   }
@@ -782,10 +786,7 @@ async function dispatchMatchedHandler(
     }
   }
 
-  if (
-    conditionalOutcome !== undefined
-    && !requiresResultFirstConditionalClassification(handler, requestContext)
-  ) {
+  if (conditionalOutcome !== undefined && !requiresResultFirstConditionalClassification(handler, requestContext)) {
     await writeSuccessResponse(
       handler,
       requestContext.request,
@@ -799,16 +800,17 @@ async function dispatchMatchedHandler(
     return { result: undefined };
   }
 
-  const result = executionPlan.mergedInterceptors.length === 0
-    ? await invokeControllerHandler(handler, requestContext, binder, controllerContainer)
-    : await runInterceptorChain(
-        executionPlan.mergedInterceptors,
-        {
-          handler,
-          requestContext,
-        },
-        async () => invokeControllerHandler(handler, requestContext, binder, controllerContainer),
-      );
+  const result =
+    executionPlan.mergedInterceptors.length === 0
+      ? await invokeControllerHandler(handler, requestContext, binder, controllerContainer)
+      : await runInterceptorChain(
+          executionPlan.mergedInterceptors,
+          {
+            handler,
+            requestContext,
+          },
+          async () => invokeControllerHandler(handler, requestContext, binder, controllerContainer),
+        );
 
   ensureRequestNotAborted(requestContext.request);
 
@@ -816,9 +818,9 @@ async function dispatchMatchedHandler(
     await waitForSseResponseCompletion(result);
     ensureRequestNotAborted(requestContext.request);
   } else if (
-    conditionalOutcome === undefined
-    && isAsyncIterable(result)
-    && await writeManagedSseIterable(handler, requestContext, result)
+    conditionalOutcome === undefined &&
+    isAsyncIterable(result) &&
+    (await writeManagedSseIterable(handler, requestContext, result))
   ) {
     // Managed SSE streams are already committed and closed by writeManagedSseIterable.
   } else if (!requestContext.response.committed) {
@@ -843,11 +845,11 @@ function requiresResultFirstConditionalClassification(
 ): boolean {
   const method = requestContext.request.method.toUpperCase();
 
-  return (method === 'GET' || method === 'HEAD')
-    && (
-      handler.route.redirect !== undefined
-      || typeof requestContext.metadata[FRAMEWORK_RESPONSE_VALUE_FINALIZER] === 'function'
-    );
+  return (
+    (method === 'GET' || method === 'HEAD') &&
+    (handler.route.redirect !== undefined ||
+      typeof requestContext.metadata[FRAMEWORK_RESPONSE_VALUE_FINALIZER] === 'function')
+  );
 }
 
 function resolveHandlerExecutionPlan(
@@ -930,7 +932,9 @@ async function dispatchNativeFastRoute(
       const fastPathSuccess = await tryFastPathExecution(match.descriptor, phaseContext);
 
       if (!fastPathSuccess) {
-        throw new Error(`Native route ${match.descriptor.route.method}:${match.descriptor.route.path} was not fast-path executable.`);
+        throw new Error(
+          `Native route ${match.descriptor.route.method}:${match.descriptor.route.path} was not fast-path executable.`,
+        );
       }
     } catch (error: unknown) {
       await handleDispatchError(phaseContext, error);
@@ -1017,10 +1021,7 @@ async function notifyRequestFinish(context: DispatchPhaseContext): Promise<void>
   );
 }
 
-async function tryFastPathExecution(
-  handler: HandlerDescriptor,
-  context: DispatchPhaseContext,
-): Promise<boolean> {
+async function tryFastPathExecution(handler: HandlerDescriptor, context: DispatchPhaseContext): Promise<boolean> {
   const eligibility = context.fastPathState.getEligibility(handler);
 
   if (!eligibility || eligibility.executionPath !== 'fast') {
@@ -1071,8 +1072,8 @@ async function runDispatchPipeline(context: DispatchPhaseContext): Promise<void>
     }
 
     const match =
-      consumeFrameworkRequestNativeRouteHandoff(appMiddlewareContext.request)
-      ?? matchHandlerOrThrow(context.options.handlerMapping, appMiddlewareContext.request);
+      consumeFrameworkRequestNativeRouteHandoff(appMiddlewareContext.request) ??
+      matchHandlerOrThrow(context.options.handlerMapping, appMiddlewareContext.request);
     context.matchedHandler = match.descriptor;
     updateRequestParams(context.requestContext, match.params);
 
@@ -1120,9 +1121,7 @@ async function runDispatchPipeline(context: DispatchPhaseContext): Promise<void>
 
   const appMiddleware = context.options.appMiddleware ?? [];
 
-  const applySecurityHeaders = appMiddleware.length === 1
-    ? getSecurityHeadersApplier(appMiddleware[0])
-    : undefined;
+  const applySecurityHeaders = appMiddleware.length === 1 ? getSecurityHeadersApplier(appMiddleware[0]) : undefined;
 
   if (applySecurityHeaders) {
     applySecurityHeaders(context.response);
@@ -1148,9 +1147,9 @@ async function handleDispatchError(context: DispatchPhaseContext, error: unknown
       : error;
 
   if (
-    !managedSseCleanupFailed
-    && !managedSseOperationFailed
-    && (isRequestAbortedError(error) || isRequestAborted(context.requestContext.request))
+    !managedSseCleanupFailed &&
+    !managedSseOperationFailed &&
+    (isRequestAbortedError(error) || isRequestAborted(context.requestContext.request))
   ) {
     return;
   }
@@ -1205,15 +1204,12 @@ export function createDispatcher(options: CreateDispatcherOptions): Dispatcher {
     describeRoutes() {
       return fastPathState.describeRoutes();
     },
-    async dispatchNativeRoute(match: HandlerMatch, request: FrameworkRequest, response: FrameworkResponse): Promise<boolean> {
-      return dispatchNativeFastRoute(
-        match,
-        request,
-        response,
-        options,
-        contentNegotiation,
-        fastPathState,
-      );
+    async dispatchNativeRoute(
+      match: HandlerMatch,
+      request: FrameworkRequest,
+      response: FrameworkResponse,
+    ): Promise<boolean> {
+      return dispatchNativeFastRoute(match, request, response, options, contentNegotiation, fastPathState);
     },
     async dispatch(request: FrameworkRequest, response: FrameworkResponse): Promise<void> {
       const dispatchRequest = createDispatchRequest(request);

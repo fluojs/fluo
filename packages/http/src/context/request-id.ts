@@ -30,7 +30,9 @@ function createRequestId(): string {
  * @returns The adopted request or legacy correlation ID, or a newly generated ID.
  */
 export function resolveRequestId(request: FrameworkRequest, generate = true): string | undefined {
-  return readInboundHeaderValue(request, REQUEST_ID_HEADER)
-    ?? readInboundHeaderValue(request, CORRELATION_ID_HEADER)
-    ?? (generate ? createRequestId() : undefined);
+  return (
+    readInboundHeaderValue(request, REQUEST_ID_HEADER) ??
+    readInboundHeaderValue(request, CORRELATION_ID_HEADER) ??
+    (generate ? createRequestId() : undefined)
+  );
 }

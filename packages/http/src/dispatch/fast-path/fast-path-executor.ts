@@ -7,17 +7,8 @@ import { HttpDtoValidationAdapter } from '../../adapters/dto-validation-adapter.
 import { isCompatibleSseResponse, waitForSseResponseCompletion } from '../../context/sse.js';
 import { RequestAbortedError } from '../../errors.js';
 import { HTTP_FORM_VALIDATION } from '../../form-representation.js';
-import type {
-  Binder,
-  FrameworkRequest,
-  FrameworkResponse,
-  HandlerDescriptor,
-  RequestContext,
-} from '../../types.js';
-import {
-  type ResolvedContentNegotiation,
-  writeSuccessResponse,
-} from '../dispatch-response-policy.js';
+import type { Binder, FrameworkRequest, FrameworkResponse, HandlerDescriptor, RequestContext } from '../../types.js';
+import { type ResolvedContentNegotiation, writeSuccessResponse } from '../dispatch-response-policy.js';
 import { isRequestAborted } from '../request-abort.js';
 import type { FastPathExecutionResult } from './eligibility-checker.js';
 
@@ -46,13 +37,12 @@ interface ExecuteFastPathOptions {
  * @param options Fast-path execution inputs for binding, handler invocation, and response writing.
  * @returns The fast-path execution result, including a fallback error when the route cannot be executed safely.
  */
-export async function executeFastPath(
-  options: ExecuteFastPathOptions,
-): Promise<FastPathExecutionResult> {
+export async function executeFastPath(options: ExecuteFastPathOptions): Promise<FastPathExecutionResult> {
   const { binder, contentNegotiation, controllerContainer, handler, request, requestContext, response } = options;
 
   try {
-    const controller = options.controller ?? await controllerContainer.resolve(handler.controllerToken as Token<object>);
+    const controller =
+      options.controller ?? (await controllerContainer.resolve(handler.controllerToken as Token<object>));
     const method = options.method ?? (controller as Record<string, unknown>)[handler.methodName];
 
     if (typeof method !== 'function') {
@@ -113,10 +103,7 @@ export async function executeFastPath(
 }
 
 function isThenable<T>(value: T | Thenable<T>): value is Thenable<T> {
-  return typeof value === 'object'
-    && value !== null
-    && 'then' in value
-    && typeof value.then === 'function';
+  return typeof value === 'object' && value !== null && 'then' in value && typeof value.then === 'function';
 }
 
 /**

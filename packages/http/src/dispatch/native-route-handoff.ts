@@ -82,15 +82,11 @@ export function attachFrameworkRequestNativeRouteHandoff(
   request: FrameworkRequest,
   handoff: NativeRouteHandoff,
 ): FrameworkRequest {
-  Reflect.set(
-    request as FrameworkRequestWithNativeRouteHandoff,
-    FRAMEWORK_REQUEST_NATIVE_ROUTE_HANDOFF,
-    {
-      handoff: cloneNativeRouteHandoff(handoff),
-      method: request.method,
-      path: request.path,
-    },
-  );
+  Reflect.set(request as FrameworkRequestWithNativeRouteHandoff, FRAMEWORK_REQUEST_NATIVE_ROUTE_HANDOFF, {
+    handoff: cloneNativeRouteHandoff(handoff),
+    method: request.method,
+    path: request.path,
+  });
 
   return request;
 }
@@ -101,18 +97,13 @@ export function attachFrameworkRequestNativeRouteHandoff(
  * @param request Framework request being dispatched.
  * @returns The cloned handoff when the adapter supplied one.
  */
-export function consumeFrameworkRequestNativeRouteHandoff(
-  request: FrameworkRequest,
-): NativeRouteHandoff | undefined {
+export function consumeFrameworkRequestNativeRouteHandoff(request: FrameworkRequest): NativeRouteHandoff | undefined {
   const record = Reflect.get(
     request as FrameworkRequestWithNativeRouteHandoff,
     FRAMEWORK_REQUEST_NATIVE_ROUTE_HANDOFF,
   ) as FrameworkRequestNativeRouteHandoffRecord | undefined;
 
-  Reflect.deleteProperty(
-    request as FrameworkRequestWithNativeRouteHandoff,
-    FRAMEWORK_REQUEST_NATIVE_ROUTE_HANDOFF,
-  );
+  Reflect.deleteProperty(request as FrameworkRequestWithNativeRouteHandoff, FRAMEWORK_REQUEST_NATIVE_ROUTE_HANDOFF);
 
   if (!record || record.method !== request.method || record.path !== request.path) {
     return undefined;

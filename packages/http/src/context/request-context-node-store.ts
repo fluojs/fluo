@@ -25,9 +25,7 @@ let registeredAsyncLocalStorageConstructor: AsyncLocalStorageConstructor | undef
  *
  * @param AsyncLocalStorage Constructor supplied by a runtime-specific package entrypoint.
  */
-export function registerImmediateAsyncLocalStorageConstructor(
-  AsyncLocalStorage: AsyncLocalStorageConstructor,
-): void {
+export function registerImmediateAsyncLocalStorageConstructor(AsyncLocalStorage: AsyncLocalStorageConstructor): void {
   registeredAsyncLocalStorageConstructor = AsyncLocalStorage;
 }
 
@@ -103,9 +101,7 @@ export async function resolveAsyncLocalStorageConstructor(
  * @param host Host global-like object to inspect for Node runtime markers.
  * @returns `true` when the host is Node.js and can use a lazy `node:async_hooks` import.
  */
-export function canResolveAsyncLocalStorageDynamically(
-  host: AsyncLocalStorageResolutionHost = globalThis,
-): boolean {
+export function canResolveAsyncLocalStorageDynamically(host: AsyncLocalStorageResolutionHost = globalThis): boolean {
   return isNodeHost(host);
 }
 

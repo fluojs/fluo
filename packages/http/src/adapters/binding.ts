@@ -3,7 +3,14 @@ import { type Constructor, InvariantError, type Token } from '@fluojs/core';
 import { BadRequestException, type HttpExceptionDetail } from '../exceptions.js';
 import { toInputErrorDetail } from '../input-error-detail.js';
 import { getInputPolicy, type InputPolicyOptions } from '../input-policy.js';
-import type { ArgumentResolverContext, Binder, Converter, ConverterLike, ConverterTarget, FrameworkRequest } from '../types.js';
+import type {
+  ArgumentResolverContext,
+  Binder,
+  Converter,
+  ConverterLike,
+  ConverterTarget,
+  FrameworkRequest,
+} from '../types.js';
 import { getCompiledDtoBindingPlan } from './dto-binding-plan.js';
 
 const DANGEROUS_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
@@ -41,7 +48,9 @@ export function prepareBindingRequest(
   const plain = isPlainObject(request.body);
   if (!plain && policy.nonObjects !== 'empty') {
     throw new BadRequestException('Request body must be a plain object.', {
-      details: [toInputErrorDetail({ code: 'INVALID_BODY', message: 'Request body must be a plain object.', source: 'body' })],
+      details: [
+        toInputErrorDetail({ code: 'INVALID_BODY', message: 'Request body must be a plain object.', source: 'body' }),
+      ],
     });
   }
 
@@ -49,12 +58,26 @@ export function prepareBindingRequest(
 
   for (const key of Object.keys(Object(request.body))) {
     if (DANGEROUS_KEYS.has(key)) {
-      details.push(toInputErrorDetail({ code: 'DANGEROUS_KEY', field: key, message: `Dangerous body key ${key} is not allowed.`, source: 'body' }));
+      details.push(
+        toInputErrorDetail({
+          code: 'DANGEROUS_KEY',
+          field: key,
+          message: `Dangerous body key ${key} is not allowed.`,
+          source: 'body',
+        }),
+      );
       continue;
     }
 
     if (plain && policy.unknownFields !== 'strip' && !bodyKeys.has(key)) {
-      details.push(toInputErrorDetail({ code: 'UNKNOWN_FIELD', field: key, message: `Unknown body field ${key}.`, source: 'body' }));
+      details.push(
+        toInputErrorDetail({
+          code: 'UNKNOWN_FIELD',
+          field: key,
+          message: `Unknown body field ${key}.`,
+          source: 'body',
+        }),
+      );
     }
   }
 
@@ -89,22 +112,24 @@ export class DefaultConverter implements Converter {
 }
 
 function isConverter(value: unknown): value is Converter {
-  return typeof value === 'object' && value !== null && 'convert' in value && typeof (value as { convert?: unknown }).convert === 'function';
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    'convert' in value &&
+    typeof (value as { convert?: unknown }).convert === 'function'
+  );
 }
 
 function isConverterToken(value: unknown): value is Token<Converter> {
   return typeof value === 'function' || typeof value === 'string' || typeof value === 'symbol';
 }
 
-function hasRegisteredConverter(
-  container: unknown,
-  token: Token<Converter>,
-): boolean | undefined {
+function hasRegisteredConverter(container: unknown, token: Token<Converter>): boolean | undefined {
   if (
-    typeof container !== 'object'
-    || container === null
-    || !('has' in container)
-    || typeof container.has !== 'function'
+    typeof container !== 'object' ||
+    container === null ||
+    !('has' in container) ||
+    typeof container.has !== 'function'
   ) {
     return undefined;
   }
@@ -202,11 +227,12 @@ export class DefaultBinder implements Binder {
     }
 
     const converterCache = new Map<unknown, Converter>();
-    const globalConverters = this.converters.length === 0
-      ? NO_CONVERTERS
-      : (
-          await Promise.all(this.converters.map((converter) => resolveConverter(converter, context, converterCache)))
-        ).filter((converter): converter is Converter => Boolean(converter));
+    const globalConverters =
+      this.converters.length === 0
+        ? NO_CONVERTERS
+        : (
+            await Promise.all(this.converters.map((converter) => resolveConverter(converter, context, converterCache)))
+          ).filter((converter): converter is Converter => Boolean(converter));
 
     for (const entry of plan.entries) {
       const rawValue = entry.read(request);

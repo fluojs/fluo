@@ -16,8 +16,9 @@ export type HttpFormErrors = {
 /** Explicit opt-in safe DTO-error projection inside the active HTTP request scope. */
 export type HttpFormRepresentationProvider = {
   /** Project only allowlisted nonsecret errors; undefined retains canonical JSON. */
-  readonly project: (context: HttpErrorRepresentationContext) =>
-    HttpFormErrors | undefined | Promise<HttpFormErrors | undefined>;
+  readonly project: (
+    context: HttpErrorRepresentationContext,
+  ) => HttpFormErrors | undefined | Promise<HttpFormErrors | undefined>;
 };
 
 /** A deliberate domain validation rejection, distinct from an arbitrary 400 or 422. */
@@ -58,8 +59,9 @@ export function parseHttpFormErrors(value: unknown): HttpFormErrors | undefined 
   const fields: unknown = Reflect.get(value, 'fieldErrors');
   const form: unknown = Reflect.get(value, 'formErrors');
   const messages = (candidate: unknown): candidate is readonly string[] =>
-    Array.isArray(candidate) && candidate.length <= 8
-    && candidate.every((item: unknown) => typeof item === 'string' && item.length > 0 && item.length <= 256);
+    Array.isArray(candidate) &&
+    candidate.length <= 8 &&
+    candidate.every((item: unknown) => typeof item === 'string' && item.length > 0 && item.length <= 256);
   if (typeof fields !== 'object' || fields === null || Array.isArray(fields) || !messages(form)) return undefined;
   const entries = Object.entries(fields);
   if (entries.length > 32) return undefined;
