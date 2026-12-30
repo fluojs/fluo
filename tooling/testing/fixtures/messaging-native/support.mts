@@ -10,13 +10,13 @@ export function observe(boundary: string, observed: unknown): void {
   evidence.push({ boundary, observed });
 }
 
-export async function within<T>(work: PromiseLike<T>, label: string): Promise<T> {
+export async function within<T>(work: PromiseLike<T>, label: string, timeout = 8_000): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     return await Promise.race([
       work,
       new Promise<never>((_, reject) => {
-        timer = setTimeout(() => reject(new Error(`Missing native completion: ${label}`)), 8_000);
+        timer = setTimeout(() => reject(new Error(`Missing native completion: ${label}`)), timeout);
       }),
     ]);
   } finally {
