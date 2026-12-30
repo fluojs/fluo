@@ -9,7 +9,11 @@ import {
 } from '../../../entities/studio/model.js';
 import { selectStaticReportSummary } from '../../../entities/studio/static-report-summary.js';
 import { EmptyState } from '../../../shared/ui/EmptyState.js';
-import { inspectComponentConnections, renderDiagnostics, renderGraphSvg } from '../../../shared/lib/viewer-rendering.js';
+import {
+  inspectComponentConnections,
+  renderDiagnostics,
+  renderGraphSvg,
+} from '../../../shared/lib/viewer-rendering.js';
 
 interface StaticReportPanelProps {
   dispatch: Dispatch<StudioAction>;
@@ -33,7 +37,10 @@ function renderSnapshotSummary(
         <span className="chip">report warnings: {reportSummary.warningCount}</span>
         <span className="chip">report health: {reportSummary.healthStatus}</span>
         <span className="chip">report readiness: {reportSummary.readinessStatus}</span>
-        <span className="chip">report timing: {reportSummary.timingTotalMs === undefined ? 'unavailable' : `${reportSummary.timingTotalMs.toFixed(3)}ms`}</span>
+        <span className="chip">
+          report timing:{' '}
+          {reportSummary.timingTotalMs === undefined ? 'unavailable' : `${reportSummary.timingTotalMs.toFixed(3)}ms`}
+        </span>
       </div>
     );
   }
@@ -49,7 +56,9 @@ function renderSnapshotSummary(
       <span className="chip">aggregate health: {snapshot.health.status}</span>
       <span className="chip">components: {snapshot.components.length}</span>
       <span className="chip">diagnostics: {snapshot.diagnostics.length}</span>
-      <span className="chip">ready/degraded/not-ready: {ready}/{degraded}/{notReady}</span>
+      <span className="chip">
+        ready/degraded/not-ready: {ready}/{degraded}/{notReady}
+      </span>
     </div>
   );
 }
@@ -62,17 +71,30 @@ function renderDetails(component: PlatformSnapshot | undefined) {
   return (
     <>
       <h3>{component.id}</h3>
-      <p className="muted">kind: <strong>{component.kind}</strong> · state: <strong>{component.state}</strong></p>
+      <p className="muted">
+        kind: <strong>{component.kind}</strong> · state: <strong>{component.state}</strong>
+      </p>
       <div className="chips">
         <span className="chip">readiness: {component.readiness.status}</span>
         <span className="chip">critical: {component.readiness.critical ? 'true' : 'false'}</span>
         <span className="chip">health: {component.health.status}</span>
-        <span className="chip">ownership: owns={component.ownership.ownsResources ? 'true' : 'false'}/external={component.ownership.externallyManaged ? 'true' : 'false'}</span>
-        {component.dependencies.length > 0
-          ? component.dependencies.map((entry) => <span className="chip" key={entry}>dependsOn: {entry}</span>)
-          : <span className="chip">dependsOn: none</span>}
+        <span className="chip">
+          ownership: owns={component.ownership.ownsResources ? 'true' : 'false'}/external=
+          {component.ownership.externallyManaged ? 'true' : 'false'}
+        </span>
+        {component.dependencies.length > 0 ? (
+          component.dependencies.map((entry) => (
+            <span className="chip" key={entry}>
+              dependsOn: {entry}
+            </span>
+          ))
+        ) : (
+          <span className="chip">dependsOn: none</span>
+        )}
       </div>
-      <p className="muted">telemetry namespace: <code>{component.telemetry.namespace}</code></p>
+      <p className="muted">
+        telemetry namespace: <code>{component.telemetry.namespace}</code>
+      </p>
       <h4>Sanitized details</h4>
       <pre>{JSON.stringify(component.details, null, 2)}</pre>
     </>
@@ -92,55 +114,95 @@ function ConnectionExplorer({ dispatch, selectedId, state }: StaticReportPanelPr
         <div>
           <p className="eyebrow">Selected component</p>
           <h3>{summary.component.id}</h3>
-          <p className="muted">{summary.component.kind} · state {summary.component.state}</p>
+          <p className="muted">
+            {summary.component.kind} · state {summary.component.state}
+          </p>
         </div>
         <div className="connection-metrics" aria-label="Selected component connection counts">
-          <span><strong>{summary.outgoing.length}</strong> internal deps</span>
-          <span><strong>{summary.externalDependencies.length}</strong> external deps</span>
-          <span><strong>{summary.incoming.length}</strong> dependents</span>
-          <span><strong>{summary.diagnostics.length}</strong> diagnostics</span>
+          <span>
+            <strong>{summary.outgoing.length}</strong> internal deps
+          </span>
+          <span>
+            <strong>{summary.externalDependencies.length}</strong> external deps
+          </span>
+          <span>
+            <strong>{summary.incoming.length}</strong> dependents
+          </span>
+          <span>
+            <strong>{summary.diagnostics.length}</strong> diagnostics
+          </span>
         </div>
       </div>
       <div className="connection-grid">
         <section className="connection-group">
           <h4>Outgoing dependencies</h4>
-          {summary.outgoing.length > 0
-            ? summary.outgoing.map((component) => (
-                <button className="connection-button" data-select-component={component.id} key={component.id} onClick={() => dispatch({ componentId: component.id, type: 'select-component' })} type="button">
-                  <span>{component.id}</span>
-                  <small>dependency · {component.kind} · {component.readiness.status}</small>
-                </button>
-              ))
-            : <p className="muted">No internal dependencies.</p>}
+          {summary.outgoing.length > 0 ? (
+            summary.outgoing.map((component) => (
+              <button
+                className="connection-button"
+                data-select-component={component.id}
+                key={component.id}
+                onClick={() => dispatch({ componentId: component.id, type: 'select-component' })}
+                type="button"
+              >
+                <span>{component.id}</span>
+                <small>
+                  dependency · {component.kind} · {component.readiness.status}
+                </small>
+              </button>
+            ))
+          ) : (
+            <p className="muted">No internal dependencies.</p>
+          )}
         </section>
         <section className="connection-group">
           <h4>Incoming dependents</h4>
-          {summary.incoming.length > 0
-            ? summary.incoming.map((component) => (
-                <button className="connection-button" data-select-component={component.id} key={component.id} onClick={() => dispatch({ componentId: component.id, type: 'select-component' })} type="button">
-                  <span>{component.id}</span>
-                  <small>dependent · {component.kind} · {component.readiness.status}</small>
-                </button>
-              ))
-            : <p className="muted">No incoming dependents.</p>}
+          {summary.incoming.length > 0 ? (
+            summary.incoming.map((component) => (
+              <button
+                className="connection-button"
+                data-select-component={component.id}
+                key={component.id}
+                onClick={() => dispatch({ componentId: component.id, type: 'select-component' })}
+                type="button"
+              >
+                <span>{component.id}</span>
+                <small>
+                  dependent · {component.kind} · {component.readiness.status}
+                </small>
+              </button>
+            ))
+          ) : (
+            <p className="muted">No incoming dependents.</p>
+          )}
         </section>
         <section className="connection-group">
           <h4>External dependencies</h4>
-          {summary.externalDependencies.length > 0
-            ? summary.externalDependencies.map((dependency) => <span className="connection-pill external-pill" key={dependency}>{dependency}</span>)
-            : <p className="muted">No external dependencies.</p>}
+          {summary.externalDependencies.length > 0 ? (
+            summary.externalDependencies.map((dependency) => (
+              <span className="connection-pill external-pill" key={dependency}>
+                {dependency}
+              </span>
+            ))
+          ) : (
+            <p className="muted">No external dependencies.</p>
+          )}
         </section>
         <section className="connection-group">
           <h4>Related diagnostics</h4>
-          {summary.diagnostics.length > 0
-            ? summary.diagnostics.map((issue) => (
-                <article className={`connection-diagnostic severity-${issue.severity}`} key={issue.code}>
-                  <strong>{issue.code}</strong>
-                  <span>{issue.severity} · {issue.componentId}</span>
-                  <p>{issue.message}</p>
-                </article>
-              ))
-            : <p className="muted">No diagnostics for this neighborhood.</p>}
+          {summary.diagnostics.length > 0 ? (
+            summary.diagnostics.map((issue) => (
+              <article className={`connection-diagnostic severity-${issue.severity}`} key={issue.code}>
+                <strong>{issue.code}</strong>
+                <span>
+                  {issue.severity} · {issue.componentId}
+                </span>
+                <p>{issue.message}</p>
+              </article>
+            ))
+          ) : (
+            <p className="muted">No diagnostics for this neighborhood.</p>
+          )}
         </section>
       </div>
     </div>
@@ -156,9 +218,10 @@ export function StaticReportPanel({ dispatch, state }: StaticReportPanelProps) {
   const reportSummary = selectStaticReportSummary(state);
   const selected = selectSelectedStaticComponent(state);
   const mermaidText = snapshot ? renderMermaid(snapshot) : '';
-  const graphSvg = snapshot && snapshot.components.length > 0
-    ? renderGraphSvg(snapshot, selected?.id, originalSnapshot?.components)
-    : '<p class="muted">No platform components loaded.</p>';
+  const graphSvg =
+    snapshot && snapshot.components.length > 0
+      ? renderGraphSvg(snapshot, selected?.id, originalSnapshot?.components)
+      : '<p class="muted">No platform components loaded.</p>';
 
   function selectComponentFromEvent(event: MouseEvent<HTMLDivElement> | KeyboardEvent<HTMLDivElement>): void {
     const target = event.target;
@@ -185,7 +248,9 @@ export function StaticReportPanel({ dispatch, state }: StaticReportPanelProps) {
         <div className="section-title-row">
           <div>
             <p className="eyebrow">Static/report compatibility</p>
-            <h2>{reportSummary?.source === 'report' ? 'Canonical report summary' : 'Snapshot-derived report summary'}</h2>
+            <h2>
+              {reportSummary?.source === 'report' ? 'Canonical report summary' : 'Snapshot-derived report summary'}
+            </h2>
           </div>
         </div>
         {renderSnapshotSummary(snapshot, reportSummary)}
@@ -199,7 +264,10 @@ export function StaticReportPanel({ dispatch, state }: StaticReportPanelProps) {
           </div>
           <span className="mode-badge">static</span>
         </div>
-        <p className="muted">Component dependencies are rendered directly from the shared platform snapshot schema. Select a node to inspect its dependency neighborhood.</p>
+        <p className="muted">
+          Component dependencies are rendered directly from the shared platform snapshot schema. Select a node to
+          inspect its dependency neighborhood.
+        </p>
         <div
           dangerouslySetInnerHTML={{ __html: graphSvg }}
           id="graph-host"
@@ -210,7 +278,10 @@ export function StaticReportPanel({ dispatch, state }: StaticReportPanelProps) {
 
       <section className="card inspector-card">
         <h2>Connection explorer</h2>
-        <p className="muted">Studio owns snapshot inspection and rendering: use this panel to inspect incoming and outgoing component relationships without changing CLI export semantics.</p>
+        <p className="muted">
+          Studio owns snapshot inspection and rendering: use this panel to inspect incoming and outgoing component
+          relationships without changing CLI export semantics.
+        </p>
         <ConnectionExplorer dispatch={dispatch} selectedId={selected?.id} state={state} />
       </section>
 
@@ -227,10 +298,18 @@ export function StaticReportPanel({ dispatch, state }: StaticReportPanelProps) {
 
       <section className="card">
         <h2>Diagnostics issues</h2>
-        <p className="muted">Fix hints and dependency chains are rendered from <code>diagnostics.fixHint</code> and <code>diagnostics.dependsOn</code>.</p>
-        {snapshot
-          ? <div dangerouslySetInnerHTML={{ __html: renderDiagnostics(snapshot) }} />
-          : <EmptyState action="Load a Studio JSON artifact to inspect diagnostics." title="No platform snapshot loaded." />}
+        <p className="muted">
+          Fix hints and dependency chains are rendered from <code>diagnostics.fixHint</code> and{' '}
+          <code>diagnostics.dependsOn</code>.
+        </p>
+        {snapshot ? (
+          <div dangerouslySetInnerHTML={{ __html: renderDiagnostics(snapshot) }} />
+        ) : (
+          <EmptyState
+            action="Load a Studio JSON artifact to inspect diagnostics."
+            title="No platform snapshot loaded."
+          />
+        )}
       </section>
     </>
   );

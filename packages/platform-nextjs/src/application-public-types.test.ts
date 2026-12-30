@@ -35,7 +35,12 @@ function compile(source: string): readonly ts.Diagnostic[] {
     paths: {
       // Next's sharp 0.35 dependency ships these declarations but omits its types
       // export condition. Check the real declarations, not an ambient stub or skipLibCheck.
-      sharp: [resolve(dirname(createRequire(createRequire(import.meta.url).resolve('next')).resolve('sharp')), '../lib/index.d.ts')],
+      sharp: [
+        resolve(
+          dirname(createRequire(createRequire(import.meta.url).resolve('next')).resolve('sharp')),
+          '../lib/index.d.ts',
+        ),
+      ],
     },
   };
   const host = ts.createCompilerHost(options);
@@ -45,9 +50,9 @@ function compile(source: string): readonly ts.Diagnostic[] {
       ? ts.createSourceFile(path, source, languageVersion, true)
       : getSourceFile(path, languageVersion, onError, shouldCreateNewSourceFile);
   const program = ts.createProgram([fixture], options, host);
-  const packageDeclarations = program.getSourceFiles().filter((file) =>
-    file.fileName.includes('/packages/') && file.fileName !== fixture,
-  );
+  const packageDeclarations = program
+    .getSourceFiles()
+    .filter((file) => file.fileName.includes('/packages/') && file.fileName !== fixture);
   expect(packageDeclarations.length).toBeGreaterThan(0);
   for (const declaration of packageDeclarations) {
     expect(declaration.fileName.startsWith(join(root, 'packages/'))).toBe(true);
@@ -67,9 +72,14 @@ describe('emitted application accessor and public token declarations', () => {
     const packages = resolveWorkspaceBuildOrder('@fluojs/platform-nextjs', repositoryRoot);
     const buildClosureScript = 'tooling/scripts/run-workspace-build-closure.mjs';
     for (const entry of [
-      'package.json', 'pnpm-workspace.yaml', 'tsconfig.base.json',
-      'tooling/babel', 'tooling/tsconfig', 'tooling/vite',
-      'tooling/scripts/clean-dist.mjs', buildClosureScript,
+      'package.json',
+      'pnpm-workspace.yaml',
+      'tsconfig.base.json',
+      'tooling/babel',
+      'tooling/tsconfig',
+      'tooling/vite',
+      'tooling/scripts/clean-dist.mjs',
+      buildClosureScript,
       'packages/vite',
       ...packages.map((name) => `packages/${name.slice('@fluojs/'.length)}`),
     ]) {
@@ -141,14 +151,16 @@ type UnknownResult = Assert<Equal<typeof unknownResult, Promise<unknown>>>;
     const diagnostics = compile(`${imports}${invalid.join('\n')}`);
 
     // Then
-    expect(diagnostics.filter((entry) =>
-      entry.file?.fileName !== fixture || entry.start === undefined || entry.code === 2307,
-    ).map((entry) => ts.flattenDiagnosticMessageText(entry.messageText, '\n'))).toEqual([]);
-    const lines = new Set(diagnostics.flatMap((entry) =>
-      entry.file && entry.start !== undefined
-        ? [entry.file.getLineAndCharacterOfPosition(entry.start).line]
-        : [],
-    ));
+    expect(
+      diagnostics
+        .filter((entry) => entry.file?.fileName !== fixture || entry.start === undefined || entry.code === 2307)
+        .map((entry) => ts.flattenDiagnosticMessageText(entry.messageText, '\n')),
+    ).toEqual([]);
+    const lines = new Set(
+      diagnostics.flatMap((entry) =>
+        entry.file && entry.start !== undefined ? [entry.file.getLineAndCharacterOfPosition(entry.start).line] : [],
+      ),
+    );
     const firstLine = imports.split('\n').length - 1;
     expect([...lines].sort((a, b) => a - b)).toEqual(invalid.map((_, index) => firstLine + index));
   });

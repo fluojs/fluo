@@ -143,9 +143,7 @@ export function selectLiveRoutes(state: StudioDashboardState): StudioNormalizedR
  * @returns Live routes in live mode or compiled routes from the loaded static snapshot.
  */
 export function selectRoutes(state: StudioDashboardState): StudioDisplayRouteDescriptor[] {
-  return state.mode === 'live'
-    ? selectLiveRoutes(state)
-    : state.staticReport.payload?.snapshot?.routes ?? [];
+  return state.mode === 'live' ? selectLiveRoutes(state) : (state.staticReport.payload?.snapshot?.routes ?? []);
 }
 
 /**
@@ -162,8 +160,8 @@ export function selectSelectedStaticComponent(state: StudioDashboardState): Plat
 
   const originalSnapshot = selectOriginalStaticSnapshot(state);
   const selected = state.staticReport.selectedComponentId
-    ? snapshot.components.find((component) => component.id === state.staticReport.selectedComponentId)
-      ?? originalSnapshot?.components.find((component) => component.id === state.staticReport.selectedComponentId)
+    ? (snapshot.components.find((component) => component.id === state.staticReport.selectedComponentId) ??
+      originalSnapshot?.components.find((component) => component.id === state.staticReport.selectedComponentId))
     : undefined;
   return selected ?? snapshot.components[0];
 }
@@ -205,7 +203,10 @@ export function selectSelectedRequest(state: StudioDashboardState): StudioReques
  * @param filter filter value used by filter Static Snapshot.
  * @returns The filter Static Snapshot result.
  */
-export function filterStaticSnapshot(payload: StaticReportState['payload'], filter: FilterState): StudioParsedInspectionSnapshot | undefined {
+export function filterStaticSnapshot(
+  payload: StaticReportState['payload'],
+  filter: FilterState,
+): StudioParsedInspectionSnapshot | undefined {
   return payload?.snapshot ? applyFilters(payload.snapshot, filter) : undefined;
 }
 

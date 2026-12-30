@@ -50,10 +50,7 @@ describe('transformFluoDecorators', () => {
       export { ApiController, bindings, dto };
     `;
 
-    const result = await transformFluoDecorators(
-      source,
-      '/project/src/backend.ts',
-    );
+    const result = await transformFluoDecorators(source, '/project/src/backend.ts');
 
     expect(result.code).not.toContain('@controller');
     expect(result.code).not.toContain('readonly status');

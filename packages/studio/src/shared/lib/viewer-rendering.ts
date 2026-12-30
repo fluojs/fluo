@@ -55,7 +55,10 @@ export function renderDiagnosticDocsUrl(docsUrl: string): string {
   return `<p><strong>docs:</strong> <a href="${escapeHtml(safeHref)}" target="_blank" rel="noopener noreferrer">${label}</a></p>`;
 }
 
-function collectExternalDependencies(components: PlatformSnapshot[], componentCatalog: readonly PlatformSnapshot[] = components): string[] {
+function collectExternalDependencies(
+  components: PlatformSnapshot[],
+  componentCatalog: readonly PlatformSnapshot[] = components,
+): string[] {
   const componentIds = new Set(componentCatalog.map((component) => component.id));
   const externalDependencies: string[] = [];
   const seen = new Set<string>();
@@ -93,7 +96,9 @@ export function inspectComponentConnections(
 
   const componentById = new Map(componentCatalog.map((component) => [component.id, component]));
   const visibleComponentById = new Map(snapshot.components.map((component) => [component.id, component]));
-  const component = selectedComponentId ? componentById.get(selectedComponentId) ?? snapshot.components[0] : snapshot.components[0];
+  const component = selectedComponentId
+    ? (componentById.get(selectedComponentId) ?? snapshot.components[0])
+    : snapshot.components[0];
 
   if (!component) {
     return undefined;
@@ -111,7 +116,9 @@ export function inspectComponentConnections(
     }
   }
 
-  const incoming = componentCatalog.filter((candidate) => candidate.id !== component.id && candidate.dependencies.includes(component.id));
+  const incoming = componentCatalog.filter(
+    (candidate) => candidate.id !== component.id && candidate.dependencies.includes(component.id),
+  );
   const diagnostics = snapshot.diagnostics.filter(
     (issue) => issue.componentId === component.id || (issue.dependsOn?.includes(component.id) ?? false),
   );
@@ -136,10 +143,7 @@ function resolveNodePositions(
   const centerY = height / 2;
   const positions = new Map<string, { x: number; y: number }>();
   const externalDependencies = collectExternalDependencies(snapshot.components, componentCatalog);
-  const nodeIds = [
-    ...snapshot.components.map((component) => component.id),
-    ...externalDependencies,
-  ];
+  const nodeIds = [...snapshot.components.map((component) => component.id), ...externalDependencies];
 
   nodeIds.forEach((id, index) => {
     const angle = (Math.PI * 2 * index) / Math.max(nodeIds.length, 1);
@@ -170,11 +174,15 @@ export function renderGraphSvg(
   const components = snapshot.components;
   const positions = resolveNodePositions(snapshot, width, height, componentCatalog);
   const externalDependencies = collectExternalDependencies(components, componentCatalog);
-  const selectedComponent = selectedComponentId ? components.find((component) => component.id === selectedComponentId) : undefined;
+  const selectedComponent = selectedComponentId
+    ? components.find((component) => component.id === selectedComponentId)
+    : undefined;
   const selectedDependencyIds = new Set(selectedComponent?.dependencies ?? []);
   const selectedIncomingIds = new Set(
     selectedComponentId
-      ? components.filter((component) => component.dependencies.includes(selectedComponentId)).map((component) => component.id)
+      ? components
+          .filter((component) => component.dependencies.includes(selectedComponentId))
+          .map((component) => component.id)
       : [],
   );
 
@@ -189,7 +197,8 @@ export function renderGraphSvg(
 
         const isSelectedEdge = component.id === selectedComponentId || dependency === selectedComponentId;
         return `<line x1="${from.x}" y1="${from.y}" x2="${to.x}" y2="${to.y}" class="edge-line${isSelectedEdge ? ' edge-selected' : ''}" marker-end="url(#arrow)" />`;
-      }))
+      }),
+    )
     .join('');
 
   const componentNodes = components
@@ -199,11 +208,12 @@ export function renderGraphSvg(
         return '';
       }
 
-      const readinessClass = component.readiness.status === 'not-ready'
-        ? 'component-not-ready'
-        : component.readiness.status === 'degraded'
-        ? 'component-degraded'
-        : 'component-ready';
+      const readinessClass =
+        component.readiness.status === 'not-ready'
+          ? 'component-not-ready'
+          : component.readiness.status === 'degraded'
+            ? 'component-degraded'
+            : 'component-ready';
 
       const classes = [
         'module-node',
@@ -274,9 +284,10 @@ export function renderDiagnostics(snapshot: PlatformShellSnapshot | undefined): 
   return `<div class="diagnostics-list">
     ${snapshot.diagnostics
       .map((issue: PlatformDiagnosticIssue) => {
-        const dependsOn = issue.dependsOn && issue.dependsOn.length > 0
-          ? `<div class="chips">${issue.dependsOn.map((dependency: string) => `<span class="chip">dependsOn: ${escapeHtml(dependency)}</span>`).join('')}</div>`
-          : '';
+        const dependsOn =
+          issue.dependsOn && issue.dependsOn.length > 0
+            ? `<div class="chips">${issue.dependsOn.map((dependency: string) => `<span class="chip">dependsOn: ${escapeHtml(dependency)}</span>`).join('')}</div>`
+            : '';
 
         return `<article class="card issue severity-${escapeHtml(issue.severity)}">
           <h3>${escapeHtml(issue.code)}</h3>

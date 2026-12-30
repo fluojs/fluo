@@ -131,7 +131,9 @@ describe('schema input through the public Next App Router adapter', () => {
       const response = await handler.POST(native);
       expect(response.status).toBe(201);
       await expect(response.json()).resolves.toEqual({
-        title: 'Draft', id: 9, tags: ['a', 'b'],
+        title: 'Draft',
+        id: 9,
+        tags: ['a', 'b'],
       });
       expect(events).toEqual(['parse', 'guard', 'schema', 'post']);
       expect(seen[0]).toMatchObject({
@@ -150,33 +152,39 @@ describe('schema input through the public Next App Router adapter', () => {
         ['x'.repeat(129), 413, []],
       ] as const) {
         events.length = 0;
-        const failed = await handler.POST(new Request('https://schema.test/posts/9', {
-          method: 'POST',
-          body,
-          headers: { 'content-type': 'application/json' },
-        }));
+        const failed = await handler.POST(
+          new Request('https://schema.test/posts/9', {
+            method: 'POST',
+            body,
+            headers: { 'content-type': 'application/json' },
+          }),
+        );
         expect(failed.status).toBe(status);
         expect(events).toEqual(expectedEvents);
       }
 
       events.length = 0;
-      const unauthorized = await handler.POST(new Request('https://schema.test/posts/9', {
-        method: 'POST',
-        body: '{"post_title":"Draft","extra":true}',
-        headers: { 'content-type': 'application/json' },
-      }));
+      const unauthorized = await handler.POST(
+        new Request('https://schema.test/posts/9', {
+          method: 'POST',
+          body: '{"post_title":"Draft","extra":true}',
+          headers: { 'content-type': 'application/json' },
+        }),
+      );
       expect(unauthorized.status).toBe(401);
       expect(events).toEqual(['parse', 'guard']);
 
       events.length = 0;
-      const dangerous = await handler.POST(new Request('https://schema.test/posts/9', {
-        method: 'POST',
-        body: '{"post_title":"Draft","__proto__":"blocked"}',
-        headers: {
-          authorization: 'Bearer test',
-          'content-type': 'application/json',
-        },
-      }));
+      const dangerous = await handler.POST(
+        new Request('https://schema.test/posts/9', {
+          method: 'POST',
+          body: '{"post_title":"Draft","__proto__":"blocked"}',
+          headers: {
+            authorization: 'Bearer test',
+            'content-type': 'application/json',
+          },
+        }),
+      );
       expect(dangerous.status).toBe(400);
       await expect(dangerous.json()).resolves.toMatchObject({
         error: {
@@ -186,14 +194,16 @@ describe('schema input through the public Next App Router adapter', () => {
       expect(events).toEqual(['parse', 'guard']);
 
       events.length = 0;
-      const invalid = await handler.POST(new Request('https://schema.test/posts/9', {
-        method: 'POST',
-        body: '{"post_title":123}',
-        headers: {
-          authorization: 'Bearer test',
-          'content-type': 'application/json',
-        },
-      }));
+      const invalid = await handler.POST(
+        new Request('https://schema.test/posts/9', {
+          method: 'POST',
+          body: '{"post_title":123}',
+          headers: {
+            authorization: 'Bearer test',
+            'content-type': 'application/json',
+          },
+        }),
+      );
       expect(invalid.status).toBe(400);
       await expect(invalid.json()).resolves.toMatchObject({
         error: {
@@ -203,14 +213,16 @@ describe('schema input through the public Next App Router adapter', () => {
       expect(events).toEqual(['parse', 'guard', 'schema']);
 
       events.length = 0;
-      const empty = await handler.POST(new Request('https://schema.test/posts/9', {
-        method: 'POST',
-        body: '[]',
-        headers: {
-          authorization: 'Bearer test',
-          'content-type': 'application/json',
-        },
-      }));
+      const empty = await handler.POST(
+        new Request('https://schema.test/posts/9', {
+          method: 'POST',
+          body: '[]',
+          headers: {
+            authorization: 'Bearer test',
+            'content-type': 'application/json',
+          },
+        }),
+      );
       expect(empty.status).toBe(201);
       await expect(empty.json()).resolves.toEqual({ title: 'Untitled', id: 9, tags: [] });
       expect(seen.at(-1)?.body).toEqual([]);
@@ -221,10 +233,12 @@ describe('schema input through the public Next App Router adapter', () => {
         ['/posts/explicit/9', 'explicit-head'],
       ] as const) {
         events.length = 0;
-        const head = await handler.HEAD(new Request(`https://schema.test${path}`, {
-          method: 'HEAD',
-          headers: { authorization: 'Bearer test' },
-        }));
+        const head = await handler.HEAD(
+          new Request(`https://schema.test${path}`, {
+            method: 'HEAD',
+            headers: { authorization: 'Bearer test' },
+          }),
+        );
         expect(head.status).toBe(200);
         await expect(head.text()).resolves.toBe('');
         expect(seen.at(-1)?.method).toBe('HEAD');

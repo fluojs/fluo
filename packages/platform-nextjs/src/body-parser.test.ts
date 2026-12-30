@@ -1,7 +1,14 @@
 import { Module } from '@fluojs/core';
 import {
-  BadRequestException, type BodyParser, type BodyParserContext, Controller,
-  type GuardContext, Post, type RequestContext, UnauthorizedException, UseGuards,
+  BadRequestException,
+  type BodyParser,
+  type BodyParserContext,
+  Controller,
+  type GuardContext,
+  Post,
+  type RequestContext,
+  UnauthorizedException,
+  UseGuards,
 } from '@fluojs/http';
 import { FluoFactory } from '@fluojs/runtime';
 import { describe, expect, it, vi } from 'vitest';
@@ -27,8 +34,11 @@ class PostsController {
   @UseGuards(AuthGuard)
   authenticated(_input: undefined, { request }: RequestContext) {
     if (typeof request.body !== 'string') throw new BadRequestException();
-    try { return { parsed: JSON.parse(request.body) }; }
-    catch { throw new BadRequestException('Invalid post JSON'); }
+    try {
+      return { parsed: JSON.parse(request.body) };
+    } catch {
+      throw new BadRequestException('Invalid post JSON');
+    }
   }
 }
 
@@ -43,7 +53,9 @@ describe('Next bounded body parser conformance', () => {
       await app.listen();
       const handler = createNextAppRouterHandler(async () => adapter);
       const request = new Request('https://next.test/posts/text', {
-        method: 'POST', body, headers: { 'content-type': mime },
+        method: 'POST',
+        body,
+        headers: { 'content-type': mime },
       });
       const clone = vi.spyOn(request, 'clone');
       const response = await handler.POST(request);
@@ -53,23 +65,32 @@ describe('Next bounded body parser conformance', () => {
       expect(clone).not.toHaveBeenCalled();
       expect(request.bodyUsed).toBe(true);
       await expect(request.text()).rejects.toBeInstanceOf(TypeError);
-    } finally { await app.close(); }
+    } finally {
+      await app.close();
+    }
   });
 
   it.each([
-    [undefined, undefined, 400], ['text', undefined, 401], ['text', 'Bearer test', 400],
+    [undefined, undefined, 400],
+    ['text', undefined, 401],
+    ['text', 'Bearer test', 400],
   ] as const)('makes the auth/JSON boundary explicit for %s and %s', async (bodyParser, authorization, status) => {
     const adapter = NextHttpApplicationAdapter.create({ bodyParser });
     const app = await FluoFactory.create(PostsModule, { adapter });
     try {
       await app.listen();
-      const response = await adapter.fetch(new Request('https://next.test/posts/auth', {
-        method: 'POST', body: '{',
-        headers: { 'content-type': 'application/json', ...(authorization ? { authorization } : {}) },
-      }));
+      const response = await adapter.fetch(
+        new Request('https://next.test/posts/auth', {
+          method: 'POST',
+          body: '{',
+          headers: { 'content-type': 'application/json', ...(authorization ? { authorization } : {}) },
+        }),
+      );
       expect(response.status).toBe(status);
       await expect(response.json()).resolves.toMatchObject({ error: { status } });
-    } finally { await app.close(); }
+    } finally {
+      await app.close();
+    }
   });
 
   it('runs a custom per-path parser before guards, without bypassing byte limits', async () => {
@@ -81,26 +102,31 @@ describe('Next bounded body parser conformance', () => {
     const app = await FluoFactory.create(PostsModule, { adapter });
     try {
       await app.listen();
-      for (const [path, body, status] of [['text', '한', 201], ['text', '한a', 413], ['auth', '{', 400]] as const) {
-        const response = await adapter.fetch(new Request(`https://next.test/posts/${path}`, {
-          method: 'POST', body, headers: { 'content-type': 'application/json' },
-        }));
+      for (const [path, body, status] of [
+        ['text', '한', 201],
+        ['text', '한a', 413],
+        ['auth', '{', 400],
+      ] as const) {
+        const response = await adapter.fetch(
+          new Request(`https://next.test/posts/${path}`, {
+            method: 'POST',
+            body,
+            headers: { 'content-type': 'application/json' },
+          }),
+        );
         expect(response.status).toBe(status);
         if (status === 201) await expect(response.json()).resolves.toMatchObject({ body: { custom: '한' } });
       }
       expect(bodyParser).toHaveBeenCalledTimes(2);
-    } finally { await app.close(); }
+    } finally {
+      await app.close();
+    }
   });
 
   const boundary = 'fluo-next-multipart-limit';
-  const multipart = new TextEncoder().encode([
-    `--${boundary}`,
-    'Content-Disposition: form-data; name="title"',
-    '',
-    '한글',
-    `--${boundary}--`,
-    '',
-  ].join('\r\n'));
+  const multipart = new TextEncoder().encode(
+    [`--${boundary}`, 'Content-Disposition: form-data; name="title"', '', '한글', `--${boundary}--`, ''].join('\r\n'),
+  );
 
   it.each([
     { limit: 'equal to', maxBodySize: multipart.byteLength, status: 201 },

@@ -1,7 +1,4 @@
-import {
-  createLazyNextAdapterResolver,
-  type NextAdapterLoader,
-} from './lazy-adapter.js';
+import { createLazyNextAdapterResolver, type NextAdapterLoader } from './lazy-adapter.js';
 
 /** Next-compatible Web request callback owned by the App Router bridge. */
 export type NextAppRouteHandler = (request: Request) => Promise<Response>;
@@ -31,9 +28,7 @@ export interface NextAppRouterMethodHandlers {
  * @returns Method-keyed callbacks sharing one closure-local loader promise,
  * ready for destructuring into named route module exports.
  */
-export function createNextAppRouterHandler(
-  loadAdapter: NextAdapterLoader,
-): NextAppRouterMethodHandlers {
+export function createNextAppRouterHandler(loadAdapter: NextAdapterLoader): NextAppRouterMethodHandlers {
   const resolveAdapter = createLazyNextAdapterResolver(loadAdapter);
   const handler: NextAppRouteHandler = async (request) => {
     const adapter = await resolveAdapter();

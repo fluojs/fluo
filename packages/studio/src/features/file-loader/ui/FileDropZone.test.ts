@@ -100,9 +100,10 @@ describe('FileDropZone', () => {
     let rejectRead = (_error: Error): void => {};
     const unreadableFile = new File([], 'unreadable.json', { type: 'application/json' });
     Object.defineProperty(unreadableFile, 'text', {
-      value: () => new Promise<string>((_resolve, reject) => {
-        rejectRead = reject;
-      }),
+      value: () =>
+        new Promise<string>((_resolve, reject) => {
+          rejectRead = reject;
+        }),
     });
 
     // When
@@ -122,16 +123,18 @@ describe('FileDropZone', () => {
     let resolveOlderRead = (_content: string): void => {};
     const olderFile = new File([], 'older.json', { type: 'application/json' });
     Object.defineProperty(olderFile, 'text', {
-      value: () => new Promise<string>((resolve) => {
-        resolveOlderRead = resolve;
-      }),
+      value: () =>
+        new Promise<string>((resolve) => {
+          resolveOlderRead = resolve;
+        }),
     });
     let resolveNewerRead = (_content: string): void => {};
     const newerFile = new File([], 'newer.json', { type: 'application/json' });
     Object.defineProperty(newerFile, 'text', {
-      value: () => new Promise<string>((resolve) => {
-        resolveNewerRead = resolve;
-      }),
+      value: () =>
+        new Promise<string>((resolve) => {
+          resolveNewerRead = resolve;
+        }),
     });
     const newerPayload = staticPayload('newer.default');
 

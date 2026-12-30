@@ -9,10 +9,7 @@ import {
   type NextAppRouteHandler,
   type NextAppRouterMethodHandlers,
 } from '@fluojs/platform-nextjs/app-router';
-import {
-  createNextPagesRouterHandler,
-  type NextPagesRouterConfig,
-} from '@fluojs/platform-nextjs/pages-router';
+import { createNextPagesRouterHandler, type NextPagesRouterConfig } from '@fluojs/platform-nextjs/pages-router';
 
 // Next build typechecks this consumer against staged distribution declarations.
 // It is not a route and is never executed during build or server bootstrap.

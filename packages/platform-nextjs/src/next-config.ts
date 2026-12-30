@@ -2,14 +2,10 @@ import { fileURLToPath } from 'node:url';
 
 import type { NextConfig } from 'next';
 
-type TurbopackRules = NonNullable<
-  NonNullable<NextConfig['turbopack']>['rules']
->;
+type TurbopackRules = NonNullable<NonNullable<NextConfig['turbopack']>['rules']>;
 type TurbopackRuleCollection = TurbopackRules[string];
 
-const decoratorsLoaderPath = fileURLToPath(
-  new URL('../decorators-loader.cjs', import.meta.url),
-);
+const decoratorsLoaderPath = fileURLToPath(new URL('../decorators-loader.cjs', import.meta.url));
 
 /** Opt-in compiler scope and output identity for the Next.js backend helper. */
 export interface FluoNextBackendOptions {
@@ -63,10 +59,7 @@ function appendDecoratorsRule(
  * @param options Optional path scope and module-path preservation; omission keeps legacy output.
  * @returns A Next.js configuration with server TypeScript decorators enabled.
  */
-export function withFluoNextBackend(
-  config: NextConfig = {},
-  options: FluoNextBackendOptions = {},
-): NextConfig {
+export function withFluoNextBackend(config: NextConfig = {}, options: FluoNextBackendOptions = {}): NextConfig {
   const turbopack = config.turbopack ?? {};
   const rules = turbopack.rules ?? {};
 

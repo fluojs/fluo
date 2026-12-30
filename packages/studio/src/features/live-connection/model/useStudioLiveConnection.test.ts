@@ -286,16 +286,18 @@ describe('useStudioLiveConnection', () => {
     source?.emitRaw('message', '{"type":"not-a-studio-event"}');
 
     await vi.waitFor(() => {
-      expect(observedStatuses).toEqual(expect.arrayContaining([
-        'static',
-        'connecting',
-        'connected',
-        'stale',
-        'reconnecting',
-        'restarting',
-        'disconnected',
-        'error',
-      ]));
+      expect(observedStatuses).toEqual(
+        expect.arrayContaining([
+          'static',
+          'connecting',
+          'connected',
+          'stale',
+          'reconnecting',
+          'restarting',
+          'disconnected',
+          'error',
+        ]),
+      );
     });
 
     root.unmount();
@@ -390,12 +392,14 @@ describe('useStudioLiveConnection', () => {
       await act(async () => {
         root.render(createElement(Harness));
       });
-      expect(observedStates).toContainEqual(expect.objectContaining({
-        connection: {
-          message: 'EventSource construction failed.',
-          status: 'error',
-        },
-      }));
+      expect(observedStates).toContainEqual(
+        expect.objectContaining({
+          connection: {
+            message: 'EventSource construction failed.',
+            status: 'error',
+          },
+        }),
+      );
       expect(constructionCount).toBe(1);
 
       await act(async () => {
@@ -450,12 +454,14 @@ describe('useStudioLiveConnection', () => {
         await Promise.resolve();
         await Promise.resolve();
       });
-      expect(observedStates).toContainEqual(expect.objectContaining({
-        connection: expect.objectContaining({
-          message: 'EventSource construction failed.',
-          status: 'error',
+      expect(observedStates).toContainEqual(
+        expect.objectContaining({
+          connection: expect.objectContaining({
+            message: 'EventSource construction failed.',
+            status: 'error',
+          }),
         }),
-      }));
+      );
       expect(constructionCount).toBe(1);
       expect(observedStates.at(-1)?.events).toHaveLength(1);
 

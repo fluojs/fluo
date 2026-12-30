@@ -1,4 +1,10 @@
-import type { PlatformDiagnosticIssue, PlatformDiagnosticSeverity, PlatformReadinessStatus, PlatformShellSnapshot, PlatformSnapshot } from '@fluojs/diagnostics';
+import type {
+  PlatformDiagnosticIssue,
+  PlatformDiagnosticSeverity,
+  PlatformReadinessStatus,
+  PlatformShellSnapshot,
+  PlatformSnapshot,
+} from '@fluojs/diagnostics';
 
 export * from '@fluojs/diagnostics';
 
@@ -18,7 +24,10 @@ export interface FilterState {
  * @param filter - Active readiness, severity, and query filters.
  * @returns A filtered snapshot containing only the matching components and diagnostics.
  */
-export function applyFilters<TSnapshot extends PlatformShellSnapshot>(snapshot: TSnapshot, filter: FilterState): TSnapshot {
+export function applyFilters<TSnapshot extends PlatformShellSnapshot>(
+  snapshot: TSnapshot,
+  filter: FilterState,
+): TSnapshot {
   const query = filter.query.trim().toLowerCase();
 
   const components = snapshot.components.filter((component: PlatformSnapshot) => {
@@ -30,9 +39,11 @@ export function applyFilters<TSnapshot extends PlatformShellSnapshot>(snapshot: 
       return true;
     }
 
-    return component.id.toLowerCase().includes(query)
-      || component.kind.toLowerCase().includes(query)
-      || component.dependencies.some((dependency: string) => dependency.toLowerCase().includes(query));
+    return (
+      component.id.toLowerCase().includes(query) ||
+      component.kind.toLowerCase().includes(query) ||
+      component.dependencies.some((dependency: string) => dependency.toLowerCase().includes(query))
+    );
   });
 
   const diagnostics = snapshot.diagnostics.filter((issue: PlatformDiagnosticIssue) => {
@@ -44,13 +55,15 @@ export function applyFilters<TSnapshot extends PlatformShellSnapshot>(snapshot: 
       return true;
     }
 
-    return issue.code.toLowerCase().includes(query)
-      || issue.componentId.toLowerCase().includes(query)
-      || issue.message.toLowerCase().includes(query)
-      || (issue.cause?.toLowerCase().includes(query) ?? false)
-      || (issue.fixHint?.toLowerCase().includes(query) ?? false)
-      || (issue.docsUrl?.toLowerCase().includes(query) ?? false)
-      || (issue.dependsOn?.some((dependency: string) => dependency.toLowerCase().includes(query)) ?? false);
+    return (
+      issue.code.toLowerCase().includes(query) ||
+      issue.componentId.toLowerCase().includes(query) ||
+      issue.message.toLowerCase().includes(query) ||
+      (issue.cause?.toLowerCase().includes(query) ?? false) ||
+      (issue.fixHint?.toLowerCase().includes(query) ?? false) ||
+      (issue.docsUrl?.toLowerCase().includes(query) ?? false) ||
+      (issue.dependsOn?.some((dependency: string) => dependency.toLowerCase().includes(query)) ?? false)
+    );
   });
 
   return {
@@ -113,7 +126,9 @@ export function renderMermaid(snapshot: PlatformShellSnapshot): string {
   for (const [index, component] of snapshot.components.entries()) {
     const nodeId = `C${String(index + 1)}`;
     nodeByComponent.set(component.id, nodeId);
-    lines.push(`  ${nodeId}["${escapeMermaidText(component.id)}\\nkind: ${escapeMermaidText(component.kind)}\\nreadiness: ${component.readiness.status}\\nhealth: ${component.health.status}"]`);
+    lines.push(
+      `  ${nodeId}["${escapeMermaidText(component.id)}\\nkind: ${escapeMermaidText(component.kind)}\\nreadiness: ${component.readiness.status}\\nhealth: ${component.health.status}"]`,
+    );
   }
 
   for (const component of snapshot.components) {

@@ -104,7 +104,11 @@ export async function startStudioViewerServer(options: StudioViewerServerOptions
   };
 }
 
-async function serveViewerAsset(request: IncomingMessage, response: ServerResponse, viewerDirectory: string): Promise<void> {
+async function serveViewerAsset(
+  request: IncomingMessage,
+  response: ServerResponse,
+  viewerDirectory: string,
+): Promise<void> {
   if (request.method !== 'GET' && request.method !== 'HEAD') {
     response.writeHead(405, { allow: 'GET, HEAD' }).end();
     return;

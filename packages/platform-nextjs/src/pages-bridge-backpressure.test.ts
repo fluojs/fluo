@@ -35,11 +35,7 @@ class ResponseTarget extends Writable {
     callback?.();
   }
 
-  override _write(
-    _chunk: Buffer,
-    _encoding: BufferEncoding,
-    callback: (error?: Error | null) => void,
-  ): void {
+  override _write(_chunk: Buffer, _encoding: BufferEncoding, callback: (error?: Error | null) => void): void {
     if (!this.wroteFirstChunk) {
       this.wroteFirstChunk = true;
       this.firstCallback = callback;
@@ -71,8 +67,7 @@ function startPagesResponse() {
     events.push('drain');
   });
   target.on('finish', () => events.push('finish'));
-  const completed = dispatchNextPagesRequest(adapter, request, target)
-    .finally(() => events.push('handler-settled'));
+  const completed = dispatchNextPagesRequest(adapter, request, target).finally(() => events.push('handler-settled'));
   // Keep rejections observed if an earlier assertion fails.
   void completed.catch(() => undefined);
 

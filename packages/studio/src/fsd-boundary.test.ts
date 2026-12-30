@@ -23,7 +23,10 @@ describe('Studio FSD boundaries', () => {
   });
 
   it('keeps static viewer rendering helpers in the documented shared layer', () => {
-    const staticReportSource = readFileSync(join(packageRoot.pathname, 'src/widgets/static-report/ui/StaticReportPanel.tsx'), 'utf8');
+    const staticReportSource = readFileSync(
+      join(packageRoot.pathname, 'src/widgets/static-report/ui/StaticReportPanel.tsx'),
+      'utf8',
+    );
     const contractTestSource = readFileSync(join(packageRoot.pathname, 'src/contracts.test.ts'), 'utf8');
 
     expect(staticReportSource).toContain('shared/lib/viewer-rendering.js');

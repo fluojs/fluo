@@ -3,10 +3,7 @@ import { Controller, Get } from '@fluojs/http';
 import { FluoFactory } from '@fluojs/runtime';
 import { describe, expect, it } from 'vitest';
 
-import {
-  InvalidNextAdapterOptionError,
-  NextHttpApplicationAdapter,
-} from './index.js';
+import { InvalidNextAdapterOptionError, NextHttpApplicationAdapter } from './index.js';
 
 @Controller('/api')
 class HealthController {
@@ -52,10 +49,8 @@ describe('canonical Next adapter creation', () => {
       // Given an invalid public option.
       // When either supported construction mechanism receives it.
       // Then both preserve the existing error class.
-      expect(() => NextHttpApplicationAdapter.create({ maxBodySize }))
-        .toThrow(InvalidNextAdapterOptionError);
-      expect(() => new NextHttpApplicationAdapter({ maxBodySize }))
-        .toThrow(InvalidNextAdapterOptionError);
+      expect(() => NextHttpApplicationAdapter.create({ maxBodySize })).toThrow(InvalidNextAdapterOptionError);
+      expect(() => new NextHttpApplicationAdapter({ maxBodySize })).toThrow(InvalidNextAdapterOptionError);
     },
   );
 
@@ -66,9 +61,8 @@ describe('canonical Next adapter creation', () => {
     },
     {
       entry: 'static create',
-      create: (options: unknown) => Reflect.apply(
-        NextHttpApplicationAdapter.create, NextHttpApplicationAdapter, [options],
-      ),
+      create: (options: unknown) =>
+        Reflect.apply(NextHttpApplicationAdapter.create, NextHttpApplicationAdapter, [options]),
     },
   ])('$entry runtime option validation', ({ create }) => {
     it.each([
@@ -80,15 +74,16 @@ describe('canonical Next adapter creation', () => {
       { option: 'rawBody', label: 'string', value: 'true', allowed: 'undefined or a boolean' },
       { option: 'rawBody', label: 'number', value: 0, allowed: 'undefined or a boolean' },
       { option: 'rawBody', label: 'boxed boolean', value: Object(false), allowed: 'undefined or a boolean' },
-    ])('synchronously rejects $option receiving a $label with the public option error', ({ option, value, allowed }) => {
-      // Reflect passes unsupported JavaScript inputs without relaxing the public types.
-      const invoke = () => create({ [option]: value });
+    ])(
+      'synchronously rejects $option receiving a $label with the public option error',
+      ({ option, value, allowed }) => {
+        // Reflect passes unsupported JavaScript inputs without relaxing the public types.
+        const invoke = () => create({ [option]: value });
 
-      expect(invoke).toThrow(InvalidNextAdapterOptionError);
-      expect(invoke).toThrow(
-        new InvalidNextAdapterOptionError(`Next backend adapter ${option} must be ${allowed}.`),
-      );
-    });
+        expect(invoke).toThrow(InvalidNextAdapterOptionError);
+        expect(invoke).toThrow(new InvalidNextAdapterOptionError(`Next backend adapter ${option} must be ${allowed}.`));
+      },
+    );
   });
 
   it.each([

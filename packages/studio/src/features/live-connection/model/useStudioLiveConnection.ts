@@ -161,7 +161,7 @@ export function useStudioLiveConnection(dispatch: Dispatch<StudioAction>): void 
           if (!response.ok) {
             throw new Error(`Studio state request failed with ${String(response.status)}.`);
           }
-          return await response.json() as StudioStateResponse;
+          return (await response.json()) as StudioStateResponse;
         })
         .then((state) => {
           if (closed || !state) {

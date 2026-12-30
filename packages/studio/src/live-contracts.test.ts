@@ -40,7 +40,18 @@ const liveEvents: readonly StudioLiveEvent[] = [
         ],
       },
       requests: [],
-      routes: [{ controller: 'HealthController', graphNodeId: 'runtime-route-node:health', handler: 'getHealth', id: 'route:health', kind: 'http', method: 'GET', params: [], path: '/health' }],
+      routes: [
+        {
+          controller: 'HealthController',
+          graphNodeId: 'runtime-route-node:health',
+          handler: 'getHealth',
+          id: 'route:health',
+          kind: 'http',
+          method: 'GET',
+          params: [],
+          path: '/health',
+        },
+      ],
       version: 1,
     },
     type: 'snapshot',
@@ -96,8 +107,7 @@ describe('Studio live event contracts', () => {
     expectTypeOf<StaticPayloadAction['parsed']['payload']>().toEqualTypeOf<StudioParsedPayload>();
     expectTypeOf<StudioDashboardState['events']>().toEqualTypeOf<StudioParsedLiveEvent[]>();
     expectTypeOf<StudioDashboardState['liveSnapshot']>().toEqualTypeOf<StudioParsedLiveSnapshot | undefined>();
-    expectTypeOf<NonNullable<StudioDashboardState['staticReport']['payload']>>()
-      .toEqualTypeOf<StudioParsedPayload>();
+    expectTypeOf<NonNullable<StudioDashboardState['staticReport']['payload']>>().toEqualTypeOf<StudioParsedPayload>();
     expectTypeOf<ReturnType<typeof selectLiveRoutes>>().toEqualTypeOf<StudioNormalizedRouteDescriptor[]>();
     expectTypeOf<ReturnType<typeof selectRoutes>>().toEqualTypeOf<StudioNormalizedRouteDescriptor[]>();
     expectTypeOf<ReturnType<typeof selectRoutes>[number]['graphNodeId']>().toEqualTypeOf<string>();

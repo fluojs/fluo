@@ -17,13 +17,13 @@ const statusLabel: Record<StudioDashboardState['connection']['status'], string> 
 export function ConnectionStatusWidget({ state }: { state: StudioDashboardState }) {
   const snapshot = state.liveSnapshot;
   const counts = snapshot
-    ? [
+    ? ([
         ['nodes', snapshot.graph.nodes.length],
         ['edges', snapshot.graph.edges.length],
         ['routes', snapshot.routes.length],
         ['requests', snapshot.requests.length],
         ['diagnostics', snapshot.diagnostics.length],
-      ] as const
+      ] as const)
     : [];
 
   return (
@@ -44,7 +44,11 @@ export function ConnectionStatusWidget({ state }: { state: StudioDashboardState 
         {state.appId ? <span className="chip">app: {state.appId}</span> : null}
         {state.epoch ? <span className="chip">epoch: {state.epoch}</span> : null}
         {state.connection.lastEventAt ? <span className="chip">last event: {state.connection.lastEventAt}</span> : null}
-        {counts.map(([label, count]) => <span className="chip" key={label}>{label}: {count}</span>)}
+        {counts.map(([label, count]) => (
+          <span className="chip" key={label}>
+            {label}: {count}
+          </span>
+        ))}
       </div>
     </div>
   );

@@ -1,8 +1,5 @@
 import { Buffer } from 'node:buffer';
-import {
-  Readable,
-  Writable,
-} from 'node:stream';
+import { Readable, Writable } from 'node:stream';
 
 import { Module } from '@fluojs/core';
 import {
@@ -17,24 +14,16 @@ import {
   type RequestContext,
   RequestDto,
 } from '@fluojs/http';
-import {
-  type Application,
-  FluoFactory,
-} from '@fluojs/runtime';
+import { type Application, FluoFactory } from '@fluojs/runtime';
 import type { NextApiHandler } from 'next';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { NextHttpApplicationAdapter } from './index.js';
 import { dispatchNextPagesRequest } from './pages-bridge.js';
-import {
-  createNextPagesRouterHandler,
-  type NextPagesRouterConfig,
-} from './pages-router.js';
+import { createNextPagesRouterHandler, type NextPagesRouterConfig } from './pages-router.js';
 
 class TestPagesRequest extends Readable {
-  readonly headers: Readonly<
-    Record<string, string | readonly string[] | undefined>
-  >;
+  readonly headers: Readonly<Record<string, string | readonly string[] | undefined>>;
   readonly method;
   readonly url;
   private bodySent = false;
@@ -43,18 +32,17 @@ class TestPagesRequest extends Readable {
     method: string,
     url: string,
     private readonly body?: string,
-    headers: Readonly<
-      Record<string, string | readonly string[] | undefined>
-    > = {},
+    headers: Readonly<Record<string, string | readonly string[] | undefined>> = {},
   ) {
     super();
-    this.headers = body === undefined
-      ? headers
-      : {
-        'content-type': 'application/json',
-        'content-length': String(Buffer.byteLength(body)),
-        ...headers,
-      };
+    this.headers =
+      body === undefined
+        ? headers
+        : {
+            'content-type': 'application/json',
+            'content-length': String(Buffer.byteLength(body)),
+            ...headers,
+          };
     this.method = method;
     this.url = url;
   }
@@ -78,10 +66,7 @@ class TestPagesResponse extends Writable {
   statusCode = 200;
   statusMessage = '';
 
-  setHeader(
-    name: string,
-    value: number | string | readonly string[],
-  ): this {
+  setHeader(name: string, value: number | string | readonly string[]): this {
     this.headers.set(name.toLowerCase(), value);
     return this;
   }
@@ -90,21 +75,14 @@ class TestPagesResponse extends Writable {
     return Buffer.concat(this.chunks).toString('utf8');
   }
 
-  override _write(
-    chunk: Buffer,
-    _encoding: BufferEncoding,
-    callback: (error?: Error | null) => void,
-  ): void {
+  override _write(chunk: Buffer, _encoding: BufferEncoding, callback: (error?: Error | null) => void): void {
     this.chunks.push(chunk);
     callback();
   }
 }
 
 function isEchoBody(value: unknown): value is { readonly message: string } {
-  return typeof value === 'object'
-    && value !== null
-    && 'message' in value
-    && typeof value.message === 'string';
+  return typeof value === 'object' && value !== null && 'message' in value && typeof value.message === 'string';
 }
 
 class PagesSessionConverter {
@@ -149,10 +127,7 @@ class PagesApiController {
   @Get('/pipeline')
   @RequestDto(PagesSessionRequest)
   pipeline(input: PagesSessionRequest, context: RequestContext) {
-    context.response.setHeader('set-cookie', [
-      'session=rotated; Path=/; HttpOnly; SameSite=Lax',
-      'theme=dark; Path=/',
-    ]);
+    context.response.setHeader('set-cookie', ['session=rotated; Path=/; HttpOnly; SameSite=Lax', 'theme=dark; Path=/']);
     return { session: input.session };
   }
 }
@@ -183,8 +158,7 @@ afterEach(async () => {
 describe('Next.js Pages Router bridge', () => {
   it('exports a Next API handler and disables the built-in body parser', async () => {
     const adapter = await createTestAdapter();
-    const handler: NextApiHandler<unknown> =
-      createNextPagesRouterHandler(async () => adapter);
+    const handler: NextApiHandler<unknown> = createNextPagesRouterHandler(async () => adapter);
     const config = {
       api: {
         bodyParser: false,
@@ -200,18 +174,10 @@ describe('Next.js Pages Router bridge', () => {
   });
 
   it('streams a Pages request and response through Fluo', async () => {
-    const request = new TestPagesRequest(
-      'POST',
-      '/api/echo',
-      JSON.stringify({ message: 'hello' }),
-    );
+    const request = new TestPagesRequest('POST', '/api/echo', JSON.stringify({ message: 'hello' }));
     const response = new TestPagesResponse();
 
-    await dispatchNextPagesRequest(
-      await createTestAdapter(),
-      request,
-      response,
-    );
+    await dispatchNextPagesRequest(await createTestAdapter(), request, response);
 
     expect(response.statusCode).toBe(201);
     expect(response.headers.get('content-type')).toContain('application/json');
@@ -223,16 +189,8 @@ describe('Next.js Pages Router bridge', () => {
     const malformedResponse = new TestPagesResponse();
     const missingResponse = new TestPagesResponse();
 
-    await dispatchNextPagesRequest(
-      adapter,
-      new TestPagesRequest('POST', '/api/echo', '{'),
-      malformedResponse,
-    );
-    await dispatchNextPagesRequest(
-      adapter,
-      new TestPagesRequest('GET', '/api/missing'),
-      missingResponse,
-    );
+    await dispatchNextPagesRequest(adapter, new TestPagesRequest('POST', '/api/echo', '{'), malformedResponse);
+    await dispatchNextPagesRequest(adapter, new TestPagesRequest('GET', '/api/missing'), missingResponse);
 
     expect(malformedResponse.statusCode).toBe(400);
     expect(missingResponse.statusCode).toBe(404);
@@ -243,12 +201,7 @@ describe('Next.js Pages Router bridge', () => {
 
     await dispatchNextPagesRequest(
       await createTestAdapter(),
-      new TestPagesRequest(
-        'GET',
-        '/api/pipeline',
-        undefined,
-        { cookie: 'session=hello%20pages; theme=light' },
-      ),
+      new TestPagesRequest('GET', '/api/pipeline', undefined, { cookie: 'session=hello%20pages; theme=light' }),
       response,
     );
 

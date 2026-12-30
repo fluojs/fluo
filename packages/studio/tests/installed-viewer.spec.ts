@@ -55,7 +55,12 @@ function commandDiagnostics(command: string, arguments_: readonly string[], resu
   ].join('\n');
 }
 
-function runCommand(command: string, arguments_: readonly string[], cwd: string, timeout: number): SpawnSyncReturns<string> {
+function runCommand(
+  command: string,
+  arguments_: readonly string[],
+  cwd: string,
+  timeout: number,
+): SpawnSyncReturns<string> {
   const result = spawnSync(command, arguments_, { cwd, encoding: 'utf8', timeout });
 
   if (result.error || result.signal !== null || result.status !== 0) {
@@ -67,8 +72,15 @@ function runCommand(command: string, arguments_: readonly string[], cwd: string,
 
 function packPackage(packagePath: string, tarballDirectory: string): string {
   const existingArchives = new Set(readdirSync(tarballDirectory));
-  runCommand('pnpm', ['pack', '--json', '--pack-destination', tarballDirectory], packagePath, PACKAGE_COMMAND_TIMEOUT_MS);
-  const tarballName = readdirSync(tarballDirectory).find((entry) => entry.endsWith('.tgz') && !existingArchives.has(entry));
+  runCommand(
+    'pnpm',
+    ['pack', '--json', '--pack-destination', tarballDirectory],
+    packagePath,
+    PACKAGE_COMMAND_TIMEOUT_MS,
+  );
+  const tarballName = readdirSync(tarballDirectory).find(
+    (entry) => entry.endsWith('.tgz') && !existingArchives.has(entry),
+  );
   if (!tarballName) {
     throw new Error(`pnpm pack did not report a tarball for ${packagePath}.`);
   }
@@ -130,7 +142,10 @@ async function captureEvidence(page: Page, label: string, viewport: (typeof view
   return metadata;
 }
 
-async function openViewer(browser: Browser, viewport: (typeof viewports)[number]): Promise<{ readonly context: BrowserContext; readonly page: Page }> {
+async function openViewer(
+  browser: Browser,
+  viewport: (typeof viewports)[number],
+): Promise<{ readonly context: BrowserContext; readonly page: Page }> {
   const context = await browser.newContext({
     colorScheme: 'dark',
     deviceScaleFactor: 1,
@@ -160,20 +175,34 @@ test.beforeAll(async () => {
     const studioTarball = packPackage(packageDirectory, tarballDirectory);
     writeFileSync(
       join(installedConsumer, 'package.json'),
-      `${JSON.stringify({
-        name: 'fluo-studio-installed-viewer-consumer',
-        private: true,
-        dependencies: {
-          '@fluojs/core': `file:${coreTarball}`,
-          '@fluojs/diagnostics': `file:${diagnosticsTarball}`,
-          '@fluojs/persistence': `file:${persistenceTarball}`,
-          '@fluojs/studio': `file:${studioTarball}`,
+      `${JSON.stringify(
+        {
+          name: 'fluo-studio-installed-viewer-consumer',
+          private: true,
+          dependencies: {
+            '@fluojs/core': `file:${coreTarball}`,
+            '@fluojs/diagnostics': `file:${diagnosticsTarball}`,
+            '@fluojs/persistence': `file:${persistenceTarball}`,
+            '@fluojs/studio': `file:${studioTarball}`,
+          },
         },
-      }, null, 2)}\n`,
+        null,
+        2,
+      )}\n`,
     );
 
-    const installation = runCommand('npm', ['install', '--ignore-scripts', '--no-audit', '--no-fund', '--package-lock=false'], installedConsumer, INSTALL_COMMAND_TIMEOUT_MS);
-    const dependencies = runCommand('npm', ['ls', '@fluojs/core', '@fluojs/diagnostics', '@fluojs/persistence', '@fluojs/studio'], installedConsumer, INSTALL_COMMAND_TIMEOUT_MS);
+    const installation = runCommand(
+      'npm',
+      ['install', '--ignore-scripts', '--no-audit', '--no-fund', '--package-lock=false'],
+      installedConsumer,
+      INSTALL_COMMAND_TIMEOUT_MS,
+    );
+    const dependencies = runCommand(
+      'npm',
+      ['ls', '@fluojs/core', '@fluojs/diagnostics', '@fluojs/persistence', '@fluojs/studio'],
+      installedConsumer,
+      INSTALL_COMMAND_TIMEOUT_MS,
+    );
     expect(installation.stdout).toContain('added');
     expect(dependencies.stdout).toContain('@fluojs/core@');
     expect(dependencies.stdout).toContain('@fluojs/diagnostics@');
@@ -182,14 +211,21 @@ test.beforeAll(async () => {
     const binary = join(installedConsumer, 'node_modules', '.bin', 'fluo-studio-viewer');
     const help = runCommand(binary, ['--help'], installedConsumer, VIEWER_COMMAND_TIMEOUT_MS);
     expect(help.stdout).toContain('Usage: fluo-studio-viewer');
-    const invalidPort = spawnSync(binary, ['--port', 'not-a-port'], { cwd: installedConsumer, encoding: 'utf8', timeout: VIEWER_COMMAND_TIMEOUT_MS });
+    const invalidPort = spawnSync(binary, ['--port', 'not-a-port'], {
+      cwd: installedConsumer,
+      encoding: 'utf8',
+      timeout: VIEWER_COMMAND_TIMEOUT_MS,
+    });
     const invalidPortDiagnostics = commandDiagnostics(binary, ['--port', 'not-a-port'], invalidPort);
     expect(invalidPort.error, invalidPortDiagnostics).toBeUndefined();
     expect(invalidPort.signal, invalidPortDiagnostics).toBeNull();
     expect(invalidPort.status, invalidPortDiagnostics).toBe(1);
     expect(invalidPort.stderr, invalidPortDiagnostics).toContain('Invalid port');
 
-    const launchedViewer = spawn(binary, ['--port', '0'], { cwd: installedConsumer, stdio: ['ignore', 'pipe', 'pipe'] });
+    const launchedViewer = spawn(binary, ['--port', '0'], {
+      cwd: installedConsumer,
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
     viewerProcess = launchedViewer;
     viewerUrl = await readViewerUrl(launchedViewer);
   } catch (error) {
@@ -300,7 +336,9 @@ test('opens the installed public viewer bin and exercises its file workflow in C
   }
 
   const url = viewerUrl;
-  const fileUrl = pathToFileURL(join(consumerDirectory, 'consumer', 'node_modules', '@fluojs', 'studio', 'dist', 'index.html'));
+  const fileUrl = pathToFileURL(
+    join(consumerDirectory, 'consumer', 'node_modules', '@fluojs', 'studio', 'dist', 'index.html'),
+  );
 
   for (const viewport of viewports) {
     const { context, page } = await openViewer(browser, viewport);
@@ -349,13 +387,15 @@ test('opens the installed public viewer bin and exercises its file workflow in C
       await expect(page.getByText('report timing: 4.560ms')).toBeVisible();
 
       await page.setInputFiles('#file-input', {
-        buffer: Buffer.from(JSON.stringify({
-          generatedAt: snapshotFixturePayload.generatedAt,
-          snapshot: snapshotFixturePayload,
-          summary: reportSummaryFixture,
-          timing: timingFixture,
-          version: 1,
-        })),
+        buffer: Buffer.from(
+          JSON.stringify({
+            generatedAt: snapshotFixturePayload.generatedAt,
+            snapshot: snapshotFixturePayload,
+            summary: reportSummaryFixture,
+            timing: timingFixture,
+            version: 1,
+          }),
+        ),
         mimeType: 'application/json',
         name: 'inspect-report.json',
       });

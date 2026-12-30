@@ -118,9 +118,8 @@ export class LoginDto {
     );
 
     // Then
-    const transformedCode = result && typeof result === 'object' && 'code' in result && typeof result.code === 'string'
-      ? result.code
-      : '';
+    const transformedCode =
+      result && typeof result === 'object' && 'code' in result && typeof result.code === 'string' ? result.code : '';
     expect(transformedCode).toContain('@fluojs/core/metadata-preload');
     expect(transformedCode).toContain('_init_email');
   });
@@ -154,9 +153,8 @@ export class LoginDto {
     );
 
     // Then
-    const transformedCode = result && typeof result === 'object' && 'code' in result && typeof result.code === 'string'
-      ? result.code
-      : '';
+    const transformedCode =
+      result && typeof result === 'object' && 'code' in result && typeof result.code === 'string' ? result.code : '';
     expect(transformedCode).toContain('@fluojs/core/metadata-preload');
     expect(transformedCode).toContain('_init_username');
   });
@@ -173,7 +171,12 @@ export class LoginDto {
       ['a type-only specifier', 'import { type T } from', decoratedClass, [[]]],
       ['an existing side-effect import', 'import', decoratedClass, [[]]],
       ['a runtime import', 'import * as runtime from', `${decoratedClass} export { runtime };`, [['runtime']]],
-      ['a mixed import', 'import { type T, value as runtime } from', `${decoratedClass} export { runtime };`, [['runtime']]],
+      [
+        'a mixed import',
+        'import { type T, value as runtime } from',
+        `${decoratedClass} export { runtime };`,
+        [['runtime']],
+      ],
       ['an undecorated module', 'import type { T } from', 'export class C {}', []],
     ] as const)('emits the expected runtime imports for %s', async (_description, importClause, body, expected) => {
       const plugin = fluoDecoratorsPlugin({ babelConfigFile });
@@ -211,18 +214,20 @@ export class Example {
     );
 
     expect(transformAsyncMock).toHaveBeenCalledTimes(1);
-    const code = result && typeof result === 'object' && 'code' in result && typeof result.code === 'string'
-      ? result.code
-      : '';
+    const code =
+      result && typeof result === 'object' && 'code' in result && typeof result.code === 'string' ? result.code : '';
     expect(code).toContain('_init_name');
     expect(code).not.toContain('name!: string');
   });
 
   it.each([
     ['the built-in preset', {}],
-    ['the explicit Babel config', {
-      babelConfigFile: fileURLToPath(new URL('../../../tooling/babel/babel.config.cjs', import.meta.url)),
-    }],
+    [
+      'the explicit Babel config',
+      {
+        babelConfigFile: fileURLToPath(new URL('../../../tooling/babel/babel.config.cjs', import.meta.url)),
+      },
+    ],
   ] as const)('preserves JSX and strips TypeScript annotations with %s', async (_configuration, options) => {
     const plugin = fluoDecoratorsPlugin(options);
 
@@ -235,19 +240,20 @@ export class Example {
     expect(result.code).not.toMatch(/:\s*unknown\b/u);
   });
 
-  it.each([
-    '/app/src/example.ts',
-    '/app/src/example.test.ts',
-    '/app/src/example.spec.ts',
-  ])('transforms %s with the test boundary', async (id) => {
-    const plugin = fluoDecoratorsPlugin({ transformBoundary: 'test' });
+  it.each(['/app/src/example.ts', '/app/src/example.test.ts', '/app/src/example.spec.ts'])(
+    'transforms %s with the test boundary',
+    async (id) => {
+      const plugin = fluoDecoratorsPlugin({ transformBoundary: 'test' });
 
-    const result = await runTransform(plugin, 'export const value: number = 1;', id);
+      const result = await runTransform(plugin, 'export const value: number = 1;', id);
 
-    expect(result).toEqual(expect.objectContaining({
-      code: expect.stringMatching(/^export\s+const\s+value\s*=\s*1;?\s*$/u),
-    }));
-  });
+      expect(result).toEqual(
+        expect.objectContaining({
+          code: expect.stringMatching(/^export\s+const\s+value\s*=\s*1;?\s*$/u),
+        }),
+      );
+    },
+  );
 
   it.each([
     ['/app/src/types.d.ts', 'export declare const value: number;'],
@@ -277,11 +283,13 @@ export class Example {
 
     // Then
     const options = transformAsyncMock.mock.calls[0]?.[1];
-    expect(options).toEqual(expect.objectContaining({
-      configFile: babelConfigFile,
-      presets: [],
-      sourceMaps: true,
-    }));
+    expect(options).toEqual(
+      expect.objectContaining({
+        configFile: babelConfigFile,
+        presets: [],
+        sourceMaps: true,
+      }),
+    );
     expect(Array.isArray(options?.plugins)).toBe(true);
     const pluginNames = options?.plugins?.map((factory) => {
       if (typeof factory !== 'function') {

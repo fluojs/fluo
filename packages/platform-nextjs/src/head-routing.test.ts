@@ -19,14 +19,13 @@ import { FluoFactory } from '@fluojs/runtime';
 import { describe, expect, expectTypeOf, it } from 'vitest';
 
 import { createNextAppRouterHandler } from './app-router.js';
-import {
-  type NextAdapterOptions,
-  NextHttpApplicationAdapter,
-} from './index.js';
+import { type NextAdapterOptions, NextHttpApplicationAdapter } from './index.js';
 
 function deferred() {
   let resolve: () => void = () => undefined;
-  const promise = new Promise<void>((complete) => { resolve = complete; });
+  const promise = new Promise<void>((complete) => {
+    resolve = complete;
+  });
   return { promise, resolve };
 }
 
@@ -63,9 +62,11 @@ it('selects GET once for an opted-in HEAD request without rewriting its method',
   try {
     await app.listen();
     // When Next invokes GET with the original HEAD request.
-    const response = await createNextAppRouterHandler(async () => adapter).GET(new Request('https://next.test/articles/42', {
-      method: 'HEAD',
-    }));
+    const response = await createNextAppRouterHandler(async () => adapter).GET(
+      new Request('https://next.test/articles/42', {
+        method: 'HEAD',
+      }),
+    );
     // Then one GET handler supplies metadata without a response body.
     expect(response.status).toBe(200);
     expect(response.headers.get('x-article')).toBe('42');
@@ -112,34 +113,58 @@ describe('HEAD route selection and single execution', () => {
     @UseGuards(Guard)
     class Routes {
       @Get('/get')
-      get(_input: undefined, context: RequestContext) { return handle('get', context); }
+      get(_input: undefined, context: RequestContext) {
+        return handle('get', context);
+      }
       @Get('/explicit')
-      explicitGet(_input: undefined, context: RequestContext) { return handle('wrong-get', context); }
+      explicitGet(_input: undefined, context: RequestContext) {
+        return handle('wrong-get', context);
+      }
       @Head('/explicit')
-      head(_input: undefined, context: RequestContext) { return handle('head', context, 202); }
+      head(_input: undefined, context: RequestContext) {
+        return handle('head', context, 202);
+      }
       @Get('/head-not-found')
-      notFoundGet(_input: undefined, context: RequestContext) { return handle('wrong-retry', context); }
+      notFoundGet(_input: undefined, context: RequestContext) {
+        return handle('wrong-retry', context);
+      }
       @Head('/head-not-found')
-      head404(_input: undefined, context: RequestContext) { return handle('head-404', context, 404); }
+      head404(_input: undefined, context: RequestContext) {
+        return handle('head-404', context, 404);
+      }
       @Get('/get-not-found')
-      get404(_input: undefined, context: RequestContext) { return handle('get-404', context, 404); }
+      get404(_input: undefined, context: RequestContext) {
+        return handle('get-404', context, 404);
+      }
       @Get('/all')
-      allGet(_input: undefined, context: RequestContext) { return handle('wrong-all-get', context); }
+      allGet(_input: undefined, context: RequestContext) {
+        return handle('wrong-all-get', context);
+      }
       @All('/all')
-      all(_input: undefined, context: RequestContext) { return handle('all', context, 203); }
+      all(_input: undefined, context: RequestContext) {
+        return handle('all', context, 203);
+      }
     }
     @Module({ controllers: [Routes], middleware: [ModuleMiddleware], providers: [Guard] })
     class AppModule {}
     const adapter = NextHttpApplicationAdapter.create({ headRouting: 'explicit-or-get' });
     const app = await FluoFactory.create(AppModule, {
       adapter,
-      middleware: [{
-        async handle(context, next) {
-          events.push(`app:${context.request.method}`);
-          await next();
+      middleware: [
+        {
+          async handle(context, next) {
+            events.push(`app:${context.request.method}`);
+            await next();
+          },
         },
-      }],
-      observers: [{ onRequestFinish() { events.push('finish'); } }],
+      ],
+      observers: [
+        {
+          onRequestFinish() {
+            events.push('finish');
+          },
+        },
+      ],
     });
     const request = new Request(`https://next.test/routes/${path}`, { method: 'HEAD' });
     try {
@@ -151,9 +176,9 @@ describe('HEAD route selection and single execution', () => {
       expect(response.body).toBeNull();
       expect(await response.text()).toBe('');
       expect(response.headers.get('x-selected')).toBe(selected ?? null);
-      expect(events).toEqual(selected
-        ? ['app:HEAD', 'module:HEAD', 'guard:HEAD', selected, 'finish']
-        : ['app:HEAD', 'finish']);
+      expect(events).toEqual(
+        selected ? ['app:HEAD', 'module:HEAD', 'guard:HEAD', selected, 'finish'] : ['app:HEAD', 'finish'],
+      );
       if (selected) expect(response.headers.getSetCookie()).toEqual(['first=1', 'second=2']);
     } finally {
       await app.close();
@@ -165,7 +190,9 @@ describe('HEAD route selection and single execution', () => {
     @Controller('/default')
     class Routes {
       @Get()
-      get() { throw new Error('HEAD must not invoke GET by default'); }
+      get() {
+        throw new Error('HEAD must not invoke GET by default');
+      }
     }
     @Module({ controllers: [Routes] })
     class AppModule {}
@@ -174,7 +201,9 @@ describe('HEAD route selection and single execution', () => {
     try {
       await app.listen();
       // When HEAD has no explicit handler.
-      const response = await createNextAppRouterHandler(async () => adapter).HEAD(new Request('https://next.test/default', { method: 'HEAD' }));
+      const response = await createNextAppRouterHandler(async () => adapter).HEAD(
+        new Request('https://next.test/default', { method: 'HEAD' }),
+      );
       // Then the ordinary route miss is preserved.
       expect(response.status).toBe(404);
     } finally {
@@ -203,7 +232,10 @@ describe('HEAD route selection and single execution', () => {
     const adapter = NextHttpApplicationAdapter.create({ headRouting: 'explicit-or-get' });
     const app = await FluoFactory.create(AppModule, { adapter });
     let loads = 0;
-    const handlers = createNextAppRouterHandler(async () => { loads += 1; return adapter; });
+    const handlers = createNextAppRouterHandler(async () => {
+      loads += 1;
+      return adapter;
+    });
     try {
       await app.listen();
       // When both requests overlap at the exact handler-entry event.
@@ -241,54 +273,63 @@ describe('HEAD metadata and resource ownership', () => {
     { headers: { range: 'bytes=9-' }, status: 200, length: '5', calls: 1 },
     { headers: { 'if-none-match': '"v1"' }, status: 304, length: null, calls: 0 },
     { headers: { 'if-match': '"other"' }, status: 412, length: null, calls: 0 },
-  ])('preserves conditional status $status and full HEAD metadata without opening a stream', async ({ headers, status, length, calls }) => {
-    // Given a representation with exact size and validators.
-    let handlerCalls = 0;
-    let opened = 0;
-    let resolutions = 0;
-    @Controller('/bytes')
-    class Routes {
-      @Get()
-      get() {
-        handlerCalls += 1;
-        return createByteRangeResponse(() => {
-          opened += 1;
-          return new ReadableStream<Uint8Array>();
-        }, { contentType: 'application/octet-stream', size: 5 });
+  ])(
+    'preserves conditional status $status and full HEAD metadata without opening a stream',
+    async ({ headers, status, length, calls }) => {
+      // Given a representation with exact size and validators.
+      let handlerCalls = 0;
+      let opened = 0;
+      let resolutions = 0;
+      @Controller('/bytes')
+      class Routes {
+        @Get()
+        get() {
+          handlerCalls += 1;
+          return createByteRangeResponse(
+            () => {
+              opened += 1;
+              return new ReadableStream<Uint8Array>();
+            },
+            { contentType: 'application/octet-stream', size: 5 },
+          );
+        }
       }
-    }
-    @Module({ controllers: [Routes] })
-    class AppModule {}
-    const adapter = NextHttpApplicationAdapter.create({ headRouting: 'explicit-or-get' });
-    const app = await FluoFactory.create(AppModule, {
-      adapter,
-      conditionalRequest: {
-        resolve({ request }) {
-          resolutions += 1;
-          expect(request.method).toBe('HEAD');
-          return { exists: true, validators: { etag: { opaqueValue: 'v1', strength: 'strong' } } };
+      @Module({ controllers: [Routes] })
+      class AppModule {}
+      const adapter = NextHttpApplicationAdapter.create({ headRouting: 'explicit-or-get' });
+      const app = await FluoFactory.create(AppModule, {
+        adapter,
+        conditionalRequest: {
+          resolve({ request }) {
+            resolutions += 1;
+            expect(request.method).toBe('HEAD');
+            return { exists: true, validators: { etag: { opaqueValue: 'v1', strength: 'strong' } } };
+          },
         },
-      },
-    });
-    try {
-      await app.listen();
-      // When HEAD falls back to the GET representation.
-      const response = await createNextAppRouterHandler(async () => adapter).HEAD(new Request('https://next.test/bytes', {
-        method: 'HEAD', headers,
-      }));
-      // Then conditional evaluation stays HTTP-owned while HEAD ignores Range.
-      expect(response.status).toBe(status);
-      expect(response.headers.get('etag')).toBe('"v1"');
-      expect(response.headers.get('content-length')).toBe(length);
-      expect(response.headers.get('content-range')).toBe(null);
-      expect(response.body).toBeNull();
-      expect(handlerCalls).toBe(calls);
-      expect(resolutions).toBe(1);
-      expect(opened).toBe(0);
-    } finally {
-      await app.close();
-    }
-  });
+      });
+      try {
+        await app.listen();
+        // When HEAD falls back to the GET representation.
+        const response = await createNextAppRouterHandler(async () => adapter).HEAD(
+          new Request('https://next.test/bytes', {
+            method: 'HEAD',
+            headers,
+          }),
+        );
+        // Then conditional evaluation stays HTTP-owned while HEAD ignores Range.
+        expect(response.status).toBe(status);
+        expect(response.headers.get('etag')).toBe('"v1"');
+        expect(response.headers.get('content-length')).toBe(length);
+        expect(response.headers.get('content-range')).toBe(null);
+        expect(response.body).toBeNull();
+        expect(handlerCalls).toBe(calls);
+        expect(resolutions).toBe(1);
+        expect(opened).toBe(0);
+      } finally {
+        await app.close();
+      }
+    },
+  );
 
   it.each(['manual', 'managed', 'handler-error', 'cleanup-error', 'send'] as const)(
     'cleans request resources for %s before returning an empty HEAD response',
@@ -348,10 +389,16 @@ describe('HEAD metadata and resource ownership', () => {
       const adapter = NextHttpApplicationAdapter.create({ headRouting: 'explicit-or-get' });
       const app = await FluoFactory.create(AppModule, {
         adapter,
-        observers: [{
-          onRequestError(_context, error) { errors.push(error); },
-          onRequestFinish() { events.push('finish'); },
-        }],
+        observers: [
+          {
+            onRequestError(_context, error) {
+              errors.push(error);
+            },
+            onRequestFinish() {
+              events.push('finish');
+            },
+          },
+        ],
       });
       let pending: Promise<Response> | undefined;
       try {
@@ -407,25 +454,36 @@ describe('HEAD metadata and resource ownership', () => {
         await release.promise;
         return 'late body';
       }
-      onDestroy() { events.push('dispose'); }
+      onDestroy() {
+        events.push('dispose');
+      }
     }
     @Module({ controllers: [Routes] })
     class AppModule {}
     const adapter = NextHttpApplicationAdapter.create({ headRouting: 'explicit-or-get' });
     const app = await FluoFactory.create(AppModule, {
       adapter,
-      observers: [{
-        onRequestSuccess() { events.push('success'); },
-        onRequestFinish() { events.push('finish'); },
-      }],
+      observers: [
+        {
+          onRequestSuccess() {
+            events.push('success');
+          },
+          onRequestFinish() {
+            events.push('finish');
+          },
+        },
+      ],
     });
     const abort = new AbortController();
     try {
       await app.listen();
       // When cancellation occurs after handler entry, before its result.
-      const pending = createNextAppRouterHandler(async () => adapter).HEAD(new Request('https://next.test/abort', {
-        method: 'HEAD', signal: abort.signal,
-      }));
+      const pending = createNextAppRouterHandler(async () => adapter).HEAD(
+        new Request('https://next.test/abort', {
+          method: 'HEAD',
+          signal: abort.signal,
+        }),
+      );
       await entered.promise;
       abort.abort();
       release.resolve();
@@ -444,7 +502,9 @@ describe('HEAD metadata and resource ownership', () => {
     const adapter = NextHttpApplicationAdapter.create({ headRouting: 'explicit-or-get' });
     if (state === 'closed') await adapter.close();
     // When HEAD reaches the adapter boundary.
-    const response = await createNextAppRouterHandler(async () => adapter).HEAD(new Request('https://next.test/unavailable', { method: 'HEAD' }));
+    const response = await createNextAppRouterHandler(async () => adapter).HEAD(
+      new Request('https://next.test/unavailable', { method: 'HEAD' }),
+    );
     // Then failure metadata is preserved without its JSON body.
     expect(response.status).toBe(503);
     expect(response.headers.get('content-type')).toBe('application/problem+json');

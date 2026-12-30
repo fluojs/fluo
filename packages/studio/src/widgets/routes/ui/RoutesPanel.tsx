@@ -34,25 +34,36 @@ export function RoutesPanel({ dispatch, state }: RoutesPanelProps) {
         </div>
         <span className="mode-badge">{routes.length} routes</span>
       </div>
-      {routes.length === 0 ? <EmptyState
-        action={state.mode === 'live'
-          ? 'Runtime route descriptors will appear after bootstrap.'
-          : 'Load a fluo inspect artifact with compiled route diagnostics.'}
-        title="No routes yet."
-      /> : (
+      {routes.length === 0 ? (
+        <EmptyState
+          action={
+            state.mode === 'live'
+              ? 'Runtime route descriptors will appear after bootstrap.'
+              : 'Load a fluo inspect artifact with compiled route diagnostics.'
+          }
+          title="No routes yet."
+        />
+      ) : (
         <div className="routes-layout">
           <div className="route-list">
             {routes.map((route) => {
               const selected = route.id === selectedRoute?.id;
               return (
-                <button className={`route-row ${selected ? 'route-row-selected' : ''}`} key={route.id} onClick={() => {
-                  dispatch({ routeId: route.id, type: 'select-route' });
-                  const graphNodeId = routeGraphNodeId(route, state);
-                  if (graphNodeId) dispatch({ nodeId: graphNodeId, type: 'select-graph-node' });
-                }} type="button">
+                <button
+                  className={`route-row ${selected ? 'route-row-selected' : ''}`}
+                  key={route.id}
+                  onClick={() => {
+                    dispatch({ routeId: route.id, type: 'select-route' });
+                    const graphNodeId = routeGraphNodeId(route, state);
+                    if (graphNodeId) dispatch({ nodeId: graphNodeId, type: 'select-graph-node' });
+                  }}
+                  type="button"
+                >
                   <span className={`method method-${route.method.toLowerCase()}`}>{route.method}</span>
                   <strong>{route.path}</strong>
-                  <small>{routeKindLabel(route)} · {route.module ?? 'unknown module'} · {route.controller}.{route.handler}</small>
+                  <small>
+                    {routeKindLabel(route)} · {route.module ?? 'unknown module'} · {route.controller}.{route.handler}
+                  </small>
                 </button>
               );
             })}
@@ -61,19 +72,23 @@ export function RoutesPanel({ dispatch, state }: RoutesPanelProps) {
             <p className="eyebrow">Selected route</p>
             {selectedRoute ? (
               <>
-                <h3>{selectedRoute.method} {selectedRoute.path}</h3>
+                <h3>
+                  {selectedRoute.method} {selectedRoute.path}
+                </h3>
                 <div className="chips">
                   <span className="chip">controller: {selectedRoute.controller}</span>
                   <span className="chip">handler: {selectedRoute.handler}</span>
                   <span className="chip">kind: {routeKindLabel(selectedRoute)}</span>
                   {selectedRoute.module ? <span className="chip">module: {selectedRoute.module}</span> : null}
                   {selectedRoute.version ? <span className="chip">version: {selectedRoute.version}</span> : null}
-                  {selectedRoute.params.length > 0
-                    ? <span className="chip">params: {selectedRoute.params.join(', ')}</span>
-                    : null}
+                  {selectedRoute.params.length > 0 ? (
+                    <span className="chip">params: {selectedRoute.params.join(', ')}</span>
+                  ) : null}
                 </div>
               </>
-            ) : <p className="muted">Select a route to inspect handler correlation.</p>}
+            ) : (
+              <p className="muted">Select a route to inspect handler correlation.</p>
+            )}
           </aside>
         </div>
       )}

@@ -7,11 +7,15 @@ const config = {
 
 // The legacy mode reproduces the unscoped SSR import failure. The preserve mode
 // tests output identity independently of scope; normal consumers need no rules.
-export default withFluoNextBackend(config,
-  process.env.FLUO_E2E_COMPILER === 'legacy' ? {}
-    : process.env.FLUO_E2E_COMPILER === 'preserve' ? { preserveModulePaths: true }
+export default withFluoNextBackend(
+  config,
+  process.env.FLUO_E2E_COMPILER === 'legacy'
+    ? {}
+    : process.env.FLUO_E2E_COMPILER === 'preserve'
+      ? { preserveModulePaths: true }
       : {
-        include: /(?:^|\/)(?:shared-)?backend\.ts$/u,
-        exclude: '**/*.test.ts',
-        preserveModulePaths: process.env.FLUO_E2E_COMPILER !== 'scope-only',
-      });
+          include: /(?:^|\/)(?:shared-)?backend\.ts$/u,
+          exclude: '**/*.test.ts',
+          preserveModulePaths: process.env.FLUO_E2E_COMPILER !== 'scope-only',
+        },
+);
