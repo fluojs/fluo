@@ -94,6 +94,9 @@ JS/TS(선언 파일과 JSX/TSX 포함), CSS, `package.json`과 `tooling/scripts/
 루트 `package.json` 및 [`.oxfmtrc.json`](./.oxfmtrc.json)입니다.
 생성 파일, 빌드 산출물, lockfile, 템플릿, 보호된 원문과 외부 fixture는 포맷하지 않습니다.
 
+위의 독립 도구를 계속 사용합니다. [Vite+ 결정 기록](./docs/reference/vite-plus-evaluation.ko.md)에서
+`vp lint`, `vp fmt`, `vp test`를 기존 검사 대신 사용하지 않는 이유를 확인할 수 있습니다.
+
 전체·부분 린트는 [`.oxlintrc.json`](./.oxlintrc.json)을 공유합니다.
 `packages/*/src/**/*.ts`, `integration-apps/react-vite-ssr/tests/**/*.ts`,
 `tooling/**/*.{ts,mjs}`를 검사합니다. NestJS 벤치마크 소스, React 테스트의

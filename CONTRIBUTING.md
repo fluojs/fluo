@@ -99,6 +99,9 @@ plus the three shared build scripts in `tooling/scripts/`, the root `package.jso
 and [`.oxfmtrc.json`](./.oxfmtrc.json). Generated files, build outputs, lockfiles,
 templates, and protected raw and external fixtures are not formatted.
 
+Keep using the standalone tools above. The [Vite+ decision record](./docs/reference/vite-plus-evaluation.md)
+explains why `vp lint`, `vp fmt`, and `vp test` are not equivalent replacements for the current checks.
+
 Full and scoped lint share [`.oxlintrc.json`](./.oxlintrc.json). They cover
 `packages/*/src/**/*.ts`, `integration-apps/react-vite-ssr/tests/**/*.ts`, and
 `tooling/**/*.{ts,mjs}`. The NestJS benchmark sources, generated React test
