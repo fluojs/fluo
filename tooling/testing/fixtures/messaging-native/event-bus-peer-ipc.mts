@@ -1,20 +1,31 @@
 import assert from 'node:assert/strict';
 import type { ChildProcess } from 'node:child_process';
-import { within } from './support.mjs';
+import { within } from './scenario-resources.mjs';
 
 type Command = 'release' | 'close';
 type Signal = 'ready' | 'entered' | 'finished' | 'failed' | 'closed';
 type Defer = (name: string, close: () => unknown) => void;
 
+function createDeferred<T>() {
+  let resolve: ((value: T | PromiseLike<T>) => void) | undefined;
+  let reject: ((reason?: unknown) => void) | undefined;
+  const promise = new Promise<T>((onResolve, onReject) => {
+    resolve = onResolve;
+    reject = onReject;
+  });
+  assert.ok(resolve && reject);
+  return { promise, resolve, reject };
+}
+
 export function ownEventBusPeer(peer: ChildProcess, defer: Defer) {
   const signals = new Map(['ready', 'entered', 'finished', 'failed', 'closed'].map(kind =>
-    [kind, Promise.withResolvers<Record<string, unknown>>()]));
+    [kind, createDeferred<Record<string, unknown>>()]));
   const received = new Set<string>();
   const writes = new Map<Command, Promise<void>>();
   const errors = new Set<unknown>();
-  const failed = Promise.withResolvers<unknown>();
+  const failed = createDeferred<unknown>();
   type Exit = { readonly code: number | null; readonly signal: NodeJS.Signals | null };
-  const exited = Promise.withResolvers<Exit>();
+  const exited = createDeferred<Exit>();
   let exit: Exit | undefined;
 
   const fail = (error: unknown) => {
@@ -45,7 +56,7 @@ export function ownEventBusPeer(peer: ChildProcess, defer: Defer) {
       return existing;
     }
     // Claim the command before writing; a failed or pending write is not safe to retry.
-    const write = Promise.withResolvers<void>();
+    const write = createDeferred<void>();
     writes.set(command, write.promise);
     try {
       peer.send(command, error => {

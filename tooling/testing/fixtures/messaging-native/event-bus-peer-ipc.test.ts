@@ -1,19 +1,20 @@
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
-import { EventEmitter } from 'node:events';
-import { test } from 'node:test';
-import { ownEventBusPeer } from './.generated/event-bus-peer-ipc.mjs';
-import { resources } from './.generated/support.mjs';
+import { ChildProcess, spawn, type SendHandle } from 'node:child_process';
+import { test } from 'vitest';
+import { ownEventBusPeer } from './event-bus-peer-ipc.mjs';
+import { resources } from './scenario-resources.mjs';
 
-class ControlledPeer extends EventEmitter {
-  connected = true;
-  sent = [];
+class ControlledPeer extends ChildProcess {
+  override connected = true;
+  override exitCode = 0;
+  readonly sent: string[] = [];
+  readonly sendErrors = new Map<string, Error>();
   exited = false;
-  exitCode = 0;
-  sendErrors = new Map();
-  closing = false;
+  private closing = false;
 
-  send(command, callback) {
+  override send(command: unknown, callback?: SendHandle | ((error: Error | null) => void)): boolean {
+    assert.ok(command === 'release' || command === 'close');
+    assert.ok(callback === undefined || typeof callback === 'function');
     this.sent.push(command);
     queueMicrotask(() => {
       const error = this.sendErrors.get(command);
@@ -37,6 +38,11 @@ class ControlledPeer extends EventEmitter {
   }
 }
 
+function aggregateErrors(error: unknown): readonly unknown[] {
+  assert.ok(error instanceof AggregateError);
+  return error.errors;
+}
+
 test('Event Bus IPC: closed while still connected -> sends release and close exactly once', async () => {
   const peer = new ControlledPeer();
 
@@ -56,7 +62,7 @@ for (const releaseSent of [false, true]) {
   test(`Event Bus IPC: failure ${releaseSent ? 'after' : 'before'} release -> preserves error and closes peer and acquired resources`, async () => {
     const peer = new ControlledPeer();
     const original = new Error('injected failure before normal close');
-    const cleaned = [];
+    const cleaned: string[] = [];
 
     await assert.rejects(resources(async defer => {
       defer('publisher', () => {
@@ -70,9 +76,9 @@ for (const releaseSent of [false, true]) {
       }
       throw original;
     }), error => {
-      assert.ok(error instanceof AggregateError);
-      assert.equal(error.errors.length, 1);
-      assert.equal(error.errors[0], original);
+      const errors = aggregateErrors(error);
+      assert.equal(errors.length, 1);
+      assert.equal(errors[0], original);
       return true;
     });
 
@@ -90,8 +96,7 @@ test('Event Bus IPC: release write fails -> reports the original IPC error and s
     const ipc = ownEventBusPeer(peer, defer);
     await ipc.send('release');
   }), error => {
-    assert.ok(error instanceof AggregateError);
-    assert.equal(error.errors[0], original);
+    assert.equal(aggregateErrors(error)[0], original);
     return true;
   });
 
@@ -106,8 +111,9 @@ test('Event Bus IPC: disconnect before closed -> reports failure even if exit co
     ownEventBusPeer(peer, defer);
     peer.exit();
   }), error => {
-    assert.ok(error instanceof AggregateError);
-    assert.match(error.errors[0].message, /disconnected before closed/);
+    const [failure] = aggregateErrors(error);
+    assert.ok(failure instanceof Error);
+    assert.match(failure.message, /disconnected before closed/);
     return true;
   });
 
@@ -124,22 +130,23 @@ test('Event Bus IPC: nonzero exit after closed -> fails cleanup', async () => {
     await ipc.send('close');
     await ipc.signal('closed');
   }), error => {
-    assert.ok(error instanceof AggregateError);
-    assert.equal(error.errors[0].actual, 7);
-    assert.equal(error.errors[0].expected, 0);
+    const [failure] = aggregateErrors(error);
+    assert.ok(failure instanceof assert.AssertionError);
+    assert.equal(failure.actual, 7);
+    assert.equal(failure.expected, 0);
     return true;
   });
 });
 
 test('Event Bus IPC: real peer stalls during early failure cleanup -> keeps the original error and reaps the peer', {
   timeout: 10_000,
-}, async t => {
+}, async ({ onTestFinished }) => {
   const peer = spawn(process.execPath, ['--eval', `
     process.on('message', () => {});
     process.send({ kind: 'ready' });
   `], { stdio: ['ignore', 'ignore', 'inherit', 'ipc'] });
-  const closed = new Promise(resolve => peer.once('close', resolve));
-  t.after(async () => {
+  const closed = new Promise<void>(resolve => peer.once('close', () => resolve()));
+  onTestFinished(async () => {
     if (peer.exitCode === null && peer.signalCode === null) {
       peer.kill('SIGKILL');
     }
@@ -154,12 +161,13 @@ test('Event Bus IPC: real peer stalls during early failure cleanup -> keeps the 
     await ipc.signal('ready');
     throw original;
   }), error => {
-    assert.ok(error instanceof AggregateError);
-    const [primary, cleanup] = error.errors;
+    const [primary, cleanup] = aggregateErrors(error);
     assert.equal(primary, original);
-    assert.ok(cleanup instanceof AggregateError);
-    assert.match(cleanup.errors[0].message, /Missing native completion: independent subscriber graceful exit/);
-    assert.ok(cleanup.errors.some(error => error.actual === null && error.expected === 0));
+    const cleanupErrors = aggregateErrors(cleanup);
+    const [timeout] = cleanupErrors;
+    assert.ok(timeout instanceof Error);
+    assert.match(timeout.message, /Missing native completion: independent subscriber graceful exit/);
+    assert.ok(cleanupErrors.some(error => error instanceof assert.AssertionError && error.actual === null && error.expected === 0));
     return true;
   });
 
