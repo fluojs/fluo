@@ -43,9 +43,14 @@ const unrelatedFile = fileURLToPath(new URL('./unrelated-form-fixture.ts', impor
 
 function compile(source: string, unrelated = false): readonly ts.Diagnostic[] {
   const options: ts.CompilerOptions = {
-    strict: true, noEmit: true, target: ts.ScriptTarget.ES2022,
-    module: ts.ModuleKind.NodeNext, moduleResolution: ts.ModuleResolutionKind.NodeNext,
-    lib: ['lib.es2022.d.ts', 'lib.dom.d.ts', 'lib.dom.iterable.d.ts'], types: ['node'], paths,
+    strict: true,
+    noEmit: true,
+    target: ts.ScriptTarget.ES2022,
+    module: ts.ModuleKind.NodeNext,
+    moduleResolution: ts.ModuleResolutionKind.NodeNext,
+    lib: ['lib.es2022.d.ts', 'lib.dom.d.ts', 'lib.dom.iterable.d.ts'],
+    types: ['node'],
+    paths,
   };
   const host = ts.createCompilerHost(options);
   const original = host.getSourceFile.bind(host);
@@ -61,8 +66,13 @@ function compile(source: string, unrelated = false): readonly ts.Diagnostic[] {
 function expectRejection(diagnostics: readonly ts.Diagnostic[], source: string, expression: string): void {
   const start = source.lastIndexOf(expression);
   expect(start).toBeGreaterThanOrEqual(0);
-  const target = diagnostics.filter((entry) => entry.file?.fileName === file
-    && entry.start !== undefined && entry.start >= start && entry.start < start + expression.length);
+  const target = diagnostics.filter(
+    (entry) =>
+      entry.file?.fileName === file &&
+      entry.start !== undefined &&
+      entry.start >= start &&
+      entry.start < start + expression.length,
+  );
   expect(target.map((entry) => entry.code)).toEqual(expect.arrayContaining([expect.any(Number)]));
   expect(target.every((entry) => [2345, 2322, 2339].includes(entry.code))).toBe(true);
   expect(diagnostics.filter((entry) => !target.includes(entry))).toEqual([]);
@@ -113,8 +123,10 @@ it.each([
   `if (value.status === 'uncertain') { value.destination; }`,
   `if (value.status === 'saved') { value.fieldErrors; }`,
   `if (value.status === 'read') { const unvalidated: string = value.data; }`,
-])('rejects an invalid consumer projection: %s', (invalid) => {
-  const source = `
+])(
+  'rejects an invalid consumer projection: %s',
+  (invalid) => {
+    const source = `
     import { useForm, type ReactFormMutation } from '@fluojs/react/client';
     const binding = useForm<{ name: string }>({
       id: 'product', action: '/save', fields: { name: 'display_name' }, allowDestination: () => true,
@@ -122,8 +134,10 @@ it.each([
     declare const value: ReactFormMutation;
     ${invalid}
   `;
-  expectRejection(compile(source), source, invalid);
-}, 30_000);
+    expectRejection(compile(source), source, invalid);
+  },
+  30_000,
+);
 
 it('rejects unrelated-source diagnostics as evidence for a form consumer expression', () => {
   const expression = 'const accepted: number = 1;';

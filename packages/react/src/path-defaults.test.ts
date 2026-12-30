@@ -34,9 +34,7 @@ describe('React Path defaults', () => {
       expect(getReactPathMetadata(Pages, key)).toEqual({ kind: 'path', path: '' });
       expect(Object.hasOwn(getReactPathMetadata(Pages, key) ?? {}, 'options')).toBe(false);
       expect(getRuntimeRouteInspectionMetadata(Pages, key)).toEqual({ kind: 'react-page' });
-      expect(getRuntimeRouteInspectionMetadata(Pages, key)).toEqual(
-        getRuntimeRouteInspectionMetadata(Pages, 'empty'),
-      );
+      expect(getRuntimeRouteInspectionMetadata(Pages, key)).toEqual(getRuntimeRouteInspectionMetadata(Pages, 'empty'));
     }
   });
 
@@ -56,28 +54,51 @@ describe('React Path defaults', () => {
         }
       }
       @Module({
-        imports: [ReactModule.forRoot({
-          controllers: [Pages],
-          renderPage: (page) => createReactServerEntry(page),
-        })],
+        imports: [
+          ReactModule.forRoot({
+            controllers: [Pages],
+            renderPage: (page) => createReactServerEntry(page),
+          }),
+        ],
       })
       class App {}
       const app = await FluoFactory.create(App);
       const response: FrameworkResponse & { body?: unknown } = {
         headers: {},
         committed: false,
-        setHeader(name, value) { this.headers[name] = value; },
-        setStatus(code) { this.statusCode = code; this.statusSet = true; },
-        send(value) { this.body = value; this.committed = true; },
-        redirect(status, location) { this.setStatus(status); this.setHeader('Location', location); },
+        setHeader(name, value) {
+          this.headers[name] = value;
+        },
+        setStatus(code) {
+          this.statusCode = code;
+          this.statusSet = true;
+        },
+        send(value) {
+          this.body = value;
+          this.committed = true;
+        },
+        redirect(status, location) {
+          this.setStatus(status);
+          this.setHeader('Location', location);
+        },
       };
       const path = prefix ?? '/';
 
       try {
         // When
-        await app.dispatch({
-          method: 'GET', path, url: path, raw: {}, headers: {}, cookies: {}, params: {}, query: {},
-        }, response);
+        await app.dispatch(
+          {
+            method: 'GET',
+            path,
+            url: path,
+            raw: {},
+            headers: {},
+            cookies: {},
+            params: {},
+            query: {},
+          },
+          response,
+        );
         const descriptors = app.dispatcher.describeRoutes?.();
         if (!descriptors) {
           throw new TypeError('Expected bootstrap-resolved route descriptors.');
@@ -94,9 +115,7 @@ describe('React Path defaults', () => {
         expect(createReactPageCatalog(descriptors)).toMatchObject([
           { kind: 'react-page', method: 'GET', path, params: [], router: 'Pages', handler: 'index' },
         ]);
-        expect(createRuntimeRouteCatalog(descriptors)).toMatchObject([
-          { kind: 'react-page', method: 'GET', path },
-        ]);
+        expect(createRuntimeRouteCatalog(descriptors)).toMatchObject([{ kind: 'react-page', method: 'GET', path }]);
       } finally {
         await app.close();
       }

@@ -16,18 +16,12 @@ import * as pageCatalogApi from './page-catalog.js';
 import { PageMetadata } from './page-metadata.js';
 import type { ReactPageRenderer } from './page-renderer.js';
 import { PageLayout, SuspenseFallback } from './render-policy.js';
-import {
-  type ReactReadableStreamRenderer,
-  type ReactRenderContext,
-  renderReactResponse,
-} from './render.js';
+import { type ReactReadableStreamRenderer, type ReactRenderContext, renderReactResponse } from './render.js';
 import { createReactServerEntry, type ReactServerEntry } from './server-entry.js';
 import * as typegenApi from './typegen.js';
 import { Path, Router } from './decorators.js';
 
-type ErrorDocumentRenderer = (
-  context: HttpErrorRepresentationContext,
-) => ReactServerEntry | Promise<ReactServerEntry>;
+type ErrorDocumentRenderer = (context: HttpErrorRepresentationContext) => ReactServerEntry | Promise<ReactServerEntry>;
 
 type ErrorProviderFactory = (options: {
   readonly canRender?: HtmlErrorRepresentationProvider['canRender'];
@@ -117,11 +111,16 @@ describe('React HTTP error representation integration', () => {
       }
     }
 
-    const renderDocument = vi.fn((context: HttpErrorRepresentationContext) => createReactServerEntry(
-      createElement('html', { lang: 'en' },
-        createElement('body', null, `${context.json.error.status}:${context.json.error.code}`)),
-      { headers: { 'x-react-entry': 'ignored' }, status: 299 },
-    ));
+    const renderDocument = vi.fn((context: HttpErrorRepresentationContext) =>
+      createReactServerEntry(
+        createElement(
+          'html',
+          { lang: 'en' },
+          createElement('body', null, `${context.json.error.status}:${context.json.error.code}`),
+        ),
+        { headers: { 'x-react-entry': 'ignored' }, status: 299 },
+      ),
+    );
     const provider = resolveErrorProviderFactory()({ renderDocument });
 
     @Module({
@@ -148,9 +147,12 @@ describe('React HTTP error representation integration', () => {
       expect(handlerResponse.statusCode).toBe(404);
       expect(decodeBody(handlerResponse.body)).toContain('404:NOT_FOUND');
       expect(renderDocument.mock.calls[0]?.[0]).not.toHaveProperty('handler');
-      expect(renderDocument).toHaveBeenNthCalledWith(2, expect.objectContaining({
-        handler: expect.objectContaining({ methodName: 'missing' }),
-      }));
+      expect(renderDocument).toHaveBeenNthCalledWith(
+        2,
+        expect.objectContaining({
+          handler: expect.objectContaining({ methodName: 'missing' }),
+        }),
+      );
       expect(layout).not.toHaveBeenCalled();
       expect(fallback).not.toHaveBeenCalled();
       expect(metadata).not.toHaveBeenCalled();

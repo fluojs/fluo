@@ -14,10 +14,22 @@ it('validates generated props through the actual provider before destination imp
   // Given: a provider receives the same generated decoder used by initial transfer.
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   window.history.replaceState(null, '', '/origin');
-  vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({
-    version: 2, buildId: 'contracts-test', url: '/target', params: {},
-    destination: { module: './page.ts', props: { sku: 42 } },
-  }), { headers: { 'Content-Type': 'application/vnd.fluo.react-navigation+json;v=2' } })));
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(
+      async () =>
+        new Response(
+          JSON.stringify({
+            version: 2,
+            buildId: 'contracts-test',
+            url: '/target',
+            params: {},
+            destination: { module: './page.ts', props: { sku: 42 } },
+          }),
+          { headers: { 'Content-Type': 'application/vnd.fluo.react-navigation+json;v=2' } },
+        ),
+    ),
+  );
   const importer = vi.fn(async () => ({ default: () => createElement('h1', null, 'Wrong props') }));
   const decodeProps = vi.fn((value: unknown) => {
     if (typeof value !== 'object' || value === null || !('sku' in value) || typeof value.sku !== 'string') {
@@ -35,9 +47,12 @@ it('validates generated props through the actual provider before destination imp
   function Probe() {
     const router = useRouter();
     const navigation = useNavigation();
-    return createElement('div', null,
+    return createElement(
+      'div',
+      null,
       createElement('button', { type: 'button', onClick: () => router.push('/target') }, 'Move'),
-      createElement('output', null, `${navigation.status}:${navigation.failure?.reason ?? ''}`));
+      createElement('output', null, `${navigation.status}:${navigation.failure?.reason ?? ''}`),
+    );
   }
   const target = document.createElement('div');
   document.body.append(target);

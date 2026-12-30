@@ -23,14 +23,22 @@ const payload = {
 it('does not dispatch credentialed destination GET before the current dirty decision proceeds', async () => {
   const href = `${ORIGIN}/edit`;
   vi.stubGlobal('window', { location: { href } });
-  const fetch = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) =>
-    new Response(JSON.stringify(payload), { headers: { 'Content-Type': MEDIA_TYPE } }));
+  const fetch = vi.fn(
+    async (_input: RequestInfo | URL, _init?: RequestInit) =>
+      new Response(JSON.stringify(payload), { headers: { 'Content-Type': MEDIA_TYPE } }),
+  );
   vi.stubGlobal('fetch', fetch);
   const modules = { './navigation-product.ts': async () => ({ default: () => null }) };
   const store = createClientNavigationStore(createReactRouteSnapshot({ url: '/edit' }));
   store.connect({
-    currentHref: () => href, assign: vi.fn(), replace: vi.fn(), reload: vi.fn(), back: vi.fn(),
-    pushState: vi.fn(), replaceState: vi.fn(), subscribe: () => () => {},
+    currentHref: () => href,
+    assign: vi.fn(),
+    replace: vi.fn(),
+    reload: vi.fn(),
+    back: vi.fn(),
+    pushState: vi.fn(),
+    replaceState: vi.fn(),
+    subscribe: () => () => {},
     load: (destination, signal) => loadReactNavigationDestination(destination, modules, { signal }),
   });
   store.registerNavigationGuard(() => ({ when: true }));
@@ -40,7 +48,8 @@ it('does not dispatch credentialed destination GET before the current dirty deci
   const approved = new Promise<void>((resolve) => {
     const unsubscribe = store.subscribe(() => {
       if (store.getSnapshot().url !== payload.url) return;
-      unsubscribe(); resolve();
+      unsubscribe();
+      resolve();
     });
   });
   store.router.push(payload.url);
@@ -48,7 +57,10 @@ it('does not dispatch credentialed destination GET before the current dirty deci
   await approved;
   expect(fetch).toHaveBeenCalledOnce();
   expect(fetch.mock.calls[0]?.[1]).toMatchObject({
-    credentials: 'same-origin', cache: 'no-store', redirect: 'manual', headers: { Accept: MEDIA_TYPE },
+    credentials: 'same-origin',
+    cache: 'no-store',
+    redirect: 'manual',
+    headers: { Accept: MEDIA_TYPE },
   });
   expect(store.getSnapshot().params).toEqual(payload.params);
 });
@@ -71,17 +83,30 @@ it('revalidates background saves through fresh credentialed current-page HTTP wi
   const store = createClientNavigationStore(createReactRouteSnapshot({ url: href, params: payload.params }));
   const push = vi.fn();
   const disconnect = store.connect({
-    currentHref: () => href, assign: vi.fn(), replace: vi.fn(), reload: vi.fn(), back: vi.fn(),
-    pushState: push, replaceState: vi.fn(), subscribe: () => () => {},
+    currentHref: () => href,
+    assign: vi.fn(),
+    replace: vi.fn(),
+    reload: vi.fn(),
+    back: vi.fn(),
+    pushState: push,
+    replaceState: vi.fn(),
+    subscribe: () => () => {},
     load: (destination, signal) => loadReactNavigationDestination(destination, modules, { signal }),
   });
   // When: the provider coalescer approves a background mutation.
-  expect(await store.approveBackground(new AbortController().signal, createClientFormStore('background'))).toEqual({ status: 'complete' });
+  expect(await store.approveBackground(new AbortController().signal, createClientFormStore('background'))).toEqual({
+    status: 'complete',
+  });
   // Then: only fresh current-page GET approval updates props; history and route params agree.
   expect(fetch).toHaveBeenCalledOnce();
-  expect(fetch).toHaveBeenCalledWith(href, expect.objectContaining({
-    credentials: 'same-origin', cache: 'no-store', redirect: 'manual',
-  }));
+  expect(fetch).toHaveBeenCalledWith(
+    href,
+    expect.objectContaining({
+      credentials: 'same-origin',
+      cache: 'no-store',
+      redirect: 'manual',
+    }),
+  );
   expect(push).not.toHaveBeenCalled();
   expect(store.getSnapshot().url).toBe(`${payload.url}#queue`);
   expect(store.getSnapshot().params).toEqual(payload.params);
@@ -91,17 +116,25 @@ it('revalidates background saves through fresh credentialed current-page HTTP wi
 it('consumes auth refresh through two uncached credentialed GETs before fresh approval', async () => {
   const href = `${ORIGIN}${payload.url}`;
   vi.stubGlobal('window', { location: { href } });
-  const fetch = vi.fn()
+  const fetch = vi
+    .fn()
     .mockResolvedValueOnce(new Response(null, { status: 401 }))
     .mockResolvedValueOnce(new Response(JSON.stringify(payload), { headers: { 'Content-Type': MEDIA_TYPE } }));
   vi.stubGlobal('fetch', fetch);
   const modules = { './navigation-product.ts': async () => ({ default: () => null }) };
   const store = createClientNavigationStore(createReactRouteSnapshot({ url: href }), {
-    epoch: 'a', policy: () => 'refresh',
+    epoch: 'a',
+    policy: () => 'refresh',
   });
   store.connect({
-    currentHref: () => href, assign: vi.fn(), replace: vi.fn(), reload: vi.fn(), back: vi.fn(),
-    pushState: vi.fn(), replaceState: vi.fn(), subscribe: () => () => {},
+    currentHref: () => href,
+    assign: vi.fn(),
+    replace: vi.fn(),
+    reload: vi.fn(),
+    back: vi.fn(),
+    pushState: vi.fn(),
+    replaceState: vi.fn(),
+    subscribe: () => () => {},
     load: (destination, signal) => loadReactNavigationDestination(destination, modules, { signal }),
   });
   expect(await store.router.refresh()).toEqual({ status: 'complete' });
@@ -118,17 +151,25 @@ it('rejects generated module props before initial or soft destination import', a
   vi.stubGlobal('window', { location: { href: `${ORIGIN}${payload.url}` } });
   const malformed = { ...payload, destination: { module: './navigation-product.ts', props: { sku: 42 } } };
   const modules = { './navigation-product.ts': vi.fn(async () => ({ default: () => null })) };
-  const contracts = { './navigation-product.ts': {
-    decodeProps(value: unknown) {
-      if (typeof value !== 'object' || value === null || !('sku' in value) || typeof value.sku !== 'string') {
-        throw new TypeError('Invalid generated props.');
-      }
-      return { sku: value.sku };
+  const contracts = {
+    './navigation-product.ts': {
+      decodeProps(value: unknown) {
+        if (typeof value !== 'object' || value === null || !('sku' in value) || typeof value.sku !== 'string') {
+          throw new TypeError('Invalid generated props.');
+        }
+        return { sku: value.sku };
+      },
     },
-  } };
-  vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify(malformed), {
-    headers: { 'Content-Type': MEDIA_TYPE },
-  })));
+  };
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(
+      async () =>
+        new Response(JSON.stringify(malformed), {
+          headers: { 'Content-Type': MEDIA_TYPE },
+        }),
+    ),
+  );
   // When: initial hydration and a negotiated move use the same generated-contract seam.
   const initial = await loadInitial(JSON.stringify(malformed), modules, BUILD_ID, contracts);
   const soft = await loadNavigation(payload.url, modules, { buildId: BUILD_ID, contracts });
@@ -142,9 +183,20 @@ it('rejects a B navigation before importing when its build differs from the hydr
   // Given: A tab receives a valid HTTP-approved B payload for a mapped module.
   vi.stubGlobal('window', { location: { href: `${ORIGIN}/products/sku-42` } });
   const modules = { './navigation-product.ts': vi.fn(async () => ({ default: () => null })) };
-  vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({
-    ...payload, version: 2, buildId: 'build-b',
-  }), { headers: { 'Content-Type': 'application/vnd.fluo.react-navigation+json;v=2' } })));
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(
+      async () =>
+        new Response(
+          JSON.stringify({
+            ...payload,
+            version: 2,
+            buildId: 'build-b',
+          }),
+          { headers: { 'Content-Type': 'application/vnd.fluo.react-navigation+json;v=2' } },
+        ),
+    ),
+  );
 
   // When: the A tab attempts soft navigation.
   const result = await loadReactNavigationDestination('/products/sku-84?preview=false', modules, {
@@ -158,11 +210,23 @@ it('rejects a B navigation before importing when its build differs from the hydr
 
 it('does not accept a v2 response with absent build identity', async () => {
   vi.stubGlobal('window', { location: { href: `${ORIGIN}/products/sku-42` } });
-  vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({
-    version: 2, url: payload.url, params: payload.params, destination: payload.destination,
-  }), {
-    headers: { 'Content-Type': 'application/vnd.fluo.react-navigation+json;v=2' },
-  })));
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(
+      async () =>
+        new Response(
+          JSON.stringify({
+            version: 2,
+            url: payload.url,
+            params: payload.params,
+            destination: payload.destination,
+          }),
+          {
+            headers: { 'Content-Type': 'application/vnd.fluo.react-navigation+json;v=2' },
+          },
+        ),
+    ),
+  );
   const modules = { './navigation-product.ts': vi.fn(async () => ({ default: () => null })) };
 
   const result = await loadReactNavigationDestination('/products/sku-84?preview=false', modules, {
@@ -196,56 +260,100 @@ it('uses fresh credentialed v2 approval after a form save instead of speculation
   vi.stubGlobal('window', { location: { href } });
   let started = () => {};
   let acknowledge = (_response: Response) => {};
-  const posted = new Promise<void>((resolve) => { started = resolve; });
-  const acknowledgement = new Promise<Response>((resolve) => { acknowledge = resolve; });
+  const posted = new Promise<void>((resolve) => {
+    started = resolve;
+  });
+  const acknowledgement = new Promise<Response>((resolve) => {
+    acknowledge = resolve;
+  });
   const metadata = { title: 'Fresh after save' };
-  const fetchResult = vi.fn()
-    .mockImplementationOnce(() => { started(); return acknowledgement; })
-    .mockResolvedValueOnce(grantedResponse({}, {
-      ...payload, destination: { ...payload.destination, props: { revision: 'speculative-old' } },
-    }))
-    .mockResolvedValueOnce(grantedResponse({}, {
-      ...payload, metadata, destination: { ...payload.destination, props: { revision: 'confirmed-new' } },
-    }));
+  const fetchResult = vi
+    .fn()
+    .mockImplementationOnce(() => {
+      started();
+      return acknowledgement;
+    })
+    .mockResolvedValueOnce(
+      grantedResponse(
+        {},
+        {
+          ...payload,
+          destination: { ...payload.destination, props: { revision: 'speculative-old' } },
+        },
+      ),
+    )
+    .mockResolvedValueOnce(
+      grantedResponse(
+        {},
+        {
+          ...payload,
+          metadata,
+          destination: { ...payload.destination, props: { revision: 'confirmed-new' } },
+        },
+      ),
+    );
   vi.stubGlobal('fetch', fetchResult);
   const modules = { './navigation-product.ts': vi.fn(async () => ({ default: () => null })) };
-  const navigation = createClientNavigationStore(createReactRouteSnapshot({
-    url: '/products/sku-42', params: { sku: 'sku-42' },
-  }));
+  const navigation = createClientNavigationStore(
+    createReactRouteSnapshot({
+      url: '/products/sku-42',
+      params: { sku: 'sku-42' },
+    }),
+  );
   const disconnect = navigation.connect({
     currentHref: () => href,
-    assign: vi.fn(), back: vi.fn(), reload: vi.fn(), replace: vi.fn(),
-    pushState: (next) => { href = next; }, replaceState: vi.fn(), subscribe: () => () => {},
+    assign: vi.fn(),
+    back: vi.fn(),
+    reload: vi.fn(),
+    replace: vi.fn(),
+    pushState: (next) => {
+      href = next;
+    },
+    replaceState: vi.fn(),
+    subscribe: () => () => {},
     prefetchScope: 'form-test',
     load: (url, signal) => loadReactNavigationDestination(url, modules, { signal }),
     prefetch: (url, signal) => loadReactNavigationDestination(url, modules, { signal, prefetch: true }),
   });
   const form = createClientFormStore();
   navigation.forms.set('save', form);
-  const operation = form.submit({
-    action: `${ORIGIN}/save`,
-    body: new URLSearchParams({ name: 'Changed' }),
-  }, {
-    invalidate: navigation.router.invalidate,
-    allowDestination: () => true,
-    rememberForms: () => {},
-    approve: (url, followUp, signal) => navigation.approveForm(url, followUp, signal, form),
-  });
+  const operation = form.submit(
+    {
+      action: `${ORIGIN}/save`,
+      body: new URLSearchParams({ name: 'Changed' }),
+    },
+    {
+      invalidate: navigation.router.invalidate,
+      allowDestination: () => true,
+      rememberForms: () => {},
+      approve: (url, followUp, signal) => navigation.approveForm(url, followUp, signal, form),
+    },
+  );
   try {
     await posted;
     await navigation.prefetch(payload.url, {});
 
     // When: persistence is acknowledged after the speculative entry was admitted.
-    acknowledge(new Response(JSON.stringify({
-      version: 1, outcome: 'saved', destination: payload.url, followUp: 'navigate',
-    }), { headers: { 'Content-Type': 'application/vnd.fluo.form+json;v=1' } }));
+    acknowledge(
+      new Response(
+        JSON.stringify({
+          version: 1,
+          outcome: 'saved',
+          destination: payload.url,
+          followUp: 'navigate',
+        }),
+        { headers: { 'Content-Type': 'application/vnd.fluo.form+json;v=1' } },
+      ),
+    );
     await operation;
 
     // Then: only a fresh ordinary HTTP response supplies data and metadata.
     expect(fetchResult).toHaveBeenCalledTimes(3);
     expect(fetchResult.mock.calls[1]?.[1]).toMatchObject({ credentials: 'omit' });
     expect(fetchResult.mock.calls[2]?.[1]).toMatchObject({
-      credentials: 'same-origin', cache: 'no-store', redirect: 'manual',
+      credentials: 'same-origin',
+      cache: 'no-store',
+      redirect: 'manual',
     });
     expect(navigation.getDestination()).toMatchObject({ props: { revision: 'confirmed-new' } });
     expect(navigation.getSnapshot().metadata).toEqual(metadata);
@@ -291,7 +399,10 @@ it('accepts a bounded page-owned stylesheet link in the approved navigation repr
   // Given: HTTP approves a mapped destination and one same-origin stylesheet descriptor.
   vi.stubGlobal('window', { location: { href: `${ORIGIN}/admin/qr` } });
   const metadata = { links: [{ rel: 'stylesheet', href: '/assets/route-only.css' }] };
-  vi.stubGlobal('fetch', vi.fn(async () => grantedResponse({}, { ...payload, metadata })));
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => grantedResponse({}, { ...payload, metadata })),
+  );
   const modules = { './navigation-product.ts': vi.fn(async () => ({ default: () => null })) };
 
   // When: the browser validates the actual versioned media type before importing.
@@ -309,13 +420,34 @@ it.each([
   ['non-JSON props', { ...payload, destination: { module: './navigation-product.ts', props: 'secret' } }],
   ['oversized title', { ...payload, metadata: { title: 'x'.repeat(513) } }],
   ['unsafe link URL', { ...payload, metadata: { links: [{ rel: 'canonical', href: 'javascript:alert(1)' }] } }],
-  ['backslash-host link URL', { ...payload, metadata: { links: [{ rel: 'canonical', href: '/\\elsewhere.test/path' }] } }],
-  ['duplicate meta identity', { ...payload, metadata: {
-    meta: [{ name: 'description', content: 'first' }, { name: 'description', content: 'second' }],
-  } }],
-  ['duplicate link identity', { ...payload, metadata: {
-    links: [{ rel: 'canonical', href: '/products/sku-84' }, { rel: 'canonical', href: '/products/sku-84' }],
-  } }],
+  [
+    'backslash-host link URL',
+    { ...payload, metadata: { links: [{ rel: 'canonical', href: '/\\elsewhere.test/path' }] } },
+  ],
+  [
+    'duplicate meta identity',
+    {
+      ...payload,
+      metadata: {
+        meta: [
+          { name: 'description', content: 'first' },
+          { name: 'description', content: 'second' },
+        ],
+      },
+    },
+  ],
+  [
+    'duplicate link identity',
+    {
+      ...payload,
+      metadata: {
+        links: [
+          { rel: 'canonical', href: '/products/sku-84' },
+          { rel: 'canonical', href: '/products/sku-84' },
+        ],
+      },
+    },
+  ],
 ] as const)('does not import an invalid initial %s', async (_kind, candidate) => {
   // Given: document data that has not been approved for the current built browser route.
   vi.stubGlobal('window', { location: { href: `${ORIGIN}${payload.url}` } });
@@ -364,10 +496,13 @@ it.each([
 it.each([
   ['missing grant', { 'X-Fluo-Navigation-Prefetch': '' }],
   ['private cache policy', { 'Cache-Control': 'private, no-store' }],
-  ['pre-existing public cache policy without grant', {
-    'X-Fluo-Navigation-Prefetch': '',
-    'Cache-Control': 'public, max-age=15',
-  }],
+  [
+    'pre-existing public cache policy without grant',
+    {
+      'X-Fluo-Navigation-Prefetch': '',
+      'Cache-Control': 'public, max-age=15',
+    },
+  ],
   ['unsupported Vary', { Vary: 'Accept, Cookie' }],
   ['wildcard Vary', { Vary: '*' }],
   ['expired Age', { Age: '15' }],
@@ -377,7 +512,10 @@ it.each([
 ] as const)('does not import or reuse a prefetch with %s', async (_kind, headers) => {
   // Given: one unapproved response that would otherwise contain a valid destination.
   vi.stubGlobal('window', { location: { href: `${ORIGIN}/products/sku-42` } });
-  vi.stubGlobal('fetch', vi.fn(async () => grantedResponse(headers)));
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => grantedResponse(headers)),
+  );
   const modules = { './navigation-product.ts': vi.fn(async () => ({ default: () => null })) };
 
   // When: anonymous prefetch examines the response.
@@ -399,7 +537,10 @@ it.each([
 ] as const)('never imports a prefetch from %s', async (_kind, response) => {
   // Given: HTTP either rejects the request or confirms a different pathname.
   vi.stubGlobal('window', { location: { href: `${ORIGIN}/products/sku-42` } });
-  vi.stubGlobal('fetch', vi.fn(async () => response));
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => response),
+  );
   const modules = { './navigation-product.ts': vi.fn(async () => ({ default: () => null })) };
 
   // When: the browser tries to prefetch the requested destination.
@@ -415,10 +556,18 @@ it.each([
 it('rejects an oversized prefetch response before importing its module', async () => {
   // Given: valid-shaped public navigation JSON larger than the 64 KiB entry limit.
   vi.stubGlobal('window', { location: { href: `${ORIGIN}/products/sku-42` } });
-  vi.stubGlobal('fetch', vi.fn(async () => grantedResponse({}, {
-    ...payload,
-    destination: { ...payload.destination, props: { body: 'x'.repeat(65_536) } },
-  })));
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () =>
+      grantedResponse(
+        {},
+        {
+          ...payload,
+          destination: { ...payload.destination, props: { body: 'x'.repeat(65_536) } },
+        },
+      ),
+    ),
+  );
   const modules = { './navigation-product.ts': vi.fn(async () => ({ default: () => null })) };
 
   // When: an anonymous prefetch reads the large JSON representation.
@@ -436,14 +585,22 @@ it('does not extend server freshness while the browser module imports', async ()
   vi.useFakeTimers();
   vi.setSystemTime(new Date('2026-01-01T00:00:00.000Z'));
   vi.stubGlobal('window', { location: { href: `${ORIGIN}/products/sku-42` } });
-  vi.stubGlobal('fetch', vi.fn(async () => grantedResponse()));
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => grantedResponse()),
+  );
   let releaseImport = (_module: { default: () => null }) => {};
   let importStarted = () => {};
-  const importing = new Promise<void>((resolve) => { importStarted = resolve; });
-  const modules = { './navigation-product.ts': () => new Promise<{ default: () => null }>((resolve) => {
-    releaseImport = resolve;
-    importStarted();
-  }) };
+  const importing = new Promise<void>((resolve) => {
+    importStarted = resolve;
+  });
+  const modules = {
+    './navigation-product.ts': () =>
+      new Promise<{ default: () => null }>((resolve) => {
+        releaseImport = resolve;
+        importStarted();
+      }),
+  };
 
   // When: import completes only after the original grant expires.
   const loading = loadReactNavigationDestination('/products/sku-84?preview=false', modules, {
@@ -468,14 +625,20 @@ it('cancels an oversized pending prefetch body without importing a module', asyn
     },
     cancel: cancelled,
   });
-  vi.stubGlobal('fetch', vi.fn(async () => new Response(body, {
-    headers: {
-      'Content-Type': MEDIA_TYPE,
-      'X-Fluo-Navigation-Prefetch': 'public',
-      'Cache-Control': 'public, max-age=15',
-      Vary: 'Accept',
-    },
-  })));
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(
+      async () =>
+        new Response(body, {
+          headers: {
+            'Content-Type': MEDIA_TYPE,
+            'X-Fluo-Navigation-Prefetch': 'public',
+            'Cache-Control': 'public, max-age=15',
+            Vary: 'Accept',
+          },
+        }),
+    ),
+  );
   const modules = { './navigation-product.ts': vi.fn(async () => ({ default: () => null })) };
 
   // When: the browser reads beyond the admitted prefetch body limit.
@@ -491,13 +654,16 @@ it('cancels an oversized pending prefetch body without importing a module', asyn
 
 it('loads a built destination with credentials without reusing a private response', async () => {
   // Given: a server result whose module exists in the browser's build-produced import map.
-  const fetchResult = vi.fn(async () => new Response(JSON.stringify(payload), {
-    headers: {
-      'Content-Type': MEDIA_TYPE,
-      'Cache-Control': 'private, no-store',
-      Vary: 'Accept, Cookie',
-    },
-  }));
+  const fetchResult = vi.fn(
+    async () =>
+      new Response(JSON.stringify(payload), {
+        headers: {
+          'Content-Type': MEDIA_TYPE,
+          'Cache-Control': 'private, no-store',
+          Vary: 'Accept, Cookie',
+        },
+      }),
+  );
   vi.stubGlobal('window', { location: { href: `${ORIGIN}/products/sku-42` } });
   vi.stubGlobal('fetch', fetchResult);
   const component = () => 'destination';
@@ -523,18 +689,31 @@ it('loads a built destination with credentials without reusing a private respons
 it('refreshes an approved current page through a new credentialed HTTP load', async () => {
   // Given: HTTP can deliver a changed private representation of the current URL.
   vi.stubGlobal('window', { location: { href: `${ORIGIN}${payload.url}#details` } });
-  const fetchResult = vi.fn(async () => new Response(JSON.stringify({
-    ...payload, destination: { ...payload.destination, props: { sku: 'changed' } },
-  }), { headers: { 'Content-Type': MEDIA_TYPE } }));
+  const fetchResult = vi.fn(
+    async () =>
+      new Response(
+        JSON.stringify({
+          ...payload,
+          destination: { ...payload.destination, props: { sku: 'changed' } },
+        }),
+        { headers: { 'Content-Type': MEDIA_TYPE } },
+      ),
+  );
   vi.stubGlobal('fetch', fetchResult);
   const modules = { './navigation-product.ts': vi.fn(async () => ({ default: () => null })) };
   const store = createClientNavigationStore(createReactRouteSnapshot({ url: `${payload.url}#details` }));
   const reload = vi.fn();
   const pushState = vi.fn();
   store.connect({
-    assign: vi.fn(), back: vi.fn(), currentHref: () => `${ORIGIN}${payload.url}#details`,
+    assign: vi.fn(),
+    back: vi.fn(),
+    currentHref: () => `${ORIGIN}${payload.url}#details`,
     load: (href, signal) => loadReactNavigationDestination(href, modules, { signal }),
-    pushState, reload, replace: vi.fn(), replaceState: vi.fn(), subscribe: () => () => {},
+    pushState,
+    reload,
+    replace: vi.fn(),
+    replaceState: vi.fn(),
+    subscribe: () => () => {},
   });
 
   // When: the page itself requests fresh HTTP approval.
@@ -544,8 +723,11 @@ it('refreshes an approved current page through a new credentialed HTTP load', as
   expect(result).toEqual({ status: 'complete' });
   expect(store.getDestination()?.props).toEqual({ sku: 'changed' });
   expect(fetchResult).toHaveBeenCalledWith(`${ORIGIN}${payload.url}#details`, {
-    cache: 'no-store', credentials: 'same-origin',
-    headers: { Accept: MEDIA_TYPE }, redirect: 'manual', signal: expect.any(AbortSignal),
+    cache: 'no-store',
+    credentials: 'same-origin',
+    headers: { Accept: MEDIA_TYPE },
+    redirect: 'manual',
+    signal: expect.any(AbortSignal),
   });
   expect(pushState).not.toHaveBeenCalled();
   expect(reload).not.toHaveBeenCalled();
@@ -553,9 +735,15 @@ it('refreshes an approved current page through a new credentialed HTTP load', as
 
 it('accepts the HTTP adapter-normalized version parameter and charset', async () => {
   vi.stubGlobal('window', { location: { href: `${ORIGIN}/products/sku-42` } });
-  vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify(payload), {
-    headers: { 'Content-Type': 'application/vnd.fluo.react-navigation+json; v="2"; charset=utf-8' },
-  })));
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(
+      async () =>
+        new Response(JSON.stringify(payload), {
+          headers: { 'Content-Type': 'application/vnd.fluo.react-navigation+json; v="2"; charset=utf-8' },
+        }),
+    ),
+  );
   const modules = { './navigation-product.ts': vi.fn(async () => ({ default: () => null })) };
 
   const result = await loadReactNavigationDestination('/products/sku-84?preview=false', modules);
@@ -573,23 +761,47 @@ it.each([
   ['validation failure', new Response('invalid input', { status: 400 })],
   ['non-HTML result', new Response('{}', { headers: { 'Content-Type': 'application/json' } })],
   ['malformed payload', new Response('{', { headers: { 'Content-Type': MEDIA_TYPE } })],
-  ['unsupported version', new Response(JSON.stringify({ ...payload, version: 1 }), { headers: { 'Content-Type': MEDIA_TYPE } })],
-  ['incorrect confirmed URL', new Response(JSON.stringify({
-    ...payload,
-    url: '/products/another-sku',
-  }), { headers: { 'Content-Type': MEDIA_TYPE } })],
-  ['invalid params', new Response(JSON.stringify({
-    ...payload,
-    params: { sku: 42 },
-  }), { headers: { 'Content-Type': MEDIA_TYPE } })],
-  ['unmapped module', new Response(JSON.stringify({
-    ...payload,
-    destination: { module: './unknown.ts', props: {} },
-  }), { headers: { 'Content-Type': MEDIA_TYPE } })],
+  [
+    'unsupported version',
+    new Response(JSON.stringify({ ...payload, version: 1 }), { headers: { 'Content-Type': MEDIA_TYPE } }),
+  ],
+  [
+    'incorrect confirmed URL',
+    new Response(
+      JSON.stringify({
+        ...payload,
+        url: '/products/another-sku',
+      }),
+      { headers: { 'Content-Type': MEDIA_TYPE } },
+    ),
+  ],
+  [
+    'invalid params',
+    new Response(
+      JSON.stringify({
+        ...payload,
+        params: { sku: 42 },
+      }),
+      { headers: { 'Content-Type': MEDIA_TYPE } },
+    ),
+  ],
+  [
+    'unmapped module',
+    new Response(
+      JSON.stringify({
+        ...payload,
+        destination: { module: './unknown.ts', props: {} },
+      }),
+      { headers: { 'Content-Type': MEDIA_TYPE } },
+    ),
+  ],
 ] as const)('falls back without rendering for %s', async (_kind, response) => {
   // Given: a response that does not describe a supported, matched browser page.
   vi.stubGlobal('window', { location: { href: `${ORIGIN}/products/sku-42` } });
-  vi.stubGlobal('fetch', vi.fn(async () => response));
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => response),
+  );
   const modules = { './navigation-product.ts': vi.fn(async () => ({ default: () => null })) };
 
   // When: the destination loader consumes the HTTP result.
@@ -601,7 +813,13 @@ it.each([
 });
 
 it.each([
-  ['network', () => { throw new TypeError('fetch failed with private details'); }, 'network'],
+  [
+    'network',
+    () => {
+      throw new TypeError('fetch failed with private details');
+    },
+    'network',
+  ],
   ['server', () => new Response('private server trace', { status: 503 }), 'server-error'],
   ['unauthorized', () => new Response('private session', { status: 401 }), 'unauthorized'],
   ['forbidden', () => new Response('private denial', { status: 403 }), 'forbidden'],
@@ -609,16 +827,37 @@ it.each([
   ['not found', () => new Response('missing', { status: 404 }), 'not-found'],
   ['DTO rejection', () => new Response('private DTO fields', { status: 400 }), 'dto-rejected'],
   ['malformed', () => new Response('{', { headers: { 'Content-Type': MEDIA_TYPE } }), 'invalid-payload'],
-  ['unsupported module', () => grantedResponse({}, {
-    ...payload, destination: { module: './missing.ts', props: {} },
-  }), 'unsupported-module'],
-  ['inherited module key', () => grantedResponse({}, {
-    ...payload, destination: { module: '__proto__', props: {} },
-  }), 'unsupported-module'],
+  [
+    'unsupported module',
+    () =>
+      grantedResponse(
+        {},
+        {
+          ...payload,
+          destination: { module: './missing.ts', props: {} },
+        },
+      ),
+    'unsupported-module',
+  ],
+  [
+    'inherited module key',
+    () =>
+      grantedResponse(
+        {},
+        {
+          ...payload,
+          destination: { module: '__proto__', props: {} },
+        },
+      ),
+    'unsupported-module',
+  ],
 ] as const)('classifies %s without exposing response details', async (_scenario, response, reason) => {
   // Given: one negotiated HTTP response with distinct failure semantics.
   vi.stubGlobal('window', { location: { href: `${ORIGIN}/products/sku-42` } });
-  vi.stubGlobal('fetch', vi.fn(async () => response()));
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => response()),
+  );
 
   // When: the existing loader requests the destination.
   const result = await loadReactNavigationDestination('/products/sku-84?preview=false', {
@@ -632,51 +871,68 @@ it.each([
 it.each([
   [401, 'unauthorized'],
   [403, 'forbidden'],
-] as const)('classifies fresh credentialed %i before reading private response bodies or importing a page', async (status, reason) => {
-  // Given: a protected HTTP rejection contains data that must not become page approval.
-  vi.stubGlobal('window', { location: { href: `${ORIGIN}/products/sku-42` } });
-  const response = new Response('private session data', { status });
-  const body = vi.spyOn(response, 'text');
-  const importer = vi.fn(async () => ({ default: () => null }));
-  vi.stubGlobal('fetch', vi.fn(async () => response));
-  // When: the actual navigation loader receives that credentialed status.
-  const result = await loadReactNavigationDestination('/products/sku-84', {
-    './navigation-product.ts': importer,
-  });
-  // Then: safe auth discrimination precedes all body/module work.
-  expect(result).toEqual({ ok: false, reason });
-  expect(body).not.toHaveBeenCalled();
-  expect(importer).not.toHaveBeenCalled();
-});
+] as const)(
+  'classifies fresh credentialed %i before reading private response bodies or importing a page',
+  async (status, reason) => {
+    // Given: a protected HTTP rejection contains data that must not become page approval.
+    vi.stubGlobal('window', { location: { href: `${ORIGIN}/products/sku-42` } });
+    const response = new Response('private session data', { status });
+    const body = vi.spyOn(response, 'text');
+    const importer = vi.fn(async () => ({ default: () => null }));
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => response),
+    );
+    // When: the actual navigation loader receives that credentialed status.
+    const result = await loadReactNavigationDestination('/products/sku-84', {
+      './navigation-product.ts': importer,
+    });
+    // Then: safe auth discrimination precedes all body/module work.
+    expect(result).toEqual({ ok: false, reason });
+    expect(body).not.toHaveBeenCalled();
+    expect(importer).not.toHaveBeenCalled();
+  },
+);
 
 it('preserves the approved shell on a post-header body stream failure', async () => {
   // Given: HTTP has approved the media type, but the body stream fails while being read.
   vi.stubGlobal('window', { location: { href: `${ORIGIN}/products/sku-42` } });
-  const fetchResult = vi.fn(async () => new Response(new ReadableStream<Uint8Array>({
-    pull(controller) {
-      controller.error(new TypeError('private network stream details'));
-    },
-  }), {
-    headers: {
-      'Content-Type': MEDIA_TYPE,
-      'X-Fluo-Navigation-Prefetch': 'public',
-      'Cache-Control': 'public, max-age=15',
-      Vary: 'Accept',
-    },
-  }));
+  const fetchResult = vi.fn(
+    async () =>
+      new Response(
+        new ReadableStream<Uint8Array>({
+          pull(controller) {
+            controller.error(new TypeError('private network stream details'));
+          },
+        }),
+        {
+          headers: {
+            'Content-Type': MEDIA_TYPE,
+            'X-Fluo-Navigation-Prefetch': 'public',
+            'Cache-Control': 'public, max-age=15',
+            Vary: 'Accept',
+          },
+        },
+      ),
+  );
   vi.stubGlobal('fetch', fetchResult);
   const modules = { './navigation-product.ts': vi.fn(async () => ({ default: () => null })) };
-  const store = createClientNavigationStore(createReactRouteSnapshot({
-    url: '/products/sku-42', params: { sku: 'sku-42' },
-  }));
+  const store = createClientNavigationStore(
+    createReactRouteSnapshot({
+      url: '/products/sku-42',
+      params: { sku: 'sku-42' },
+    }),
+  );
   const assign = vi.fn();
   let reportLoad = (_result: ReactNavigationLoadResult) => {};
-  const loaded = new Promise<ReactNavigationLoadResult>((resolve) => { reportLoad = resolve; });
+  const loaded = new Promise<ReactNavigationLoadResult>((resolve) => {
+    reportLoad = resolve;
+  });
   store.connect({
     assign,
     back: vi.fn(),
     currentHref: () => `${ORIGIN}/products/sku-42`,
-    failurePolicy: ({ reason }) => reason === 'network' ? 'preserve' : 'document',
+    failurePolicy: ({ reason }) => (reason === 'network' ? 'preserve' : 'document'),
     load: async (href, signal) => {
       const result = await loadReactNavigationDestination(href, modules, { signal });
       reportLoad(result);
@@ -705,7 +961,8 @@ it('preserves the approved shell on a post-header body stream failure', async ()
   expect(result).toEqual({ ok: false, reason: 'network' });
   await failure;
   expect(store.getSnapshot()).toMatchObject({
-    url: '/products/sku-42', params: { sku: 'sku-42' },
+    url: '/products/sku-42',
+    params: { sku: 'sku-42' },
     navigation: { status: 'error', failure: { reason: 'network' } },
   });
   expect(assign).not.toHaveBeenCalled();
@@ -716,18 +973,27 @@ it('preserves the approved shell on a post-header body stream failure', async ()
 it('classifies a failed streamed prefetch body as network rather than invalid payload', async () => {
   // Given: the prefetch grant headers arrive before the network body stream fails.
   vi.stubGlobal('window', { location: { href: `${ORIGIN}/products/sku-42` } });
-  vi.stubGlobal('fetch', vi.fn(async () => new Response(new ReadableStream<Uint8Array>({
-    pull(controller) {
-      controller.error(new TypeError('private network stream details'));
-    },
-  }), {
-    headers: {
-      'Content-Type': MEDIA_TYPE,
-      'X-Fluo-Navigation-Prefetch': 'public',
-      'Cache-Control': 'public, max-age=15',
-      Vary: 'Accept',
-    },
-  })));
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(
+      async () =>
+        new Response(
+          new ReadableStream<Uint8Array>({
+            pull(controller) {
+              controller.error(new TypeError('private network stream details'));
+            },
+          }),
+          {
+            headers: {
+              'Content-Type': MEDIA_TYPE,
+              'X-Fluo-Navigation-Prefetch': 'public',
+              'Cache-Control': 'public, max-age=15',
+              Vary: 'Accept',
+            },
+          },
+        ),
+    ),
+  );
   const modules = { './navigation-product.ts': vi.fn(async () => ({ default: () => null })) };
 
   // When: the bounded prefetch reader consumes the failing stream.
@@ -741,11 +1007,16 @@ it('classifies a failed streamed prefetch body as network rather than invalid pa
 it('distinguishes a rejected build-mapped module import from an unsupported module', async () => {
   // Given: HTTP approved a module present in the build map, but loading its chunk fails.
   vi.stubGlobal('window', { location: { href: `${ORIGIN}/products/sku-42` } });
-  vi.stubGlobal('fetch', vi.fn(async () => grantedResponse()));
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => grantedResponse()),
+  );
 
   // When: the approved import rejects.
   const result = await loadReactNavigationDestination('/products/sku-84?preview=false', {
-    './navigation-product.ts': async () => { throw new TypeError('private chunk path'); },
+    './navigation-product.ts': async () => {
+      throw new TypeError('private chunk path');
+    },
   });
 
   // Then: the consumer may explicitly distinguish recovery from an absent build module.
@@ -768,13 +1039,19 @@ it('does not import or render a destination after cancellation', async () => {
   vi.stubGlobal('window', { location: { href: `${ORIGIN}/products/sku-42` } });
   const controller = new AbortController();
   const requested = new Promise<void>((resolve) => {
-    vi.stubGlobal('fetch', vi.fn(async () => {
-      resolve();
-      return new Promise<Response>((settle) => {
-        controller.signal.addEventListener('abort', () =>
-          settle(new Response(JSON.stringify(payload), { headers: { 'Content-Type': MEDIA_TYPE } })), { once: true });
-      });
-    }));
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => {
+        resolve();
+        return new Promise<Response>((settle) => {
+          controller.signal.addEventListener(
+            'abort',
+            () => settle(new Response(JSON.stringify(payload), { headers: { 'Content-Type': MEDIA_TYPE } })),
+            { once: true },
+          );
+        });
+      }),
+    );
   });
   const modules = { './navigation-product.ts': vi.fn(async () => ({ default: () => null })) };
 
@@ -796,18 +1073,23 @@ it('does not import a destination when cancellation settles a pending JSON body 
   vi.stubGlobal('window', { location: { href: `${ORIGIN}/products/sku-42` } });
   const controller = new AbortController();
   let bodyReadStarted = () => {};
-  const readingBody = new Promise<void>((resolve) => { bodyReadStarted = resolve; });
-  vi.stubGlobal('fetch', vi.fn(async () => ({
-    ok: true,
-    redirected: false,
-    headers: new Headers({ 'Content-Type': MEDIA_TYPE }),
-    json: () => {
-      bodyReadStarted();
-      return new Promise((resolve) => {
-        controller.signal.addEventListener('abort', () => resolve(payload), { once: true });
-      });
-    },
-  })));
+  const readingBody = new Promise<void>((resolve) => {
+    bodyReadStarted = resolve;
+  });
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => ({
+      ok: true,
+      redirected: false,
+      headers: new Headers({ 'Content-Type': MEDIA_TYPE }),
+      json: () => {
+        bodyReadStarted();
+        return new Promise((resolve) => {
+          controller.signal.addEventListener('abort', () => resolve(payload), { once: true });
+        });
+      },
+    })),
+  );
   const modules = { './navigation-product.ts': vi.fn(async () => ({ default: () => null })) };
 
   // When: cancellation happens after response acceptance, while JSON is pending.
@@ -826,18 +1108,27 @@ it('does not import a destination when cancellation settles a pending JSON body 
 it('discards a module that completes after the navigation request is cancelled', async () => {
   // Given: HTTP approved the destination while its build-produced module is still loading.
   vi.stubGlobal('window', { location: { href: `${ORIGIN}/products/sku-42` } });
-  vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify(payload), {
-    headers: { 'Content-Type': MEDIA_TYPE },
-  })));
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(
+      async () =>
+        new Response(JSON.stringify(payload), {
+          headers: { 'Content-Type': MEDIA_TYPE },
+        }),
+    ),
+  );
   const controller = new AbortController();
   let completeImport = (_module: { default: () => null }) => {};
   let importStarted = () => {};
-  const importing = new Promise<void>((resolve) => { importStarted = resolve; });
+  const importing = new Promise<void>((resolve) => {
+    importStarted = resolve;
+  });
   const modules = {
-    './navigation-product.ts': () => new Promise<{ default: () => null }>((settle) => {
-      completeImport = settle;
-      importStarted();
-    }),
+    './navigation-product.ts': () =>
+      new Promise<{ default: () => null }>((settle) => {
+        completeImport = settle;
+        importStarted();
+      }),
   };
   const loading: Promise<ReactNavigationLoadResult> = loadReactNavigationDestination(
     '/products/sku-84?preview=false',
@@ -857,9 +1148,15 @@ it('discards a module that completes after the navigation request is cancelled',
 it('falls back when a mapped module has no usable default component', async () => {
   // Given: a build-mapped module that loads but cannot be rendered as a component.
   vi.stubGlobal('window', { location: { href: `${ORIGIN}/products/sku-42` } });
-  vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify(payload), {
-    headers: { 'Content-Type': MEDIA_TYPE },
-  })));
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(
+      async () =>
+        new Response(JSON.stringify(payload), {
+          headers: { 'Content-Type': MEDIA_TYPE },
+        }),
+    ),
+  );
   const module = { default: () => null };
   Object.defineProperty(module, 'default', { value: undefined });
   const modules = { './navigation-product.ts': vi.fn(async () => module) };

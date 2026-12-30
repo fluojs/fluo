@@ -1,11 +1,5 @@
 import { Module } from '@fluojs/core';
-import {
-  Controller,
-  type FrameworkRequest,
-  type FrameworkResponse,
-  Get,
-  NotFoundException,
-} from '@fluojs/http';
+import { Controller, type FrameworkRequest, type FrameworkResponse, Get, NotFoundException } from '@fluojs/http';
 import { FluoFactory } from '@fluojs/runtime';
 import { createElement } from 'react';
 import { describe, expect, it } from 'vitest';

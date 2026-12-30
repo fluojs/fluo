@@ -140,9 +140,7 @@ describe('React page metadata policy', () => {
     } as const;
 
     // When: the bounded metadata helper creates and renders ordinary React elements.
-    const markup = renderToStaticMarkup(
-      createElement(Fragment, null, ...createReactPageMetadataElements(metadata)),
-    );
+    const markup = renderToStaticMarkup(createElement(Fragment, null, ...createReactPageMetadataElements(metadata)));
 
     // Then: React escapes text and attributes without exposing raw script markup.
     expect(markup).not.toContain('<script>');

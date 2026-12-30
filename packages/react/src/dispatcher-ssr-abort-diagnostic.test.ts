@@ -127,12 +127,14 @@ describe('React SSR abort diagnostics', () => {
     }
 
     @Module({
-      imports: [ReactModule.forRoot({
-        controllers: [AbortedRouter],
-        onDiagnostic(diagnostic) {
-          diagnostics.push({ code: diagnostic.code, phase: diagnostic.phase });
-        },
-      })],
+      imports: [
+        ReactModule.forRoot({
+          controllers: [AbortedRouter],
+          onDiagnostic(diagnostic) {
+            diagnostics.push({ code: diagnostic.code, phase: diagnostic.phase });
+          },
+        }),
+      ],
     })
     class AppModule {}
 
@@ -148,10 +150,12 @@ describe('React SSR abort diagnostics', () => {
       // Then: no response is committed and diagnostics identify the abort phase.
       expect(response.committed).toBe(false);
       expect(response.body).toBeUndefined();
-      expect(diagnostics).toEqual([{
-        code: 'react-ssr-request-abort',
-        phase: 'request-abort',
-      }]);
+      expect(diagnostics).toEqual([
+        {
+          code: 'react-ssr-request-abort',
+          phase: 'request-abort',
+        },
+      ]);
     } finally {
       await app.close();
     }
@@ -160,11 +164,12 @@ describe('React SSR abort diagnostics', () => {
   it('reports request abort after a committed stream resolves its abort lifecycle', async () => {
     const abortController = new AbortController();
     const diagnostics: Array<{ readonly code: string; readonly phase: string }> = [];
-    const renderToReadableStream: ReactReadableStreamRenderer = async () => new ReadableStream<Uint8Array>({
-      pull(controller) {
-        controller.enqueue(new TextEncoder().encode('<main>partial</main>'));
-      },
-    });
+    const renderToReadableStream: ReactReadableStreamRenderer = async () =>
+      new ReadableStream<Uint8Array>({
+        pull(controller) {
+          controller.enqueue(new TextEncoder().encode('<main>partial</main>'));
+        },
+      });
     const entry: ReactServerEntry = {
       assetMap: {},
       bootstrapModules: [],
@@ -193,12 +198,14 @@ describe('React SSR abort diagnostics', () => {
     }
 
     @Module({
-      imports: [ReactModule.forRoot({
-        controllers: [AbortedRouter],
-        onDiagnostic(diagnostic) {
-          diagnostics.push({ code: diagnostic.code, phase: diagnostic.phase });
-        },
-      })],
+      imports: [
+        ReactModule.forRoot({
+          controllers: [AbortedRouter],
+          onDiagnostic(diagnostic) {
+            diagnostics.push({ code: diagnostic.code, phase: diagnostic.phase });
+          },
+        }),
+      ],
     })
     class AppModule {}
 
@@ -213,10 +220,12 @@ describe('React SSR abort diagnostics', () => {
 
       // Then: dispatch still resolves and diagnostics identify the request-abort phase.
       expect(response.committed).toBe(true);
-      expect(diagnostics).toEqual([{
-        code: 'react-ssr-request-abort',
-        phase: 'request-abort',
-      }]);
+      expect(diagnostics).toEqual([
+        {
+          code: 'react-ssr-request-abort',
+          phase: 'request-abort',
+        },
+      ]);
     } finally {
       await app.close();
     }

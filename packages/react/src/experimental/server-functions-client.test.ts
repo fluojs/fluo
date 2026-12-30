@@ -66,19 +66,22 @@ describe('experimental React Server Function client', () => {
     const encoder = new TextEncoder();
     let cancelled = false;
     let pullCount = 0;
-    const body = new ReadableStream<Uint8Array>({
-      cancel() {
-        cancelled = true;
+    const body = new ReadableStream<Uint8Array>(
+      {
+        cancel() {
+          cancelled = true;
+        },
+        pull(controller) {
+          pullCount += 1;
+          if (pullCount <= 2) {
+            controller.enqueue(encoder.encode('12345'));
+            return;
+          }
+          controller.close();
+        },
       },
-      pull(controller) {
-        pullCount += 1;
-        if (pullCount <= 2) {
-          controller.enqueue(encoder.encode('12345'));
-          return;
-        }
-        controller.close();
-      },
-    }, { highWaterMark: 0 });
+      { highWaterMark: 0 },
+    );
     const call = createReactServerFunctionClient({
       endpoint: '/_fluo/actions',
       fetch: async () => new Response(body, { status: 200 }),
@@ -120,11 +123,14 @@ describe('experimental React Server Function client', () => {
 
   it('normalizes response body-read rejection into a typed client error', async () => {
     // Given: a valid HTTP response whose streaming body reader fails.
-    const body = new ReadableStream<Uint8Array>({
-      pull() {
-        throw new TypeError('response stream failed');
+    const body = new ReadableStream<Uint8Array>(
+      {
+        pull() {
+          throw new TypeError('response stream failed');
+        },
       },
-    }, { highWaterMark: 0 });
+      { highWaterMark: 0 },
+    );
     const call = createReactServerFunctionClient({
       endpoint: '/_fluo/actions',
       fetch: async () => new Response(body, { status: 200 }),

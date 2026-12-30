@@ -2,10 +2,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import {
-  type ClientNavigationEnvironment,
-  createClientNavigationStore,
-} from './client/store.js';
+import { type ClientNavigationEnvironment, createClientNavigationStore } from './client/store.js';
 import { createClientFormStore } from './client/form-store.js';
 import {
   createReactRouteSnapshot,
@@ -165,43 +162,59 @@ function RouteStateProbe() {
 }
 
 describe('@fluojs/react/client', () => {
-  it.each(['refresh', 'navigate'] as const)('requires fresh approval after a form %s instead of reusing anonymous prefetch', async (followUp) => {
-    // Given: anonymous pre-save destination pages are already approved and cached.
-    const browser = createEnvironment();
-    const store = createClientNavigationStore(createReactRouteSnapshot({ url: '/products/sku-42?preview=true' }));
-    const target = followUp === 'refresh' ? '/products/sku-42?preview=true' : '/products/sku-84';
-    const prefetch = vi.fn(async (href: string) => approvedPrefetch(href));
-    let approve = (_result: ReactNavigationLoadResult): void => {};
-    const load = vi.fn(() => new Promise<ReactNavigationLoadResult>((resolve) => { approve = resolve; }));
-    const pushState = vi.fn();
-    store.connect({ ...browser.environment, prefetchScope: 'anonymous-v1', prefetch, load, pushState, replaceState: vi.fn() });
-    await store.prefetch('/products/sku-84', {});
-    await store.prefetch('/products/sku-126', {});
-    const committed = new Promise<void>((resolve) => {
-      const unsubscribe = store.subscribe(() => {
-        if (store.getSnapshot().params.revision === 'saved') {
-          unsubscribe();
-          resolve();
-        }
+  it.each(['refresh', 'navigate'] as const)(
+    'requires fresh approval after a form %s instead of reusing anonymous prefetch',
+    async (followUp) => {
+      // Given: anonymous pre-save destination pages are already approved and cached.
+      const browser = createEnvironment();
+      const store = createClientNavigationStore(createReactRouteSnapshot({ url: '/products/sku-42?preview=true' }));
+      const target = followUp === 'refresh' ? '/products/sku-42?preview=true' : '/products/sku-84';
+      const prefetch = vi.fn(async (href: string) => approvedPrefetch(href));
+      let approve = (_result: ReactNavigationLoadResult): void => {};
+      const load = vi.fn(
+        () =>
+          new Promise<ReactNavigationLoadResult>((resolve) => {
+            approve = resolve;
+          }),
+      );
+      const pushState = vi.fn();
+      store.connect({
+        ...browser.environment,
+        prefetchScope: 'anonymous-v1',
+        prefetch,
+        load,
+        pushState,
+        replaceState: vi.fn(),
       });
-    });
+      await store.prefetch('/products/sku-84', {});
+      await store.prefetch('/products/sku-126', {});
+      const committed = new Promise<void>((resolve) => {
+        const unsubscribe = store.subscribe(() => {
+          if (store.getSnapshot().params.revision === 'saved') {
+            unsubscribe();
+            resolve();
+          }
+        });
+      });
 
-    // When: a confirmed save asks the existing router for its post-save GET.
-    const approval = store.approveForm(target, followUp, new AbortController().signal, createClientFormStore());
-    expect(load).toHaveBeenCalledOnce();
-    expect(pushState).not.toHaveBeenCalled();
-    const fresh = approvedPrefetch(new URL(target, browser.environment.currentHref()).href);
-    if (!fresh.ok) throw new Error('Expected a successful navigation fixture');
-    approve({ ...fresh, payload: { ...fresh.payload, params: { revision: 'saved' } } });
-    await Promise.all([approval, committed]);
+      // When: a confirmed save asks the existing router for its post-save GET.
+      const approval = store.approveForm(target, followUp, new AbortController().signal, createClientFormStore());
+      expect(load).toHaveBeenCalledOnce();
+      expect(pushState).not.toHaveBeenCalled();
+      const fresh = approvedPrefetch(new URL(target, browser.environment.currentHref()).href);
+      if (!fresh.ok) throw new Error('Expected a successful navigation fixture');
+      approve({ ...fresh, payload: { ...fresh.payload, params: { revision: 'saved' } } });
+      await Promise.all([approval, committed]);
 
-    // Then: only fresh HTTP data commits, and the old anonymous entry is gone.
-    expect(await approval).toEqual({ status: 'complete' });
-    expect(store.getSnapshot().params).toEqual({ revision: 'saved' });
-    store.navigatePrefetchedLink('/products/sku-126');
-    expect(load).toHaveBeenCalledTimes(2);
-    expect(prefetch).toHaveBeenCalledTimes(2);
-  }, 5_000);
+      // Then: only fresh HTTP data commits, and the old anonymous entry is gone.
+      expect(await approval).toEqual({ status: 'complete' });
+      expect(store.getSnapshot().params).toEqual({ revision: 'saved' });
+      store.navigatePrefetchedLink('/products/sku-126');
+      expect(load).toHaveBeenCalledTimes(2);
+      expect(prefetch).toHaveBeenCalledTimes(2);
+    },
+    5_000,
+  );
 
   it('consumes an approved prefetch once before requiring another HTTP approval', async () => {
     // Given: a completed public prefetch and a connected browser history.
@@ -210,7 +223,14 @@ describe('@fluojs/react/client', () => {
     const prefetch = vi.fn(async (href: string) => approvedPrefetch(href));
     const load = vi.fn(async (href: string) => approvedPrefetch(href));
     const pushState = vi.fn();
-    store.connect({ ...browser.environment, prefetchScope: 'anonymous-v1', prefetch, load, pushState, replaceState: vi.fn() });
+    store.connect({
+      ...browser.environment,
+      prefetchScope: 'anonymous-v1',
+      prefetch,
+      load,
+      pushState,
+      replaceState: vi.fn(),
+    });
     const owner = {};
     await store.prefetch('/products/sku-84', owner);
     const completed = new Promise<void>((resolve) => {
@@ -252,7 +272,14 @@ describe('@fluojs/react/client', () => {
     const prefetch = vi.fn(async (href: string) => approvedPrefetch(href));
     const load = vi.fn(async (href: string) => approvedPrefetch(href));
     const pushState = vi.fn();
-    store.connect({ ...browser.environment, prefetchScope: 'anonymous-v1', prefetch, load, pushState, replaceState: vi.fn() });
+    store.connect({
+      ...browser.environment,
+      prefetchScope: 'anonymous-v1',
+      prefetch,
+      load,
+      pushState,
+      replaceState: vi.fn(),
+    });
     await store.prefetch('/products/sku-84?preview=false#first', {});
     const completed = new Promise<void>((resolve) => {
       const unsubscribe = store.subscribe(() => {
@@ -321,9 +348,12 @@ describe('@fluojs/react/client', () => {
     const browser = createEnvironment();
     const store = createClientNavigationStore(createReactRouteSnapshot({ url: '/products/sku-42?preview=true' }));
     const requests: { href: string; resolve: (result: ReactNavigationLoadResult) => void }[] = [];
-    const prefetch = vi.fn((href: string) => new Promise<ReactNavigationLoadResult>((resolve) => {
-      requests.push({ href, resolve });
-    }));
+    const prefetch = vi.fn(
+      (href: string) =>
+        new Promise<ReactNavigationLoadResult>((resolve) => {
+          requests.push({ href, resolve });
+        }),
+    );
     store.connect({ ...browser.environment, prefetchScope: 'anonymous-v1', prefetch });
     const owners = Array.from({ length: 5 }, () => ({}));
 
@@ -345,9 +375,12 @@ describe('@fluojs/react/client', () => {
     const browser = createEnvironment();
     const store = createClientNavigationStore(createReactRouteSnapshot({ url: '/products/sku-42?preview=true' }));
     let resolvePrefetch = (_result: ReactNavigationLoadResult) => {};
-    const prefetch = vi.fn(() => new Promise<ReactNavigationLoadResult>((resolve) => {
-      resolvePrefetch = resolve;
-    }));
+    const prefetch = vi.fn(
+      () =>
+        new Promise<ReactNavigationLoadResult>((resolve) => {
+          resolvePrefetch = resolve;
+        }),
+    );
     store.connect({ ...browser.environment, prefetchScope: 'anonymous-v1', prefetch });
     const first = {};
     const second = {};
@@ -371,11 +404,20 @@ describe('@fluojs/react/client', () => {
     let signal: AbortSignal | undefined;
     const prefetch = vi.fn((_href: string, nextSignal: AbortSignal) => {
       signal = nextSignal;
-      return new Promise<ReactNavigationLoadResult>((resolve) => { approve = resolve; });
+      return new Promise<ReactNavigationLoadResult>((resolve) => {
+        approve = resolve;
+      });
     });
     const load = vi.fn(async (href: string) => approvedPrefetch(href));
     const pushState = vi.fn();
-    store.connect({ ...browser.environment, prefetchScope: 'anonymous-v1', prefetch, load, pushState, replaceState: vi.fn() });
+    store.connect({
+      ...browser.environment,
+      prefetchScope: 'anonymous-v1',
+      prefetch,
+      load,
+      pushState,
+      replaceState: vi.fn(),
+    });
     const owner = {};
     const loading = store.prefetch('/products/sku-84', owner);
     const completed = new Promise<void>((resolve) => {
@@ -434,9 +476,13 @@ describe('@fluojs/react/client', () => {
     const prefetch = vi.fn((_href: string, signal: AbortSignal) => {
       signals.push(signal);
       if (signals.length === 1) {
-        signal.addEventListener('abort', () => {
-          replacementWork = store.prefetch('/products/sku-84', replacement);
-        }, { once: true });
+        signal.addEventListener(
+          'abort',
+          () => {
+            replacementWork = store.prefetch('/products/sku-84', replacement);
+          },
+          { once: true },
+        );
       }
       return new Promise<ReactNavigationLoadResult>(() => {});
     });
@@ -461,7 +507,14 @@ describe('@fluojs/react/client', () => {
     const prefetch = vi.fn(async (href: string) => approvedPrefetch(href));
     const load = vi.fn(async (href: string) => approvedPrefetch(href));
     const pushState = vi.fn();
-    store.connect({ ...browser.environment, prefetchScope: 'anonymous-v1', prefetch, load, pushState, replaceState: vi.fn() });
+    store.connect({
+      ...browser.environment,
+      prefetchScope: 'anonymous-v1',
+      prefetch,
+      load,
+      pushState,
+      replaceState: vi.fn(),
+    });
     const owner = {};
     for (let index = 0; index < 32; index++) {
       await store.prefetch(`/products/sku-${100 + index}`, owner);
@@ -496,7 +549,14 @@ describe('@fluojs/react/client', () => {
     const store = createClientNavigationStore(createReactRouteSnapshot({ url: '/products/sku-42?preview=true' }));
     const prefetch = vi.fn(async (href: string) => approvedPrefetch(href));
     const load = vi.fn(async (href: string) => approvedPrefetch(href));
-    store.connect({ ...browser.environment, prefetchScope: 'anonymous-v1', prefetch, load, pushState: vi.fn(), replaceState: vi.fn() });
+    store.connect({
+      ...browser.environment,
+      prefetchScope: 'anonymous-v1',
+      prefetch,
+      load,
+      pushState: vi.fn(),
+      replaceState: vi.fn(),
+    });
     await store.prefetch('/products/sku-84', {});
 
     // When: the eligible Link activates at the first expired millisecond.
@@ -516,11 +576,20 @@ describe('@fluojs/react/client', () => {
     let signal: AbortSignal | undefined;
     const prefetch = vi.fn((_href: string, nextSignal: AbortSignal) => {
       signal = nextSignal;
-      return new Promise<ReactNavigationLoadResult>((resolve) => { approve = resolve; });
+      return new Promise<ReactNavigationLoadResult>((resolve) => {
+        approve = resolve;
+      });
     });
     const load = vi.fn(async (href: string) => approvedPrefetch(href));
     const pushState = vi.fn();
-    store.connect({ ...browser.environment, prefetchScope: 'anonymous-v1', prefetch, load, pushState, replaceState: vi.fn() });
+    store.connect({
+      ...browser.environment,
+      prefetchScope: 'anonymous-v1',
+      prefetch,
+      load,
+      pushState,
+      replaceState: vi.fn(),
+    });
     const owner = {};
     const pending = store.prefetch('/products/sku-84', owner);
 
@@ -540,19 +609,27 @@ describe('@fluojs/react/client', () => {
   it('cancels pending prefetch when browser history activates a fragment', async () => {
     // Given: a public request remains pending while the browser owns fragment history.
     const browser = createEnvironment();
-    const store = createClientNavigationStore(createReactRouteSnapshot({
-      url: '/products/sku-42?preview=true',
-    }));
+    const store = createClientNavigationStore(
+      createReactRouteSnapshot({
+        url: '/products/sku-42?preview=true',
+      }),
+    );
     let approve = (_result: ReactNavigationLoadResult) => {};
     let signal: AbortSignal | undefined;
     const prefetch = vi.fn((_href: string, pendingSignal: AbortSignal) => {
       signal = pendingSignal;
-      return new Promise<ReactNavigationLoadResult>((resolve) => { approve = resolve; });
+      return new Promise<ReactNavigationLoadResult>((resolve) => {
+        approve = resolve;
+      });
     });
     const load = vi.fn(async (href: string) => approvedPrefetch(href));
     store.connect({
-      ...browser.environment, prefetchScope: 'anonymous-v1',
-      prefetch, load, pushState: vi.fn(), replaceState: vi.fn(),
+      ...browser.environment,
+      prefetchScope: 'anonymous-v1',
+      prefetch,
+      load,
+      pushState: vi.fn(),
+      replaceState: vi.fn(),
     });
     const pending = store.prefetch('/products/sku-84', {});
 
@@ -574,16 +651,23 @@ describe('@fluojs/react/client', () => {
     const store = createClientNavigationStore(createReactRouteSnapshot({ url: '/products/sku-42?preview=true' }));
     let approve = (_result: ReactNavigationLoadResult) => {};
     let pendingSignal: AbortSignal | undefined;
-    const prefetch = vi.fn((href: string, signal: AbortSignal) => href.endsWith('/sku-84')
-      ? Promise.resolve(approvedPrefetch(href))
-      : new Promise<ReactNavigationLoadResult>((resolve) => {
-        pendingSignal = signal;
-        approve = resolve;
-      }));
+    const prefetch = vi.fn((href: string, signal: AbortSignal) =>
+      href.endsWith('/sku-84')
+        ? Promise.resolve(approvedPrefetch(href))
+        : new Promise<ReactNavigationLoadResult>((resolve) => {
+            pendingSignal = signal;
+            approve = resolve;
+          }),
+    );
     const load = vi.fn(async (href: string) => approvedPrefetch(href));
     const pushState = vi.fn();
     const disconnect = store.connect({
-      ...browser.environment, prefetchScope: 'anonymous-v1', prefetch, load, pushState, replaceState: vi.fn(),
+      ...browser.environment,
+      prefetchScope: 'anonymous-v1',
+      prefetch,
+      load,
+      pushState,
+      replaceState: vi.fn(),
     });
     await store.prefetch('/products/sku-84', {});
     const pending = store.prefetch('/products/sku-126', {});
@@ -592,7 +676,14 @@ describe('@fluojs/react/client', () => {
     disconnect();
     approve(approvedPrefetch('https://example.test/products/sku-126'));
     await pending;
-    store.connect({ ...browser.environment, prefetchScope: 'anonymous-v1', prefetch, load, pushState, replaceState: vi.fn() });
+    store.connect({
+      ...browser.environment,
+      prefetchScope: 'anonymous-v1',
+      prefetch,
+      load,
+      pushState,
+      replaceState: vi.fn(),
+    });
     store.navigatePrefetchedLink('/products/sku-84');
 
     // Then: old work was aborted and neither old page survives a new connection.
@@ -607,14 +698,23 @@ describe('@fluojs/react/client', () => {
     const store = createClientNavigationStore(createReactRouteSnapshot({ url: '/products/sku-42?preview=true' }));
     let approve = (_result: ReactNavigationLoadResult) => {};
     let pendingSignal: AbortSignal | undefined;
-    const prefetch = vi.fn((href: string, signal: AbortSignal) => href.endsWith('/sku-84')
-      ? Promise.resolve(approvedPrefetch(href))
-      : new Promise<ReactNavigationLoadResult>((resolve) => {
-        pendingSignal = signal;
-        approve = resolve;
-      }));
+    const prefetch = vi.fn((href: string, signal: AbortSignal) =>
+      href.endsWith('/sku-84')
+        ? Promise.resolve(approvedPrefetch(href))
+        : new Promise<ReactNavigationLoadResult>((resolve) => {
+            pendingSignal = signal;
+            approve = resolve;
+          }),
+    );
     const load = vi.fn(async (href: string) => approvedPrefetch(href));
-    store.connect({ ...browser.environment, prefetchScope: 'anonymous-v1', prefetch, load, pushState: vi.fn(), replaceState: vi.fn() });
+    store.connect({
+      ...browser.environment,
+      prefetchScope: 'anonymous-v1',
+      prefetch,
+      load,
+      pushState: vi.fn(),
+      replaceState: vi.fn(),
+    });
     await store.prefetch('/products/sku-84', {});
     const pending = store.prefetch('/products/sku-126', {});
 
@@ -642,23 +742,36 @@ describe('@fluojs/react/client', () => {
       return { ...approved, component: page };
     };
     const requests: { href: string; resolve: (result: ReactNavigationLoadResult) => void }[] = [];
-    const load = vi.fn((href: string) => new Promise<ReactNavigationLoadResult>((resolve) => {
-      requests.push({ href, resolve });
-    }));
+    const load = vi.fn(
+      (href: string) =>
+        new Promise<ReactNavigationLoadResult>((resolve) => {
+          requests.push({ href, resolve });
+        }),
+    );
     const prefetch = vi.fn(async (href: string) => approvedPrefetch(href));
     const pushState = vi.fn();
     const replaceState = vi.fn();
     const late = observeNavigationContinuation(browser.environment);
     const disconnect = store.connect({
-      ...browser.environment, currentHref: late.currentHref, prefetchScope: 'anonymous-v1', prefetch, load, pushState, replaceState,
+      ...browser.environment,
+      currentHref: late.currentHref,
+      prefetchScope: 'anonymous-v1',
+      prefetch,
+      load,
+      pushState,
+      replaceState,
     });
     const statuses: string[] = [];
     const unsubscribe = store.subscribe(() => statuses.push(store.getSnapshot().navigation.status));
     try {
-      await waitForNavigation(store, () => store.getSnapshot().navigation.status === 'complete', () => {
-        store.router.push('/products/sku-84');
-        requests[0]?.resolve(approvedLoad('https://example.test/products/sku-84', committedPage));
-      });
+      await waitForNavigation(
+        store,
+        () => store.getSnapshot().navigation.status === 'complete',
+        () => {
+          store.router.push('/products/sku-84');
+          requests[0]?.resolve(approvedLoad('https://example.test/products/sku-84', committedPage));
+        },
+      );
       const committedElement = store.getDestination();
       await store.prefetch('/products/sku-210', {});
       store.router.push('/products/sku-126');
@@ -710,12 +823,21 @@ describe('@fluojs/react/client', () => {
     const initial = createReactRouteSnapshot({ url: '/products/sku-42', metadata: { title: 'Product 42' } });
     const store = createClientNavigationStore(initial);
     const requests: { href: string; resolve: (result: ReactNavigationLoadResult) => void }[] = [];
-    const load = vi.fn((href: string) => new Promise<ReactNavigationLoadResult>((resolve) => {
-      requests.push({ href, resolve });
-    }));
+    const load = vi.fn(
+      (href: string) =>
+        new Promise<ReactNavigationLoadResult>((resolve) => {
+          requests.push({ href, resolve });
+        }),
+    );
     const pushState = vi.fn();
     const late = observeNavigationContinuation(browser.environment);
-    const disconnect = store.connect({ ...browser.environment, currentHref: late.currentHref, load, pushState, replaceState: vi.fn() });
+    const disconnect = store.connect({
+      ...browser.environment,
+      currentHref: late.currentHref,
+      load,
+      pushState,
+      replaceState: vi.fn(),
+    });
 
     try {
       // When: a newer request supersedes an older pending page, which responds late.
@@ -723,11 +845,21 @@ describe('@fluojs/react/client', () => {
       expect(store.getSnapshot()).toMatchObject({ url: '/products/sku-42', metadata: { title: 'Product 42' } });
       store.router.push('/products/sku-126');
       const newer = approvedPrefetch('https://example.test/products/sku-126');
-      await waitForNavigation(store, () => store.getSnapshot().url === '/products/sku-126', () => {
-        requests[1]?.resolve(newer.ok ? { ...newer, payload: { ...newer.payload, metadata: { title: 'Product 126' } } } : newer);
-      });
+      await waitForNavigation(
+        store,
+        () => store.getSnapshot().url === '/products/sku-126',
+        () => {
+          requests[1]?.resolve(
+            newer.ok ? { ...newer, payload: { ...newer.payload, metadata: { title: 'Product 126' } } } : newer,
+          );
+        },
+      );
       const older = approvedPrefetch('https://example.test/products/sku-84');
-      await late.deliver(() => requests[0]?.resolve(older.ok ? { ...older, payload: { ...older.payload, metadata: { title: 'Product 84' } } } : older));
+      await late.deliver(() =>
+        requests[0]?.resolve(
+          older.ok ? { ...older, payload: { ...older.payload, metadata: { title: 'Product 84' } } } : older,
+        ),
+      );
 
       // Then: the route, params, and page head identify only the newest approved destination.
       expect(store.getSnapshot()).toMatchObject({
@@ -748,24 +880,34 @@ describe('@fluojs/react/client', () => {
     const store = createClientNavigationStore(createReactRouteSnapshot({ url: '/products/sku-42?preview=true' }));
     let approve = (_result: ReactNavigationLoadResult) => {};
     let pendingSignal: AbortSignal | undefined;
-    const prefetch = vi.fn((href: string, signal: AbortSignal) => href.endsWith('/sku-84')
-      ? Promise.resolve(approvedPrefetch(href))
-      : new Promise<ReactNavigationLoadResult>((resolve) => {
-        pendingSignal = signal;
-        approve = resolve;
-      }));
+    const prefetch = vi.fn((href: string, signal: AbortSignal) =>
+      href.endsWith('/sku-84')
+        ? Promise.resolve(approvedPrefetch(href))
+        : new Promise<ReactNavigationLoadResult>((resolve) => {
+            pendingSignal = signal;
+            approve = resolve;
+          }),
+    );
     const load = vi.fn(async (href: string) => approvedPrefetch(href));
     const first = store.connect({
-      ...browser.environment, prefetchScope: 'anonymous-v1',
-      prefetch, load, pushState: vi.fn(), replaceState: vi.fn(),
+      ...browser.environment,
+      prefetchScope: 'anonymous-v1',
+      prefetch,
+      load,
+      pushState: vi.fn(),
+      replaceState: vi.fn(),
     });
     await store.prefetch('/products/sku-84', {});
     const pending = store.prefetch('/products/sku-126', {});
 
     // When: the application changes its auth/session epoch before the old response settles.
     const second = store.connect({
-      ...browser.environment, prefetchScope: 'authenticated-v2',
-      prefetch, load, pushState: vi.fn(), replaceState: vi.fn(),
+      ...browser.environment,
+      prefetchScope: 'authenticated-v2',
+      prefetch,
+      load,
+      pushState: vi.fn(),
+      replaceState: vi.fn(),
     });
     approve(approvedPrefetch('https://example.test/products/sku-126'));
     await pending;
@@ -879,9 +1021,11 @@ describe('@fluojs/react/client', () => {
   it('notifies hydrated Links when the browser environment becomes available', () => {
     // Given: viewport Links subscribe before the provider's browser effect connects.
     const browser = createEnvironment();
-    const store = createClientNavigationStore(createReactRouteSnapshot({
-      url: '/products/sku-42?preview=true',
-    }));
+    const store = createClientNavigationStore(
+      createReactRouteSnapshot({
+        url: '/products/sku-42?preview=true',
+      }),
+    );
     const observed: boolean[] = [];
     const initialSnapshot = store.getSnapshot();
     const unsubscribe = store.subscribe(() => observed.push(store.isConnected()));
@@ -1070,16 +1214,19 @@ describe('@fluojs/react/client', () => {
         component: () => null;
       }) => void;
     }[] = [];
-    const load = vi.fn((href: string, signal: AbortSignal) => new Promise<
-      Parameters<(typeof requests)[number]['resolve']>[0]
-    >((resolve) => {
-      requests.push({ href, signal, resolve });
-    }));
+    const load = vi.fn(
+      (href: string, signal: AbortSignal) =>
+        new Promise<Parameters<(typeof requests)[number]['resolve']>[0]>((resolve) => {
+          requests.push({ href, signal, resolve });
+        }),
+    );
     const pushState = vi.fn();
-    const store = createClientNavigationStore(createReactRouteSnapshot({
-      params: { sku: 'sku-42' },
-      url: '/products/sku-42?preview=true',
-    }));
+    const store = createClientNavigationStore(
+      createReactRouteSnapshot({
+        params: { sku: 'sku-42' },
+        url: '/products/sku-42?preview=true',
+      }),
+    );
     const late = observeNavigationContinuation(browser.environment);
     const disconnect = store.connect({
       ...browser.environment,
@@ -1106,9 +1253,13 @@ describe('@fluojs/react/client', () => {
       store.router.push('/products/sku-84');
       store.router.push('/products/sku-126');
       expect(requests).toHaveLength(2);
-      await waitForNavigation(store, () => store.getSnapshot().navigation.status === 'complete', () => {
-        requests[1]?.resolve(approve('sku-126'));
-      });
+      await waitForNavigation(
+        store,
+        () => store.getSnapshot().navigation.status === 'complete',
+        () => {
+          requests[1]?.resolve(approve('sku-126'));
+        },
+      );
       await late.deliver(() => requests[0]?.resolve(approve('sku-84')));
 
       // Then: only the latest confirmed result updates the URL or matched params.
@@ -1133,14 +1284,18 @@ describe('@fluojs/react/client', () => {
   it('cancels a pending page response on fragment activation without document fallback', async () => {
     // Given: a pending page request that settles only after its abort signal.
     const browser = createEnvironment();
-    const load = vi.fn((_href: string, signal: AbortSignal) =>
-      new Promise<{ ok: false; reason: 'cancelled' }>((resolve) => {
-        signal.addEventListener('abort', () => resolve({ ok: false, reason: 'cancelled' }), { once: true });
-      }));
-    const store = createClientNavigationStore(createReactRouteSnapshot({
-      params: { sku: 'sku-42' },
-      url: '/products/sku-42?preview=true',
-    }));
+    const load = vi.fn(
+      (_href: string, signal: AbortSignal) =>
+        new Promise<{ ok: false; reason: 'cancelled' }>((resolve) => {
+          signal.addEventListener('abort', () => resolve({ ok: false, reason: 'cancelled' }), { once: true });
+        }),
+    );
+    const store = createClientNavigationStore(
+      createReactRouteSnapshot({
+        params: { sku: 'sku-42' },
+        url: '/products/sku-42?preview=true',
+      }),
+    );
     store.connect({ ...browser.environment, load, pushState: vi.fn(), replaceState: vi.fn() });
 
     // When: a fragment activation supersedes the pending HTTP page.
@@ -1174,19 +1329,22 @@ describe('@fluojs/react/client', () => {
         component: () => null,
       };
     });
-    const store = createClientNavigationStore(createReactRouteSnapshot({
-      params: { sku: 'sku-42' },
-      url: '/products/sku-42?preview=true',
-    }));
+    const store = createClientNavigationStore(
+      createReactRouteSnapshot({
+        params: { sku: 'sku-42' },
+        url: '/products/sku-42?preview=true',
+      }),
+    );
     store.connect({ ...browser.environment, load, pushState: vi.fn(), replaceState: vi.fn() });
-    const completedAt = (url: string) => new Promise<void>((resolve) => {
-      const unsubscribe = store.subscribe(() => {
-        if (store.getSnapshot().url === url) {
-          unsubscribe();
-          resolve();
-        }
+    const completedAt = (url: string) =>
+      new Promise<void>((resolve) => {
+        const unsubscribe = store.subscribe(() => {
+          if (store.getSnapshot().url === url) {
+            unsubscribe();
+            resolve();
+          }
+        });
       });
-    });
 
     // When: browser history activates a prior page and then a forward page.
     const back = completedAt('/products/sku-84');
@@ -1220,10 +1378,12 @@ describe('@fluojs/react/client', () => {
       },
       component: () => null,
     }));
-    const store = createClientNavigationStore(createReactRouteSnapshot({
-      params: { sku: 'sku-42' },
-      url: '/products/sku-42?preview=true#first',
-    }));
+    const store = createClientNavigationStore(
+      createReactRouteSnapshot({
+        params: { sku: 'sku-42' },
+        url: '/products/sku-42?preview=true#first',
+      }),
+    );
     store.connect({ ...browser.environment, load, pushState: vi.fn(), replaceState: vi.fn() });
     const completed = new Promise<void>((resolve) => {
       const unsubscribe = store.subscribe(() => {
@@ -1250,9 +1410,12 @@ describe('@fluojs/react/client', () => {
     // Given: history activates a different page while its HTTP approval is pending.
     const browser = createEnvironment('https://example.test/admin/qr');
     let approve: ((result: ReactNavigationLoadResult) => void) | undefined;
-    const load = vi.fn((_href: string) => new Promise<ReactNavigationLoadResult>((resolve) => {
-      approve = resolve;
-    }));
+    const load = vi.fn(
+      (_href: string) =>
+        new Promise<ReactNavigationLoadResult>((resolve) => {
+          approve = resolve;
+        }),
+    );
     const store = createClientNavigationStore(createReactRouteSnapshot({ url: '/admin/qr' }));
     store.connect({ ...browser.environment, load, pushState: vi.fn(), replaceState: vi.fn() });
 
@@ -1288,9 +1451,12 @@ describe('@fluojs/react/client', () => {
     // Given: a history activation is awaiting HTTP approval for another page.
     const browser = createEnvironment('https://example.test/admin/qr');
     let reject: ((result: ReactNavigationLoadResult) => void) | undefined;
-    const load = vi.fn(() => new Promise<ReactNavigationLoadResult>((resolve) => {
-      reject = resolve;
-    }));
+    const load = vi.fn(
+      () =>
+        new Promise<ReactNavigationLoadResult>((resolve) => {
+          reject = resolve;
+        }),
+    );
     const store = createClientNavigationStore(createReactRouteSnapshot({ url: '/admin/qr' }));
     store.connect({ ...browser.environment, load, pushState: vi.fn(), replaceState: vi.fn() });
 
@@ -1312,13 +1478,18 @@ describe('@fluojs/react/client', () => {
       readonly href: string;
       readonly resolve: (result: ReactNavigationLoadResult) => void;
     }[] = [];
-    const load = vi.fn((href: string) => new Promise<ReactNavigationLoadResult>((resolve) => {
-      requests.push({ href, resolve });
-    }));
-    const store = createClientNavigationStore(createReactRouteSnapshot({
-      params: { sku: 'sku-42' },
-      url: '/products/sku-42?preview=true',
-    }));
+    const load = vi.fn(
+      (href: string) =>
+        new Promise<ReactNavigationLoadResult>((resolve) => {
+          requests.push({ href, resolve });
+        }),
+    );
+    const store = createClientNavigationStore(
+      createReactRouteSnapshot({
+        params: { sku: 'sku-42' },
+        url: '/products/sku-42?preview=true',
+      }),
+    );
     const pushState = vi.fn();
     store.connect({ ...browser.environment, load, pushState, replaceState: vi.fn() });
     browser.navigateFromHistory('https://example.test/products/sku-84?preview=false');
@@ -1364,10 +1535,12 @@ describe('@fluojs/react/client', () => {
     // Given: the HTTP destination response cannot be approved.
     const browser = createEnvironment();
     const assigned = new Promise<string>((resolve) => {
-      const store = createClientNavigationStore(createReactRouteSnapshot({
-        params: { sku: 'sku-42' },
-        url: '/products/sku-42?preview=true',
-      }));
+      const store = createClientNavigationStore(
+        createReactRouteSnapshot({
+          params: { sku: 'sku-42' },
+          url: '/products/sku-42?preview=true',
+        }),
+      );
       store.connect({
         ...browser.environment,
         assign: resolve,
@@ -1407,11 +1580,19 @@ describe('@fluojs/react/client', () => {
   it('revalidates the current URL with fresh approval while retaining its fragment and history', async () => {
     // Given: a current page and a loader whose exact completion is controlled by the request.
     const browser = createEnvironment('https://example.test/products/sku-42?preview=true#details');
-    const store = createClientNavigationStore(createReactRouteSnapshot({
-      url: '/products/sku-42?preview=true#details', params: { sku: 'sku-42' },
-    }));
+    const store = createClientNavigationStore(
+      createReactRouteSnapshot({
+        url: '/products/sku-42?preview=true#details',
+        params: { sku: 'sku-42' },
+      }),
+    );
     let approve = (_result: ReactNavigationLoadResult) => {};
-    const load = vi.fn(() => new Promise<ReactNavigationLoadResult>((resolve) => { approve = resolve; }));
+    const load = vi.fn(
+      () =>
+        new Promise<ReactNavigationLoadResult>((resolve) => {
+          approve = resolve;
+        }),
+    );
     const pushState = vi.fn();
     const replaceState = vi.fn();
     store.connect({ ...browser.environment, load, pushState, replaceState });
@@ -1427,7 +1608,10 @@ describe('@fluojs/react/client', () => {
     // Then: approval commits data without adding an entry, replacing the fragment, or reloading.
     expect(result).toEqual({ status: 'complete' });
     expect(load).toHaveBeenCalledOnce();
-    expect(load).toHaveBeenCalledWith('https://example.test/products/sku-42?preview=true#details', expect.any(AbortSignal));
+    expect(load).toHaveBeenCalledWith(
+      'https://example.test/products/sku-42?preview=true#details',
+      expect.any(AbortSignal),
+    );
     expect(store.getSnapshot()).toMatchObject({
       url: '/products/sku-42?preview=true#details',
       navigation: { status: 'complete', type: 'refresh' },
@@ -1441,14 +1625,21 @@ describe('@fluojs/react/client', () => {
   it('retains a fragment-only change and pending refresh while the loader remains held', async () => {
     // Given: current-page refresh is waiting for HTTP while the browser can change its fragment.
     const browser = createEnvironment('https://example.test/products/sku-42#one');
-    const store = createClientNavigationStore(createReactRouteSnapshot({
-      url: '/products/sku-42#one', params: { sku: 'sku-42' },
-    }));
+    const store = createClientNavigationStore(
+      createReactRouteSnapshot({
+        url: '/products/sku-42#one',
+        params: { sku: 'sku-42' },
+      }),
+    );
     let approve = (_result: ReactNavigationLoadResult) => {};
     store.connect({
       ...browser.environment,
-      load: () => new Promise<ReactNavigationLoadResult>((resolve) => { approve = resolve; }),
-      pushState: vi.fn(), replaceState: vi.fn(),
+      load: () =>
+        new Promise<ReactNavigationLoadResult>((resolve) => {
+          approve = resolve;
+        }),
+      pushState: vi.fn(),
+      replaceState: vi.fn(),
     });
 
     // When: the fragment changes without activating another page.
@@ -1470,11 +1661,19 @@ describe('@fluojs/react/client', () => {
   it('settles superseded refresh immediately even when a loader ignores abort', async () => {
     // Given: an uncooperative first HTTP load and a second independently approved request.
     const browser = createEnvironment();
-    const store = createClientNavigationStore(createReactRouteSnapshot({
-      url: '/products/sku-42?preview=true', params: { sku: 'sku-42' },
-    }));
+    const store = createClientNavigationStore(
+      createReactRouteSnapshot({
+        url: '/products/sku-42?preview=true',
+        params: { sku: 'sku-42' },
+      }),
+    );
     const approvals: ((result: ReactNavigationLoadResult) => void)[] = [];
-    const load = vi.fn(() => new Promise<ReactNavigationLoadResult>((resolve) => { approvals.push(resolve); }));
+    const load = vi.fn(
+      () =>
+        new Promise<ReactNavigationLoadResult>((resolve) => {
+          approvals.push(resolve);
+        }),
+    );
     store.connect({ ...browser.environment, load, pushState: vi.fn(), replaceState: vi.fn() });
 
     // When: a second refresh replaces the first before its loader cooperates.
@@ -1489,7 +1688,9 @@ describe('@fluojs/react/client', () => {
     // Then: the earlier result cannot publish failure or overwrite the approved activation.
     expect(store.getDestination()).toBe(destination);
     expect(store.getSnapshot().navigation).toEqual({
-      status: 'complete', type: 'refresh', destination: '/products/sku-42?preview=true',
+      status: 'complete',
+      type: 'refresh',
+      destination: '/products/sku-42?preview=true',
     });
     expect(browser.reload).not.toHaveBeenCalled();
   });
@@ -1497,15 +1698,22 @@ describe('@fluojs/react/client', () => {
   it('preserves the current page on a refresh failure and retries a fresh approval', async () => {
     // Given: a policy that preserves server failures over the last approved route.
     const browser = createEnvironment();
-    const store = createClientNavigationStore(createReactRouteSnapshot({
-      url: '/products/sku-42?preview=true', params: { sku: 'sku-42' },
-    }));
-    const load = vi.fn()
+    const store = createClientNavigationStore(
+      createReactRouteSnapshot({
+        url: '/products/sku-42?preview=true',
+        params: { sku: 'sku-42' },
+      }),
+    );
+    const load = vi
+      .fn()
       .mockResolvedValueOnce({ ok: false, reason: 'server-error' })
       .mockResolvedValueOnce(approvedPrefetch('https://example.test/products/sku-42?preview=true'));
     store.connect({
-      ...browser.environment, load, failurePolicy: () => 'preserve',
-      pushState: vi.fn(), replaceState: vi.fn(),
+      ...browser.environment,
+      load,
+      failurePolicy: () => 'preserve',
+      pushState: vi.fn(),
+      replaceState: vi.fn(),
     });
 
     // When: the first approval fails and the user retries.
@@ -1551,16 +1759,26 @@ describe('@fluojs/react/client', () => {
         };
       });
       const approvals: ((result: ReactNavigationLoadResult) => void)[] = [];
-      const load = vi.fn(() => new Promise<ReactNavigationLoadResult>((resolve) => {
-        approvals.push(resolve);
-      }));
-      const store = createClientNavigationStore(createReactRouteSnapshot({
-        params: { sku: 'sku-42' }, url: '/products/sku-42?preview=true#details',
-      }));
+      const load = vi.fn(
+        () =>
+          new Promise<ReactNavigationLoadResult>((resolve) => {
+            approvals.push(resolve);
+          }),
+      );
+      const store = createClientNavigationStore(
+        createReactRouteSnapshot({
+          params: { sku: 'sku-42' },
+          url: '/products/sku-42?preview=true#details',
+        }),
+      );
       store.connect({
-        ...browser.environment, go, historyIndex: () => index,
-        failurePolicy: () => 'preserve', load,
-        pushState: vi.fn(), replaceState: vi.fn(),
+        ...browser.environment,
+        go,
+        historyIndex: () => index,
+        failurePolicy: () => 'preserve',
+        load,
+        pushState: vi.fn(),
+        replaceState: vi.fn(),
       });
       index += direction;
       browser.navigateFromHistory(entries[index] ?? '');
@@ -1627,19 +1845,30 @@ describe('@fluojs/react/client', () => {
       };
     });
     const approvals: ((result: ReactNavigationLoadResult) => void)[] = [];
-    const load = vi.fn(() => new Promise<ReactNavigationLoadResult>((resolve) => {
-      approvals.push(resolve);
-    }));
+    const load = vi.fn(
+      () =>
+        new Promise<ReactNavigationLoadResult>((resolve) => {
+          approvals.push(resolve);
+        }),
+    );
     const pushState = vi.fn((href: string, nextIndex?: number) => {
       index = nextIndex ?? index + 1;
       browser.changeFragment(href);
     });
-    const store = createClientNavigationStore(createReactRouteSnapshot({
-      url: '/products/sku-42', params: { sku: 'sku-42' },
-    }));
+    const store = createClientNavigationStore(
+      createReactRouteSnapshot({
+        url: '/products/sku-42',
+        params: { sku: 'sku-42' },
+      }),
+    );
     store.connect({
-      ...browser.environment, go, historyIndex: () => index,
-      failurePolicy: () => 'preserve', load, pushState, replaceState: vi.fn(),
+      ...browser.environment,
+      go,
+      historyIndex: () => index,
+      failurePolicy: () => 'preserve',
+      load,
+      pushState,
+      replaceState: vi.fn(),
     });
     index = 0;
     browser.navigateFromHistory('https://example.test/products/sku-84');
@@ -1682,12 +1911,18 @@ describe('@fluojs/react/client', () => {
     let index = 1;
     const go = vi.fn();
     const load = vi.fn(async (href: string) => approvedPrefetch(href));
-    const store = createClientNavigationStore(createReactRouteSnapshot({
-      url: '/products/sku-42', params: { sku: 'sku-42' },
-    }));
+    const store = createClientNavigationStore(
+      createReactRouteSnapshot({
+        url: '/products/sku-42',
+        params: { sku: 'sku-42' },
+      }),
+    );
     store.connect({
-      ...browser.environment, go, historyIndex: () => index,
-      failurePolicy: () => 'preserve', load,
+      ...browser.environment,
+      go,
+      historyIndex: () => index,
+      failurePolicy: () => 'preserve',
+      load,
       pushState: (href, nextIndex) => {
         index = nextIndex ?? index + 1;
         browser.changeFragment(href);
@@ -1724,7 +1959,8 @@ describe('@fluojs/react/client', () => {
     expect(go).toHaveBeenCalledExactlyOnceWith(1);
     expect(browser.back).not.toHaveBeenCalled();
     expect(store.getSnapshot()).toMatchObject({
-      url: '/products/sku-126', params: { sku: 'sku-126' },
+      url: '/products/sku-126',
+      params: { sku: 'sku-126' },
     });
     expect(browser.environment.currentHref()).toBe('https://example.test/products/sku-126');
   });
@@ -1736,16 +1972,26 @@ describe('@fluojs/react/client', () => {
     let index = 1;
     const go = vi.fn();
     const approvals: ((result: ReactNavigationLoadResult) => void)[] = [];
-    const load = vi.fn(() => new Promise<ReactNavigationLoadResult>((resolve) => {
-      approvals.push(resolve);
-    }));
-    const store = createClientNavigationStore(createReactRouteSnapshot({
-      url: '/products/sku-42', params: { sku: 'sku-42' },
-    }));
+    const load = vi.fn(
+      () =>
+        new Promise<ReactNavigationLoadResult>((resolve) => {
+          approvals.push(resolve);
+        }),
+    );
+    const store = createClientNavigationStore(
+      createReactRouteSnapshot({
+        url: '/products/sku-42',
+        params: { sku: 'sku-42' },
+      }),
+    );
     store.connect({
-      ...browser.environment, go, historyIndex: () => index,
-      failurePolicy: () => 'preserve', load,
-      pushState: vi.fn(), replaceState: vi.fn(),
+      ...browser.environment,
+      go,
+      historyIndex: () => index,
+      failurePolicy: () => 'preserve',
+      load,
+      pushState: vi.fn(),
+      replaceState: vi.fn(),
     });
     index = 0;
     browser.navigateFromHistory('https://example.test/products/sku-84');
@@ -1774,7 +2020,8 @@ describe('@fluojs/react/client', () => {
     expect(browser.back).not.toHaveBeenCalled();
     expect(browser.environment.currentHref()).toBe(approved);
     expect(store.getSnapshot()).toMatchObject({
-      url: '/products/sku-42', params: { sku: 'sku-42' },
+      url: '/products/sku-42',
+      params: { sku: 'sku-42' },
     });
   });
 
@@ -1783,13 +2030,24 @@ describe('@fluojs/react/client', () => {
     async (event) => {
       // Given: the current page has a loader that never cooperates with cancellation.
       const browser = createEnvironment();
-      const store = createClientNavigationStore(createReactRouteSnapshot({
-        url: '/products/sku-42?preview=true', params: { sku: 'sku-42' },
-      }));
+      const store = createClientNavigationStore(
+        createReactRouteSnapshot({
+          url: '/products/sku-42?preview=true',
+          params: { sku: 'sku-42' },
+        }),
+      );
       let approve = (_result: ReactNavigationLoadResult) => {};
-      const load = vi.fn(() => new Promise<ReactNavigationLoadResult>((resolve) => { approve = resolve; }));
+      const load = vi.fn(
+        () =>
+          new Promise<ReactNavigationLoadResult>((resolve) => {
+            approve = resolve;
+          }),
+      );
       const disconnect = store.connect({
-        ...browser.environment, load, pushState: vi.fn(), replaceState: vi.fn(),
+        ...browser.environment,
+        load,
+        pushState: vi.fn(),
+        replaceState: vi.fn(),
       });
       const before = store.getSnapshot();
       const refreshing = store.router.refresh();
@@ -1816,14 +2074,21 @@ describe('@fluojs/react/client', () => {
     const store = createClientNavigationStore(createReactRouteSnapshot({ url: '/products/sku-42?preview=true' }));
     let releasePolicy = (_decision: 'document' | 'preserve') => {};
     let policyStarted = () => {};
-    const started = new Promise<void>((resolve) => { policyStarted = resolve; });
+    const started = new Promise<void>((resolve) => {
+      policyStarted = resolve;
+    });
     const policy = vi.fn(() => {
       policyStarted();
-      return new Promise<'document' | 'preserve'>((resolve) => { releasePolicy = resolve; });
+      return new Promise<'document' | 'preserve'>((resolve) => {
+        releasePolicy = resolve;
+      });
     });
     store.connect({
-      ...browser.environment, load: async () => ({ ok: false, reason: 'server-error' }),
-      failurePolicy: policy, pushState: vi.fn(), replaceState: vi.fn(),
+      ...browser.environment,
+      load: async () => ({ ok: false, reason: 'server-error' }),
+      failurePolicy: policy,
+      pushState: vi.fn(),
+      replaceState: vi.fn(),
     });
 
     // When: the provider is invalidated while the policy is still pending.
@@ -1844,10 +2109,18 @@ describe('@fluojs/react/client', () => {
     const browser = createEnvironment();
     const store = createClientNavigationStore(createReactRouteSnapshot({ url: '/products/sku-42?preview=true' }));
     let approve = (_result: ReactNavigationLoadResult) => {};
-    const oldLoad = vi.fn(() => new Promise<ReactNavigationLoadResult>((resolve) => { approve = resolve; }));
+    const oldLoad = vi.fn(
+      () =>
+        new Promise<ReactNavigationLoadResult>((resolve) => {
+          approve = resolve;
+        }),
+    );
     const disconnect = store.connect({
-      ...browser.environment, prefetchScope: 'session-old', load: oldLoad,
-      pushState: vi.fn(), replaceState: vi.fn(),
+      ...browser.environment,
+      prefetchScope: 'session-old',
+      load: oldLoad,
+      pushState: vi.fn(),
+      replaceState: vi.fn(),
     });
     const refreshing = store.router.refresh();
     const approveOld = approve;
@@ -1855,8 +2128,11 @@ describe('@fluojs/react/client', () => {
     // When: a replacement session reconnects before old private data arrives.
     disconnect();
     store.connect({
-      ...browser.environment, prefetchScope: 'session-new',
-      load: async (href) => approvedPrefetch(href), pushState: vi.fn(), replaceState: vi.fn(),
+      ...browser.environment,
+      prefetchScope: 'session-new',
+      load: async (href) => approvedPrefetch(href),
+      pushState: vi.fn(),
+      replaceState: vi.fn(),
     });
     expect(await refreshing).toEqual({ status: 'cancelled' });
     approveOld(approvedPrefetch('https://example.test/products/sku-42?preview=true'));
@@ -1875,8 +2151,12 @@ describe('@fluojs/react/client', () => {
     const approvals: ((result: ReactNavigationLoadResult) => void)[] = [];
     store.connect({
       ...browser.environment,
-      load: () => new Promise<ReactNavigationLoadResult>((resolve) => { approvals.push(resolve); }),
-      pushState: vi.fn(), replaceState: vi.fn(),
+      load: () =>
+        new Promise<ReactNavigationLoadResult>((resolve) => {
+          approvals.push(resolve);
+        }),
+      pushState: vi.fn(),
+      replaceState: vi.fn(),
     });
     let next: Promise<unknown> | undefined;
     const unsubscribe = store.subscribe(() => {
@@ -1907,8 +2187,12 @@ describe('@fluojs/react/client', () => {
     const approvals: ((result: ReactNavigationLoadResult) => void)[] = [];
     store.connect({
       ...browser.environment,
-      load: () => new Promise<ReactNavigationLoadResult>((resolve) => { approvals.push(resolve); }),
-      pushState: vi.fn(), replaceState: vi.fn(),
+      load: () =>
+        new Promise<ReactNavigationLoadResult>((resolve) => {
+          approvals.push(resolve);
+        }),
+      pushState: vi.fn(),
+      replaceState: vi.fn(),
     });
     let second: Promise<unknown> | undefined;
     let triggered = false;
@@ -1929,7 +2213,9 @@ describe('@fluojs/react/client', () => {
 
     // Then: the latest approval remains installed without a stale error or document reload.
     expect(store.getSnapshot().navigation).toEqual({
-      status: 'complete', type: 'refresh', destination: '/products/sku-42?preview=true',
+      status: 'complete',
+      type: 'refresh',
+      destination: '/products/sku-42?preview=true',
     });
     expect(browser.reload).not.toHaveBeenCalled();
   });
@@ -1948,13 +2234,20 @@ describe('@fluojs/react/client', () => {
   ] as const)('applies the existing %s failure policy to current-page refresh', async (reason, status) => {
     // Given: a configured session uses auth UI; other failures retain the existing policy.
     const browser = createEnvironment();
-    const store = createClientNavigationStore(createReactRouteSnapshot({ url: '/products/sku-42?preview=true' }), { epoch: 'a' });
+    const store = createClientNavigationStore(createReactRouteSnapshot({ url: '/products/sku-42?preview=true' }), {
+      epoch: 'a',
+    });
     const policy = vi.fn(({ reason: cause }: { readonly reason: string }) =>
       cause === 'network' || cause === 'server-error' || cause === 'import-failure'
-        ? 'preserve' as const : 'document' as const);
+        ? ('preserve' as const)
+        : ('document' as const),
+    );
     store.connect({
-      ...browser.environment, failurePolicy: policy,
-      load: async () => ({ ok: false, reason }), pushState: vi.fn(), replaceState: vi.fn(),
+      ...browser.environment,
+      failurePolicy: policy,
+      load: async () => ({ ok: false, reason }),
+      pushState: vi.fn(),
+      replaceState: vi.fn(),
     });
 
     // When: the page requests fresh HTTP approval.
@@ -1968,7 +2261,9 @@ describe('@fluojs/react/client', () => {
       expect(store.getSnapshot().session?.status).toBe(reason === 'unauthorized' ? 'signed-out' : 'forbidden');
     } else {
       expect(policy).toHaveBeenCalledWith({
-        destination: '/products/sku-42', reason, type: 'refresh',
+        destination: '/products/sku-42',
+        reason,
+        type: 'refresh',
       });
     }
     expect(store.getDestination()).toBeNull();
@@ -2013,15 +2308,21 @@ describe('@fluojs/react/client', () => {
     async (reason) => {
       // Given: a connected shell with one approved page and a failed credentialed load.
       const browser = createEnvironment();
-      const store = createClientNavigationStore(createReactRouteSnapshot({
-        params: { sku: 'sku-42' }, url: '/products/sku-42?preview=true',
-      }));
+      const store = createClientNavigationStore(
+        createReactRouteSnapshot({
+          params: { sku: 'sku-42' },
+          url: '/products/sku-42?preview=true',
+        }),
+      );
       const decisions: string[] = [];
-      const load = vi.fn()
+      const load = vi
+        .fn()
         .mockResolvedValueOnce({ ok: false, reason })
         .mockResolvedValueOnce(approvedPrefetch('https://example.test/products/sku-84'));
       let settled = (_value: 'preserved' | 'document') => {};
-      const outcome = new Promise<'preserved' | 'document'>((resolve) => { settled = resolve; });
+      const outcome = new Promise<'preserved' | 'document'>((resolve) => {
+        settled = resolve;
+      });
       store.connect({
         ...browser.environment,
         assign: (href) => {
@@ -2050,7 +2351,8 @@ describe('@fluojs/react/client', () => {
         params: { sku: 'sku-42' },
         url: '/products/sku-42?preview=true',
         navigation: {
-          status: 'error', type: 'push',
+          status: 'error',
+          type: 'push',
           failure: { reason, destination: '/products/sku-84', type: 'push' },
         },
       });
@@ -2079,15 +2381,24 @@ describe('@fluojs/react/client', () => {
     async (action) => {
       // Given: the old approved page remains mounted after a failed soft navigation.
       const browser = createEnvironment();
-      const store = createClientNavigationStore(createReactRouteSnapshot({
-        params: { sku: 'sku-42' }, url: '/products/sku-42?preview=true',
-      }));
-      const load = vi.fn(async (): Promise<ReactNavigationLoadResult> => ({
-        ok: false, reason: 'network',
-      }));
+      const store = createClientNavigationStore(
+        createReactRouteSnapshot({
+          params: { sku: 'sku-42' },
+          url: '/products/sku-42?preview=true',
+        }),
+      );
+      const load = vi.fn(
+        async (): Promise<ReactNavigationLoadResult> => ({
+          ok: false,
+          reason: 'network',
+        }),
+      );
       const environment = {
-        ...browser.environment, failurePolicy: () => 'preserve' as const,
-        load, pushState: vi.fn(), replaceState: vi.fn(),
+        ...browser.environment,
+        failurePolicy: () => 'preserve' as const,
+        load,
+        pushState: vi.fn(),
+        replaceState: vi.fn(),
       };
       store.connect(environment);
       const failure = new Promise<void>((resolve) => {
@@ -2120,7 +2431,8 @@ describe('@fluojs/react/client', () => {
       expect(store.getSnapshot().navigation).toEqual({ status: 'idle', type: null });
       await settled;
       expect(store.getSnapshot()).toMatchObject({
-        params: { sku: 'sku-42' }, url: '/products/sku-42?preview=true',
+        params: { sku: 'sku-42' },
+        url: '/products/sku-42?preview=true',
       });
       store.router.retry();
       store.router.openDocument();
@@ -2138,9 +2450,14 @@ describe('@fluojs/react/client', () => {
       const store = createClientNavigationStore(createReactRouteSnapshot({ url: '/products/sku-42?preview=true' }));
       store.connect({
         ...browser.environment,
-        failurePolicy: behavior === 'throws'
-          ? () => { throw new Error('private policy context'); }
-          : async () => { throw new Error('private policy context'); },
+        failurePolicy:
+          behavior === 'throws'
+            ? () => {
+                throw new Error('private policy context');
+              }
+            : async () => {
+                throw new Error('private policy context');
+              },
         load: async () => ({ ok: false, reason: 'network' }),
         pushState: vi.fn(),
         replaceState: vi.fn(),
@@ -2160,7 +2477,9 @@ describe('@fluojs/react/client', () => {
 
       // Then: no document fallback or unhandled rejection escapes; only a safe reason is public.
       expect(store.getSnapshot().navigation.failure).toEqual({
-        destination: '/products/sku-84', reason: 'application-error', type: 'push',
+        destination: '/products/sku-84',
+        reason: 'application-error',
+        type: 'push',
       });
       expect(browser.assign).not.toHaveBeenCalled();
       expect(diagnostic).toHaveBeenCalledOnce();
@@ -2172,14 +2491,23 @@ describe('@fluojs/react/client', () => {
     // Given: one failure policy decision held until a second HTTP navigation succeeds.
     const browser = createEnvironment();
     let decide = (_decision: 'preserve' | 'document') => {};
-    const deciding = new Promise<'preserve' | 'document'>((resolve) => { decide = resolve; });
+    const deciding = new Promise<'preserve' | 'document'>((resolve) => {
+      decide = resolve;
+    });
     let policyStarted = () => {};
-    const started = new Promise<void>((resolve) => { policyStarted = resolve; });
+    const started = new Promise<void>((resolve) => {
+      policyStarted = resolve;
+    });
     const store = createClientNavigationStore(createReactRouteSnapshot({ url: '/products/sku-42?preview=true' }));
     store.connect({
       ...browser.environment,
-      failurePolicy: () => { policyStarted(); return deciding; },
-      load: vi.fn().mockResolvedValueOnce({ ok: false, reason: 'network' })
+      failurePolicy: () => {
+        policyStarted();
+        return deciding;
+      },
+      load: vi
+        .fn()
+        .mockResolvedValueOnce({ ok: false, reason: 'network' })
         .mockResolvedValueOnce(approvedPrefetch('https://example.test/products/sku-126')),
       pushState: vi.fn(),
       replaceState: vi.fn(),
@@ -2210,15 +2538,23 @@ describe('@fluojs/react/client', () => {
     // Given: a request whose late failure only resolves after its abort event.
     const browser = createEnvironment();
     const policy = vi.fn(() => 'preserve' as const);
-    const store = createClientNavigationStore(createReactRouteSnapshot({
-      url: '/products/sku-42?preview=true',
-    }));
-    const load = vi.fn((_href: string, signal: AbortSignal) =>
-      new Promise<ReactNavigationLoadResult>((resolve) => {
-        signal.addEventListener('abort', () => resolve({ ok: false, reason: 'network' }), { once: true });
-      }));
+    const store = createClientNavigationStore(
+      createReactRouteSnapshot({
+        url: '/products/sku-42?preview=true',
+      }),
+    );
+    const load = vi.fn(
+      (_href: string, signal: AbortSignal) =>
+        new Promise<ReactNavigationLoadResult>((resolve) => {
+          signal.addEventListener('abort', () => resolve({ ok: false, reason: 'network' }), { once: true });
+        }),
+    );
     store.connect({
-      ...browser.environment, failurePolicy: policy, load, pushState: vi.fn(), replaceState: vi.fn(),
+      ...browser.environment,
+      failurePolicy: policy,
+      load,
+      pushState: vi.fn(),
+      replaceState: vi.fn(),
     });
     const settled = new Promise<void>((resolve) => {
       const unsubscribe = store.subscribe(() => {
@@ -2252,7 +2588,9 @@ describe('@fluojs/react/client', () => {
       let index = approvedIndex;
       let release: ((result: ReactNavigationLoadResult) => void) | undefined;
       let requestStarted = () => {};
-      const started = new Promise<void>((resolve) => { requestStarted = resolve; });
+      const started = new Promise<void>((resolve) => {
+        requestStarted = resolve;
+      });
       const load = vi.fn((_href: string, signal: AbortSignal) => {
         requestStarted();
         return new Promise<ReactNavigationLoadResult>((resolve) => {
@@ -2262,12 +2600,20 @@ describe('@fluojs/react/client', () => {
       });
       const go = vi.fn((_delta: number) => {});
       const policy = vi.fn(() => 'preserve' as const);
-      const store = createClientNavigationStore(createReactRouteSnapshot({
-        params: { sku: approvedSku }, url: `/products/${approvedSku}`,
-      }));
+      const store = createClientNavigationStore(
+        createReactRouteSnapshot({
+          params: { sku: approvedSku },
+          url: `/products/${approvedSku}`,
+        }),
+      );
       const environment = {
-        ...browser.environment, failurePolicy: policy, historyIndex: () => index, go, load,
-        pushState: vi.fn(), replaceState: vi.fn(),
+        ...browser.environment,
+        failurePolicy: policy,
+        historyIndex: () => index,
+        go,
+        load,
+        pushState: vi.fn(),
+        replaceState: vi.fn(),
       };
       store.connect(environment);
       const settled = new Promise<void>((resolve) => {
@@ -2295,7 +2641,8 @@ describe('@fluojs/react/client', () => {
       // Then: one existing entry is restored without another load, fallback, or page change.
       expect(browser.environment.currentHref()).toBe(approvedHref);
       expect(store.getSnapshot()).toMatchObject({
-        url: `/products/${approvedSku}`, params: { sku: approvedSku },
+        url: `/products/${approvedSku}`,
+        params: { sku: approvedSku },
         navigation: { status: 'idle', type: null },
       });
       expect(load).toHaveBeenCalledOnce();
@@ -2309,11 +2656,16 @@ describe('@fluojs/react/client', () => {
   it('document-navigates an untagged traversal before settling invalidation without a policy', async () => {
     // Given: default soft navigation has approved one page and a back request is pending.
     const browser = createEnvironment('https://example.test/products/sku-84');
-    const store = createClientNavigationStore(createReactRouteSnapshot({
-      params: { sku: 'sku-84' }, url: '/products/sku-84',
-    }));
+    const store = createClientNavigationStore(
+      createReactRouteSnapshot({
+        params: { sku: 'sku-84' },
+        url: '/products/sku-84',
+      }),
+    );
     let requestStarted = () => {};
-    const started = new Promise<void>((resolve) => { requestStarted = resolve; });
+    const started = new Promise<void>((resolve) => {
+      requestStarted = resolve;
+    });
     let release: ((result: ReactNavigationLoadResult) => void) | undefined;
     const load = vi.fn((_href: string, signal: AbortSignal) => {
       requestStarted();
@@ -2339,7 +2691,8 @@ describe('@fluojs/react/client', () => {
     expect(pushState).not.toHaveBeenCalled();
     expect(replaceState).not.toHaveBeenCalled();
     expect(store.getSnapshot()).toMatchObject({
-      url: '/products/sku-84', params: { sku: 'sku-84' },
+      url: '/products/sku-84',
+      params: { sku: 'sku-84' },
       navigation: { status: 'navigating', type: 'back' },
     });
   });
@@ -2349,7 +2702,9 @@ describe('@fluojs/react/client', () => {
     const browser = createEnvironment('https://example.test/products/sku-84');
     let index = 1;
     let requestStarted = () => {};
-    const started = new Promise<void>((resolve) => { requestStarted = resolve; });
+    const started = new Promise<void>((resolve) => {
+      requestStarted = resolve;
+    });
     const load = vi.fn((_href: string, signal: AbortSignal) => {
       requestStarted();
       return new Promise<ReactNavigationLoadResult>((resolve) => {
@@ -2357,12 +2712,20 @@ describe('@fluojs/react/client', () => {
       });
     });
     const go = vi.fn();
-    const store = createClientNavigationStore(createReactRouteSnapshot({
-      params: { sku: 'sku-84' }, url: '/products/sku-84',
-    }));
+    const store = createClientNavigationStore(
+      createReactRouteSnapshot({
+        params: { sku: 'sku-84' },
+        url: '/products/sku-84',
+      }),
+    );
     const environment = {
-      ...browser.environment, failurePolicy: () => 'preserve' as const,
-      historyIndex: () => index, go, load, pushState: vi.fn(), replaceState: vi.fn(),
+      ...browser.environment,
+      failurePolicy: () => 'preserve' as const,
+      historyIndex: () => index,
+      go,
+      load,
+      pushState: vi.fn(),
+      replaceState: vi.fn(),
     };
     const disconnect = store.connect(environment);
     const settled = new Promise<void>((resolve) => {
@@ -2389,7 +2752,8 @@ describe('@fluojs/react/client', () => {
     // Then: the original page and params remain under their approved URL.
     expect(browser.environment.currentHref()).toBe('https://example.test/products/sku-84');
     expect(store.getSnapshot()).toMatchObject({
-      url: '/products/sku-84', params: { sku: 'sku-84' },
+      url: '/products/sku-84',
+      params: { sku: 'sku-84' },
       navigation: { status: 'idle', type: null },
     });
     expect(load).toHaveBeenCalledOnce();
@@ -2406,14 +2770,18 @@ describe('@fluojs/react/client', () => {
       index = (index ?? 0) + delta;
       browser.navigateFromHistory(`https://example.test/products/${index === 0 ? 'sku-42' : 'sku-84'}`);
     });
-    const load = vi.fn((href: string) => href.endsWith('sku-84')
-      ? Promise.resolve(approvedPrefetch(href))
-      : href.endsWith('sku-42')
-        ? new Promise<ReactNavigationLoadResult>((resolve) => { rejectBack = resolve; })
-        : Promise.resolve({ ok: false, reason: 'server-error' } as const));
+    const load = vi.fn((href: string) =>
+      href.endsWith('sku-84')
+        ? Promise.resolve(approvedPrefetch(href))
+        : href.endsWith('sku-42')
+          ? new Promise<ReactNavigationLoadResult>((resolve) => {
+              rejectBack = resolve;
+            })
+          : Promise.resolve({ ok: false, reason: 'server-error' } as const),
+    );
     store.connect({
       ...browser.environment,
-      failurePolicy: ({ reason }) => reason === 'server-error' ? 'preserve' : 'document',
+      failurePolicy: ({ reason }) => (reason === 'server-error' ? 'preserve' : 'document'),
       historyIndex: () => index,
       go,
       load,
@@ -2421,7 +2789,9 @@ describe('@fluojs/react/client', () => {
         index = position ?? null;
         browser.changeFragment(href);
       },
-      replaceState: (_href, position) => { index = position ?? null; },
+      replaceState: (_href, position) => {
+        index = position ?? null;
+      },
     });
     const committed = new Promise<void>((resolve) => {
       const unsubscribe = store.subscribe(() => {
@@ -2454,7 +2824,8 @@ describe('@fluojs/react/client', () => {
     expect(browser.environment.currentHref()).toBe('https://example.test/products/sku-84');
     expect(store.getSnapshot().url).toBe('/products/sku-84');
     expect(store.getSnapshot().navigation.failure).toMatchObject({
-      destination: '/products/sku-126', reason: 'server-error',
+      destination: '/products/sku-126',
+      reason: 'server-error',
     });
     expect(browser.assign).not.toHaveBeenCalled();
   });

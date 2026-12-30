@@ -119,12 +119,14 @@ async function bootstrapStreamingFlightApp(
   class StreamingFlightAppModule {}
 
   return FluoFactory.create(StreamingFlightAppModule, {
-    filters: [{
-      catch(error: unknown) {
-        observeError(error);
-        return true;
+    filters: [
+      {
+        catch(error: unknown) {
+          observeError(error);
+          return true;
+        },
       },
-    }],
+    ],
   });
 }
 
@@ -169,19 +171,22 @@ describe('experimental RSC Flight stream lifecycle', () => {
     let hostClosed = false;
     let pullCount = 0;
     let readAfterClose = false;
-    const source = new ReadableStream<Uint8Array>({
-      cancel,
-      pull(controller) {
-        pullCount += 1;
-        if (pullCount === 1) {
-          controller.enqueue(new Uint8Array([1]));
-          return;
-        }
+    const source = new ReadableStream<Uint8Array>(
+      {
+        cancel,
+        pull(controller) {
+          pullCount += 1;
+          if (pullCount === 1) {
+            controller.enqueue(new Uint8Array([1]));
+            return;
+          }
 
-        readAfterClose = hostClosed;
-        controller.close();
+          readAfterClose = hostClosed;
+          controller.close();
+        },
       },
-    }, { highWaterMark: 0 });
+      { highWaterMark: 0 },
+    );
     const stream = createResponseStream({
       onCloseListenerRemoved: removeCloseListener,
       waitForDrain: (emitClose) => {

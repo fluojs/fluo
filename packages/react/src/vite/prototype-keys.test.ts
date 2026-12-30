@@ -105,11 +105,7 @@ describe('@fluojs/react/vite prototype-key handling', () => {
     }
 
     // Then: own prototype-named keys remain data properties with deterministic URLs.
-    expect(result.manifest.js.modules).toEqual([
-      '/assets/vendor.js',
-      '/assets/proto.js',
-      '/assets/client.js',
-    ]);
+    expect(result.manifest.js.modules).toEqual(['/assets/vendor.js', '/assets/proto.js', '/assets/client.js']);
     expect(Object.hasOwn(result.manifest.assetMap, 'constructor')).toBe(true);
     expect(result.manifest.assetMap['constructor']).toBe('/assets/vendor.js');
     expect(Object.hasOwn(result.manifest.assetMap, '__proto__')).toBe(true);

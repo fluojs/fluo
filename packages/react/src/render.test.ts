@@ -152,16 +152,17 @@ describe('renderReactResponse', () => {
     const response = createResponse();
     Object.defineProperty(response, 'stream', { value: undefined });
     const context = createTestContext(response);
-    const renderToReadableStream: ReactReadableStreamRenderer = async () => new ReadableStream<Uint8Array>({
-      start(controller) {
-        controller.enqueue(TEXT_ENCODER.encode('<main>Buffered shell</main>'));
-        producedFirst.resolve();
-        void gate.promise.then(() => {
-          controller.enqueue(TEXT_ENCODER.encode('<p>Buffered descendant</p>'));
-          controller.close();
-        });
-      },
-    });
+    const renderToReadableStream: ReactReadableStreamRenderer = async () =>
+      new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(TEXT_ENCODER.encode('<main>Buffered shell</main>'));
+          producedFirst.resolve();
+          void gate.promise.then(() => {
+            controller.enqueue(TEXT_ENCODER.encode('<p>Buffered descendant</p>'));
+            controller.close();
+          });
+        },
+      });
 
     // When: the source produced its shell but the descendant is still gated.
     const render = renderReactResponse(createReactServerEntry(createElement('main')), context, {
@@ -183,11 +184,9 @@ describe('renderReactResponse', () => {
   it('streams successful React HTML with deterministic content type and status', async () => {
     const response = createResponse();
     const context = createTestContext(response);
-    const renderToReadableStream = vi.fn<ReactReadableStreamRenderer>(async () => createReadableStream([
-      '<main>',
-      'Dashboard',
-      '</main>',
-    ]));
+    const renderToReadableStream = vi.fn<ReactReadableStreamRenderer>(async () =>
+      createReadableStream(['<main>', 'Dashboard', '</main>']),
+    );
 
     await renderReactResponse(
       createReactServerEntry(createElement('main', null, 'Dashboard'), {
@@ -198,9 +197,12 @@ describe('renderReactResponse', () => {
       { renderToReadableStream },
     );
 
-    expect(renderToReadableStream).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({
-      onError: expect.any(Function),
-    }));
+    expect(renderToReadableStream).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        onError: expect.any(Function),
+      }),
+    );
     expect(response.statusCode).toBe(202);
     expect(response.headers['Content-Type']).toBe('text/html; charset=utf-8');
     expect(response.headers['X-React-Page']).toBe('dashboard');
@@ -218,11 +220,11 @@ describe('renderReactResponse', () => {
       throw shellError;
     });
 
-    await expect(renderReactResponse(
-      createReactServerEntry(createElement('main', null, 'Dashboard')),
-      context,
-      { renderToReadableStream },
-    )).rejects.toBe(shellError);
+    await expect(
+      renderReactResponse(createReactServerEntry(createElement('main', null, 'Dashboard')), context, {
+        renderToReadableStream,
+      }),
+    ).rejects.toBe(shellError);
 
     expect(response.committed).toBe(false);
     expect(response.statusCode).toBeUndefined();
@@ -246,12 +248,15 @@ describe('renderReactResponse', () => {
       { renderToReadableStream },
     );
 
-    expect(onRecoverableError).toHaveBeenCalledWith(recoverableError, expect.objectContaining({
-      code: 'react-ssr-post-shell-recoverable-error',
-      errorInfo: { componentStack: '\n    at SlowPanel' },
-      phase: 'post-shell-recoverable',
-      request: context.request,
-    }));
+    expect(onRecoverableError).toHaveBeenCalledWith(
+      recoverableError,
+      expect.objectContaining({
+        code: 'react-ssr-post-shell-recoverable-error',
+        errorInfo: { componentStack: '\n    at SlowPanel' },
+        phase: 'post-shell-recoverable',
+        request: context.request,
+      }),
+    );
     expect(response.statusCode).toBe(200);
     expect(response.committed).toBe(true);
     expect(response.chunks.join('')).toBe('<main>fallback</main>');
@@ -274,11 +279,9 @@ describe('renderReactResponse', () => {
       });
     });
 
-    await renderReactResponse(
-      createReactServerEntry(createElement('main', null, 'Dashboard')),
-      context,
-      { renderToReadableStream },
-    );
+    await renderReactResponse(createReactServerEntry(createElement('main', null, 'Dashboard')), context, {
+      renderToReadableStream,
+    });
 
     expect(receivedSignal).toBe(abortController.signal);
     expect(response.committed).toBe(true);
@@ -289,15 +292,18 @@ describe('renderReactResponse', () => {
     const deferred = createDeferred();
     const response = createResponse();
     const context = createTestContext(response);
-    const renderToReadableStream = vi.fn<ReactReadableStreamRenderer>(async () => new ReadableStream<Uint8Array>({
-      start(controller) {
-        controller.enqueue(TEXT_ENCODER.encode('<span>loading</span>'));
-        void deferred.promise.then(() => {
-          controller.enqueue(TEXT_ENCODER.encode('<span>ready</span>'));
-          controller.close();
-        });
-      },
-    }));
+    const renderToReadableStream = vi.fn<ReactReadableStreamRenderer>(
+      async () =>
+        new ReadableStream<Uint8Array>({
+          start(controller) {
+            controller.enqueue(TEXT_ENCODER.encode('<span>loading</span>'));
+            void deferred.promise.then(() => {
+              controller.enqueue(TEXT_ENCODER.encode('<span>ready</span>'));
+              controller.close();
+            });
+          },
+        }),
+    );
     const entry = createReactServerEntry(createElement('main', null, 'Dashboard'));
     const firstChunk = response.waitForNextChunk();
     const render = renderReactResponse(entry, context, { renderToReadableStream });

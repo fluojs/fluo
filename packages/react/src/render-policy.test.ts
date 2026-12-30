@@ -52,12 +52,7 @@ describe('React render policy decorators', () => {
     const policies = getReactRenderPolicies(DerivedRouter, 'page');
 
     // Then: layouts are outer-to-inner and the nearest fallback wins.
-    expect(policies.layouts).toEqual([
-      BaseLayout,
-      DerivedLayout,
-      BaseMethodLayout,
-      DerivedMethodLayout,
-    ]);
+    expect(policies.layouts).toEqual([BaseLayout, DerivedLayout, BaseMethodLayout, DerivedMethodLayout]);
     expect(policies.suspenseFallback).toBe(MethodFallback);
   });
 

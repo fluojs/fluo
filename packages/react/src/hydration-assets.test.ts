@@ -148,16 +148,13 @@ describe('React hydration asset contract', () => {
     const context = createTestContext(response);
 
     await renderReactResponse(
-      createReactServerEntry(
-        createElement('html', null, createElement('body', null, createElement(IdentifierProbe))),
-        {
-          bootstrapModules: ['/assets/dashboard.module.js'],
-          bootstrapScriptContent: 'window.__FLUO_BOOTSTRAPPED__ = true;',
-          bootstrapScripts: ['/assets/dashboard.js', '/assets/dashboard.js'],
-          identifierPrefix: 'fluo-',
-          nonce: 'nonce-123',
-        },
-      ),
+      createReactServerEntry(createElement('html', null, createElement('body', null, createElement(IdentifierProbe))), {
+        bootstrapModules: ['/assets/dashboard.module.js'],
+        bootstrapScriptContent: 'window.__FLUO_BOOTSTRAPPED__ = true;',
+        bootstrapScripts: ['/assets/dashboard.js', '/assets/dashboard.js'],
+        identifierPrefix: 'fluo-',
+        nonce: 'nonce-123',
+      }),
       context,
     );
 

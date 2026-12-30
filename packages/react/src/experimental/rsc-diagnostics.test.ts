@@ -1,10 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { inspectReactRscEnvironment } from './rsc-diagnostics.js';
-import {
-  REACT_RSC_DIAGNOSTIC_CODES,
-  REACT_RSC_SUPPORTED_VERSION,
-} from './rsc-types.js';
+import { REACT_RSC_DIAGNOSTIC_CODES, REACT_RSC_SUPPORTED_VERSION } from './rsc-types.js';
 
 describe('experimental RSC environment diagnostics', () => {
   it('accepts only the exact supported React stack and required runtime/build capabilities', () => {

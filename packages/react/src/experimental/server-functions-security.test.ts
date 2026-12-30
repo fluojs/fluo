@@ -56,11 +56,7 @@ function createContext(input: {
   };
 }
 
-async function expectRejection(
-  promise: Promise<unknown>,
-  status: number,
-  code: string,
-): Promise<void> {
+async function expectRejection(promise: Promise<unknown>, status: number, code: string): Promise<void> {
   await expect(promise).rejects.toMatchObject({ code, status });
 }
 
@@ -71,12 +67,13 @@ describe('experimental React Server Function security boundary', () => {
     ['over-128-character', 'a'.repeat(129)],
   ])('rejects the %s action id deterministically', (_caseName, actionId) => {
     // Given: a registry configuration containing one action id outside the documented grammar.
-    const createRegistry = () => createReactServerFunctionRegistry({
-      actions: { [actionId]: () => ({ ok: true }) },
-      allowedOrigins: ['https://app.example.com'],
-      crypto: globalThis.crypto,
-      secret,
-    });
+    const createRegistry = () =>
+      createReactServerFunctionRegistry({
+        actions: { [actionId]: () => ({ ok: true }) },
+        allowedOrigins: ['https://app.example.com'],
+        crypto: globalThis.crypto,
+        secret,
+      });
 
     // When/Then: registry construction rejects with the stable configuration error and message.
     expect(createRegistry).toThrowError(ReactServerFunctionConfigurationError);
@@ -143,16 +140,8 @@ describe('experimental React Server Function security boundary', () => {
     });
 
     // When/Then: malformed request shapes and non-JSON values use the stable 400 code.
-    await expectRejection(
-      registry.invoke(malformed),
-      400,
-      REACT_SERVER_FUNCTION_ERROR_CODES.invalidRequest,
-    );
-    await expectRejection(
-      registry.invoke(unsafe),
-      400,
-      REACT_SERVER_FUNCTION_ERROR_CODES.argumentSerializationFailed,
-    );
+    await expectRejection(registry.invoke(malformed), 400, REACT_SERVER_FUNCTION_ERROR_CODES.invalidRequest);
+    await expectRejection(registry.invoke(unsafe), 400, REACT_SERVER_FUNCTION_ERROR_CODES.argumentSerializationFailed);
   });
 
   it('enforces body-size, origin, content-type, and CSRF marker policies before invocation', async () => {
@@ -179,29 +168,35 @@ describe('experimental React Server Function security boundary', () => {
       REACT_SERVER_FUNCTION_ERROR_CODES.payloadTooLarge,
     );
     await expectRejection(
-      registry.invoke(createContext({
-        body: undefined,
-        headers: { origin: 'https://attacker.example' },
-        reference,
-      })),
+      registry.invoke(
+        createContext({
+          body: undefined,
+          headers: { origin: 'https://attacker.example' },
+          reference,
+        }),
+      ),
       403,
       REACT_SERVER_FUNCTION_ERROR_CODES.originRejected,
     );
     await expectRejection(
-      registry.invoke(createContext({
-        body: undefined,
-        headers: { 'content-type': 'text/plain' },
-        reference,
-      })),
+      registry.invoke(
+        createContext({
+          body: undefined,
+          headers: { 'content-type': 'text/plain' },
+          reference,
+        }),
+      ),
       415,
       REACT_SERVER_FUNCTION_ERROR_CODES.unsupportedMediaType,
     );
     await expectRejection(
-      registry.invoke(createContext({
-        body: undefined,
-        headers: { [REACT_SERVER_FUNCTION_REQUEST_HEADER]: '0' },
-        reference,
-      })),
+      registry.invoke(
+        createContext({
+          body: undefined,
+          headers: { [REACT_SERVER_FUNCTION_REQUEST_HEADER]: '0' },
+          reference,
+        }),
+      ),
       403,
       REACT_SERVER_FUNCTION_ERROR_CODES.csrfRejected,
     );
@@ -222,10 +217,6 @@ describe('experimental React Server Function security boundary', () => {
     const invocation = registry.invoke(createContext({ body: undefined, reference }));
 
     // Then: the invalid result is not returned to the caller.
-    await expectRejection(
-      invocation,
-      500,
-      REACT_SERVER_FUNCTION_ERROR_CODES.resultSerializationFailed,
-    );
+    await expectRejection(invocation, 500, REACT_SERVER_FUNCTION_ERROR_CODES.resultSerializationFailed);
   });
 });

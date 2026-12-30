@@ -56,7 +56,12 @@ describe('@fluojs/react/typegen', () => {
       ...entry,
       query: [
         { property: 'term', wire: 'q', optional: false, shape: { kind: 'string' as const } },
-        { property: 'tags', wire: 'tag', optional: true, shape: { kind: 'array' as const, item: { kind: 'string' as const } } },
+        {
+          property: 'tags',
+          wire: 'tag',
+          optional: true,
+          shape: { kind: 'array' as const, item: { kind: 'string' as const } },
+        },
       ],
     }));
 
@@ -65,10 +70,13 @@ describe('@fluojs/react/typegen', () => {
     const javascript = ts.transpileModule(source, {
       compilerOptions: { module: ts.ModuleKind.CommonJS },
     }).outputText;
-    const exports: { reactPageRoutes?: Record<string, { href: (query: { term: string; tags?: readonly string[] }) => string }> } = {};
+    const exports: {
+      reactPageRoutes?: Record<string, { href: (query: { term: string; tags?: readonly string[] }) => string }>;
+    } = {};
     new Function('exports', javascript)(exports);
     const href = exports.reactPageRoutes?.['GET /search SearchRouter show']?.href({
-      term: '한 글+/%', tags: ['', 'a+b', 'a/b'],
+      term: '한 글+/%',
+      tags: ['', 'a+b', 'a/b'],
     });
 
     // Then: native query decoding retains text, order, duplicates and empty values.
@@ -78,7 +86,8 @@ describe('@fluojs/react/typegen', () => {
     expect(query.getAll('tag')).toEqual(['', 'a+b', 'a/b']);
     expect(query.has('term')).toBe(false);
     expect(inspectReactPageTypeArtifact(source)).toEqual({
-      status: 'valid', version: REACT_PAGE_TYPEGEN_ARTIFACT_VERSION,
+      status: 'valid',
+      version: REACT_PAGE_TYPEGEN_ARTIFACT_VERSION,
     });
   });
 
@@ -104,12 +113,19 @@ describe('@fluojs/react/typegen', () => {
     // Then: the generated URL resolves to the same compiled handler.
     expect(href).toBe('/v2/items/a%2Fb');
     const match = mapping.match({
-      cookies: {}, headers: {}, method: 'GET', params: {},
-      path: '/v2/items/a%2Fb', query: {}, raw: {}, url: '/v2/items/a%2Fb',
+      cookies: {},
+      headers: {},
+      method: 'GET',
+      params: {},
+      path: '/v2/items/a%2Fb',
+      query: {},
+      raw: {},
+      url: '/v2/items/a%2Fb',
     });
     expect(match?.descriptor).toBe(mapping.descriptors[0]);
     expect(inspectReactPageTypeArtifact(source)).toEqual({
-      status: 'valid', version: REACT_PAGE_TYPEGEN_ARTIFACT_VERSION,
+      status: 'valid',
+      version: REACT_PAGE_TYPEGEN_ARTIFACT_VERSION,
     });
   });
 
@@ -176,7 +192,9 @@ describe('@fluojs/react/typegen', () => {
     expect(output).toContain('readonly "GET /products/:productId ProductRouter show": {');
     expect(output).toContain('readonly "productId": string;');
     expect(output).toContain('href: (): string => "/products"');
-    expect(output).toContain('href: <Actual extends ReactPageParamsById["GET /products/:productId ProductRouter show"]>');
+    expect(output).toContain(
+      'href: <Actual extends ReactPageParamsById["GET /products/:productId ProductRouter show"]>',
+    );
     expect(output).toContain('encodeURIComponent(params["productId"])');
   });
 
@@ -193,10 +211,18 @@ describe('@fluojs/react/typegen', () => {
     expect(output).toContain('link: (): ReactPageLinkProps => ({ href: "/products" })');
     expect(output).toContain('push: (navigator: ReactPageNavigator): void => navigator.push("/products")');
     expect(output).toContain('replace: (navigator: ReactPageNavigator): void => navigator.replace("/products")');
-    expect(output).toContain('link: <Actual extends ReactPageParamsById["GET /products/:productId ProductRouter show"]>');
-    expect(output).toContain('push: <Actual extends ReactPageParamsById["GET /products/:productId ProductRouter show"]>');
-    expect(output).toContain('replace: <Actual extends ReactPageParamsById["GET /products/:productId ProductRouter show"]>');
-    expect(output).toContain('params: Actual & Record<Actual extends ReactPageParamsById["GET /products/:productId ProductRouter show"] ? Exclude<keyof Actual, keyof ReactPageParamsById["GET /products/:productId ProductRouter show"]> : never, never>');
+    expect(output).toContain(
+      'link: <Actual extends ReactPageParamsById["GET /products/:productId ProductRouter show"]>',
+    );
+    expect(output).toContain(
+      'push: <Actual extends ReactPageParamsById["GET /products/:productId ProductRouter show"]>',
+    );
+    expect(output).toContain(
+      'replace: <Actual extends ReactPageParamsById["GET /products/:productId ProductRouter show"]>',
+    );
+    expect(output).toContain(
+      'params: Actual & Record<Actual extends ReactPageParamsById["GET /products/:productId ProductRouter show"] ? Exclude<keyof Actual, keyof ReactPageParamsById["GET /products/:productId ProductRouter show"]> : never, never>',
+    );
   });
 
   it('keeps output deterministic when catalog registration order changes', () => {
@@ -232,7 +258,9 @@ describe('@fluojs/react/typegen', () => {
 
     // Then
     expect(second).toBe(first);
-    expect(first.indexOf(JSON.stringify(decomposedPage.id))).toBeLessThan(first.indexOf(JSON.stringify(composedPage.id)));
+    expect(first.indexOf(JSON.stringify(decomposedPage.id))).toBeLessThan(
+      first.indexOf(JSON.stringify(composedPage.id)),
+    );
   });
 
   it('rejects versioned pages instead of erasing non-path dispatch requirements', () => {
@@ -250,10 +278,12 @@ describe('@fluojs/react/typegen', () => {
     const action = () => generateReactPageTypes(versionedCatalog);
 
     // Then
-    expect(action).toThrow(expect.objectContaining({
-      code: 'react-page-typegen-versioned-route-unsupported',
-      routeId: 'GET /v2/products ProductRouter index',
-    }));
+    expect(action).toThrow(
+      expect.objectContaining({
+        code: 'react-page-typegen-versioned-route-unsupported',
+        routeId: 'GET /v2/products ProductRouter index',
+      }),
+    );
   });
 
   it('publishes typegen from a tooling subpath without widening the runtime-neutral root', async () => {

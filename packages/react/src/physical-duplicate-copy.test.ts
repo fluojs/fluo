@@ -262,9 +262,12 @@ describe('built public React subpaths in an independent Node consumer', () => {
     const result = runConsumer('/experimental/rsc', 'experimental/rsc.js', (directory) => {
       const path = join(directory, 'dist/experimental/rsc.js');
       const source = readFileSync(path, 'utf8');
-      writeFileSync(path, mutation === 'added'
-        ? `${source}\nexport const extraRuntimeExport = true;\n`
-        : source.replace("export { inspectReactRscEnvironment } from './rsc-diagnostics.js';", ''));
+      writeFileSync(
+        path,
+        mutation === 'added'
+          ? `${source}\nexport const extraRuntimeExport = true;\n`
+          : source.replace("export { inspectReactRscEnvironment } from './rsc-diagnostics.js';", ''),
+      );
     });
     expect(result.error).toBeUndefined();
     expect(result.status).toBe(1);

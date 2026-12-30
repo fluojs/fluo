@@ -83,11 +83,7 @@ function createFailingEntry(
   return entry;
 }
 
-function createAppModule(
-  path: string,
-  entry: ReactServerEntry,
-  onDiagnostic: ReactSsrDiagnosticHandler,
-) {
+function createAppModule(path: string, entry: ReactServerEntry, onDiagnostic: ReactSsrDiagnosticHandler) {
   @Router(path)
   class MarkerRouter {
     @Path('/')
@@ -124,8 +120,12 @@ describe('React SSR diagnostic marker isolation', () => {
     const entry = createFailingEntry(async () => {
       throw sharedError;
     }, beforeFailureRethrow);
-    const firstApp = await FluoFactory.create(createAppModule('/first', entry, (diagnostic) => firstDiagnostics.push(diagnostic)));
-    const secondApp = await FluoFactory.create(createAppModule('/second', entry, (diagnostic) => secondDiagnostics.push(diagnostic)));
+    const firstApp = await FluoFactory.create(
+      createAppModule('/first', entry, (diagnostic) => firstDiagnostics.push(diagnostic)),
+    );
+    const secondApp = await FluoFactory.create(
+      createAppModule('/second', entry, (diagnostic) => secondDiagnostics.push(diagnostic)),
+    );
 
     try {
       // Given: two shell renders fail with the same Error before either failure reaches its request boundary.
@@ -169,9 +169,11 @@ describe('React SSR diagnostic marker isolation', () => {
     };
 
     // Given: a direct render leaves its original shell Error unhandled by React page middleware.
-    await expect(renderReactResponse(directEntry, directContext, {
-      renderToReadableStream,
-    })).rejects.toBe(sharedError);
+    await expect(
+      renderReactResponse(directEntry, directContext, {
+        renderToReadableStream,
+      }),
+    ).rejects.toBe(sharedError);
 
     @Router('/http-pipeline')
     class HttpPipelineRouter {
@@ -182,12 +184,14 @@ describe('React SSR diagnostic marker isolation', () => {
     }
 
     @Module({
-      imports: [ReactModule.forRoot({
-        controllers: [HttpPipelineRouter],
-        onDiagnostic(diagnostic) {
-          diagnostics.push(diagnostic);
-        },
-      })],
+      imports: [
+        ReactModule.forRoot({
+          controllers: [HttpPipelineRouter],
+          onDiagnostic(diagnostic) {
+            diagnostics.push(diagnostic);
+          },
+        }),
+      ],
     })
     class AppModule {}
 
