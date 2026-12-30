@@ -27,8 +27,12 @@ describe('NestJS runtime lifecycle migration documentation', () => {
       (source: string) => source.replace('  OnModuleInit,', '  OnModuleDestroy as OnModuleInit,'),
     ],
   ] as const)('rejects runtime lifecycle re-exports with %s', (_name, change) => {
-    const readWithChangedReexports = (relativePath: string): string =>
-      relativePath === 'packages/runtime/src/types.ts' ? change(read(relativePath)) : read(relativePath);
+    const relativePath = 'packages/runtime/src/types.ts';
+    const source = read(relativePath);
+    const changedSource = change(source);
+    expect(changedSource).not.toBe(source);
+    const readWithChangedReexports = (requestedPath: string): string =>
+      requestedPath === relativePath ? changedSource : read(requestedPath);
 
     const runGovernanceGuard = () => enforceRuntimeLifecycleNestjsMigrationDocs(readWithChangedReexports);
 
@@ -36,10 +40,12 @@ describe('NestJS runtime lifecycle migration documentation', () => {
   });
 
   it('rejects a missing canonical core hook declaration', () => {
-    const readWithMissingHook = (relativePath: string): string =>
-      relativePath === 'packages/core/src/lifecycle.ts'
-        ? read(relativePath).replace(/export interface OnModuleInit \{[^}]+\}/u, '')
-        : read(relativePath);
+    const relativePath = 'packages/core/src/lifecycle.ts';
+    const source = read(relativePath);
+    const changedSource = source.replace(/export interface OnModuleInit \{[^}]+\}/u, '');
+    expect(changedSource).not.toBe(source);
+    const readWithMissingHook = (requestedPath: string): string =>
+      requestedPath === relativePath ? changedSource : read(requestedPath);
 
     const runGovernanceGuard = () => enforceRuntimeLifecycleNestjsMigrationDocs(readWithMissingHook);
 
@@ -224,14 +230,16 @@ describe('NestJS runtime lifecycle migration documentation', () => {
   });
 
   it.each([
-    ['  | { beforeApplicationShutdown(): MaybePromise<void> };', /beforeApplicationShutdown/],
-    ['  | string;', /unrecognized/],
+    ['{ beforeApplicationShutdown(): MaybePromise<void> }', /beforeApplicationShutdown/],
+    ['string', /unrecognized/],
   ] as const)('rejects an unrecognized LifecycleHooks union member %s', (unionMember, expectedError) => {
     // Given
+    const relativePath = 'packages/core/src/lifecycle.ts';
+    const source = read(relativePath);
+    const changedSource = source.replace(/(\|\s*OnApplicationShutdown);/u, `$1 | ${unionMember};`);
+    expect(changedSource).not.toBe(source);
     const readWithUnionMember = (requestedPath: string): string =>
-      requestedPath === 'packages/core/src/lifecycle.ts'
-        ? read(requestedPath).replace('  | OnApplicationShutdown;', `  | OnApplicationShutdown\n${unionMember}`)
-        : read(requestedPath);
+      requestedPath === relativePath ? changedSource : read(requestedPath);
 
     // When
     const runGovernanceGuard = () => enforceRuntimeLifecycleNestjsMigrationDocs(readWithUnionMember);
