@@ -153,7 +153,9 @@ export class CronDistributedLockManager {
     const redisClient = await this.runtimeContainer.resolve(redisToken);
 
     if (!hasRedisLockClient(redisClient)) {
-      throw new Error('Cron distributed mode requires the configured Redis client to implement set/eval lock operations.');
+      throw new Error(
+        'Cron distributed mode requires the configured Redis client to implement set/eval lock operations.',
+      );
     }
 
     this.redisClient = redisClient;
@@ -183,13 +185,7 @@ export class CronDistributedLockManager {
     };
 
     try {
-      const result = await redis.set(
-        descriptor.lockKey,
-        lease.token,
-        'PX',
-        descriptor.lockTtlMs,
-        'NX',
-      );
+      const result = await redis.set(descriptor.lockKey, lease.token, 'PX', descriptor.lockTtlMs, 'NX');
 
       this.markLockIoAvailable();
 
@@ -275,10 +271,7 @@ export class CronDistributedLockManager {
     };
   }
 
-  private queueDueLockRenewalAttempts(
-    descriptor: CronTaskDescriptor,
-    renewalState: LockRenewalState,
-  ): void {
+  private queueDueLockRenewalAttempts(descriptor: CronTaskDescriptor, renewalState: LockRenewalState): void {
     const now = Date.now();
 
     while (now >= renewalState.nextRenewalDueAt) {
@@ -289,10 +282,7 @@ export class CronDistributedLockManager {
     }
   }
 
-  private async runLockRenewalAttempt(
-    descriptor: CronTaskDescriptor,
-    renewalState: LockRenewalState,
-  ): Promise<void> {
+  private async runLockRenewalAttempt(descriptor: CronTaskDescriptor, renewalState: LockRenewalState): Promise<void> {
     const outcome = await this.renewLock(descriptor, renewalState.lease);
 
     if (outcome === 'ownership-lost') {
@@ -348,10 +338,7 @@ export class CronDistributedLockManager {
       }
 
       this.markLockIoAvailable();
-      this.logger.log(
-        `Renewed distributed cron lock for ${descriptor.taskName}.`,
-        'CronLifecycleService',
-      );
+      this.logger.log(`Renewed distributed cron lock for ${descriptor.taskName}.`, 'CronLifecycleService');
 
       return 'renewed';
     } catch (error) {
@@ -373,10 +360,7 @@ export class CronDistributedLockManager {
     }
 
     try {
-      const result = await withTimeout(
-        redis.eval(RELEASE_LOCK_SCRIPT, 1, lease.lockKey, lease.token),
-        timeoutMs,
-      );
+      const result = await withTimeout(redis.eval(RELEASE_LOCK_SCRIPT, 1, lease.lockKey, lease.token), timeoutMs);
 
       if (typeof result === 'number' && result <= 0) {
         this.markLockIoAvailable();
@@ -389,10 +373,7 @@ export class CronDistributedLockManager {
       }
 
       this.markLockIoAvailable();
-      this.logger.log(
-        `Released distributed cron lock for ${lease.taskName}.`,
-        'CronLifecycleService',
-      );
+      this.logger.log(`Released distributed cron lock for ${lease.taskName}.`, 'CronLifecycleService');
       this.clearOwnedLease(lease);
       return true;
     } catch (error) {

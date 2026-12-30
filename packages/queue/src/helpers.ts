@@ -38,7 +38,7 @@ export function scopeFromProvider(provider: Provider): Scope {
     return provider.scope ?? getClassDiMetadata(provider.useClass)?.scope ?? 'singleton';
   }
 
-  return 'scope' in provider ? provider.scope ?? 'singleton' : 'singleton';
+  return 'scope' in provider ? (provider.scope ?? 'singleton') : 'singleton';
 }
 
 /**
@@ -47,7 +47,9 @@ export function scopeFromProvider(provider: Provider): Scope {
  * @param provider The provider.
  * @returns The is class provider result.
  */
-export function isClassProvider(provider: Provider): provider is Extract<Provider, { provide: Token; useClass: Function }> {
+export function isClassProvider(
+  provider: Provider,
+): provider is Extract<Provider, { provide: Token; useClass: Function }> {
   return typeof provider === 'object' && provider !== null && 'useClass' in provider;
 }
 
@@ -55,6 +57,7 @@ export function isClassProvider(provider: Provider): provider is Extract<Provide
  * Collect discovery candidates.
  *
  * @param compiledModules The compiled modules.
+ * @param moduleFilter Selects which compiled modules participate in discovery; defaults to including all modules.
  * @returns The collect discovery candidates result.
  */
 export function collectDiscoveryCandidates(
@@ -157,7 +160,9 @@ export function normalizePositiveIntegerOrFalse(
  * @param rateLimiter The rate limiter.
  * @returns The normalize rate limiter result.
  */
-export function normalizeRateLimiter(rateLimiter: QueueRateLimiterOptions | undefined): QueueRateLimiterOptions | undefined {
+export function normalizeRateLimiter(
+  rateLimiter: QueueRateLimiterOptions | undefined,
+): QueueRateLimiterOptions | undefined {
   if (!rateLimiter) {
     return undefined;
   }

@@ -92,9 +92,7 @@ function createManualScheduler(): { readonly scheduler: CronScheduler; readonly 
 }
 
 function isStatusAwareSchedulingRegistry(registry: SchedulingRegistry): registry is StatusAwareSchedulingRegistry {
-  return (
-    'createPlatformStatusSnapshot' in registry && typeof registry.createPlatformStatusSnapshot === 'function'
-  );
+  return 'createPlatformStatusSnapshot' in registry && typeof registry.createPlatformStatusSnapshot === 'function';
 }
 
 async function createShutdownReleaseScenario(): Promise<ShutdownReleaseScenario> {

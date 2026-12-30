@@ -10,46 +10,57 @@ class LifecycleEvent {}
 
 function createDeferred() {
   let resolve = () => {};
-  const promise = new Promise<void>((settle) => { resolve = settle; });
+  const promise = new Promise<void>((settle) => {
+    resolve = settle;
+  });
   return { promise, resolve };
 }
 
 describe('result-aware event lifecycle', () => {
-  it.each([true, false])('preserves payload preparation rejection and releases drain tracking with waitForHandlers=%s', async (waitForHandlers) => {
-    // Given
-    const failure = new Error('payload preparation failed');
-    const event = new LifecycleEvent();
-    Object.defineProperty(event, 'payload', {
-      enumerable: true,
-      get() { throw failure; },
-    });
-    const close = vi.fn(async () => {});
-    class AppModule {}
-    defineModule(AppModule, {
-      imports: [EventBusModule.forRoot({
-        transport: { async publish() {}, async subscribe() {}, close },
-      })],
-    });
-    const app = await FluoFactory.create(AppModule);
-    try {
-      const bus = await app.container.resolve(EventBusService);
+  it.each([true, false])(
+    'preserves payload preparation rejection and releases drain tracking with waitForHandlers=%s',
+    async (waitForHandlers) => {
+      // Given
+      const failure = new Error('payload preparation failed');
+      const event = new LifecycleEvent();
+      Object.defineProperty(event, 'payload', {
+        enumerable: true,
+        get() {
+          throw failure;
+        },
+      });
+      const close = vi.fn(async () => {});
+      class AppModule {}
+      defineModule(AppModule, {
+        imports: [
+          EventBusModule.forRoot({
+            transport: { async publish() {}, async subscribe() {}, close },
+          }),
+        ],
+      });
+      const app = await FluoFactory.create(AppModule);
+      try {
+        const bus = await app.container.resolve(EventBusService);
 
-      // When / Then
-      await expect(bus.publish(event, { waitForHandlers })).rejects.toBe(failure);
-      await app.close();
-      expect(close).toHaveBeenCalledOnce();
-      expect(bus.createPlatformStatusSnapshot().details.shutdownDrainTimeouts).toBe(0);
-    } finally {
-      await app.close();
-    }
-  });
+        // When / Then
+        await expect(bus.publish(event, { waitForHandlers })).rejects.toBe(failure);
+        await app.close();
+        expect(close).toHaveBeenCalledOnce();
+        expect(bus.createPlatformStatusSnapshot().details.shutdownDrainTimeouts).toBe(0);
+      } finally {
+        await app.close();
+      }
+    },
+  );
 
   it('preserves inbound payload rejection and releases drain tracking before transport cleanup', async () => {
     // Given
     const failure = new Error('inbound preparation failed');
     const payload = Object.defineProperty({}, 'payload', {
       enumerable: true,
-      get() { throw failure; },
+      get() {
+        throw failure;
+      },
     });
     let incoming: ((payload: unknown) => Promise<void>) | undefined;
     const close = vi.fn(async () => {});
@@ -59,13 +70,17 @@ describe('result-aware event lifecycle', () => {
     }
     class AppModule {}
     defineModule(AppModule, {
-      imports: [EventBusModule.forRoot({
-        transport: {
-          async publish() {},
-          async subscribe(_channel, handler) { incoming = handler; },
-          close,
-        },
-      })],
+      imports: [
+        EventBusModule.forRoot({
+          transport: {
+            async publish() {},
+            async subscribe(_channel, handler) {
+              incoming = handler;
+            },
+            close,
+          },
+        }),
+      ],
       providers: [Handler],
     });
     const app = await FluoFactory.create(AppModule);
@@ -94,8 +109,12 @@ describe('result-aware event lifecycle', () => {
     container.register(BrokenHandler);
     class AppModule {}
     const compiled = {
-      accessibleTokens: new Set(), definition: { providers: [BrokenHandler] },
-      exportedTokens: new Set(), importedExportedTokens: new Set(), providerTokens: new Set(), type: AppModule,
+      accessibleTokens: new Set(),
+      definition: { providers: [BrokenHandler] },
+      exportedTokens: new Set(),
+      importedExportedTokens: new Set(),
+      providerTokens: new Set(),
+      type: AppModule,
     } satisfies CompiledModule;
     const logger = { debug: vi.fn(), error: vi.fn(), log: vi.fn(), warn: vi.fn() };
     const bus = new EventBusLifecycleService(container, [compiled], logger, {});
@@ -125,13 +144,17 @@ describe('result-aware event lifecycle', () => {
     }
     class AppModule {}
     defineModule(AppModule, {
-      imports: [EventBusModule.forRoot({
-        transport: {
-          async publish() {},
-          async subscribe() {},
-          async close() { events.push('transport:close'); },
-        },
-      })],
+      imports: [
+        EventBusModule.forRoot({
+          transport: {
+            async publish() {},
+            async subscribe() {},
+            async close() {
+              events.push('transport:close');
+            },
+          },
+        }),
+      ],
       providers: [Handler],
     });
     const app = await FluoFactory.create(AppModule);
@@ -151,7 +174,8 @@ describe('result-aware event lifecycle', () => {
       release.resolve();
       if (receipt.status !== 'background') throw new Error('Expected completion receipt');
       expect(await receipt.completion).toMatchObject({
-        status: 'settled', outcomes: [{ status: 'succeeded' }, { status: 'succeeded' }],
+        status: 'settled',
+        outcomes: [{ status: 'succeeded' }, { status: 'succeeded' }],
       });
       await shutdown;
       expect(events).toEqual(['handler:done', 'transport:close']);
@@ -176,14 +200,18 @@ describe('result-aware event lifecycle', () => {
     }
     class AppModule {}
     defineModule(AppModule, {
-      imports: [EventBusModule.forRoot({
-        publish: { waitForHandlers: false },
-        transport: {
-          publish() { throw new Error('secret'); },
-          async subscribe() {},
-          async close() {},
-        },
-      })],
+      imports: [
+        EventBusModule.forRoot({
+          publish: { waitForHandlers: false },
+          transport: {
+            publish() {
+              throw new Error('secret');
+            },
+            async subscribe() {},
+            async close() {},
+          },
+        }),
+      ],
       providers: [Handler],
     });
     const app = await FluoFactory.create(AppModule, { logger });
@@ -200,7 +228,10 @@ describe('result-aware event lifecycle', () => {
       if (receipt.status !== 'background') throw new Error('Expected completion receipt');
       expect(await receipt.completion).toMatchObject({
         status: 'settled',
-        outcomes: [{ status: 'failed', reason: 'handler' }, { status: 'failed', reason: 'transport' }],
+        outcomes: [
+          { status: 'failed', reason: 'handler' },
+          { status: 'failed', reason: 'transport' },
+        ],
       });
       expect(logger.error).toHaveBeenCalledTimes(2);
       expect(logger.error.mock.calls.every((call) => call[1] === undefined)).toBe(true);

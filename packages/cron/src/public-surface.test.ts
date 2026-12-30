@@ -52,10 +52,12 @@ function expectConsumerErrors(
   expected: readonly { readonly codes: readonly number[]; readonly token: string; readonly anchor?: string }[],
 ): void {
   const errors = diagnostics.filter((d) => d.category === ts.DiagnosticCategory.Error);
-  expect(errors.map((d) => ({
-    file: d.file?.fileName,
-    token: d.file?.text.slice(d.start ?? 0, (d.start ?? 0) + (d.length ?? 0)),
-  }))).toEqual(expected.map(({ token }) => ({ file: fixture, token })));
+  expect(
+    errors.map((d) => ({
+      file: d.file?.fileName,
+      token: d.file?.text.slice(d.start ?? 0, (d.start ?? 0) + (d.length ?? 0)),
+    })),
+  ).toEqual(expected.map(({ token }) => ({ file: fixture, token })));
   for (const [index, diagnostic] of errors.entries()) {
     const entry = expected[index];
     expect(entry?.codes).toContain(diagnostic.code);
@@ -102,9 +104,7 @@ describe('@fluojs/cron root barrel public surface', () => {
     expectTypeOf<{ name: string }>().not.toMatchTypeOf<DynamicTimeoutTaskOptions>();
 
     // SchedulingRegistry add methods use dynamic options
-    expectTypeOf<Parameters<SchedulingRegistry['addCron']>[3]>().toEqualTypeOf<
-      DynamicCronTaskOptions | undefined
-    >();
+    expectTypeOf<Parameters<SchedulingRegistry['addCron']>[3]>().toEqualTypeOf<DynamicCronTaskOptions | undefined>();
     expectTypeOf<Parameters<SchedulingRegistry['addInterval']>[3]>().toEqualTypeOf<
       DynamicIntervalTaskOptions | undefined
     >();
@@ -136,7 +136,8 @@ describe('@fluojs/cron root barrel public surface', () => {
   });
 
   it.each([false, true])('rejects name in dynamic task options at compile-time (built=%s)', (useDist) => {
-    const diagnostics = compilePackageConsumer(`
+    const diagnostics = compilePackageConsumer(
+      `
       import type { DynamicCronTaskOptions, DynamicIntervalTaskOptions, DynamicTimeoutTaskOptions } from '@fluojs/cron';
       const cronOpt: DynamicCronTaskOptions = { name: 'invalid-name' };
       const intervalOpt: DynamicIntervalTaskOptions = { name: 'invalid-name' };
@@ -144,55 +145,83 @@ describe('@fluojs/cron root barrel public surface', () => {
       void cronOpt;
       void intervalOpt;
       void timeoutOpt;
-    `, useDist);
-    expectConsumerErrors(diagnostics, [
-      "const cronOpt: DynamicCronTaskOptions = { name: 'invalid-name' };",
-      "const intervalOpt: DynamicIntervalTaskOptions = { name: 'invalid-name' };",
-      "const timeoutOpt: DynamicTimeoutTaskOptions = { name: 'invalid-name' };",
-    ].map((anchor) => ({ codes: [2353], token: 'name', anchor })));
-    expect(compilePackageConsumer(`
+    `,
+      useDist,
+    );
+    expectConsumerErrors(
+      diagnostics,
+      [
+        "const cronOpt: DynamicCronTaskOptions = { name: 'invalid-name' };",
+        "const intervalOpt: DynamicIntervalTaskOptions = { name: 'invalid-name' };",
+        "const timeoutOpt: DynamicTimeoutTaskOptions = { name: 'invalid-name' };",
+      ].map((anchor) => ({ codes: [2353], token: 'name', anchor })),
+    );
+    expect(
+      compilePackageConsumer(
+        `
       import type { DynamicCronTaskOptions, DynamicIntervalTaskOptions, DynamicTimeoutTaskOptions } from '@fluojs/cron';
       const cronOpt: DynamicCronTaskOptions = {};
       const intervalOpt: DynamicIntervalTaskOptions = {};
       const timeoutOpt: DynamicTimeoutTaskOptions = {};
       void [cronOpt, intervalOpt, timeoutOpt];
-    `, useDist)).toEqual([]);
+    `,
+        useDist,
+      ),
+    ).toEqual([]);
   });
 
-  it.each([false, true])('rejects boolean distributed options in CronModuleOptions at compile-time (built=%s)', (useDist) => {
-    const diagnostics = compilePackageConsumer(`
+  it.each([false, true])(
+    'rejects boolean distributed options in CronModuleOptions at compile-time (built=%s)',
+    (useDist) => {
+      const diagnostics = compilePackageConsumer(
+        `
       import type { CronModuleOptions } from '@fluojs/cron';
       const optTrue: CronModuleOptions = { distributed: true };
       const optFalse: CronModuleOptions = { distributed: false };
       void optTrue;
       void optFalse;
-    `, useDist);
-    expectConsumerErrors(diagnostics, [
-      { codes: [2322, 2559], token: 'distributed', anchor: 'distributed: true' },
-      { codes: [2322, 2559], token: 'distributed', anchor: 'distributed: false' },
-    ]);
-    expect(compilePackageConsumer(`
+    `,
+        useDist,
+      );
+      expectConsumerErrors(diagnostics, [
+        { codes: [2322, 2559], token: 'distributed', anchor: 'distributed: true' },
+        { codes: [2322, 2559], token: 'distributed', anchor: 'distributed: false' },
+      ]);
+      expect(
+        compilePackageConsumer(
+          `
       import type { CronModuleOptions } from '@fluojs/cron';
       const options: CronModuleOptions = {};
       void options;
-    `, useDist)).toEqual([]);
-  });
+    `,
+          useDist,
+        ),
+      ).toEqual([]);
+    },
+  );
 
-  it.each([false, true])('rejects importing removed normalized internals and metadata helpers at compile-time (built=%s)', (useDist) => {
-    const normalizedTypeDiagnostics = compilePackageConsumer(
-      "import type { NormalizedCronModuleOptions } from '@fluojs/cron';\ntype Tested = NormalizedCronModuleOptions;\nvoid (0 as unknown as Tested);",
-      useDist,
-    );
-    const removedExportCodes = [2724, 2614, 2305];
-    expectConsumerErrors(normalizedTypeDiagnostics, [{ codes: removedExportCodes, token: 'NormalizedCronModuleOptions' }]);
+  it.each([false, true])(
+    'rejects importing removed normalized internals and metadata helpers at compile-time (built=%s)',
+    (useDist) => {
+      const normalizedTypeDiagnostics = compilePackageConsumer(
+        "import type { NormalizedCronModuleOptions } from '@fluojs/cron';\ntype Tested = NormalizedCronModuleOptions;\nvoid (0 as unknown as Tested);",
+        useDist,
+      );
+      const removedExportCodes = [2724, 2614, 2305];
+      expectConsumerErrors(normalizedTypeDiagnostics, [
+        { codes: removedExportCodes, token: 'NormalizedCronModuleOptions' },
+      ]);
 
-    const normalizedFnDiagnostics = compilePackageConsumer(
-      "import { normalizeCronModuleOptions } from '@fluojs/cron';\nvoid normalizeCronModuleOptions;",
-      useDist,
-    );
-    expectConsumerErrors(normalizedFnDiagnostics, [{ codes: removedExportCodes, token: 'normalizeCronModuleOptions' }]);
+      const normalizedFnDiagnostics = compilePackageConsumer(
+        "import { normalizeCronModuleOptions } from '@fluojs/cron';\nvoid normalizeCronModuleOptions;",
+        useDist,
+      );
+      expectConsumerErrors(normalizedFnDiagnostics, [
+        { codes: removedExportCodes, token: 'normalizeCronModuleOptions' },
+      ]);
 
-    const removedMetadataDiagnostics = compilePackageConsumer(`
+      const removedMetadataDiagnostics = compilePackageConsumer(
+        `
       import {
         defineSchedulingTaskMetadata,
         defineCronTaskMetadata,
@@ -205,18 +234,32 @@ describe('@fluojs/cron root barrel public surface', () => {
       void getCronTaskMetadata;
       void getCronTaskMetadataEntries;
       void cronMetadataSymbol;
-    `, useDist);
-    expectConsumerErrors(removedMetadataDiagnostics, [
-      'defineSchedulingTaskMetadata', 'defineCronTaskMetadata', 'getCronTaskMetadata',
-      'getCronTaskMetadataEntries', 'cronMetadataSymbol',
-    ].map((token) => ({ codes: removedExportCodes, token })));
-    expect(compilePackageConsumer(`
+    `,
+        useDist,
+      );
+      expectConsumerErrors(
+        removedMetadataDiagnostics,
+        [
+          'defineSchedulingTaskMetadata',
+          'defineCronTaskMetadata',
+          'getCronTaskMetadata',
+          'getCronTaskMetadataEntries',
+          'cronMetadataSymbol',
+        ].map((token) => ({ codes: removedExportCodes, token })),
+      );
+      expect(
+        compilePackageConsumer(
+          `
       import { CronModule } from '@fluojs/cron';
       import type { CronModuleOptions } from '@fluojs/cron';
       const options: CronModuleOptions = {};
       void CronModule.forRoot(options);
-    `, useDist)).toEqual([]);
-  });
+    `,
+          useDist,
+        ),
+      ).toEqual([]);
+    },
+  );
 
   it('preserves each public contract validation against built declarations', () => {
     const validDiagnostics = compilePackageConsumer(
@@ -233,33 +276,58 @@ describe('@fluojs/cron root barrel public surface', () => {
     `,
       true,
     );
-    expect(nameDiagnostics.filter((d) => d.category === ts.DiagnosticCategory.Error).map((d) => d.code)).toEqual([2353]);
+    expect(nameDiagnostics.filter((d) => d.category === ts.DiagnosticCategory.Error).map((d) => d.code)).toEqual([
+      2353,
+    ]);
 
-    const distributedDiagnostics = compilePackageConsumer(`
+    const distributedDiagnostics = compilePackageConsumer(
+      `
       import type { CronModuleOptions } from '@fluojs/cron';
       const m: CronModuleOptions = { distributed: true };
       void m;
-    `, true);
-    expect(distributedDiagnostics.filter((d) => d.category === ts.DiagnosticCategory.Error).map((d) => d.code)).toEqual([2559]);
+    `,
+      true,
+    );
+    expect(distributedDiagnostics.filter((d) => d.category === ts.DiagnosticCategory.Error).map((d) => d.code)).toEqual(
+      [2559],
+    );
   });
 
   it.each([false, true])('descriptor consumer: built=%s -> readonly fields and mutable copies/arrays', (useDist) => {
     const writes = [
-      'enabled = false', 'kind = "interval"', 'name = "renamed"', 'source = "dynamic"',
-      'distributed = false', 'lockKey = "changed"', 'lockTtlMs = 1000',
-      'expression = "* * * * *"', 'ms = 2000', 'timezone = "UTC"',
-      'moduleName = "Other"', 'targetName = "Other"', 'methodName = "other"',
+      'enabled = false',
+      'kind = "interval"',
+      'name = "renamed"',
+      'source = "dynamic"',
+      'distributed = false',
+      'lockKey = "changed"',
+      'lockTtlMs = 1000',
+      'expression = "* * * * *"',
+      'ms = 2000',
+      'timezone = "UTC"',
+      'moduleName = "Other"',
+      'targetName = "Other"',
+      'methodName = "other"',
     ];
-    const diagnostics = compilePackageConsumer(`
+    const diagnostics = compilePackageConsumer(
+      `
       import type { SchedulingTaskDescriptor } from '@fluojs/cron';
       declare const descriptor: SchedulingTaskDescriptor;
       ${writes.map((write) => `descriptor.${write};`).join('\n')}
-    `, useDist);
-    expectConsumerErrors(diagnostics, writes.map((write) => ({
-      codes: [2540], token: write.split(' ')[0] ?? '', anchor: `descriptor.${write}`,
-    })));
+    `,
+      useDist,
+    );
+    expectConsumerErrors(
+      diagnostics,
+      writes.map((write) => ({
+        codes: [2540],
+        token: write.split(' ')[0] ?? '',
+        anchor: `descriptor.${write}`,
+      })),
+    );
 
-    const mutableDiagnostics = compilePackageConsumer(`
+    const mutableDiagnostics = compilePackageConsumer(
+      `
       import type { SchedulingRegistry, SchedulingTaskDescriptor } from '@fluojs/cron';
       declare const registry: SchedulingRegistry;
       declare const descriptor: SchedulingTaskDescriptor;
@@ -269,7 +337,9 @@ describe('@fluojs/cron root barrel public surface', () => {
       const tasks: SchedulingTaskDescriptor[] = registry.getAll();
       tasks.push(copy);
       tasks.splice(0, 1);
-    `, useDist);
+    `,
+      useDist,
+    );
     expect(mutableDiagnostics.filter((d) => d.category === ts.DiagnosticCategory.Error)).toEqual([]);
   });
 });

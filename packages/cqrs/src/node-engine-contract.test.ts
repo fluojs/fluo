@@ -5,10 +5,14 @@ import { describe, expect, it } from 'vitest';
 const supportedNodeRange = '>=24.0.0 <27';
 
 function readPackageManifest(packageName: 'cqrs' | 'platform-nodejs') {
-  return JSON.parse(readFileSync(fileURLToPath(new URL(
-    packageName === 'cqrs' ? '../package.json' : '../../platform-nodejs/package.json',
-    import.meta.url,
-  )), 'utf8'));
+  return JSON.parse(
+    readFileSync(
+      fileURLToPath(
+        new URL(packageName === 'cqrs' ? '../package.json' : '../../platform-nodejs/package.json', import.meta.url),
+      ),
+      'utf8',
+    ),
+  );
 }
 
 const documentationScopes = [

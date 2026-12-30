@@ -190,12 +190,7 @@ export interface SchedulingRegistry {
    * @param callback Task body executed on each interval tick.
    * @param options Optional task hooks and distributed lock controls.
    */
-  addInterval(
-    name: string,
-    ms: number,
-    callback: SchedulingTaskCallback,
-    options?: DynamicIntervalTaskOptions,
-  ): void;
+  addInterval(name: string, ms: number, callback: SchedulingTaskCallback, options?: DynamicIntervalTaskOptions): void;
   /**
    * Adds a one-shot delayed task to the runtime registry.
    *

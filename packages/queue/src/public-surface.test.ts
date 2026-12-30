@@ -27,7 +27,9 @@ describe('@fluojs/queue root barrel public surface', () => {
 
   it('matches the canonical Node platform engine boundary', () => {
     const queueManifest = JSON.parse(readFileSync(resolve(import.meta.dirname, '../package.json'), 'utf8'));
-    const nodePlatformManifest = JSON.parse(readFileSync(resolve(import.meta.dirname, '../../platform-nodejs/package.json'), 'utf8'));
+    const nodePlatformManifest = JSON.parse(
+      readFileSync(resolve(import.meta.dirname, '../../platform-nodejs/package.json'), 'utf8'),
+    );
 
     expect(queueManifest.engines.node).toBe(nodePlatformManifest.engines.node);
   });
@@ -51,8 +53,12 @@ describe('@fluojs/queue root barrel public surface', () => {
     const reference = readFileSync(resolve(import.meta.dirname, '../docs/reference/api.md'), 'utf8');
     const documentation = readGovernanceText('packages/queue/README.md');
 
-    expect(reference).toContain('QueueWorkerOptions`: Per-job settings (attempts, backoff, concurrency, jobName, rate limiting).');
+    expect(reference).toContain(
+      'QueueWorkerOptions`: Per-job settings (attempts, backoff, concurrency, jobName, rate limiting).',
+    );
     expect(reference).toContain('defaultDeadLetterMaxEntries');
-    expect(documentation).not.toContain('QueueWorkerOptions`: Per-job settings (attempts, backoff, concurrency, priority).');
+    expect(documentation).not.toContain(
+      'QueueWorkerOptions`: Per-job settings (attempts, backoff, concurrency, priority).',
+    );
   });
 });

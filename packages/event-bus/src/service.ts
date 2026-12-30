@@ -2,15 +2,8 @@ import { Inject, type MetadataPropertyKey, type Token } from '@fluojs/core';
 import { cloneWithFallback, FrameworkService } from '@fluojs/core/internal';
 import type { Container, NormalizedProvider } from '@fluojs/di';
 import type { OnApplicationBootstrap, OnApplicationShutdown } from '@fluojs/core';
-import type {
-  ApplicationLogger,
-  CompiledModule,
-} from '@fluojs/runtime';
-import {
-  APPLICATION_LOGGER,
-  COMPILED_MODULES,
-  RUNTIME_CONTAINER,
-} from '@fluojs/runtime/internal';
+import type { ApplicationLogger, CompiledModule } from '@fluojs/runtime';
+import { APPLICATION_LOGGER, COMPILED_MODULES, RUNTIME_CONTAINER } from '@fluojs/runtime/internal';
 
 import { getEventHandlerMetadataEntries } from './metadata.js';
 import type {
@@ -206,9 +199,8 @@ export class EventBusLifecycleService implements OnApplicationBootstrap, OnAppli
     const invocationTasks = this.createInvocationTasks(descriptors, event, publishOptions);
     const transportTasks = this.createTransportPublishTasks(transportPayload, descriptors, publishOptions);
     const completion = Promise.all([...invocationTasks, ...transportTasks]).then(
-      (outcomes): EventPublishSettlement => outcomes.length === 0
-        ? { status: 'no-recipients', outcomes: [] }
-        : { status: 'settled', outcomes },
+      (outcomes): EventPublishSettlement =>
+        outcomes.length === 0 ? { status: 'no-recipients', outcomes: [] } : { status: 'settled', outcomes },
     );
 
     if (!resolved.waitForHandlers) {
@@ -224,16 +216,18 @@ export class EventBusLifecycleService implements OnApplicationBootstrap, OnAppli
     publishOptions: ResolvedPublishOptions,
   ): Promise<EventDeliveryOutcome>[] {
     const localPayloads = descriptors.map((descriptor) => createIsolatedEvent(descriptor.eventType, event));
-    return descriptors.map(async (descriptor, index): Promise<EventDeliveryOutcome> => ({
-      target: {
-        kind: 'handler',
-        index,
-        moduleName: descriptor.moduleName,
-        targetName: descriptor.targetName,
-        methodName: descriptor.methodName,
-      },
-      ...await this.invokeHandlerWithResult(descriptor, localPayloads[index], publishOptions),
-    }));
+    return descriptors.map(
+      async (descriptor, index): Promise<EventDeliveryOutcome> => ({
+        target: {
+          kind: 'handler',
+          index,
+          moduleName: descriptor.moduleName,
+          targetName: descriptor.targetName,
+          methodName: descriptor.methodName,
+        },
+        ...(await this.invokeHandlerWithResult(descriptor, localPayloads[index], publishOptions)),
+      }),
+    );
   }
 
   private async invokeHandlerWithResult(
@@ -533,7 +527,9 @@ export class EventBusLifecycleService implements OnApplicationBootstrap, OnAppli
 
   private async rollbackTransportSubscriptionsAfterBootstrapFailure(): Promise<void> {
     try {
-      await this.closeTransportOrRecordFailure('EventBusTransport failed to close after bootstrap subscription failure.');
+      await this.closeTransportOrRecordFailure(
+        'EventBusTransport failed to close after bootstrap subscription failure.',
+      );
     } catch {
       // Preserve the original subscription failure while runtime cleanup retries this incomplete close.
     }
@@ -605,15 +601,11 @@ export class EventBusLifecycleService implements OnApplicationBootstrap, OnAppli
     payload: unknown,
   ): Promise<void> {
     const invocationTasks = channelDescriptors.map((descriptor) =>
-      this.invokeHandlerWithBounds(
-        descriptor,
-        createIsolatedEvent(descriptor.eventType, payload),
-        {
-          signal: undefined,
-          timeoutMs: this.normalizeTimeoutMs(this.moduleOptions.publish?.timeoutMs),
-          waitForHandlers: this.moduleOptions.publish?.waitForHandlers ?? true,
-        },
-      ),
+      this.invokeHandlerWithBounds(descriptor, createIsolatedEvent(descriptor.eventType, payload), {
+        signal: undefined,
+        timeoutMs: this.normalizeTimeoutMs(this.moduleOptions.publish?.timeoutMs),
+        waitForHandlers: this.moduleOptions.publish?.waitForHandlers ?? true,
+      }),
     );
 
     await Promise.allSettled(invocationTasks);
@@ -679,10 +671,7 @@ export class EventBusLifecycleService implements OnApplicationBootstrap, OnAppli
     );
   }
 
-  private async awaitInvocationBounds<T>(
-    invocation: Promise<T>,
-    publishOptions: ResolvedPublishOptions,
-  ): Promise<T> {
+  private async awaitInvocationBounds<T>(invocation: Promise<T>, publishOptions: ResolvedPublishOptions): Promise<T> {
     const timeoutMs = publishOptions.timeoutMs;
     const signal = publishOptions.signal;
 
@@ -701,10 +690,7 @@ export class EventBusLifecycleService implements OnApplicationBootstrap, OnAppli
     }
   }
 
-  private createInvocationBounds(
-    timeoutMs: number | undefined,
-    signal: AbortSignal | undefined,
-  ): InvocationBound[] {
+  private createInvocationBounds(timeoutMs: number | undefined, signal: AbortSignal | undefined): InvocationBound[] {
     if (signal?.aborted) {
       throw new EventPublishAbortError();
     }
@@ -903,11 +889,7 @@ export class EventBusLifecycleService implements OnApplicationBootstrap, OnAppli
       };
     }
 
-    const targetType = provider.type === 'class'
-      ? provider.useClass
-      : typeof token === 'function'
-        ? token
-        : undefined;
+    const targetType = provider.type === 'class' ? provider.useClass : typeof token === 'function' ? token : undefined;
 
     if (!targetType || !hasEventHandlerMetadata(targetType)) {
       return undefined;
@@ -925,11 +907,12 @@ export class EventBusLifecycleService implements OnApplicationBootstrap, OnAppli
     moduleName: string,
     provider: NormalizedProvider,
   ): DiscoveryCandidate | undefined {
-    const targetType = provider.type === 'class'
-      ? provider.useClass
-      : typeof provider.provide === 'function'
-        ? provider.provide
-        : undefined;
+    const targetType =
+      provider.type === 'class'
+        ? provider.useClass
+        : typeof provider.provide === 'function'
+          ? provider.provide
+          : undefined;
 
     if (!targetType) {
       return undefined;

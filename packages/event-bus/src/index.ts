@@ -9,9 +9,4 @@ export type {
 } from './publish-result.js';
 export { EventBusService } from './service.js';
 export * from './status.js';
-export type {
-  EventBusModuleOptions,
-  EventBusTransport,
-  EventPublishOptions,
-  EventType,
-} from './types.js';
+export type { EventBusModuleOptions, EventBusTransport, EventPublishOptions, EventType } from './types.js';

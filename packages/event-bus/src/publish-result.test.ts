@@ -41,12 +41,24 @@ describe('explicit event publication results', () => {
         status: 'settled',
         outcomes: [
           {
-            target: { kind: 'handler', index: 0, moduleName: 'AppModule', targetName: 'FailingHandler', methodName: 'handle' },
+            target: {
+              kind: 'handler',
+              index: 0,
+              moduleName: 'AppModule',
+              targetName: 'FailingHandler',
+              methodName: 'handle',
+            },
             status: 'failed',
             reason: 'handler',
           },
           {
-            target: { kind: 'handler', index: 1, moduleName: 'AppModule', targetName: 'SuccessfulHandler', methodName: 'handle' },
+            target: {
+              kind: 'handler',
+              index: 1,
+              moduleName: 'AppModule',
+              targetName: 'SuccessfulHandler',
+              methodName: 'handle',
+            },
             status: 'succeeded',
           },
         ],
@@ -54,7 +66,9 @@ describe('explicit event publication results', () => {
       expect(received).toEqual(['payload-secret']);
       expect(JSON.stringify(result)).not.toContain('payload-secret');
       expect(logger.error).toHaveBeenCalledExactlyOnceWith(
-        'Event handler FailingHandler.handle failed.', undefined, 'EventBusLifecycleService',
+        'Event handler FailingHandler.handle failed.',
+        undefined,
+        'EventBusLifecycleService',
       );
     } finally {
       await app.close();
@@ -82,22 +96,26 @@ describe('explicit event publication results', () => {
     const winner = Symbol('winner');
     class ReplacedHandler {
       @OnEvent(BaseEvent)
-      handle() { throw new Error('Replaced provider must not execute'); }
+      handle() {
+        throw new Error('Replaced provider must not execute');
+      }
     }
     class AppModule {}
     defineModule(AppModule, {
-      imports: [EventBusModule.forRoot({
-        transport: {
-          async publish(channel, payload) {
-            if (!(payload instanceof ChildEvent)) throw new Error('Expected rehydrated child event');
-            seen.push(payload.meta.value);
-            payload.meta.value = 'transport-mutated';
-            if (channel === 'child.v1') throw new Error('payload-secret');
+      imports: [
+        EventBusModule.forRoot({
+          transport: {
+            async publish(channel, payload) {
+              if (!(payload instanceof ChildEvent)) throw new Error('Expected rehydrated child event');
+              seen.push(payload.meta.value);
+              payload.meta.value = 'transport-mutated';
+              if (channel === 'child.v1') throw new Error('payload-secret');
+            },
+            async subscribe() {},
+            async close() {},
           },
-          async subscribe() {},
-          async close() {},
-        },
-      })],
+        }),
+      ],
       providers: [
         { provide: winner, useClass: ReplacedHandler },
         { provide: winner, useClass: Handler },
@@ -126,7 +144,9 @@ describe('explicit event publication results', () => {
       expect(event.meta.value).toBe('original');
       expect(bus.createPlatformStatusSnapshot().details.transportPublishFailures).toBe(1);
       expect(logger.error).toHaveBeenCalledExactlyOnceWith(
-        'EventBusTransport failed to publish to channel "child.v1".', undefined, 'EventBusLifecycleService',
+        'EventBusTransport failed to publish to channel "child.v1".',
+        undefined,
+        'EventBusLifecycleService',
       );
       expect(JSON.stringify(result)).not.toContain('payload-secret');
     } finally {
@@ -134,24 +154,27 @@ describe('explicit event publication results', () => {
     }
   });
 
-  it.each([true, false])('reports no recipients instead of vacuous success with waitForHandlers=%s', async (waitForHandlers) => {
-    // Given
-    class AppModule {}
-    defineModule(AppModule, { imports: [EventBusModule.forRoot()] });
-    const app = await FluoFactory.create(AppModule);
-    try {
-      const bus = await app.container.resolve(EventBusService);
+  it.each([true, false])(
+    'reports no recipients instead of vacuous success with waitForHandlers=%s',
+    async (waitForHandlers) => {
+      // Given
+      class AppModule {}
+      defineModule(AppModule, { imports: [EventBusModule.forRoot()] });
+      const app = await FluoFactory.create(AppModule);
+      try {
+        const bus = await app.container.resolve(EventBusService);
 
-      // When
-      const receipt = await bus.publish(new RecordedEvent('secret'), { waitForHandlers });
-      const result = receipt.status === 'background' ? await receipt.completion : receipt;
+        // When
+        const receipt = await bus.publish(new RecordedEvent('secret'), { waitForHandlers });
+        const result = receipt.status === 'background' ? await receipt.completion : receipt;
 
-      // Then
-      expect(result).toEqual({ status: 'no-recipients', outcomes: [] });
-    } finally {
-      await app.close();
-    }
-  });
+        // Then
+        expect(result).toEqual({ status: 'no-recipients', outcomes: [] });
+      } finally {
+        await app.close();
+      }
+    },
+  );
 
   it('does not claim that an uncallable discovered handler succeeded', async () => {
     // Given

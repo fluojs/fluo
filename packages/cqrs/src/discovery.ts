@@ -75,9 +75,7 @@ export function isSameHandlerRegistration(
  * @param candidates Candidates extracted from compiled modules.
  * @returns Effective candidates with duplicate token conflicts resolved to the winning provider.
  */
-export function filterEffectiveDiscoveryCandidates(
-  candidates: readonly DiscoveryCandidate[],
-): DiscoveryCandidate[] {
+export function filterEffectiveDiscoveryCandidates(candidates: readonly DiscoveryCandidate[]): DiscoveryCandidate[] {
   const winningTargetTypeByToken = new Map<Token, Function>();
 
   for (const candidate of candidates) {

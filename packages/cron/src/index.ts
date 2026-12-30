@@ -1,10 +1,6 @@
 export * from './decorators.js';
 export * from './expressions.js';
-export {
-  getSchedulingTaskMetadata,
-  getSchedulingTaskMetadataEntries,
-  schedulingMetadataSymbol,
-} from './metadata.js';
+export { getSchedulingTaskMetadata, getSchedulingTaskMetadataEntries, schedulingMetadataSymbol } from './metadata.js';
 export { CronModule } from './module.js';
 export * from './status.js';
 export { SCHEDULING_REGISTRY } from './tokens.js';

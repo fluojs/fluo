@@ -18,7 +18,12 @@ import {
   SagaExecutionError,
   SagaTopologyError,
 } from './errors.js';
-import { getCommandHandlerMetadata, getEventHandlerMetadata, getQueryHandlerMetadata, getSagaMetadata } from './metadata.js';
+import {
+  getCommandHandlerMetadata,
+  getEventHandlerMetadata,
+  getQueryHandlerMetadata,
+  getSagaMetadata,
+} from './metadata.js';
 import { CqrsModule } from './module.js';
 import type {
   CommandBus,
@@ -276,7 +281,9 @@ describe('@fluojs/cqrs', () => {
         queryLifecycleState: 'ready',
       });
       expect(
-        Object.keys(eventBus.createPlatformStatusSnapshot().details).filter((key) => /descriptor|token|topology/i.test(key)),
+        Object.keys(eventBus.createPlatformStatusSnapshot().details).filter((key) =>
+          /descriptor|token|topology/i.test(key),
+        ),
       ).toEqual([]);
     } finally {
       await app.close();
@@ -323,12 +330,7 @@ describe('@fluojs/cqrs', () => {
 
     class AppModule {}
     defineModule(AppModule, {
-      controllers: [
-        ControllerCreateUserHandler,
-        ControllerGetUserHandler,
-        ControllerEventHandler,
-        ControllerSaga,
-      ],
+      controllers: [ControllerCreateUserHandler, ControllerGetUserHandler, ControllerEventHandler, ControllerSaga],
       imports: [CqrsModule.forRoot()],
     });
 
@@ -337,7 +339,9 @@ describe('@fluojs/cqrs', () => {
     const queryBus = await app.container.resolve<QueryBus>(QUERY_BUS);
     const eventBus = await app.container.resolve<CqrsEventBus>(EVENT_BUS);
 
-    await expect(commandBus.execute(new CreateUserCommand('alice'))).rejects.toBeInstanceOf(CommandHandlerNotFoundException);
+    await expect(commandBus.execute(new CreateUserCommand('alice'))).rejects.toBeInstanceOf(
+      CommandHandlerNotFoundException,
+    );
     await expect(queryBus.execute(new GetUserQuery('u-1'))).rejects.toBeInstanceOf(QueryHandlerNotFoundException);
     await eventBus.publish(new UserCreatedEvent('alice'));
 
@@ -400,15 +404,25 @@ describe('@fluojs/cqrs', () => {
     const queryBus = await app.container.resolve<QueryBus>(QUERY_BUS);
     const eventBus = await app.container.resolve<CqrsEventBus>(EVENT_BUS);
 
-    await expect(commandBus.execute(new CreateUserCommand('alice'))).rejects.toBeInstanceOf(CommandHandlerNotFoundException);
+    await expect(commandBus.execute(new CreateUserCommand('alice'))).rejects.toBeInstanceOf(
+      CommandHandlerNotFoundException,
+    );
     await expect(queryBus.execute(new GetUserQuery('u-1'))).rejects.toBeInstanceOf(QueryHandlerNotFoundException);
     await eventBus.publish(new UserCreatedEvent('alice'));
 
     expect(seen).toEqual([]);
-    expect(loggerEvents.some((event) => event.includes('Command handlers are registered only for singleton providers'))).toBe(true);
-    expect(loggerEvents.some((event) => event.includes('Query handlers are registered only for singleton providers'))).toBe(true);
-    expect(loggerEvents.some((event) => event.includes('Event handlers are registered only for singleton providers'))).toBe(true);
-    expect(loggerEvents.some((event) => event.includes('Sagas are registered only for singleton providers'))).toBe(true);
+    expect(
+      loggerEvents.some((event) => event.includes('Command handlers are registered only for singleton providers')),
+    ).toBe(true);
+    expect(
+      loggerEvents.some((event) => event.includes('Query handlers are registered only for singleton providers')),
+    ).toBe(true);
+    expect(
+      loggerEvents.some((event) => event.includes('Event handlers are registered only for singleton providers')),
+    ).toBe(true);
+    expect(loggerEvents.some((event) => event.includes('Sagas are registered only for singleton providers'))).toBe(
+      true,
+    );
 
     await app.close();
   });
@@ -511,8 +525,12 @@ describe('@fluojs/cqrs', () => {
     const error = await FluoFactory.create(AppModule).catch((caught: unknown) => caught);
 
     expect(error).toBeInstanceOf(DuplicateCommandHandlerError);
-    expect(error).toEqual(expect.objectContaining({ message: expect.stringContaining('Symbol(FIRST_CREATE_USER_HANDLER)') }));
-    expect(error).toEqual(expect.objectContaining({ message: expect.stringContaining('Symbol(SECOND_CREATE_USER_HANDLER)') }));
+    expect(error).toEqual(
+      expect.objectContaining({ message: expect.stringContaining('Symbol(FIRST_CREATE_USER_HANDLER)') }),
+    );
+    expect(error).toEqual(
+      expect.objectContaining({ message: expect.stringContaining('Symbol(SECOND_CREATE_USER_HANDLER)') }),
+    );
   });
 
   it('fails bootstrap when duplicate query handlers are registered for one query type', async () => {
@@ -562,8 +580,12 @@ describe('@fluojs/cqrs', () => {
     const error = await FluoFactory.create(AppModule).catch((caught: unknown) => caught);
 
     expect(error).toBeInstanceOf(DuplicateQueryHandlerError);
-    expect(error).toEqual(expect.objectContaining({ message: expect.stringContaining('Symbol(FIRST_GET_USER_HANDLER)') }));
-    expect(error).toEqual(expect.objectContaining({ message: expect.stringContaining('Symbol(SECOND_GET_USER_HANDLER)') }));
+    expect(error).toEqual(
+      expect.objectContaining({ message: expect.stringContaining('Symbol(FIRST_GET_USER_HANDLER)') }),
+    );
+    expect(error).toEqual(
+      expect.objectContaining({ message: expect.stringContaining('Symbol(SECOND_GET_USER_HANDLER)') }),
+    );
   });
 
   it('delegates publish and publishAll to the underlying event bus when no CQRS event handlers are registered', async () => {
@@ -572,13 +594,7 @@ describe('@fluojs/cqrs', () => {
     const loggerEvents: string[] = [];
     const container = new Container();
     const sagaService = new CqrsSagaLifecycleService(container, [], createLogger(loggerEvents));
-    const cqrsEventBus = new CqrsEventBusService(
-      eventBus,
-      sagaService,
-      container,
-      [],
-      createLogger(loggerEvents),
-    );
+    const cqrsEventBus = new CqrsEventBusService(eventBus, sagaService, container, [], createLogger(loggerEvents));
 
     const events = [new UserCreatedEvent('alice'), new UserCreatedEvent('bob')];
 
@@ -707,14 +723,12 @@ describe('@fluojs/cqrs', () => {
 
     class AppModule {}
     defineModule(AppModule, {
-      imports: [CqrsModule.forRoot({
-        eventBus: { publish: { waitForHandlers: true } },
-      })],
-      providers: [
-        OptionCreateUserHandler,
-        OptionGetUserHandler,
-        OptionEventRecorder,
+      imports: [
+        CqrsModule.forRoot({
+          eventBus: { publish: { waitForHandlers: true } },
+        }),
       ],
+      providers: [OptionCreateUserHandler, OptionGetUserHandler, OptionEventRecorder],
     });
 
     const app = await FluoFactory.create(AppModule);
@@ -905,12 +919,9 @@ describe('@fluojs/cqrs', () => {
     const firstWorkRelease = createDeferred<void>();
     const secondWorkRelease = createDeferred<void>();
     const loggerEvents: string[] = [];
-    const sagaBus = new CqrsSagaLifecycleService(
-      new Container(),
-      [],
-      createLogger(loggerEvents),
-      { shutdown: { drainTimeoutMs: 1000 } },
-    );
+    const sagaBus = new CqrsSagaLifecycleService(new Container(), [], createLogger(loggerEvents), {
+      shutdown: { drainTimeoutMs: 1000 },
+    });
     const pendingDispatches = getPendingSagaDispatches(sagaBus);
     let shutdownCompleted = false;
     let firstWork!: Promise<void>;
@@ -1060,16 +1071,8 @@ describe('@fluojs/cqrs', () => {
 
     await eventBus.publish(new OrderSubmittedEvent('order-1'));
 
-    expect(store.sagaLog).toEqual([
-      'submitted:order-1',
-      'payment-authorized:order-1',
-      'inventory-reserved:order-1',
-    ]);
-    expect(store.commandLog).toEqual([
-      'start-payment:order-1',
-      'reserve-inventory:order-1',
-      'complete-order:order-1',
-    ]);
+    expect(store.sagaLog).toEqual(['submitted:order-1', 'payment-authorized:order-1', 'inventory-reserved:order-1']);
+    expect(store.commandLog).toEqual(['start-payment:order-1', 'reserve-inventory:order-1', 'complete-order:order-1']);
 
     await app.close();
   });
@@ -1479,7 +1482,13 @@ describe('@fluojs/cqrs', () => {
     class AppModule {}
     defineModule(AppModule, {
       imports: [CqrsModule.forRoot()],
-      providers: [MutationStore, MutatingEventHandler, ObservingEventHandler, MutatingSaga, DelegatedEventBusProjection],
+      providers: [
+        MutationStore,
+        MutatingEventHandler,
+        ObservingEventHandler,
+        MutatingSaga,
+        DelegatedEventBusProjection,
+      ],
     });
 
     const app = await FluoFactory.create(AppModule);
@@ -1496,7 +1505,9 @@ describe('@fluojs/cqrs', () => {
       { flagged: true, label: 'mutating-handler', tags: ['original', 'handler-mutated'] },
       { flagged: false, label: 'observing-handler', tags: ['original'] },
     ]);
-    expect(store.sagaSnapshots).toEqual([{ flagged: true, label: 'mutating-saga', tags: ['original', 'saga-mutated'] }]);
+    expect(store.sagaSnapshots).toEqual([
+      { flagged: true, label: 'mutating-saga', tags: ['original', 'saga-mutated'] },
+    ]);
     expect(store.delegatedSnapshots).toEqual([{ flagged: false, label: 'delegated-event-bus', tags: ['original'] }]);
     expect(event.payload).toEqual({ nested: { flagged: false }, tags: ['original'] });
 
@@ -1509,10 +1520,13 @@ describe('@fluojs/cqrs', () => {
 
     const eventIndices = [1, 2, 3] as const;
     type EventIndex = (typeof eventIndices)[number];
-    const signals: Record<EventIndex, {
-      readonly entered: ReturnType<typeof createDeferred<void>>;
-      readonly release: ReturnType<typeof createDeferred<void>>;
-    }> = {
+    const signals: Record<
+      EventIndex,
+      {
+        readonly entered: ReturnType<typeof createDeferred<void>>;
+        readonly release: ReturnType<typeof createDeferred<void>>;
+      }
+    > = {
       1: { entered: createDeferred<void>(), release: createDeferred<void>() },
       2: { entered: createDeferred<void>(), release: createDeferred<void>() },
       3: { entered: createDeferred<void>(), release: createDeferred<void>() },
@@ -1587,14 +1601,7 @@ describe('@fluojs/cqrs', () => {
 
       await publishPromise;
 
-      expect(store.steps).toEqual([
-        'start:1',
-        'end:1',
-        'start:2',
-        'end:2',
-        'start:3',
-        'end:3',
-      ]);
+      expect(store.steps).toEqual(['start:1', 'end:1', 'start:2', 'end:2', 'start:3', 'end:3']);
       expect(maximumActiveHandles).toBe(1);
       expect(activeHandles).toBe(0);
     } finally {
@@ -1905,7 +1912,9 @@ describe('@fluojs/cqrs', () => {
     await shutdownStartProbe.started.promise;
 
     await expect(eventBus.publish(new GuardedShutdownEvent('late'))).rejects.toBeInstanceOf(InvariantError);
-    await expect(eventBus.publish(new GuardedShutdownEvent('stale-context'), capturedContext)).rejects.toBeInstanceOf(InvariantError);
+    await expect(eventBus.publish(new GuardedShutdownEvent('stale-context'), capturedContext)).rejects.toBeInstanceOf(
+      InvariantError,
+    );
     await expect(eventBus.publishAll([new GuardedShutdownEvent('late-batch')])).rejects.toBeInstanceOf(InvariantError);
 
     releaseHandler.resolve();
@@ -2013,10 +2022,10 @@ describe('@fluojs/cqrs', () => {
         this.store.seen.push(`saga:start:${event.id}`);
         sagaStarted.resolve();
         await releaseNestedPublish.promise;
-        await this.eventBus.publishAll([
-          new SagaNestedShutdownEvent(`${event.id}:first`),
-          new SagaNestedShutdownEvent(`${event.id}:second`),
-        ], context);
+        await this.eventBus.publishAll(
+          [new SagaNestedShutdownEvent(`${event.id}:first`), new SagaNestedShutdownEvent(`${event.id}:second`)],
+          context,
+        );
         this.store.seen.push(`saga:end:${event.id}`);
       }
     }
@@ -2054,12 +2063,7 @@ describe('@fluojs/cqrs', () => {
     await publishPromise;
     await closePromise;
 
-    expect(store.seen).toEqual([
-      'saga:start:parent',
-      'nested:parent:first',
-      'nested:parent:second',
-      'saga:end:parent',
-    ]);
+    expect(store.seen).toEqual(['saga:start:parent', 'nested:parent:first', 'nested:parent:second', 'saga:end:parent']);
   });
 
   it('rejects direct saga dispatch after shutdown starts', async () => {

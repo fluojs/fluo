@@ -1,7 +1,4 @@
-import {
-  createInternalCqrsDispatchContext,
-  getInternalCqrsDispatchContextState,
-} from '../dispatch-context.js';
+import { createInternalCqrsDispatchContext, getInternalCqrsDispatchContextState } from '../dispatch-context.js';
 import { SagaTopologyError } from '../errors.js';
 import type { CqrsDispatchContext, SagaDescriptor } from '../types.js';
 import type { SagaContinuationScope } from './saga-continuation.js';
@@ -37,15 +34,15 @@ export function enterSagaTopology(
 
   if (reenteredRoute) {
     throw new SagaTopologyError(
-      `Saga ${descriptor.targetType.name} re-entered an unsafe cycle while handling ${descriptor.eventType.name}. `
-        + `Active saga path: ${[...(activeTopology?.path ?? []), routeLabel].join(' -> ')}.`,
+      `Saga ${descriptor.targetType.name} re-entered an unsafe cycle while handling ${descriptor.eventType.name}. ` +
+        `Active saga path: ${[...(activeTopology?.path ?? []), routeLabel].join(' -> ')}.`,
     );
   }
 
   if ((activeTopology?.depth ?? 0) >= MAX_NESTED_SAGA_DEPTH) {
     throw new SagaTopologyError(
-      `Saga ${descriptor.targetType.name} exceeded the maximum nested saga depth of ${MAX_NESTED_SAGA_DEPTH} while handling ${descriptor.eventType.name}. `
-        + 'Keep in-process saga graphs acyclic and externally bounded.',
+      `Saga ${descriptor.targetType.name} exceeded the maximum nested saga depth of ${MAX_NESTED_SAGA_DEPTH} while handling ${descriptor.eventType.name}. ` +
+        'Keep in-process saga graphs acyclic and externally bounded.',
     );
   }
 
@@ -57,7 +54,10 @@ export function enterSagaTopology(
       publishDrainToken: internalState?.publishDrainToken,
       sagaContinuationScope: continuationScope,
       sagaTopology: {
-        activeRoutes: [...(activeTopology?.activeRoutes ?? []), { eventType: descriptor.eventType, token: descriptor.token }],
+        activeRoutes: [
+          ...(activeTopology?.activeRoutes ?? []),
+          { eventType: descriptor.eventType, token: descriptor.token },
+        ],
         depth: (activeTopology?.depth ?? 0) + 1,
         path: [...(activeTopology?.path ?? []), routeLabel],
       },

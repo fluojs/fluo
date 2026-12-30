@@ -68,11 +68,7 @@ export class CqrsModule {
     const shutdownDeadline = new CqrsShutdownDeadline();
 
     return defineModule(CqrsModuleDefinition, {
-      exports: [
-        CommandBusLifecycleService,
-        QueryBusLifecycleService,
-        CqrsEventBusService,
-      ],
+      exports: [CommandBusLifecycleService, QueryBusLifecycleService, CqrsEventBusService],
       global: options.global ?? true,
       imports: [EventBusModule.forRoot(resolveDelegatedEventBusOptions(options))],
       providers: createCqrsProviders(options, shutdownDeadline),

@@ -17,21 +17,36 @@ let fixture: Awaited<ReturnType<typeof startRedisFixture>>;
 type Redis = ReturnType<RedisService['getRawClient']>;
 function deferred() {
   let settle: () => void;
-  const promise = new Promise<void>((resolve) => { settle = resolve; });
-  return { promise, resolve() { settle(); } };
-}
-beforeAll(async () => {
-  fixture = await startRedisFixture({
-    containerName: `fluo-queue-native-${randomUUID()}`, execFile: promisify(execFile), spawn,
+  const promise = new Promise<void>((resolve) => {
+    settle = resolve;
   });
-}, REDIS_NATIVE_FIXTURE_BUDGET_MS * 2 + 5_000);
-afterAll(async () => { await fixture?.cleanup(); }, REDIS_NATIVE_FIXTURE_BUDGET_MS + 5_000);
+  return {
+    promise,
+    resolve() {
+      settle();
+    },
+  };
+}
+beforeAll(
+  async () => {
+    fixture = await startRedisFixture({
+      containerName: `fluo-queue-native-${randomUUID()}`,
+      execFile: promisify(execFile),
+      spawn,
+    });
+  },
+  REDIS_NATIVE_FIXTURE_BUDGET_MS * 2 + 5_000,
+);
+afterAll(async () => {
+  await fixture?.cleanup();
+}, REDIS_NATIVE_FIXTURE_BUDGET_MS + 5_000);
 
 it('Queue distinguishes acknowledgement, retries, terminal persistence, completion, and ordered deduplicated retention', async () => {
   const retryName = `retry-${randomUUID()}`;
   const batchName = `batch-${randomUUID()}`;
   const attempts = Array.from({ length: 3 }, () => ({
-    entered: deferred(), release: deferred(),
+    entered: deferred(),
+    release: deferred(),
   }));
   const success = { entered: deferred(), release: deferred() };
   const batchRelease = deferred();
@@ -39,7 +54,10 @@ it('Queue distinguishes acknowledgement, retries, terminal persistence, completi
   const batchEntered: number[] = [];
   let attempt = 0;
   class RetryJob {
-    constructor(readonly fail: boolean, readonly value: string) {}
+    constructor(
+      readonly fail: boolean,
+      readonly value: string,
+    ) {}
   }
   class BatchJob {
     constructor(readonly index: number) {}
@@ -114,9 +132,12 @@ it('Queue distinguishes acknowledgement, retries, terminal persistence, completi
       current.release.resolve();
     }
 
-    const batchIds = await queue.enqueueMany([0, 1, 2].map((index) => ({
-      job: new BatchJob(index), options: { deduplicationKey: `batch:${index}` },
-    })));
+    const batchIds = await queue.enqueueMany(
+      [0, 1, 2].map((index) => ({
+        job: new BatchJob(index),
+        options: { deduplicationKey: `batch:${index}` },
+      })),
+    );
     expect(batchIds).toHaveLength(3);
     expect(new Set(batchIds).size).toBe(3);
     const duplicateId = await queue.enqueue(new BatchJob(999), { deduplicationKey: 'batch:0' });
@@ -130,21 +151,41 @@ it('Queue distinguishes acknowledgement, retries, terminal persistence, completi
     await app.close();
 
     // Shutdown observes worker settlement and drains the real RPUSH/LTRIM handoff.
-    const retryRecords: unknown[] = (await redis.lrange(`fluo:queue:dead-letter:${retryName}`, 0, -1)).map((raw) => JSON.parse(raw));
+    const retryRecords: unknown[] = (await redis.lrange(`fluo:queue:dead-letter:${retryName}`, 0, -1)).map((raw) =>
+      JSON.parse(raw),
+    );
     expect(attempt).toBe(3);
-    expect(retryRecords).toEqual([expect.objectContaining({
-      jobId: failedId, jobName: retryName, payload: { fail: true, value: 'snapshot' },
-      attemptsMade: 3, errorMessage: 'native failure 3',
-    })]);
-    const storedBatch: unknown[] = (await redis.lrange(`fluo:queue:dead-letter:${batchName}`, 0, -1)).map((raw) => JSON.parse(raw));
+    expect(retryRecords).toEqual([
+      expect.objectContaining({
+        jobId: failedId,
+        jobName: retryName,
+        payload: { fail: true, value: 'snapshot' },
+        attemptsMade: 3,
+        errorMessage: 'native failure 3',
+      }),
+    ]);
+    const storedBatch: unknown[] = (await redis.lrange(`fluo:queue:dead-letter:${batchName}`, 0, -1)).map((raw) =>
+      JSON.parse(raw),
+    );
     expect(batchEntered).toEqual([0, 1, 2]);
-    expect(storedBatch).toEqual(batchIds.slice(1).map((jobId, index) => expect.objectContaining({
-      jobId, payload: { index: index + 1 }, attemptsMade: 1, errorMessage: `batch failure ${index + 1}`,
-    })));
-    expect((await queue.inspectDeadLetters(batchName)).records.map((record) => record.jobId)).toEqual(batchIds.slice(1).reverse());
+    expect(storedBatch).toEqual(
+      batchIds.slice(1).map((jobId, index) =>
+        expect.objectContaining({
+          jobId,
+          payload: { index: index + 1 },
+          attemptsMade: 1,
+          errorMessage: `batch failure ${index + 1}`,
+        }),
+      ),
+    );
+    expect((await queue.inspectDeadLetters(batchName)).records.map((record) => record.jobId)).toEqual(
+      batchIds.slice(1).reverse(),
+    );
     expect((await queue.inspectDeadLetters(retryName)).records).toHaveLength(1);
     await expect(redis.ping()).resolves.toBe('PONG');
-    const live = String(await redis.call('CLIENT', 'LIST')).trim().split('\n');
+    const live = String(await redis.call('CLIENT', 'LIST'))
+      .trim()
+      .split('\n');
     expect(live).toHaveLength(2);
   } finally {
     success.release.resolve();

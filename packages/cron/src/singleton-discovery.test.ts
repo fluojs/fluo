@@ -12,7 +12,9 @@ test('deduplicates a decorated singleton method registered under distinct tokens
     const events: string[] = [];
     const ticks: Array<() => Promise<void>> = [];
     class Job {
-      run() { events.push('job'); }
+      run() {
+        events.push('job');
+      }
     }
     const metadata = {};
     Reflect.apply(Cron('* * * * *', { name: 'dedup.job' }), undefined, [
@@ -22,12 +24,14 @@ test('deduplicates a decorated singleton method registered under distinct tokens
     Object.defineProperty(Job, ensureMetadataSymbol(), { value: metadata });
     class App {}
     defineModule(App, {
-      imports: [CronModule.forRoot({
-        scheduler: (_expression, _options, callback) => {
-          ticks.push(callback);
-          return { stop() {} };
-        },
-      })],
+      imports: [
+        CronModule.forRoot({
+          scheduler: (_expression, _options, callback) => {
+            ticks.push(callback);
+            return { stop() {} };
+          },
+        }),
+      ],
       providers: [
         includeClassToken ? Job : { provide: Symbol('one'), useClass: Job },
         { provide: Symbol('two'), useClass: Job },
@@ -38,9 +42,14 @@ test('deduplicates a decorated singleton method registered under distinct tokens
       const context = await FluoFactory.createApplicationContext(App);
       try {
         const registry = await context.get(SCHEDULING_REGISTRY);
-        assert.deepEqual(registry.getAll().map((task) => task.name), ['dedup.job']);
+        assert.deepEqual(
+          registry.getAll().map((task) => task.name),
+          ['dedup.job'],
+        );
         assert.equal(ticks.length, 1);
-        for (const tick of ticks) { await tick(); }
+        for (const tick of ticks) {
+          await tick();
+        }
         assert.deepEqual(events, ['job']);
       } finally {
         await context.close();

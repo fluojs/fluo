@@ -1,7 +1,17 @@
 import type { ApplicationLogger, CompiledModule } from '@fluojs/runtime';
-import { collectDiscoveryCandidates, type DiscoveryModuleFilter, normalizePositiveInteger, normalizeRateLimiter } from './helpers.js';
+import {
+  collectDiscoveryCandidates,
+  type DiscoveryModuleFilter,
+  normalizePositiveInteger,
+  normalizeRateLimiter,
+} from './helpers.js';
 import { getQueueWorkerMetadata } from './metadata.js';
-import type { NormalizedQueueModuleOptions, QueueJobType, QueueWorkerDescriptor, QueueWorkerMetadata } from './types.js';
+import type {
+  NormalizedQueueModuleOptions,
+  QueueJobType,
+  QueueWorkerDescriptor,
+  QueueWorkerMetadata,
+} from './types.js';
 
 /**
  * Discover queue worker descriptors.
@@ -49,7 +59,17 @@ export function discoverQueueWorkerDescriptors(
     }
 
     seenJobNames.add(jobName);
-    descriptorsByJobType.set(jobType, createWorkerDescriptor(candidate.moduleName, candidate.token, candidate.targetType.name, metadata, jobName, options));
+    descriptorsByJobType.set(
+      jobType,
+      createWorkerDescriptor(
+        candidate.moduleName,
+        candidate.token,
+        candidate.targetType.name,
+        metadata,
+        jobName,
+        options,
+      ),
+    );
   }
 
   return descriptorsByJobType;

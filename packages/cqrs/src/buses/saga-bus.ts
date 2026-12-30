@@ -1,7 +1,12 @@
 import { Inject, InvariantError, isFluoError, type Token } from '@fluojs/core';
 import type { OnApplicationBootstrap, OnApplicationShutdown } from '@fluojs/core';
 import type { RuntimeCleanupRegistration } from '@fluojs/runtime';
-import { APPLICATION_LOGGER, COMPILED_MODULES, RUNTIME_CLEANUP_REGISTRATION, RUNTIME_CONTAINER } from '@fluojs/runtime/internal';
+import {
+  APPLICATION_LOGGER,
+  COMPILED_MODULES,
+  RUNTIME_CLEANUP_REGISTRATION,
+  RUNTIME_CONTAINER,
+} from '@fluojs/runtime/internal';
 
 import { CqrsBusBase } from '../discovery.js';
 import { SagaExecutionError } from '../errors.js';
@@ -9,7 +14,11 @@ import { createIsolatedEvent } from '../event-clone.js';
 import type { CqrsModuleOptions } from '../module.js';
 import { CQRS_MODULE_OPTIONS } from '../tokens.js';
 import type { CqrsDispatchContext, CqrsEventType, IEvent, ISaga, SagaDescriptor } from '../types.js';
-import { drainSagaContinuations, runSerializedSagaContinuationTasks, type SagaDispatchOptions } from './saga-continuation.js';
+import {
+  drainSagaContinuations,
+  runSerializedSagaContinuationTasks,
+  type SagaDispatchOptions,
+} from './saga-continuation.js';
 import { discoverSagaDescriptors } from './saga-discovery.js';
 import { drainPendingSagaDispatches } from './saga-drain.js';
 import { enterSagaTopology, type SagaTopologyEntry } from './saga-topology.js';
@@ -119,7 +128,9 @@ export class CqrsSagaLifecycleService extends CqrsBusBase implements OnApplicati
       lifecycleState: this.lifecycleState,
       sagasDiscovered: stopped
         ? 0
-        : new Set(Array.from(this.descriptorsByEvent.values()).flatMap((descriptors) => descriptors.map((d) => d.token))).size,
+        : new Set(
+            Array.from(this.descriptorsByEvent.values()).flatMap((descriptors) => descriptors.map((d) => d.token)),
+          ).size,
       shutdownDrainTimeouts: this.shutdownDrainTimeouts,
     };
   }
@@ -204,8 +215,8 @@ export class CqrsSagaLifecycleService extends CqrsBusBase implements OnApplicati
 
   private assertAcceptingNewWork(drainAuthorization: symbol | undefined): void {
     if (
-      (this.lifecycleState === 'stopping' || this.lifecycleState === 'stopped')
-      && drainAuthorization !== CQRS_SAGA_DRAIN_AUTHORIZATION
+      (this.lifecycleState === 'stopping' || this.lifecycleState === 'stopped') &&
+      drainAuthorization !== CQRS_SAGA_DRAIN_AUTHORIZATION
     ) {
       throw new InvariantError('CQRS saga bus cannot dispatch after shutdown has started.');
     }
@@ -267,11 +278,7 @@ export class CqrsSagaLifecycleService extends CqrsBusBase implements OnApplicati
   }
 
   private clearStoppedSagaGraphIfQuiescent(): void {
-    if (
-      this.lifecycleState !== 'stopped'
-      || this.pendingDispatches.size > 0
-      || this.authorizedPipelineLeaseCount > 0
-    ) {
+    if (this.lifecycleState !== 'stopped' || this.pendingDispatches.size > 0 || this.authorizedPipelineLeaseCount > 0) {
       return;
     }
 
@@ -310,7 +317,11 @@ export class CqrsSagaLifecycleService extends CqrsBusBase implements OnApplicati
     return Math.floor(timeoutMs);
   }
 
-  private async invokeSaga<TEvent extends IEvent>(descriptor: SagaDescriptor, event: TEvent, context: CqrsDispatchContext): Promise<void> {
+  private async invokeSaga<TEvent extends IEvent>(
+    descriptor: SagaDescriptor,
+    event: TEvent,
+    context: CqrsDispatchContext,
+  ): Promise<void> {
     const instance = await this.resolveHandlerInstance(descriptor.token, descriptor.targetType);
 
     if (!isSaga(instance)) {

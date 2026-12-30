@@ -149,20 +149,21 @@ describe('CQRS provider-form discovery edge contracts', () => {
       logger: createLogger(warnings),
     });
 
-    expect(warnings).toEqual([
-      { context: 'CommandBusLifecycleService' },
-      { context: 'QueryBusLifecycleService' },
-    ]);
+    expect(warnings).toEqual([{ context: 'CommandBusLifecycleService' }, { context: 'QueryBusLifecycleService' }]);
     expect(factoryCalls).toEqual([]);
 
     const commandBus = await app.container.resolve(CommandBusLifecycleService);
     const queryBus = await app.container.resolve(QueryBusLifecycleService);
 
     const [commandError, queryError] = await Promise.all([
-      commandBus
-        .execute<ArchiveUserCommand, string>(new ArchiveUserCommand('dave'))
-        .then(() => undefined, (error: unknown) => error),
-      queryBus.execute<CountUsersQuery, number>(new CountUsersQuery()).then(() => undefined, (error: unknown) => error),
+      commandBus.execute<ArchiveUserCommand, string>(new ArchiveUserCommand('dave')).then(
+        () => undefined,
+        (error: unknown) => error,
+      ),
+      queryBus.execute<CountUsersQuery, number>(new CountUsersQuery()).then(
+        () => undefined,
+        (error: unknown) => error,
+      ),
     ]);
 
     expect(commandError).toBeInstanceOf(CommandHandlerNotFoundException);

@@ -8,7 +8,9 @@ import { QueueLifecycleService } from './service.js';
 const state = vi.hoisted(() => {
   function createDeferred() {
     let resolve: () => void;
-    const promise = new Promise<void>((complete) => { resolve = complete; });
+    const promise = new Promise<void>((complete) => {
+      resolve = complete;
+    });
     return { promise, resolve: () => resolve() };
   }
 
@@ -34,7 +36,9 @@ vi.mock('bullmq', () => ({
     }
   },
   Worker: class {
-    on(): this { return this; }
+    on(): this {
+      return this;
+    }
     async run(): Promise<void> {}
 
     waitUntilReady(): Promise<void> {
@@ -84,7 +88,9 @@ it.each(['queue', 'worker'] as const)('keeps bootstrap and shutdown behind %s in
         status: 'ready',
       };
     },
-    async lrange(): Promise<string[]> { return []; },
+    async lrange(): Promise<string[]> {
+      return [];
+    },
     async ltrim(): Promise<void> {},
     async rpush(): Promise<void> {},
   };
@@ -106,7 +112,9 @@ it.each(['queue', 'worker'] as const)('keeps bootstrap and shutdown behind %s in
   const ready = pending === 'queue' ? state.workerReady : state.queueReady;
   ready.resolve();
   let bootstrapped = false;
-  const bootstrap = service.onApplicationBootstrap().then(() => { bootstrapped = true; });
+  const bootstrap = service.onApplicationBootstrap().then(() => {
+    bootstrapped = true;
+  });
 
   try {
     await Promise.all([state.queueWaiting.promise, state.workerWaiting.promise]);

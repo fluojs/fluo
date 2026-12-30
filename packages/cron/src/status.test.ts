@@ -84,11 +84,13 @@ describe('createCronPlatformStatusSnapshot', () => {
   });
 
   it('marks distributed cron not-ready when the Redis dependency is unresolved', () => {
-    const snapshot = createCronPlatformStatusSnapshot(createCronInput({
-      distributedEnabled: true,
-      lifecycleState: 'ready',
-      redisDependencyResolved: false,
-    }));
+    const snapshot = createCronPlatformStatusSnapshot(
+      createCronInput({
+        distributedEnabled: true,
+        lifecycleState: 'ready',
+        redisDependencyResolved: false,
+      }),
+    );
 
     expect(snapshot.readiness).toEqual({
       critical: true,
@@ -102,12 +104,14 @@ describe('createCronPlatformStatusSnapshot', () => {
   });
 
   it('marks distributed cron not-ready and unhealthy when Redis lock I/O is unavailable', () => {
-    const snapshot = createCronPlatformStatusSnapshot(createCronInput({
-      distributedEnabled: true,
-      lifecycleState: 'ready',
-      redisDependencyResolved: true,
-      redisLockIoAvailable: false,
-    }));
+    const snapshot = createCronPlatformStatusSnapshot(
+      createCronInput({
+        distributedEnabled: true,
+        lifecycleState: 'ready',
+        redisDependencyResolved: true,
+        redisLockIoAvailable: false,
+      }),
+    );
 
     expect(snapshot.readiness).toEqual({
       critical: true,

@@ -7,7 +7,9 @@ import { SCHEDULING_REGISTRY } from './tokens.js';
 import type { SchedulingRegistry } from './types.js';
 
 describe('default Croner expression contract', () => {
-  afterEach(() => { vi.useRealTimers(); });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
 
   it.each(['2099-01-01T00:00:00', new Date('2099-01-01T00:00:00Z')])(
     'cron entrypoints: absolute input %s -> rejection before mutation',
@@ -23,9 +25,13 @@ describe('default Croner expression contract', () => {
 
       try {
         registry.addCron('valid-expression', '* * * * * *', body);
-        expect(() => Reflect.apply(registry.addCron, registry, ['absolute', input, body])).toThrow('invalid cron expression');
+        expect(() => Reflect.apply(registry.addCron, registry, ['absolute', input, body])).toThrow(
+          'invalid cron expression',
+        );
         expect(registry.get('absolute')).toBeUndefined();
-        expect(() => Reflect.apply(registry.updateCronExpression, registry, ['valid-expression', input])).toThrow('invalid cron expression');
+        expect(() => Reflect.apply(registry.updateCronExpression, registry, ['valid-expression', input])).toThrow(
+          'invalid cron expression',
+        );
         expect(registry.get('valid-expression')?.expression).toBe('* * * * * *');
         await vi.advanceTimersByTimeAsync(1_000);
         expect(body).toHaveBeenCalledTimes(1);
@@ -36,9 +42,16 @@ describe('default Croner expression contract', () => {
   );
 
   it.each([
-    '* * * * *', '* * * * * *', '@daily', '@hourly',
-    '0 9 * JAN-MAR MON-FRI', '*/5 * * * * *', '0 0 L * *', '0 0 * * MON#2',
-    '0 0 * * 5L', '? * * * * *',
+    '* * * * *',
+    '* * * * * *',
+    '@daily',
+    '@hourly',
+    '0 9 * JAN-MAR MON-FRI',
+    '*/5 * * * * *',
+    '0 0 L * *',
+    '0 0 * * MON#2',
+    '0 0 * * 5L',
+    '? * * * * *',
   ])('cron entrypoints: supported expression %s -> retained grammar', async (expression) => {
     expect(() => Cron(expression)).not.toThrow();
     class App {}
@@ -88,8 +101,22 @@ describe('default Croner expression contract', () => {
     const events: Array<[string, string]> = [];
 
     try {
-      registry.addCron('midnight.utc', '0 0 * * *', () => { events.push(['UTC', new Date().toISOString()]); }, { timezone: 'UTC' });
-      registry.addCron('midnight.ny', '0 0 * * *', () => { events.push(['NY', new Date().toISOString()]); }, { timezone: 'America/New_York' });
+      registry.addCron(
+        'midnight.utc',
+        '0 0 * * *',
+        () => {
+          events.push(['UTC', new Date().toISOString()]);
+        },
+        { timezone: 'UTC' },
+      );
+      registry.addCron(
+        'midnight.ny',
+        '0 0 * * *',
+        () => {
+          events.push(['NY', new Date().toISOString()]);
+        },
+        { timezone: 'America/New_York' },
+      );
       await vi.advanceTimersByTimeAsync(1_000);
       expect(events).toEqual([['UTC', '2026-01-02T00:00:00.000Z']]);
       await vi.advanceTimersByTimeAsync(5 * 60 * 60 * 1_000);

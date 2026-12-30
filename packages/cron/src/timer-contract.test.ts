@@ -53,10 +53,14 @@ describe('scheduling host timer contract', () => {
     const events: string[] = [];
     class Tasks {
       @Timeout(monthlyDelay)
-      once() { events.push('once'); }
+      once() {
+        events.push('once');
+      }
 
       @Interval(monthlyDelay)
-      repeat() { events.push('repeat'); }
+      repeat() {
+        events.push('repeat');
+      }
     }
     class App {}
     defineModule(App, { imports: [CronModule.forRoot()], providers: [Tasks] });
@@ -110,7 +114,9 @@ describe('scheduling host timer contract', () => {
   it('timeout: old body settles after re-enable -> new generation keeps its full delay', async () => {
     vi.useFakeTimers();
     let finish: (() => void) | undefined;
-    const pending = new Promise<void>((resolve) => { finish = resolve; });
+    const pending = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
     class App {}
     defineModule(App, { imports: [CronModule.forRoot()] });
     const context = await FluoFactory.createApplicationContext(App);
@@ -147,7 +153,9 @@ describe('scheduling host timer contract', () => {
     const body = vi.fn();
     registry.addInterval('rollback', monthlyDelay, body);
     const clear = vi.spyOn(globalThis, 'clearTimeout');
-    clear.mockImplementationOnce(() => { throw new Error('host stop failed'); });
+    clear.mockImplementationOnce(() => {
+      throw new Error('host stop failed');
+    });
 
     try {
       expect(() => registry.updateIntervalMs('rollback', hostLimit + 1)).toThrow('host stop failed');

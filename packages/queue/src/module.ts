@@ -130,7 +130,8 @@ function canAccessRedisClient(
 ): boolean {
   return compiledModules.some(
     (compiledModule) =>
-      moduleCanAccessQueueRegistration(compiledModule, moduleContext.moduleType) && compiledModule.accessibleTokens.has(redisToken),
+      moduleCanAccessQueueRegistration(compiledModule, moduleContext.moduleType) &&
+      compiledModule.accessibleTokens.has(redisToken),
   );
 }
 
@@ -215,7 +216,8 @@ function createQueueProviders(
       inject: [tokens.lifecycleServiceToken],
       provide: tokens.queueToken,
       useFactory: (service: unknown) => ({
-        enqueue: (job: object, options?: QueueEnqueueOptions) => (service as QueueLifecycleService).enqueue(job, options),
+        enqueue: (job: object, options?: QueueEnqueueOptions) =>
+          (service as QueueLifecycleService).enqueue(job, options),
         enqueueMany: (entries: readonly QueueEnqueueManyEntry[]) =>
           (service as QueueLifecycleService).enqueueMany(entries),
         inspectDeadLetters: (jobName: string, options?: QueueDeadLetterInspectionOptions) =>
@@ -265,9 +267,10 @@ export class QueueModule {
     class QueueModuleDefinition {}
 
     return defineModule(QueueModuleDefinition, {
-      exports: normalizedOptions.scope === undefined
-        ? [QueueLifecycleService, tokens.lifecycleServiceToken, QUEUE]
-        : [tokens.lifecycleServiceToken, tokens.queueToken],
+      exports:
+        normalizedOptions.scope === undefined
+          ? [QueueLifecycleService, tokens.lifecycleServiceToken, QUEUE]
+          : [tokens.lifecycleServiceToken, tokens.queueToken],
       global: normalizedOptions.global,
       providers: createQueueProviders(normalizedOptions, QueueModuleDefinition, tokens),
     });

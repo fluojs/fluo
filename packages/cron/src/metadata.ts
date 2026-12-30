@@ -44,7 +44,10 @@ function getStandardSchedulingMap(target: object): Map<MetadataPropertyKey, Sche
  * @param propertyKey The property key.
  * @returns The get scheduling task metadata result.
  */
-export function getSchedulingTaskMetadata(target: object, propertyKey: MetadataPropertyKey): SchedulingTaskMetadata | undefined {
+export function getSchedulingTaskMetadata(
+  target: object,
+  propertyKey: MetadataPropertyKey,
+): SchedulingTaskMetadata | undefined {
   const standard = getStandardSchedulingMap(target)?.get(propertyKey);
 
   if (!standard) {
@@ -70,7 +73,10 @@ export function getSchedulingTaskMetadataEntries(
       metadata: getSchedulingTaskMetadata(target, propertyKey),
       propertyKey,
     }))
-    .filter((entry): entry is { metadata: SchedulingTaskMetadata; propertyKey: MetadataPropertyKey } => entry.metadata !== undefined);
+    .filter(
+      (entry): entry is { metadata: SchedulingTaskMetadata; propertyKey: MetadataPropertyKey } =>
+        entry.metadata !== undefined,
+    );
 }
 
 /**

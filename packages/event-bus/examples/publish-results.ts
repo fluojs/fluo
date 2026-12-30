@@ -1,10 +1,5 @@
 import assert from 'node:assert/strict';
-import {
-  EventBusModule,
-  EventBusService,
-  type EventPublishResult,
-  OnEvent,
-} from '@fluojs/event-bus';
+import { EventBusModule, EventBusService, type EventPublishResult, OnEvent } from '@fluojs/event-bus';
 import { FluoFactory, defineModule } from '@fluojs/runtime';
 
 class TokenUsed {
@@ -46,7 +41,9 @@ const app = await FluoFactory.create(AppModule, {
     debug() {},
     log() {},
     warn() {},
-    error(message, error) { logs.push({ message, error }); },
+    error(message, error) {
+      logs.push({ message, error });
+    },
   },
 });
 
@@ -63,12 +60,15 @@ try {
   // This application's projection policy requires every selected recipient to succeed.
   // Neither "settled" nor an empty recipient list is proof of required work succeeding.
   const result: EventPublishResult = await bus.publish(new RefreshProjection('post-1'));
-  const projectionReady = result.status === 'settled'
-    && result.outcomes.every((outcome) => outcome.status === 'succeeded');
+  const projectionReady =
+    result.status === 'settled' && result.outcomes.every((outcome) => outcome.status === 'succeeded');
   assert.equal(projectionReady, false);
   assert.equal(result.status, 'settled');
   if (result.status !== 'settled') throw new Error('Expected projection observations');
-  assert.deepEqual(result.outcomes.map((outcome) => outcome.status), ['succeeded', 'failed']);
+  assert.deepEqual(
+    result.outcomes.map((outcome) => outcome.status),
+    ['succeeded', 'failed'],
+  );
   assert.equal(logs.at(-1)?.error, undefined);
 
   // Background publication returns a receipt, not a success claim.
@@ -78,12 +78,14 @@ try {
   const completion = await receipt.completion;
   assert.equal(completion.status, 'settled');
 
-  console.log(JSON.stringify({
-    authenticated: true,
-    projectionReady,
-    outcomes: result.outcomes,
-    background: completion,
-  }));
+  console.log(
+    JSON.stringify({
+      authenticated: true,
+      projectionReady,
+      outcomes: result.outcomes,
+      background: completion,
+    }),
+  );
 } finally {
   await app.close();
 }

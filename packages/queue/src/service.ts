@@ -3,13 +3,15 @@ import type { Container } from '@fluojs/di';
 import { getRedisComponentId } from '@fluojs/redis';
 import { createHash } from 'node:crypto';
 import type { OnApplicationBootstrap, OnApplicationShutdown, OnModuleDestroy } from '@fluojs/core';
-import type {
-  ApplicationLogger,
-  CompiledModule,
-  ModuleType,
-} from '@fluojs/runtime';
+import type { ApplicationLogger, CompiledModule, ModuleType } from '@fluojs/runtime';
 import type { BootstrapReadySignal } from '@fluojs/runtime/internal';
-import { type Job as BullJob, Queue as BullQueue, Worker as BullWorker, type ConnectionOptions, type JobsOptions } from 'bullmq';
+import {
+  type Job as BullJob,
+  Queue as BullQueue,
+  Worker as BullWorker,
+  type ConnectionOptions,
+  type JobsOptions,
+} from 'bullmq';
 
 import { QueueDeadLetterManager, type QueueRedisDeadLetterClient } from './dead-letter-manager.js';
 import { normalizePositiveInteger, withTimeout } from './helpers.js';
@@ -197,7 +199,9 @@ export class QueueLifecycleService implements Queue, OnApplicationBootstrap, OnA
     private readonly bootstrapReadySignal: BootstrapReadySignal = IMMEDIATE_BOOTSTRAP_READY_SIGNAL,
     private readonly moduleContext: QueueModuleContext = { moduleType: QueueLifecycleService, scope: 'default' },
   ) {
-    this.compiledModulesByType = new Map(this.compiledModules.map((compiledModule) => [compiledModule.type, compiledModule]));
+    this.compiledModulesByType = new Map(
+      this.compiledModules.map((compiledModule) => [compiledModule.type, compiledModule]),
+    );
     this.deadLetterManager = new QueueDeadLetterManager(this.options, this.logger, () => this.getRedisClient());
   }
 
@@ -328,7 +332,9 @@ export class QueueLifecycleService implements Queue, OnApplicationBootstrap, OnA
     });
   }
 
-  private resolveEnqueueTarget<TJob extends object>(job: TJob): {
+  private resolveEnqueueTarget<TJob extends object>(
+    job: TJob,
+  ): {
     readonly descriptor: QueueWorkerDescriptor;
     readonly queue: QueueInstance;
   } {
@@ -347,7 +353,10 @@ export class QueueLifecycleService implements Queue, OnApplicationBootstrap, OnA
     return { descriptor, queue };
   }
 
-  private createBullMqJobOptions(descriptor: QueueWorkerDescriptor, options: QueueEnqueueOptions | undefined): JobsOptions {
+  private createBullMqJobOptions(
+    descriptor: QueueWorkerDescriptor,
+    options: QueueEnqueueOptions | undefined,
+  ): JobsOptions {
     return {
       attempts: descriptor.attempts,
       backoff: toBullBackoff(descriptor.backoff),
@@ -452,7 +461,9 @@ export class QueueLifecycleService implements Queue, OnApplicationBootstrap, OnA
 
   private resolveRedisClient(): QueueRedisClient {
     if (!hasQueueRedisClient(this.redisClient)) {
-      throw new Error('@fluojs/queue requires a Redis client with duplicate(), lrange(), rpush(), and ltrim() methods.');
+      throw new Error(
+        '@fluojs/queue requires a Redis client with duplicate(), lrange(), rpush(), and ltrim() methods.',
+      );
     }
 
     return this.redisClient;
@@ -495,10 +506,7 @@ export class QueueLifecycleService implements Queue, OnApplicationBootstrap, OnA
     }
   }
 
-  private createQueueInstance(
-    descriptor: QueueWorkerDescriptor,
-    queueConnection: QueueOwnedConnection,
-  ): QueueInstance {
+  private createQueueInstance(descriptor: QueueWorkerDescriptor, queueConnection: QueueOwnedConnection): QueueInstance {
     return new BullQueue(descriptor.jobName, {
       connection: queueConnection,
     });
@@ -547,19 +555,13 @@ export class QueueLifecycleService implements Queue, OnApplicationBootstrap, OnA
     };
   }
 
-  private attachWorkerFailureHandler(
-    descriptor: QueueWorkerDescriptor,
-    worker: WorkerInstance,
-  ): void {
+  private attachWorkerFailureHandler(descriptor: QueueWorkerDescriptor, worker: WorkerInstance): void {
     worker.on('failed', (job: BullJob | undefined, error: Error) => {
       this.deadLetterManager.trackTerminalFailure(descriptor, job, error);
     });
   }
 
-  private registerInitializedWorker(
-    descriptor: QueueWorkerDescriptor,
-    resources: InitializedWorkerResources,
-  ): void {
+  private registerInitializedWorker(descriptor: QueueWorkerDescriptor, resources: InitializedWorkerResources): void {
     this.queuesByJobName.set(descriptor.jobName, resources.queue);
     this.workersByJobName.set(descriptor.jobName, resources.worker);
     this.ownedConnections.push(resources.queueConnection, resources.workerConnection);
@@ -569,40 +571,43 @@ export class QueueLifecycleService implements Queue, OnApplicationBootstrap, OnA
   private scheduleReadyWorkers(): void {
     const workers = this.readyWorkers.splice(0);
 
-    void this.bootstrapReadySignal.wait().then(() => {
-      if (this.lifecycleState !== 'started') {
-        return;
-      }
-
-      for (const { descriptor, worker } of workers) {
+    void this.bootstrapReadySignal
+      .wait()
+      .then(() => {
         if (this.lifecycleState !== 'started') {
-          break;
+          return;
         }
 
-        this.runWorker(descriptor, worker);
+        for (const { descriptor, worker } of workers) {
+          if (this.lifecycleState !== 'started') {
+            break;
+          }
 
-        if (this.lifecycleState !== 'started') {
-          break;
+          this.runWorker(descriptor, worker);
+
+          if (this.lifecycleState !== 'started') {
+            break;
+          }
         }
-      }
-    }).catch((error: unknown) => {
-      if (this.lifecycleState !== 'started') {
-        return;
-      }
+      })
+      .catch((error: unknown) => {
+        if (this.lifecycleState !== 'started') {
+          return;
+        }
 
-      this.lifecycleState = 'failed';
-      this.workerStartFailures.push({
-        jobName: '*',
-        message: this.toErrorMessage(error),
-        workerName: 'bootstrap-ready-signal',
+        this.lifecycleState = 'failed';
+        this.workerStartFailures.push({
+          jobName: '*',
+          message: this.toErrorMessage(error),
+          workerName: 'bootstrap-ready-signal',
+        });
+        this.logger.error(
+          'Failed to start queue workers after application bootstrap readiness.',
+          error,
+          'QueueLifecycleService',
+        );
+        this.rollbackAfterWorkerStartupFailure();
       });
-      this.logger.error(
-        'Failed to start queue workers after application bootstrap readiness.',
-        error,
-        'QueueLifecycleService',
-      );
-      this.rollbackAfterWorkerStartupFailure();
-    });
   }
 
   private runWorker(descriptor: QueueWorkerDescriptor, worker: WorkerInstance): void {
@@ -688,14 +693,13 @@ export class QueueLifecycleService implements Queue, OnApplicationBootstrap, OnA
       this.startupFailureRollbackPromise = (async () => {
         await this.closeInitializedResources();
         await this.deadLetterManager.drainPendingWrites();
-      })()
-        .catch((rollbackError: unknown) => {
-          this.logger.error(
-            'Failed to roll back queue resources after worker startup failure.',
-            rollbackError,
-            'QueueLifecycleService',
-          );
-        });
+      })().catch((rollbackError: unknown) => {
+        this.logger.error(
+          'Failed to roll back queue resources after worker startup failure.',
+          rollbackError,
+          'QueueLifecycleService',
+        );
+      });
     }
   }
 
@@ -868,7 +872,11 @@ export class QueueLifecycleService implements Queue, OnApplicationBootstrap, OnA
           () => new Error('queue worker force close timed out'),
         );
       } catch (forceCloseError) {
-        this.logger.error('Failed to force close queue worker during shutdown.', forceCloseError, 'QueueLifecycleService');
+        this.logger.error(
+          'Failed to force close queue worker during shutdown.',
+          forceCloseError,
+          'QueueLifecycleService',
+        );
       }
     }
   }

@@ -2,24 +2,30 @@ import { Inject, InvariantError } from '@fluojs/core';
 import { FrameworkService } from '@fluojs/core/internal';
 import { Optional } from '@fluojs/di';
 import { EventBusService } from '@fluojs/event-bus';
-import {
-  EVENT_BUS_SHUTDOWN_COORDINATOR,
-  type EventBusShutdownCoordinator,
-} from '@fluojs/event-bus/integration';
+import { EVENT_BUS_SHUTDOWN_COORDINATOR, type EventBusShutdownCoordinator } from '@fluojs/event-bus/integration';
 import type { OnApplicationBootstrap, OnApplicationShutdown } from '@fluojs/core';
 import type { RuntimeCleanupRegistration } from '@fluojs/runtime';
-import { APPLICATION_LOGGER, COMPILED_MODULES, RUNTIME_CLEANUP_REGISTRATION, RUNTIME_CONTAINER } from '@fluojs/runtime/internal';
+import {
+  APPLICATION_LOGGER,
+  COMPILED_MODULES,
+  RUNTIME_CLEANUP_REGISTRATION,
+  RUNTIME_CONTAINER,
+} from '@fluojs/runtime/internal';
 
 import { CqrsBusBase } from '../discovery.js';
-import {
-  createInternalCqrsDispatchContext,
-  getInternalCqrsDispatchContextState,
-} from '../dispatch-context.js';
+import { createInternalCqrsDispatchContext, getInternalCqrsDispatchContextState } from '../dispatch-context.js';
 import { createIsolatedEvent } from '../event-clone.js';
 import type { CqrsModuleOptions } from '../module.js';
 import { createCqrsPlatformStatusSnapshot } from '../status.js';
 import { CQRS_MODULE_OPTIONS } from '../tokens.js';
-import type { CqrsDispatchContext, CqrsEventBus, CqrsEventType, EventHandlerDescriptor, IEvent, IEventHandler } from '../types.js';
+import type {
+  CqrsDispatchContext,
+  CqrsEventBus,
+  CqrsEventType,
+  EventHandlerDescriptor,
+  IEvent,
+  IEventHandler,
+} from '../types.js';
 import { discoverEventHandlerDescriptors } from './event-handler-discovery.js';
 import { CqrsPublishDrainTracker } from './publish-drain-tracker.js';
 import { CQRS_SAGA_DRAIN_AUTHORIZATION, CqrsSagaLifecycleService } from './saga-bus.js';
@@ -64,7 +70,10 @@ function isEventHandler(value: unknown): value is IEventHandler<IEvent> {
   CommandBusLifecycleService,
   QueryBusLifecycleService,
 )
-export class CqrsEventBusService extends CqrsBusBase implements CqrsEventBus, OnApplicationBootstrap, OnApplicationShutdown {
+export class CqrsEventBusService
+  extends CqrsBusBase
+  implements CqrsEventBus, OnApplicationBootstrap, OnApplicationShutdown
+{
   private descriptors: EventHandlerDescriptor[] = [];
   private discoveryPromise: Promise<void> | undefined;
   private discovered = false;
@@ -163,10 +172,7 @@ export class CqrsEventBusService extends CqrsBusBase implements CqrsEventBus, On
   async publish<TEvent extends IEvent>(event: TEvent, context?: CqrsDispatchContext): Promise<void> {
     this.assertAcceptingNewWork('publish', context);
     const publishContext = this.createPublishContext(context);
-    await this.trackPublishPipeline(
-      publishContext,
-      this.runPublishPipeline(event, publishContext.context),
-    );
+    await this.trackPublishPipeline(publishContext, this.runPublishPipeline(event, publishContext.context));
   }
 
   /**
@@ -179,10 +185,7 @@ export class CqrsEventBusService extends CqrsBusBase implements CqrsEventBus, On
   async publishAll<TEvent extends IEvent>(events: readonly TEvent[], context?: CqrsDispatchContext): Promise<void> {
     this.assertAcceptingNewWork('publishAll', context);
     const publishContext = this.createPublishContext(context);
-    await this.trackPublishPipeline(
-      publishContext,
-      this.runPublishAllPipeline(events, publishContext.context),
-    );
+    await this.trackPublishPipeline(publishContext, this.runPublishAllPipeline(events, publishContext.context));
   }
 
   private async runPublishPipeline<TEvent extends IEvent>(event: TEvent, context: CqrsDispatchContext): Promise<void> {
@@ -198,19 +201,18 @@ export class CqrsEventBusService extends CqrsBusBase implements CqrsEventBus, On
       await instance.handle(createIsolatedEvent(descriptor.eventType as CqrsEventType<TEvent>, event), context);
     }
 
-    await this.sagaService.dispatch(
-      event,
-      context,
-      {
-        afterSagas: async () => {
-          await this.eventBus.publish(event);
-        },
-        drainAuthorization: CQRS_SAGA_DRAIN_AUTHORIZATION,
+    await this.sagaService.dispatch(event, context, {
+      afterSagas: async () => {
+        await this.eventBus.publish(event);
       },
-    );
+      drainAuthorization: CQRS_SAGA_DRAIN_AUTHORIZATION,
+    });
   }
 
-  private async runPublishAllPipeline<TEvent extends IEvent>(events: readonly TEvent[], context: CqrsDispatchContext): Promise<void> {
+  private async runPublishAllPipeline<TEvent extends IEvent>(
+    events: readonly TEvent[],
+    context: CqrsDispatchContext,
+  ): Promise<void> {
     for (const event of events) {
       await this.runPublishPipeline(event, context);
     }
@@ -228,10 +230,7 @@ export class CqrsEventBusService extends CqrsBusBase implements CqrsEventBus, On
   }
 
   private clearStoppedGraphIfQuiescent(): void {
-    if (
-      this.lifecycleState !== 'stopped'
-      || this.publishDrainTracker.hasActivePipelines
-    ) {
+    if (this.lifecycleState !== 'stopped' || this.publishDrainTracker.hasActivePipelines) {
       return;
     }
 

@@ -39,10 +39,7 @@ describe('CQRS saga provider-token FIFO contracts', () => {
     class ReentrantSaga implements ISaga<InitialEvent | NestedEvent | SubscriberEvent> {
       constructor(private readonly eventBus: CqrsEventBus) {}
 
-      async handle(
-        event: InitialEvent | NestedEvent | SubscriberEvent,
-        context?: CqrsDispatchContext,
-      ): Promise<void> {
+      async handle(event: InitialEvent | NestedEvent | SubscriberEvent, context?: CqrsDispatchContext): Promise<void> {
         activeHandles += 1;
         maximumActiveHandles = Math.max(maximumActiveHandles, activeHandles);
         handledSteps.push(`${event.constructor.name}:start`);
@@ -127,10 +124,7 @@ describe('CQRS saga provider-token FIFO contracts', () => {
     class FifoSaga implements ISaga<InitialEvent | NestedEvent | ExternalEvent> {
       constructor(private readonly eventBus: CqrsEventBus) {}
 
-      async handle(
-        event: InitialEvent | NestedEvent | ExternalEvent,
-        context?: CqrsDispatchContext,
-      ): Promise<void> {
+      async handle(event: InitialEvent | NestedEvent | ExternalEvent, context?: CqrsDispatchContext): Promise<void> {
         activeHandles += 1;
         maximumActiveHandles = Math.max(maximumActiveHandles, activeHandles);
         handledSteps.push(`${event.constructor.name}:start`);

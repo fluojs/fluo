@@ -23,7 +23,10 @@ export async function runSerializedSagaContinuationTasks<TToken>(
     const current = previous.then(task.run);
 
     completions.push(current);
-    settledChains.set(task.token, current.catch(() => undefined));
+    settledChains.set(
+      task.token,
+      current.catch(() => undefined),
+    );
   }
 
   await Promise.all(settledChains.values());
