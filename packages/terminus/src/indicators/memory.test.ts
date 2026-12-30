@@ -18,11 +18,12 @@ describe('MemoryHealthIndicator', () => {
     const indicator = new MemoryHealthIndicator({
       heapUsedThresholdBytes: 90,
       heapUsedThresholdRatio: 0.9,
-      memoryUsage: () => createMemoryUsage({
-        heapTotal: 100,
-        heapUsed: 20,
-        rss: 80,
-      }),
+      memoryUsage: () =>
+        createMemoryUsage({
+          heapTotal: 100,
+          heapUsed: 20,
+          rss: 80,
+        }),
       rssThresholdBytes: 100,
     });
 
@@ -61,11 +62,12 @@ describe('MemoryHealthIndicator', () => {
   });
 
   it('throws HealthCheckError when byte or ratio thresholds are exceeded', async () => {
-    const memoryUsage = () => createMemoryUsage({
-      heapTotal: 100,
-      heapUsed: 95,
-      rss: 150,
-    });
+    const memoryUsage = () =>
+      createMemoryUsage({
+        heapTotal: 100,
+        heapUsed: 95,
+        rss: 150,
+      });
 
     const ratioIndicator = MemoryHealthIndicator.create({
       heapUsedThresholdRatio: 0.9,

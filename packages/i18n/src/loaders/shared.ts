@@ -2,7 +2,8 @@ import { I18nError } from '../errors.js';
 import { isPlainObject, snapshotMessageTree } from '../catalog.js';
 import type { I18nLocale, I18nMessageTree, I18nTranslationKey } from '../types.js';
 
-const SAFE_LOCALE_PATTERN = /^[A-Za-z0-9](?:[A-Za-z0-9_-]*[A-Za-z0-9])?(?:-[A-Za-z0-9](?:[A-Za-z0-9_-]*[A-Za-z0-9])?)*$/;
+const SAFE_LOCALE_PATTERN =
+  /^[A-Za-z0-9](?:[A-Za-z0-9_-]*[A-Za-z0-9])?(?:-[A-Za-z0-9](?:[A-Za-z0-9_-]*[A-Za-z0-9])?)*$/;
 const SAFE_NAMESPACE_SEGMENT_PATTERN = /^[A-Za-z0-9](?:[A-Za-z0-9_-]*[A-Za-z0-9])?$/;
 
 /**

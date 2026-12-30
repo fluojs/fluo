@@ -75,8 +75,10 @@ function createSharedMetricsState(): SharedMetricsState {
 }
 
 function isCompatibleSharedMetricsState(value: unknown): value is SharedMetricsState {
-  return typeof value === 'object'
-    && value !== null
-    && Reflect.get(value, 'version') === METRICS_SHARED_STATE_VERSION
-    && Reflect.get(value, 'values') instanceof Map;
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    Reflect.get(value, 'version') === METRICS_SHARED_STATE_VERSION &&
+    Reflect.get(value, 'values') instanceof Map
+  );
 }

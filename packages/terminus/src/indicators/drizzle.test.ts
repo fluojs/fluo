@@ -120,14 +120,17 @@ describe('DrizzleHealthIndicator', () => {
       throw new Error('Expected Drizzle health indicator provider factory.');
     }
 
-    const indicator = provider.useFactory({
-      createPlatformStatusSnapshot: () => ({
-        details: { lifecycleState: 'stopped' },
-      health: { reason: 'Drizzle integration has been disposed.', status: 'unhealthy' },
-      readiness: { reason: 'Drizzle integration is stopped.', status: 'not-ready' },
-      }),
-      current: () => ({ execute: wrapperExecute }),
-    }, { execute: rawExecute }) as DrizzleHealthIndicator;
+    const indicator = provider.useFactory(
+      {
+        createPlatformStatusSnapshot: () => ({
+          details: { lifecycleState: 'stopped' },
+          health: { reason: 'Drizzle integration has been disposed.', status: 'unhealthy' },
+          readiness: { reason: 'Drizzle integration is stopped.', status: 'not-ready' },
+        }),
+        current: () => ({ execute: wrapperExecute }),
+      },
+      { execute: rawExecute },
+    ) as DrizzleHealthIndicator;
 
     await expect(indicator.check('drizzle')).rejects.toMatchObject({
       causes: {
@@ -155,13 +158,16 @@ describe('DrizzleHealthIndicator', () => {
       throw new Error('Expected Drizzle health indicator provider factory.');
     }
 
-    const indicator = provider.useFactory({
-      createPlatformStatusSnapshot: () => ({
-        health: { status: 'healthy' },
-        readiness: { status: 'ready' },
-      }),
-      current: () => ({ execute: wrapperExecute }),
-    }, { execute: rawExecute }) as DrizzleHealthIndicator;
+    const indicator = provider.useFactory(
+      {
+        createPlatformStatusSnapshot: () => ({
+          health: { status: 'healthy' },
+          readiness: { status: 'ready' },
+        }),
+        current: () => ({ execute: wrapperExecute }),
+      },
+      { execute: rawExecute },
+    ) as DrizzleHealthIndicator;
 
     await expect(indicator.check('drizzle')).resolves.toEqual({
       drizzle: {

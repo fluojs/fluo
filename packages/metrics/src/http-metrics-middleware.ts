@@ -26,17 +26,11 @@ type HttpMetricsCollectorConfiguration = {
 };
 
 const FRAMEWORK_HTTP_COLLECTOR_STATE = Symbol.for('fluo.metrics.http-collector-state');
-const frameworkHttpCollectorState = getCompatibleMetricsSharedState(
-  FRAMEWORK_HTTP_COLLECTOR_STATE,
-  () => ({
-    configurations: new WeakMap<
-      Counter<string> | Histogram<string>,
-      HttpMetricsCollectorConfiguration
-    >(),
-    counters: new WeakSet<Counter<string>>(),
-    histograms: new WeakSet<Histogram<string>>(),
-  }),
-);
+const frameworkHttpCollectorState = getCompatibleMetricsSharedState(FRAMEWORK_HTTP_COLLECTOR_STATE, () => ({
+  configurations: new WeakMap<Counter<string> | Histogram<string>, HttpMetricsCollectorConfiguration>(),
+  counters: new WeakSet<Counter<string>>(),
+  histograms: new WeakSet<Histogram<string>>(),
+}));
 const FRAMEWORK_HTTP_COUNTERS = frameworkHttpCollectorState.counters;
 const FRAMEWORK_HTTP_HISTOGRAMS = frameworkHttpCollectorState.histograms;
 const FRAMEWORK_HTTP_COLLECTOR_CONFIGURATION = frameworkHttpCollectorState.configurations;
@@ -112,21 +106,33 @@ export class HttpMetricsMiddleware implements Middleware {
     this.pathLabelMode = collectorConfiguration.pathLabelMode;
     this.pathLabelNormalizer = collectorConfiguration.pathLabelNormalizer;
     this.unknownPathLabel = collectorConfiguration.unknownPathLabel;
-    this.requestsTotal = getOrCreateHttpCounter(registry, {
-      help: 'Total number of HTTP requests',
-      labelNames: ['method', 'path', 'status'],
-      name: 'http_requests_total',
-    }, collectorConfiguration);
-    this.errorsTotal = getOrCreateHttpCounter(registry, {
-      help: 'Total number of HTTP error responses (4xx/5xx)',
-      labelNames: ['method', 'path', 'status'],
-      name: 'http_errors_total',
-    }, collectorConfiguration);
-    this.requestDuration = getOrCreateHttpHistogram(registry, {
-      help: 'HTTP request duration in seconds',
-      labelNames: ['method', 'path', 'status'],
-      name: 'http_request_duration_seconds',
-    }, collectorConfiguration);
+    this.requestsTotal = getOrCreateHttpCounter(
+      registry,
+      {
+        help: 'Total number of HTTP requests',
+        labelNames: ['method', 'path', 'status'],
+        name: 'http_requests_total',
+      },
+      collectorConfiguration,
+    );
+    this.errorsTotal = getOrCreateHttpCounter(
+      registry,
+      {
+        help: 'Total number of HTTP error responses (4xx/5xx)',
+        labelNames: ['method', 'path', 'status'],
+        name: 'http_errors_total',
+      },
+      collectorConfiguration,
+    );
+    this.requestDuration = getOrCreateHttpHistogram(
+      registry,
+      {
+        help: 'HTTP request duration in seconds',
+        labelNames: ['method', 'path', 'status'],
+        name: 'http_request_duration_seconds',
+      },
+      collectorConfiguration,
+    );
   }
 
   private resolvePathLabel(request: FrameworkRequest): string {
@@ -162,7 +168,13 @@ export class HttpMetricsMiddleware implements Middleware {
     } finally {
       const durationSeconds = (performance.now() - start) / 1000;
 
-      this.recordRequestMetrics(method, path, this.resolveStatusCode(context.response.statusCode, requestError), durationSeconds, requestError);
+      this.recordRequestMetrics(
+        method,
+        path,
+        this.resolveStatusCode(context.response.statusCode, requestError),
+        durationSeconds,
+        requestError,
+      );
     }
   }
 
@@ -278,7 +290,9 @@ function assertHttpMetricLabelSchema(
     name: string;
   },
 ): void {
-  const registeredLabels = ((metric as (Counter<string> | Histogram<string>) & { labelNames?: string[] }).labelNames ?? []).join(',');
+  const registeredLabels = (
+    (metric as (Counter<string> | Histogram<string>) & { labelNames?: string[] }).labelNames ?? []
+  ).join(',');
   const expectedLabels = config.labelNames.join(',');
 
   if (registeredLabels !== expectedLabels) {
@@ -288,7 +302,9 @@ function assertHttpMetricLabelSchema(
   }
 }
 
-function resolveHttpMetricsCollectorConfiguration(options: HttpMetricsMiddlewareOptions): HttpMetricsCollectorConfiguration {
+function resolveHttpMetricsCollectorConfiguration(
+  options: HttpMetricsMiddlewareOptions,
+): HttpMetricsCollectorConfiguration {
   if (options.pathLabelMode === 'raw' && options.allowUnsafeRawPathLabelMode !== true) {
     throw new Error(
       'HttpMetricsMiddleware pathLabelMode "raw" is disabled by default. Pass allowUnsafeRawPathLabelMode: true only when you have bounded path cardinality.',
@@ -298,8 +314,8 @@ function resolveHttpMetricsCollectorConfiguration(options: HttpMetricsMiddleware
   let previousDurationHistogramBucket: number | undefined;
   for (const durationHistogramBucket of options.durationHistogramBuckets ?? []) {
     if (
-      !Number.isFinite(durationHistogramBucket)
-      || (previousDurationHistogramBucket !== undefined && durationHistogramBucket <= previousDurationHistogramBucket)
+      !Number.isFinite(durationHistogramBucket) ||
+      (previousDurationHistogramBucket !== undefined && durationHistogramBucket <= previousDurationHistogramBucket)
     ) {
       throw new Error(
         'HttpMetricsMiddleware durationHistogramBuckets must contain finite, strictly increasing boundaries.',
@@ -343,21 +359,25 @@ function hasSameHttpMetricConfiguration(
   left: HttpMetricsCollectorConfiguration,
   right: HttpMetricsCollectorConfiguration,
 ): boolean {
-  return hasSameDurationHistogramBuckets(left.durationHistogramBuckets, right.durationHistogramBuckets)
-    && left.pathLabelMode === right.pathLabelMode
-    && left.pathLabelNormalizer === right.pathLabelNormalizer
-    && left.unknownPathLabel === right.unknownPathLabel;
+  return (
+    hasSameDurationHistogramBuckets(left.durationHistogramBuckets, right.durationHistogramBuckets) &&
+    left.pathLabelMode === right.pathLabelMode &&
+    left.pathLabelNormalizer === right.pathLabelNormalizer &&
+    left.unknownPathLabel === right.unknownPathLabel
+  );
 }
 
 function hasSameDurationHistogramBuckets(
   left: readonly number[] | undefined,
   right: readonly number[] | undefined,
 ): boolean {
-  return left === right
-    || (left !== undefined
-      && right !== undefined
-      && left.length === right.length
-      && left.every((bucket, index) => bucket === right[index]));
+  return (
+    left === right ||
+    (left !== undefined &&
+      right !== undefined &&
+      left.length === right.length &&
+      left.every((bucket, index) => bucket === right[index]))
+  );
 }
 
 function describeHttpMetricConfiguration(configuration: HttpMetricsCollectorConfiguration): string {

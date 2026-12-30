@@ -122,7 +122,11 @@ export class IcuI18nService {
     });
 
     try {
-      const formatter = new IntlMessageFormat(preserveIcuBranchArguments(message, rawMessage), catalogLocale ?? options.locale, options.formats);
+      const formatter = new IntlMessageFormat(
+        preserveIcuBranchArguments(message, rawMessage),
+        catalogLocale ?? options.locale,
+        options.formats,
+      );
       const formatted = formatter.format(toMessageFormatValues(options.values));
 
       if (typeof formatted === 'string') {

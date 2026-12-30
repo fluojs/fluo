@@ -5,19 +5,11 @@ import { Inject, type Token } from '@fluojs/core';
 import { type Container, type ContainerResolutionError, isDiError, type Provider } from '@fluojs/di';
 import { Controller, forRoutes, Get, type Middleware, type MiddlewareLike, type RequestContext } from '@fluojs/http';
 import type { OnModuleDestroy } from '@fluojs/core';
-import {
-  defineModule,
-  type ModuleType,
-  PLATFORM_SHELL,
-  type PlatformShellSnapshot,
-} from '@fluojs/runtime';
+import { defineModule, type ModuleType, PLATFORM_SHELL, type PlatformShellSnapshot } from '@fluojs/runtime';
 import { BOOTSTRAP_PROVIDER_TOKENS, RUNTIME_CONTAINER } from '@fluojs/runtime/internal';
 import { collectDefaultMetrics, Gauge, Registry as PrometheusRegistry, type Registry } from 'prom-client';
 
-import {
-  HttpMetricsMiddleware,
-  type HttpMetricsMiddlewareOptions,
-} from './http-metrics-middleware.js';
+import { HttpMetricsMiddleware, type HttpMetricsMiddlewareOptions } from './http-metrics-middleware.js';
 import { getCompatibleMetricsSharedState } from './shared-state.js';
 import { MetricsService } from './metrics-service.js';
 import { METER_PROVIDER } from './providers/meter-provider.js';
@@ -83,17 +75,13 @@ export class MetricsModule {
 
     const registryToken: Token<Registry> = Symbol('MetricsModule.registry');
     const platformTelemetryToken: Token<RuntimePlatformTelemetry> = Symbol('MetricsModule.platformTelemetry');
-    const httpMetricsMiddleware = httpOptions
-      ? createHttpMetricsMiddleware(registryToken, httpOptions)
-      : undefined;
+    const httpMetricsMiddleware = httpOptions ? createHttpMetricsMiddleware(registryToken, httpOptions) : undefined;
 
-    const endpointMiddleware = typeof metricsPath === 'string'
-      ? (options.endpointMiddleware ?? []).map((middlewareClass) => forRoutes(middlewareClass, metricsPath))
-      : [];
-    const middleware = [
-      ...endpointMiddleware,
-      ...(options.middleware ?? []),
-    ];
+    const endpointMiddleware =
+      typeof metricsPath === 'string'
+        ? (options.endpointMiddleware ?? []).map((middlewareClass) => forRoutes(middlewareClass, metricsPath))
+        : [];
+    const middleware = [...endpointMiddleware, ...(options.middleware ?? [])];
 
     const registryProvider: Provider = {
       provide: registryToken,
@@ -138,12 +126,13 @@ export class MetricsModule {
       {
         provide: platformTelemetryToken,
         inject: [registryToken, RUNTIME_CONTAINER, BOOTSTRAP_PROVIDER_TOKENS],
-        useFactory: (registry: unknown, container: unknown, bootstrapProviderTokens: unknown) => new RuntimePlatformTelemetry(
-          assertPrometheusRegistry(registry),
-          assertRuntimeContainer(container),
-          resolveRegistryMode(assertBootstrapProviderTokens(bootstrapProviderTokens)),
-          options.platformTelemetry,
-        ),
+        useFactory: (registry: unknown, container: unknown, bootstrapProviderTokens: unknown) =>
+          new RuntimePlatformTelemetry(
+            assertPrometheusRegistry(registry),
+            assertRuntimeContainer(container),
+            resolveRegistryMode(assertBootstrapProviderTokens(bootstrapProviderTokens)),
+            options.platformTelemetry,
+          ),
       },
     ];
 
@@ -183,7 +172,10 @@ export class MetricsModule {
     return MetricsRuntimeModule;
   }
 
-  private static createRegistry(configuredRegistry: Registry | undefined, defaultMetrics: boolean | undefined): Registry {
+  private static createRegistry(
+    configuredRegistry: Registry | undefined,
+    defaultMetrics: boolean | undefined,
+  ): Registry {
     const registry = configuredRegistry ?? new PrometheusRegistry();
 
     if (defaultMetrics !== false && !registeredDefaultMetricsRegistries.has(registry)) {
@@ -284,7 +276,10 @@ function createHttpMetricsMiddleware(
       }
     }
 
-    handle(context: Parameters<Middleware['handle']>[0], next: Parameters<Middleware['handle']>[1]): ReturnType<Middleware['handle']> {
+    handle(
+      context: Parameters<Middleware['handle']>[0],
+      next: Parameters<Middleware['handle']>[1],
+    ): ReturnType<Middleware['handle']> {
       return this.delegate ? this.delegate.handle(context, next) : next();
     }
   }
@@ -337,10 +332,12 @@ function isCompatiblePrometheusRegistry(value: unknown): value is Registry {
 }
 
 function hasDefaultMetricNames(value: unknown): value is { metricNames: readonly string[] } {
-  return typeof value === 'function'
-    && 'metricNames' in value
-    && Array.isArray(value.metricNames)
-    && value.metricNames.every((metricName) => typeof metricName === 'string');
+  return (
+    typeof value === 'function' &&
+    'metricNames' in value &&
+    Array.isArray(value.metricNames) &&
+    value.metricNames.every((metricName) => typeof metricName === 'string')
+  );
 }
 
 function assertNoDefaultMetricCollisions(registry: Registry): void {
@@ -676,7 +673,9 @@ class RuntimePlatformTelemetry implements OnModuleDestroy {
     statuses: readonly TStatus[];
     toMetricValue(status: TStatus): number;
   }): void {
-    for (const { componentId, componentKind, env, instance, status: previousStatus } of this.componentStatusEntries(lastStatuses)) {
+    for (const { componentId, componentKind, env, instance, status: previousStatus } of this.componentStatusEntries(
+      lastStatuses,
+    )) {
       const nextStatus = this.getComponentStatus(currentStatuses, env, instance, componentId, componentKind);
       if (nextStatus === previousStatus) {
         continue;
@@ -691,12 +690,18 @@ class RuntimePlatformTelemetry implements OnModuleDestroy {
       }
     }
 
-    for (const { componentId, componentKind, env, instance, status: currentStatus } of this.componentStatusEntries(currentStatuses)) {
-      gauge.labels(componentId, componentKind, operation, currentStatus, env, instance).set(toMetricValue(currentStatus));
+    for (const { componentId, componentKind, env, instance, status: currentStatus } of this.componentStatusEntries(
+      currentStatuses,
+    )) {
+      gauge
+        .labels(componentId, componentKind, operation, currentStatus, env, instance)
+        .set(toMetricValue(currentStatus));
     }
 
     lastStatuses.clear();
-    for (const { componentId, componentKind, env, instance, status: currentStatus } of this.componentStatusEntries(currentStatuses)) {
+    for (const { componentId, componentKind, env, instance, status: currentStatus } of this.componentStatusEntries(
+      currentStatuses,
+    )) {
       this.setComponentStatus(lastStatuses, env, instance, componentId, componentKind, currentStatus);
     }
   }

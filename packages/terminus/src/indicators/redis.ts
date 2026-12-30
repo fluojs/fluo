@@ -1,8 +1,21 @@
 import type { Provider } from '@fluojs/di';
-import { createRedisPlatformStatusSnapshot, getRedisClientToken, getRedisComponentId, type RedisStatusAdapterInput } from '@fluojs/redis';
+import {
+  createRedisPlatformStatusSnapshot,
+  getRedisClientToken,
+  getRedisComponentId,
+  type RedisStatusAdapterInput,
+} from '@fluojs/redis';
 
 import type { HealthIndicator, HealthIndicatorResult } from '../types.js';
-import { createDownResult, createUpResult, resolveIndicatorKey, resolveIndicatorTimeoutMs, throwHealthCheckError, waitForIndicatorProbeSettlement, withIndicatorTimeout } from './utils.js';
+import {
+  createDownResult,
+  createUpResult,
+  resolveIndicatorKey,
+  resolveIndicatorTimeoutMs,
+  throwHealthCheckError,
+  waitForIndicatorProbeSettlement,
+  withIndicatorTimeout,
+} from './utils.js';
 
 interface RedisClientLike {
   ping?: () => Promise<unknown>;
@@ -68,9 +81,10 @@ function createRedisLifecycleDownResult(
     return undefined;
   }
 
-  const message = snapshot.readiness.reason
-    ?? snapshot.health.reason
-    ?? `Redis lifecycle reported health=${snapshot.health.status} readiness=${snapshot.readiness.status}.`;
+  const message =
+    snapshot.readiness.reason ??
+    snapshot.health.reason ??
+    `Redis lifecycle reported health=${snapshot.health.status} readiness=${snapshot.readiness.status}.`;
 
   return createDownResult(indicatorKey, message, {
     details: snapshot.details,
@@ -112,7 +126,9 @@ function createRedisLifecycleUpDetails(options: RedisHealthIndicatorOptions): Re
  * @param options Optional named-client hint, timeout, key override, or custom ping callback.
  * @returns A factory provider that exposes `RedisHealthIndicator` from the DI container.
  */
-export function createRedisHealthIndicatorProvider(options: Omit<RedisHealthIndicatorOptions, 'client'> = {}): Provider {
+export function createRedisHealthIndicatorProvider(
+  options: Omit<RedisHealthIndicatorOptions, 'client'> = {},
+): Provider {
   const indicatorProviderToken = Symbol('fluo.terminus.redis-health-indicator');
 
   return {
@@ -163,10 +179,10 @@ export class RedisHealthIndicator implements HealthIndicator {
         throw error;
       }
 
-      throwHealthCheckError('Redis health check failed.', createDownResult(
-        indicatorKey,
-        error instanceof Error ? error.message : 'Redis health check failed.',
-      ));
+      throwHealthCheckError(
+        'Redis health check failed.',
+        createDownResult(indicatorKey, error instanceof Error ? error.message : 'Redis health check failed.'),
+      );
     }
   }
 

@@ -85,7 +85,8 @@ export interface AcceptLanguageLocaleResolverOptions {
 /**
  * Options for the `Accept-Language` policy resolver.
  */
-export interface AcceptLanguageLocalePolicyResolverOptions extends AcceptLanguageLocaleResolverOptions, AcceptLanguageLocalePolicyOptions {}
+export interface AcceptLanguageLocalePolicyResolverOptions
+  extends AcceptLanguageLocaleResolverOptions, AcceptLanguageLocalePolicyOptions {}
 
 /**
  * Request-context key used by `setHttpLocale(...)` and `getHttpLocale(...)`.
@@ -136,7 +137,9 @@ export function getHttpLocale(context: RequestContext): HttpLocaleContext | unde
  * @param header Raw header value or adapter-provided repeated header values.
  * @returns Valid language ranges ordered by descending q-value and original header order for ties.
  */
-export function parseAcceptLanguage(header: string | readonly string[] | undefined): readonly AcceptLanguagePreference[] {
+export function parseAcceptLanguage(
+  header: string | readonly string[] | undefined,
+): readonly AcceptLanguagePreference[] {
   return parseLocalePreferences(header);
 }
 

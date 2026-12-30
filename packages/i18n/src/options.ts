@@ -1,6 +1,12 @@
 import { I18nError } from './errors.js';
 import { isPlainObject, snapshotMessageTree } from './catalog.js';
-import type { I18nFallbackLocales, I18nFormatOptions, I18nMessageCatalogs, I18nMessageTree, I18nModuleOptions } from './types.js';
+import type {
+  I18nFallbackLocales,
+  I18nFormatOptions,
+  I18nMessageCatalogs,
+  I18nMessageTree,
+  I18nModuleOptions,
+} from './types.js';
 
 function assertLocale(value: unknown, label: string): asserts value is string {
   if (typeof value !== 'string' || value.trim() === '') {
@@ -32,7 +38,10 @@ function snapshotIntlOptions(value: unknown, path: string): Readonly<Record<stri
   return Object.freeze({ ...value });
 }
 
-function snapshotNamedIntlFormats(value: unknown, path: string): Readonly<Record<string, Readonly<Record<string, unknown>>>> | undefined {
+function snapshotNamedIntlFormats(
+  value: unknown,
+  path: string,
+): Readonly<Record<string, Readonly<Record<string, unknown>>>> | undefined {
   if (value === undefined) {
     return undefined;
   }
@@ -67,7 +76,10 @@ function snapshotFormats(formats: I18nFormatOptions | undefined): I18nFormatOpti
     dateTime: snapshotNamedIntlFormats(formats.dateTime, 'formats.dateTime') as I18nFormatOptions['dateTime'],
     list: snapshotNamedIntlFormats(formats.list, 'formats.list') as I18nFormatOptions['list'],
     number: snapshotNamedIntlFormats(formats.number, 'formats.number') as I18nFormatOptions['number'],
-    relativeTime: snapshotNamedIntlFormats(formats.relativeTime, 'formats.relativeTime') as I18nFormatOptions['relativeTime'],
+    relativeTime: snapshotNamedIntlFormats(
+      formats.relativeTime,
+      'formats.relativeTime',
+    ) as I18nFormatOptions['relativeTime'],
   });
 }
 

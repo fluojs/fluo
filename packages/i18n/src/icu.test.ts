@@ -17,14 +17,17 @@ class LegacyV1Core extends I18nService {
     const catalogMessage = attemptedLocales
       .map((candidate) => resolveCatalogMessage(catalogs?.[candidate], resolvedKey))
       .find((message) => message !== undefined);
-    const message = catalogMessage ?? defaultValue ?? missingMessage?.({ attemptedLocales, key: resolvedKey, locale, values });
+    const message =
+      catalogMessage ?? defaultValue ?? missingMessage?.({ attemptedLocales, key: resolvedKey, locale, values });
     if (message === undefined) {
       throw new I18nError(`Missing i18n message: ${resolvedKey}`, 'I18N_MISSING_MESSAGE');
     }
 
-    return values === undefined ? message : message.replace(/\{\{\s*([\w.-]+)\s*\}\}/g, (placeholder, name: string) =>
-      Object.hasOwn(values, name) ? String(values[name] ?? '') : placeholder,
-    );
+    return values === undefined
+      ? message
+      : message.replace(/\{\{\s*([\w.-]+)\s*\}\}/g, (placeholder, name: string) =>
+          Object.hasOwn(values, name) ? String(values[name] ?? '') : placeholder,
+        );
   }
 }
 
@@ -82,18 +85,23 @@ describe('@fluojs/i18n/icu MessageFormat subpath', () => {
     const service = IcuI18nService.create({ defaultLocale: 'en' });
     for (const name of ['branch.text', 'branch-text']) {
       const defaultValue = `{role, select, named {{${name}}} other {Guest}}`;
-      const translate = () => service.translate('invite', {
-        locale: 'en', defaultValue, values: { role: 'named', [name]: '{Welcome}' },
-      });
+      const translate = () =>
+        service.translate('invite', {
+          locale: 'en',
+          defaultValue,
+          values: { role: 'named', [name]: '{Welcome}' },
+        });
       expect(() => translate()).not.toThrow();
       expect(translate()).toBe('Welcome');
     }
     for (const name of ['1', '_host', 'host1']) {
-      expect(service.translate('invite', {
-        locale: 'en',
-        defaultValue: `{role, select, named {{${name}}} other {Guest}}`,
-        values: { role: 'named', [name]: 'Mina' },
-      })).toBe('Mina');
+      expect(
+        service.translate('invite', {
+          locale: 'en',
+          defaultValue: `{role, select, named {{${name}}} other {Guest}}`,
+          values: { role: 'named', [name]: 'Mina' },
+        }),
+      ).toBe('Mina');
     }
   });
 
@@ -102,7 +110,8 @@ describe('@fluojs/i18n/icu MessageFormat subpath', () => {
       defaultLocale: 'en',
       catalogs: { en: { invite: "'{{empty}}'' {role, select, named {{host}} other {Guest}}'" } },
     });
-    const translate = () => service.translate('invite', { locale: 'en', values: { empty: '', role: 'named', host: 'Mina' } });
+    const translate = () =>
+      service.translate('invite', { locale: 'en', values: { empty: '', role: 'named', host: 'Mina' } });
     expect(() => translate()).not.toThrow();
     expect(translate()).toBe("'' Mina'");
   });
@@ -117,7 +126,9 @@ describe('@fluojs/i18n/icu MessageFormat subpath', () => {
   it('distinguishes raw valid and malformed patterns from catalogs, defaults and hooks', () => {
     const valid = '{role, select, named {{host}} other {Guest}}';
     const invalid = '{role, select, named Mina other {Guest}}';
-    const hook = vi.fn<NonNullable<I18nModuleOptions['missingMessage']>>(({ key }) => key.endsWith('good') ? valid : invalid);
+    const hook = vi.fn<NonNullable<I18nModuleOptions['missingMessage']>>(({ key }) =>
+      key.endsWith('good') ? valid : invalid,
+    );
     const core = I18nService.create({
       catalogs: { en: { common: { valid, invalid } } },
       defaultLocale: 'en',
@@ -133,26 +144,50 @@ describe('@fluojs/i18n/icu MessageFormat subpath', () => {
       expectI18nCode(() => service.translate('invalid', { ...options, locale }), 'I18N_INVALID_MESSAGE_FORMAT');
     }
     expect(service.translate('missing', { ...options, defaultValue: valid })).toBe('Mina');
-    expectI18nCode(() => service.translate('missing', { ...options, defaultValue: invalid }), 'I18N_INVALID_MESSAGE_FORMAT');
+    expectI18nCode(
+      () => service.translate('missing', { ...options, defaultValue: invalid }),
+      'I18N_INVALID_MESSAGE_FORMAT',
+    );
     expect(hook).not.toHaveBeenCalled();
     expect(service.translate('good', options)).toBe('Mina');
     expectI18nCode(() => service.translate('bad', options), 'I18N_INVALID_MESSAGE_FORMAT');
-    expect(hook.mock.calls).toEqual(['good', 'bad'].map(key => [{
-      attemptedLocales: ['ko', 'en'], key: `common.${key}`, locale: 'ko', values,
-    }]));
+    expect(hook.mock.calls).toEqual(
+      ['good', 'bad'].map((key) => [
+        {
+          attemptedLocales: ['ko', 'en'],
+          key: `common.${key}`,
+          locale: 'ko',
+          values,
+        },
+      ]),
+    );
   });
 
   it('preserves nested ICU branches, simple primitive interpolation and apostrophe adjacency', () => {
     const service = IcuI18nService.create({
       defaultLocale: 'en',
-      catalogs: { en: {
-        mixed: "{{zero}}|{{no}}|{{nil}}|{{missing}}|'{{empty}}'|{count, plural, one {{host}} other {{role, select, named {{host}} other {Guest}}}}",
-      } },
+      catalogs: {
+        en: {
+          mixed:
+            "{{zero}}|{{no}}|{{nil}}|{{missing}}|'{{empty}}'|{count, plural, one {{host}} other {{role, select, named {{host}} other {Guest}}}}",
+        },
+      },
     });
-    const values = { zero: 0, no: false, nil: null, missing: undefined, empty: '', count: 1, role: 'named', host: 'Mina' };
+    const values = {
+      zero: 0,
+      no: false,
+      nil: null,
+      missing: undefined,
+      empty: '',
+      count: 1,
+      role: 'named',
+      host: 'Mina',
+    };
     expect(service.translate('mixed', { locale: 'en', values })).toBe("0|false|||'|Mina");
     expect(service.translate('mixed', { locale: 'en', values: { ...values, count: 2 } })).toBe("0|false|||'|Mina");
-    expect(service.translate('mixed', { locale: 'en', values: { ...values, count: 2, role: 'other' } })).toBe("0|false|||'|Guest");
+    expect(service.translate('mixed', { locale: 'en', values: { ...values, count: 2, role: 'other' } })).toBe(
+      "0|false|||'|Guest",
+    );
   });
 
   it('retains actual core dispatch, receiver, override result and hook failure identity', () => {
@@ -174,7 +209,10 @@ describe('@fluojs/i18n/icu MessageFormat subpath', () => {
         return key === 'override' ? 'Overridden' : result;
       }
     }
-    const core = new Proxy(new Core({ defaultLocale: 'en', catalogs: { en: { hit: valid, override: valid } }, missingMessage: hook }), {});
+    const core = new Proxy(
+      new Core({ defaultLocale: 'en', catalogs: { en: { hit: valid, override: valid } }, missingMessage: hook }),
+      {},
+    );
     const icu = IcuI18nService.create(core);
     const options = { locale: 'en', values: { role: 'named', host: 'Mina' } };
     expect(icu.getCoreService()).toBe(core);
@@ -183,8 +221,15 @@ describe('@fluojs/i18n/icu MessageFormat subpath', () => {
     expect(hook).not.toHaveBeenCalled();
     expect(icu.translate('missing', options)).toBe('Mina');
     expect(() => icu.translate('bad', options)).toThrow(error);
-    expect(calls.map(([receiver, key]) => [receiver === core, key])).toEqual([[true, 'hit'], [true, 'override'], [true, 'missing'], [true, 'bad']]);
-    expect(calls.map(([, , request]) => request)).toEqual(Array.from({ length: 4 }, () => expect.objectContaining(options)));
+    expect(calls.map(([receiver, key]) => [receiver === core, key])).toEqual([
+      [true, 'hit'],
+      [true, 'override'],
+      [true, 'missing'],
+      [true, 'bad'],
+    ]);
+    expect(calls.map(([, , request]) => request)).toEqual(
+      Array.from({ length: 4 }, () => expect.objectContaining(options)),
+    );
     expect(receivers[0]).toBeDefined();
     expect(receivers[1]).toBe(receivers[0]);
   });
@@ -200,9 +245,15 @@ describe('@fluojs/i18n/icu MessageFormat subpath', () => {
       supportedLocales: ['en'],
     });
 
-    expect(service.translate('inbox', { locale: 'en', values: { count: 0, name: 'Mina' } })).toBe('Hello Mina. No messages.');
-    expect(service.translate('inbox', { locale: 'en', values: { count: 1, name: 'Mina' } })).toBe('Hello Mina. One message.');
-    expect(service.translate('inbox', { locale: 'en', values: { count: 5, name: 'Mina' } })).toBe('Hello Mina. 5 messages.');
+    expect(service.translate('inbox', { locale: 'en', values: { count: 0, name: 'Mina' } })).toBe(
+      'Hello Mina. No messages.',
+    );
+    expect(service.translate('inbox', { locale: 'en', values: { count: 1, name: 'Mina' } })).toBe(
+      'Hello Mina. One message.',
+    );
+    expect(service.translate('inbox', { locale: 'en', values: { count: 5, name: 'Mina' } })).toBe(
+      'Hello Mina. 5 messages.',
+    );
   });
 
   it('formats select messages with nested plural branches and nested placeholders', () => {
@@ -305,7 +356,10 @@ describe('@fluojs/i18n/icu MessageFormat subpath', () => {
     const ordinal = '{role, select, named {{host}} other {Guest}} {count, selectordinal, one {#st} other {#th}}';
     const missingMessage = vi.fn(() => ordinal);
     const core = I18nService.create({
-      catalogs: { en: { common: { legacy: { ordinal }, 'literal.ordinal': ordinal } }, ko: { common: { 'legacy.ordinal': 'Requested literal' } } },
+      catalogs: {
+        en: { common: { legacy: { ordinal }, 'literal.ordinal': ordinal } },
+        ko: { common: { 'legacy.ordinal': 'Requested literal' } },
+      },
       defaultLocale: 'en',
       fallbackLocales: { ko: ['en'] },
       missingMessage,
@@ -336,7 +390,10 @@ describe('@fluojs/i18n/icu MessageFormat subpath', () => {
       supportedLocales: ['en'],
     });
 
-    expectI18nCode(() => service.translate('invalid', { locale: 'en', values: { count: 1 } }), 'I18N_INVALID_MESSAGE_FORMAT');
+    expectI18nCode(
+      () => service.translate('invalid', { locale: 'en', values: { count: 1 } }),
+      'I18N_INVALID_MESSAGE_FORMAT',
+    );
     expectI18nCode(() => service.translate('missingValue', { locale: 'en' }), 'I18N_INVALID_MESSAGE_FORMAT');
   });
 
@@ -354,7 +411,10 @@ describe('@fluojs/i18n/icu MessageFormat subpath', () => {
       link: (chunks: readonly string[]) => ({ chunks }),
     } as unknown as I18nIcuValues;
 
-    expectI18nCode(() => service.translate('rich', { locale: 'en', values: richValues }), 'I18N_INVALID_MESSAGE_FORMAT');
+    expectI18nCode(
+      () => service.translate('rich', { locale: 'en', values: richValues }),
+      'I18N_INVALID_MESSAGE_FORMAT',
+    );
   });
 
   it('can wrap an existing core service without changing core translation behavior', () => {
@@ -429,12 +489,16 @@ describe('@fluojs/i18n/icu MessageFormat subpath', () => {
       const message = icu.translate('literal.ordinal', options);
 
       expect(message).toBe('1th result');
-      expect(missingMessage.mock.calls).toEqual([[{
-        attemptedLocales: ['ko', 'en'],
-        key: 'common.literal.ordinal',
-        locale: 'ko',
-        values: { count: 1 },
-      }]]);
+      expect(missingMessage.mock.calls).toEqual([
+        [
+          {
+            attemptedLocales: ['ko', 'en'],
+            key: 'common.literal.ordinal',
+            locale: 'ko',
+            values: { count: 1 },
+          },
+        ],
+      ]);
     });
 
     it('keeps the previous v1 instance and uses the supplier for a genuine catalog hit with the same pattern', () => {
@@ -455,12 +519,16 @@ describe('@fluojs/i18n/icu MessageFormat subpath', () => {
       const localized = localizeValidationIssue(core, issue, { locale: 'ko' });
 
       expect(localized.message).toBe('Catalog message for email');
-      expect(missingMessage.mock.calls).toEqual([[{
-        attemptedLocales: ['ko', 'en'],
-        key: 'validation.body.email.EMAIL',
-        locale: 'ko',
-        values: issue,
-      }]]);
+      expect(missingMessage.mock.calls).toEqual([
+        [
+          {
+            attemptedLocales: ['ko', 'en'],
+            key: 'validation.body.email.EMAIL',
+            locale: 'ko',
+            values: issue,
+          },
+        ],
+      ]);
     });
   });
 
@@ -485,7 +553,11 @@ describe('@fluojs/i18n/icu MessageFormat subpath', () => {
 
     expect(foreign).not.toBeInstanceOf(I18nService);
     expect(icu.getCoreService()).toBe(foreign);
-    expect(icu.translate('literal.ordinal', { locale: 'ko', namespace: 'common', values: { count: 1 } })).toBe('1st result');
-    expect(icu.translate('invite', { locale: 'ko', namespace: 'common', values: { role: 'named', host: 'Mina' } })).toBe('Mina');
+    expect(icu.translate('literal.ordinal', { locale: 'ko', namespace: 'common', values: { count: 1 } })).toBe(
+      '1st result',
+    );
+    expect(
+      icu.translate('invite', { locale: 'ko', namespace: 'common', values: { role: 'named', host: 'Mina' } }),
+    ).toBe('Mina');
   });
 });

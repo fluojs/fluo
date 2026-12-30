@@ -2,7 +2,15 @@ import type { Token } from '@fluojs/core';
 import { Optional, type Provider } from '@fluojs/di';
 
 import type { HealthIndicator, HealthIndicatorResult } from '../types.js';
-import { createDownResult, createUpResult, resolveIndicatorKey, resolveIndicatorTimeoutMs, throwHealthCheckError, waitForIndicatorProbeSettlement, withIndicatorTimeout } from './utils.js';
+import {
+  createDownResult,
+  createUpResult,
+  resolveIndicatorKey,
+  resolveIndicatorTimeoutMs,
+  throwHealthCheckError,
+  waitForIndicatorProbeSettlement,
+  withIndicatorTimeout,
+} from './utils.js';
 
 const PRISMA_CLIENT = Symbol.for('fluo.prisma.client');
 const PRISMA_SERVICE = Symbol.for('fluo.prisma.service');
@@ -107,17 +115,13 @@ function normalizePrismaRegistrationName(name?: string): string | undefined {
 function getPrismaClientToken(name?: string): Token {
   const normalizedName = normalizePrismaRegistrationName(name);
 
-  return normalizedName === undefined
-    ? PRISMA_CLIENT
-    : Symbol.for(`fluo.prisma.client:${normalizedName}`);
+  return normalizedName === undefined ? PRISMA_CLIENT : Symbol.for(`fluo.prisma.client:${normalizedName}`);
 }
 
 function getPrismaServiceToken(name?: string): Token {
   const normalizedName = normalizePrismaRegistrationName(name);
 
-  return normalizedName === undefined
-    ? PRISMA_SERVICE
-    : Symbol.for(`fluo.prisma.service:${normalizedName}`);
+  return normalizedName === undefined ? PRISMA_SERVICE : Symbol.for(`fluo.prisma.service:${normalizedName}`);
 }
 
 function resolveCurrentPrismaClient(service: PrismaServiceLike | undefined): PrismaClientLike | undefined {
@@ -149,9 +153,10 @@ function createPrismaLifecycleDownResult(
     return undefined;
   }
 
-  const message = snapshot.readiness.reason
-    ?? snapshot.health.reason
-    ?? `Prisma lifecycle reported health=${healthStatus} readiness=${readinessStatus}.`;
+  const message =
+    snapshot.readiness.reason ??
+    snapshot.health.reason ??
+    `Prisma lifecycle reported health=${healthStatus} readiness=${readinessStatus}.`;
 
   return createDownResult(indicatorKey, message, {
     details: snapshot.details,
@@ -160,9 +165,7 @@ function createPrismaLifecycleDownResult(
   });
 }
 
-function createPrismaLifecycleUpDetails(
-  snapshot: PrismaLifecycleSnapshotLike | undefined,
-): Record<string, unknown> {
+function createPrismaLifecycleUpDetails(snapshot: PrismaLifecycleSnapshotLike | undefined): Record<string, unknown> {
   if (!snapshot) {
     return {};
   }
@@ -175,7 +178,7 @@ function createPrismaLifecycleUpDetails(
 }
 
 function toPrismaService(value: unknown): PrismaServiceLike | undefined {
-  return typeof value === 'object' && value !== null ? value as PrismaServiceLike : undefined;
+  return typeof value === 'object' && value !== null ? (value as PrismaServiceLike) : undefined;
 }
 
 /**
@@ -195,12 +198,14 @@ export function createPrismaHealthIndicatorProvider(
   const indicatorProviderToken = Symbol('fluo.terminus.prisma-health-indicator');
   const hasExplicitServiceToken = options.serviceToken !== undefined;
   const hasExplicitClientToken = options.clientToken !== undefined;
-  const serviceToken = hasExplicitServiceToken || !hasExplicitClientToken
-    ? options.serviceToken ?? getPrismaServiceToken(options.name)
-    : undefined;
-  const clientToken = hasExplicitClientToken || !hasExplicitServiceToken
-    ? options.clientToken ?? getPrismaClientToken(options.name)
-    : undefined;
+  const serviceToken =
+    hasExplicitServiceToken || !hasExplicitClientToken
+      ? (options.serviceToken ?? getPrismaServiceToken(options.name))
+      : undefined;
+  const clientToken =
+    hasExplicitClientToken || !hasExplicitServiceToken
+      ? (options.clientToken ?? getPrismaClientToken(options.name))
+      : undefined;
   const inject = [
     ...(serviceToken === undefined ? [] : [Optional.create(serviceToken)]),
     ...(clientToken === undefined ? [] : [Optional.create(clientToken)]),
@@ -250,9 +255,7 @@ export class PrismaHealthIndicator implements HealthIndicator {
     try {
       const timeoutMs = resolveIndicatorTimeoutMs(this.options.timeoutMs, DEFAULT_PRISMA_TIMEOUT_MS, indicatorKey);
       const snapshot = createPrismaLifecycleSnapshot(this.options.service);
-      const lifecycleDownResult = snapshot
-        ? createPrismaLifecycleDownResult(indicatorKey, snapshot)
-        : undefined;
+      const lifecycleDownResult = snapshot ? createPrismaLifecycleDownResult(indicatorKey, snapshot) : undefined;
 
       if (lifecycleDownResult) {
         throwHealthCheckError('Prisma health check failed.', lifecycleDownResult);
@@ -267,10 +270,10 @@ export class PrismaHealthIndicator implements HealthIndicator {
         throw error;
       }
 
-      throwHealthCheckError('Prisma health check failed.', createDownResult(
-        indicatorKey,
-        error instanceof Error ? error.message : 'Prisma health check failed.',
-      ));
+      throwHealthCheckError(
+        'Prisma health check failed.',
+        createDownResult(indicatorKey, error instanceof Error ? error.message : 'Prisma health check failed.'),
+      );
     }
   }
 

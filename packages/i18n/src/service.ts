@@ -68,7 +68,10 @@ function assertDefaultValue(defaultValue: unknown): asserts defaultValue is stri
   }
 }
 
-function assertFormatterOptions(options: unknown, label: string): asserts options is { readonly locale: I18nLocale; readonly format?: string } {
+function assertFormatterOptions(
+  options: unknown,
+  label: string,
+): asserts options is { readonly locale: I18nLocale; readonly format?: string } {
   if (!isPlainObject(options)) {
     throw new I18nError(`${label} options are required.`, 'I18N_INVALID_OPTIONS');
   }
@@ -413,7 +416,6 @@ export class I18nService {
 
     throw new I18nError(`Missing i18n message: ${resolvedKey}`, 'I18N_MISSING_MESSAGE');
   }
-
 }
 
 /**
@@ -439,11 +441,15 @@ export function translateI18nWithOrigin(
     ...options,
     [I18N_TRANSLATION_ORIGIN]: {
       catalogOnly,
-      recordCatalogLocale: (locale) => { catalogLocale = locale; },
-      recordRawMessage: catalogOnly ? undefined : (raw, interpolated) => {
-        rawMessage = raw;
-        interpolatedMessage = interpolated;
+      recordCatalogLocale: (locale) => {
+        catalogLocale = locale;
       },
+      recordRawMessage: catalogOnly
+        ? undefined
+        : (raw, interpolated) => {
+            rawMessage = raw;
+            interpolatedMessage = interpolated;
+          },
     },
   };
   const message = service.translate(key, request);
@@ -494,14 +500,16 @@ export function isCompatibleI18nService(value: unknown): value is I18nService {
     return false;
   }
 
-  return Reflect.get(value, I18N_SERVICE_OWNER) === I18N_SERVICE_OWNER_VERSION
-    && typeof Reflect.get(value, 'snapshotOptions') === 'function'
-    && typeof Reflect.get(value, 'translate') === 'function'
-    && typeof Reflect.get(value, 'resolveLocales') === 'function'
-    && typeof Reflect.get(value, 'formatDateTime') === 'function'
-    && typeof Reflect.get(value, 'formatNumber') === 'function'
-    && typeof Reflect.get(value, 'formatCurrency') === 'function'
-    && typeof Reflect.get(value, 'formatPercent') === 'function'
-    && typeof Reflect.get(value, 'formatList') === 'function'
-    && typeof Reflect.get(value, 'formatRelativeTime') === 'function';
+  return (
+    Reflect.get(value, I18N_SERVICE_OWNER) === I18N_SERVICE_OWNER_VERSION &&
+    typeof Reflect.get(value, 'snapshotOptions') === 'function' &&
+    typeof Reflect.get(value, 'translate') === 'function' &&
+    typeof Reflect.get(value, 'resolveLocales') === 'function' &&
+    typeof Reflect.get(value, 'formatDateTime') === 'function' &&
+    typeof Reflect.get(value, 'formatNumber') === 'function' &&
+    typeof Reflect.get(value, 'formatCurrency') === 'function' &&
+    typeof Reflect.get(value, 'formatPercent') === 'function' &&
+    typeof Reflect.get(value, 'formatList') === 'function' &&
+    typeof Reflect.get(value, 'formatRelativeTime') === 'function'
+  );
 }

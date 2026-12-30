@@ -27,7 +27,11 @@ export function resolveLocaleResolverChain<TInput>(
   for (const resolver of options.resolvers ?? []) {
     const result = normalizeLocaleResolverResult(resolver(input));
 
-    if (result !== undefined && isValidLocale(result.locale) && isSupportedLocale(result.locale, options.supportedLocales)) {
+    if (
+      result !== undefined &&
+      isValidLocale(result.locale) &&
+      isSupportedLocale(result.locale, options.supportedLocales)
+    ) {
       return Object.freeze({ locale: result.locale, source: result.source });
     }
   }

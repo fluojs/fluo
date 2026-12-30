@@ -81,7 +81,6 @@ export interface PlatformShellSnapshot {
   diagnostics: PlatformDiagnosticIssue[];
 }
 
-
 /** Describes who creates and releases a component's resources. */
 export interface PlatformResourceOwnership {
   ownsResources: boolean;

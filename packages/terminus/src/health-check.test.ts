@@ -189,10 +189,11 @@ describe('runHealthCheck', () => {
     const indicators: HealthIndicator[] = [
       {
         key: 'dependencies',
-        check: async () => unsafeHealthIndicatorResult({
-          database: { latencyMs: 4, status: 'up' },
-          redis: { message: 'unexpected status', status: 'degraded' },
-        }),
+        check: async () =>
+          unsafeHealthIndicatorResult({
+            database: { latencyMs: 4, status: 'up' },
+            redis: { message: 'unexpected status', status: 'degraded' },
+          }),
       },
     ];
 
@@ -242,10 +243,11 @@ describe('runHealthCheck', () => {
     const report = await runHealthCheck([
       {
         key: 'dependencies',
-        check: async () => unsafeHealthIndicatorResult({
-          dependencies: { status: 'up' },
-          ' ': { status: 'up' },
-        }),
+        check: async () =>
+          unsafeHealthIndicatorResult({
+            dependencies: { status: 'up' },
+            ' ': { status: 'up' },
+          }),
       },
     ]);
 
@@ -266,41 +268,47 @@ describe('runHealthCheck', () => {
     { occupied: ['', '-2', '-3'], suffix: '-4' },
     { occupied: ['', '-2', '-4'], suffix: '-3' },
     { occupied: ['-2', '-3'], suffix: '' },
-  ])('allocates blank and duplicate diagnostics at the first available suffix: $occupied', async ({ occupied, suffix }) => {
-    const blankBase = 'dependencies-blank-key-error';
-    const duplicateBase = 'dependencies-duplicate-key-error';
-    const occupiedEntries = Object.fromEntries(
-      [blankBase, duplicateBase].flatMap((base) => occupied.map((ending) => [
-        `${base}${ending}`, { status: 'up' as const },
-      ])),
-    );
-    const indicators: HealthIndicator[] = [
-      {
-        key: 'dependencies',
-        check: async () => ({
-          database: { status: 'up' },
-          ...occupiedEntries,
-          ' ': { status: 'up' },
-        }),
-      },
-      {
-        key: 'dependencies',
-        check: async () => ({ database: { status: 'down' } }),
-      },
-    ];
+  ])(
+    'allocates blank and duplicate diagnostics at the first available suffix: $occupied',
+    async ({ occupied, suffix }) => {
+      const blankBase = 'dependencies-blank-key-error';
+      const duplicateBase = 'dependencies-duplicate-key-error';
+      const occupiedEntries = Object.fromEntries(
+        [blankBase, duplicateBase].flatMap((base) =>
+          occupied.map((ending) => [`${base}${ending}`, { status: 'up' as const }]),
+        ),
+      );
+      const indicators: HealthIndicator[] = [
+        {
+          key: 'dependencies',
+          check: async () => ({
+            database: { status: 'up' },
+            ...occupiedEntries,
+            ' ': { status: 'up' },
+          }),
+        },
+        {
+          key: 'dependencies',
+          check: async () => ({ database: { status: 'down' } }),
+        },
+      ];
 
-    const report = await runHealthCheck(indicators);
+      const report = await runHealthCheck(indicators);
 
-    expect(report.contributors).toEqual({
-      down: [`${blankBase}${suffix}`, `${duplicateBase}${suffix}`],
-      up: ['database', ...Object.keys(occupiedEntries)],
-    });
-    expect(report.info).toEqual({ database: { status: 'up' }, ...occupiedEntries });
-    expect(Object.keys(report.error)).toEqual([`${blankBase}${suffix}`, `${duplicateBase}${suffix}`]);
-    expect(Object.keys(report.details)).toEqual([
-      'database', ...Object.keys(occupiedEntries), `${blankBase}${suffix}`, `${duplicateBase}${suffix}`,
-    ]);
-  });
+      expect(report.contributors).toEqual({
+        down: [`${blankBase}${suffix}`, `${duplicateBase}${suffix}`],
+        up: ['database', ...Object.keys(occupiedEntries)],
+      });
+      expect(report.info).toEqual({ database: { status: 'up' }, ...occupiedEntries });
+      expect(Object.keys(report.error)).toEqual([`${blankBase}${suffix}`, `${duplicateBase}${suffix}`]);
+      expect(Object.keys(report.details)).toEqual([
+        'database',
+        ...Object.keys(occupiedEntries),
+        `${blankBase}${suffix}`,
+        `${duplicateBase}${suffix}`,
+      ]);
+    },
+  );
 
   it('preserves encounter order when user keys collide with multiple generated blank diagnostics', async () => {
     const indicator: HealthIndicator = {
@@ -338,7 +346,8 @@ describe('runHealthCheck', () => {
     });
     expect(report.info[' dependencies ']).toEqual({ latencyMs: 4, status: 'up' });
     expect(report.error['dependencies-duplicate-key-error-3']).toEqual({
-      message: 'Indicator produced duplicate result key(s): dependencies-blank-key-error, dependencies-blank-key-error-3.',
+      message:
+        'Indicator produced duplicate result key(s): dependencies-blank-key-error, dependencies-blank-key-error-3.',
       status: 'down',
     });
   });
@@ -383,8 +392,12 @@ describe('runHealthCheck', () => {
     expect(report.contributors).toEqual({
       down: ['cache', 'second-duplicate-key-error-3'],
       up: [
-        'database', 'redis', 'second-duplicate-key-error', 'second-duplicate-key-error-2',
-        'second-duplicate-key-error-4', 'second-blank-key-error',
+        'database',
+        'redis',
+        'second-duplicate-key-error',
+        'second-duplicate-key-error-2',
+        'second-duplicate-key-error-4',
+        'second-blank-key-error',
       ],
     });
     expect(report.info.database).toEqual({ latencyMs: 4, status: 'up' });
@@ -392,9 +405,7 @@ describe('runHealthCheck', () => {
       message: 'Indicator produced duplicate result key(s): redis, database, second-blank-key-error.',
       status: 'down',
     });
-    expect(Object.keys(report.details)).toEqual([
-      ...report.contributors.up, 'cache', 'second-duplicate-key-error-3',
-    ]);
+    expect(Object.keys(report.details)).toEqual([...report.contributors.up, 'cache', 'second-duplicate-key-error-3']);
   }, 5_000);
 
   it('marks hung indicators as down when an execution timeout is configured', async () => {
@@ -461,7 +472,8 @@ describe('runHealthCheck', () => {
       status: 'down',
     });
     expect(overlappingReport.error.database).toEqual({
-      message: 'A previous health indicator probe is still running; Terminus will not start an overlapping probe for the same indicator instance.',
+      message:
+        'A previous health indicator probe is still running; Terminus will not start an overlapping probe for the same indicator instance.',
       status: 'down',
     });
 

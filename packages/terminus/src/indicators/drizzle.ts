@@ -1,7 +1,15 @@
 import { Optional, type Provider } from '@fluojs/di';
 
 import type { HealthIndicator, HealthIndicatorResult } from '../types.js';
-import { createDownResult, createUpResult, resolveIndicatorKey, resolveIndicatorTimeoutMs, throwHealthCheckError, waitForIndicatorProbeSettlement, withIndicatorTimeout } from './utils.js';
+import {
+  createDownResult,
+  createUpResult,
+  resolveIndicatorKey,
+  resolveIndicatorTimeoutMs,
+  throwHealthCheckError,
+  waitForIndicatorProbeSettlement,
+  withIndicatorTimeout,
+} from './utils.js';
 
 const DRIZZLE_DATABASE = Symbol.for('fluo.drizzle.database');
 const DRIZZLE_HANDLE_PROVIDER = Symbol.for('fluo.drizzle.handle-provider');
@@ -51,9 +59,7 @@ async function runDrizzlePing(options: DrizzleHealthIndicatorOptions): Promise<v
   const database = resolveCurrentDatabase(options.handleProvider) ?? options.database;
 
   if (!database || typeof database.execute !== 'function') {
-    throw new Error(
-      'Drizzle indicator requires an execute-capable database handle or a ping callback.',
-    );
+    throw new Error('Drizzle indicator requires an execute-capable database handle or a ping callback.');
   }
 
   await database.execute(options.query ?? DEFAULT_DRIZZLE_QUERY);
@@ -78,9 +84,10 @@ function createDrizzleLifecycleDownResult(
     return undefined;
   }
 
-  const message = snapshot.readiness.reason
-    ?? snapshot.health.reason
-    ?? `Drizzle lifecycle reported health=${healthStatus} readiness=${readinessStatus}.`;
+  const message =
+    snapshot.readiness.reason ??
+    snapshot.health.reason ??
+    `Drizzle lifecycle reported health=${healthStatus} readiness=${readinessStatus}.`;
 
   return createDownResult(indicatorKey, message, {
     details: snapshot.details,
@@ -105,16 +112,19 @@ function createDrizzleLifecycleSnapshot(
  * @param options Optional timeout, query override, key override, or custom ping callback.
  * @returns A factory provider with a unique internal DI token for `TerminusModule` indicatorProviders.
  */
-export function createDrizzleHealthIndicatorProvider(options: Omit<DrizzleHealthIndicatorOptions, 'database' | 'handleProvider'> = {}): Provider {
+export function createDrizzleHealthIndicatorProvider(
+  options: Omit<DrizzleHealthIndicatorOptions, 'database' | 'handleProvider'> = {},
+): Provider {
   const indicatorProviderToken = Symbol('fluo.terminus.drizzle-health-indicator');
 
   return {
     inject: [Optional.create(DRIZZLE_HANDLE_PROVIDER), Optional.create(DRIZZLE_DATABASE)],
     provide: indicatorProviderToken,
     useFactory: (handleProvider: unknown, database: unknown) => {
-      const resolvedHandleProvider = typeof handleProvider === 'object' && handleProvider !== null
-        ? handleProvider as DrizzleHandleProviderLike
-        : undefined;
+      const resolvedHandleProvider =
+        typeof handleProvider === 'object' && handleProvider !== null
+          ? (handleProvider as DrizzleHandleProviderLike)
+          : undefined;
 
       return DrizzleHealthIndicator.create({
         ...options,
@@ -152,9 +162,7 @@ export class DrizzleHealthIndicator implements HealthIndicator {
     try {
       const timeoutMs = resolveIndicatorTimeoutMs(this.options.timeoutMs, DEFAULT_DRIZZLE_TIMEOUT_MS, indicatorKey);
       const snapshot = createDrizzleLifecycleSnapshot(this.options.handleProvider);
-      const lifecycleDownResult = snapshot
-        ? createDrizzleLifecycleDownResult(indicatorKey, snapshot)
-        : undefined;
+      const lifecycleDownResult = snapshot ? createDrizzleLifecycleDownResult(indicatorKey, snapshot) : undefined;
 
       if (lifecycleDownResult) {
         throwHealthCheckError('Drizzle health check failed.', lifecycleDownResult);
@@ -163,22 +171,25 @@ export class DrizzleHealthIndicator implements HealthIndicator {
       const probe = runDrizzlePing(this.options);
       this.pendingProbeSettlement = waitForIndicatorProbeSettlement(probe);
       await withIndicatorTimeout(probe, timeoutMs, indicatorKey);
-      return createUpResult(indicatorKey, snapshot
-        ? {
-            details: snapshot.details,
-            healthStatus: snapshot.health.status,
-            readinessStatus: snapshot.readiness.status,
-          }
-        : {});
+      return createUpResult(
+        indicatorKey,
+        snapshot
+          ? {
+              details: snapshot.details,
+              healthStatus: snapshot.health.status,
+              readinessStatus: snapshot.readiness.status,
+            }
+          : {},
+      );
     } catch (error: unknown) {
       if (error instanceof Error && error.name === 'HealthCheckError') {
         throw error;
       }
 
-      throwHealthCheckError('Drizzle health check failed.', createDownResult(
-        indicatorKey,
-        error instanceof Error ? error.message : 'Drizzle health check failed.',
-      ));
+      throwHealthCheckError(
+        'Drizzle health check failed.',
+        createDownResult(indicatorKey, error instanceof Error ? error.message : 'Drizzle health check failed.'),
+      );
     }
   }
 

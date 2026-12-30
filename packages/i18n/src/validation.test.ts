@@ -47,10 +47,13 @@ describe('transparent i18n service receivers', () => {
   });
 
   it('uses a compatible transparent Proxy and its catalog locale for ICU formatting', () => {
-    const i18n = new Proxy(I18nService.create({
-      catalogs: { fr: { items: '{count, plural, one {un article} other {# articles}}' } },
-      defaultLocale: 'fr',
-    }), {});
+    const i18n = new Proxy(
+      I18nService.create({
+        catalogs: { fr: { items: '{count, plural, one {un article} other {# articles}}' } },
+        defaultLocale: 'fr',
+      }),
+      {},
+    );
     const icu = IcuI18nService.create(i18n);
 
     expect(icu.getCoreService()).toBe(i18n);
@@ -183,7 +186,9 @@ describe('@fluojs/i18n/validation localized validation errors', () => {
       supportedLocales: ['en'],
     });
 
-    expect(() => localizeValidationIssues(i18n, error.issues, { fallbackToIssueMessage: false, locale: 'en' })).toThrow(I18nError);
+    expect(() => localizeValidationIssues(i18n, error.issues, { fallbackToIssueMessage: false, locale: 'en' })).toThrow(
+      I18nError,
+    );
   });
 
   describe('with a string-returning missing-message hook', () => {
@@ -229,7 +234,11 @@ describe('@fluojs/i18n/validation localized validation errors', () => {
     });
 
     it('still interpolates the hook result for ordinary translations of a missing key', () => {
-      const message = i18n.translate('body.email.EMAIL', { locale: 'ko', namespace: 'validation', values: { field: 'email' } });
+      const message = i18n.translate('body.email.EMAIL', {
+        locale: 'ko',
+        namespace: 'validation',
+        values: { field: 'email' },
+      });
 
       expect(message).toBe('Hook for validation.body.email.EMAIL: email');
     });
@@ -242,7 +251,9 @@ describe('@fluojs/i18n/validation localized validation errors', () => {
     const i18n = I18nService.create({
       catalogs: { en: { validation: { EMAIL: 'The remaining candidate' } } },
       defaultLocale: 'en',
-      missingMessage: () => { throw failure; },
+      missingMessage: () => {
+        throw failure;
+      },
     });
     const issue = { code: 'EMAIL', field: 'email', message: 'original' };
 
@@ -252,7 +263,9 @@ describe('@fluojs/i18n/validation localized validation errors', () => {
   });
 
   it('continues after hook text and a compatible-copy missing error in custom key order', async () => {
-    const { I18nService: ForeignService } = await import(`${new URL('./service.ts', import.meta.url).href}?validation-copy`);
+    const { I18nService: ForeignService } = await import(
+      `${new URL('./service.ts', import.meta.url).href}?validation-copy`
+    );
     const { I18nError: ForeignError } = await import(`${new URL('./errors.ts', import.meta.url).href}?validation-copy`);
     const i18n = ForeignService.create({
       catalogs: { en: { validation: { later: 'Later candidate', last: 'Last candidate' } } },
@@ -300,7 +313,10 @@ describe('@fluojs/i18n/validation localized validation errors', () => {
     const keyBuilder: ValidationIssueTranslationKeyBuilder = ({ issue }) => [`custom.${issue.code}`];
 
     expect(
-      createValidationIssueTranslationKeys({ code: 'MIN_LENGTH', field: 'items[0].name', message: 'fallback', source: 'body' }, 'request'),
+      createValidationIssueTranslationKeys(
+        { code: 'MIN_LENGTH', field: 'items[0].name', message: 'fallback', source: 'body' },
+        'request',
+      ),
     ).toEqual([
       'request.body.items[0].name.MIN_LENGTH',
       'request.items[0].name.MIN_LENGTH',
@@ -313,13 +329,15 @@ describe('@fluojs/i18n/validation localized validation errors', () => {
         [{ code: 'MIN_LENGTH', field: 'items[0].name', message: 'fallback', source: 'body' }],
         { keyPrefix: 'request', locale: 'en', namespace: 'errors' },
       ),
-    ).toEqual([{ code: 'MIN_LENGTH', field: 'items[0].name', message: 'First item name is too short.', source: 'body' }]);
+    ).toEqual([
+      { code: 'MIN_LENGTH', field: 'items[0].name', message: 'First item name is too short.', source: 'body' },
+    ]);
     expect(
-      localizeValidationIssues(
-        i18n,
-        [{ code: 'CUSTOM_CODE', field: 'profile', message: 'fallback' }],
-        { keyBuilder, locale: 'en', namespace: 'errors' },
-      ),
+      localizeValidationIssues(i18n, [{ code: 'CUSTOM_CODE', field: 'profile', message: 'fallback' }], {
+        keyBuilder,
+        locale: 'en',
+        namespace: 'errors',
+      }),
     ).toEqual([{ code: 'CUSTOM_CODE', field: 'profile', message: 'Custom message for profile.' }]);
   });
 

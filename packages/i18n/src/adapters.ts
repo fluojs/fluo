@@ -89,8 +89,7 @@ export interface HeaderLocaleResolverOptions<TContext> {
  * Options for creating an `Accept-Language` policy resolver without importing HTTP types.
  */
 export interface HeaderLocalePolicyResolverOptions<TContext>
-  extends HeaderLocaleResolverOptions<TContext>,
-    AcceptLanguageLocalePolicyOptions {}
+  extends HeaderLocaleResolverOptions<TContext>, AcceptLanguageLocalePolicyOptions {}
 
 /**
  * Options for creating a query parameter resolver.
@@ -179,7 +178,10 @@ export function getAdapterLocale<TContext>(
  * @returns Locale metadata selected by the first valid resolver or the configured default locale.
  * @throws {TypeError} When the configured default locale is invalid or unsupported.
  */
-export function resolveLocale<TContext>(context: TContext, options: ResolveLocaleOptions<TContext>): LocaleAdapterContext {
+export function resolveLocale<TContext>(
+  context: TContext,
+  options: ResolveLocaleOptions<TContext>,
+): LocaleAdapterContext {
   return resolveLocaleResolverChain<LocaleAdapterResolverInput<TContext>>(
     { context, defaultLocale: options.defaultLocale, supportedLocales: options.supportedLocales },
     options,

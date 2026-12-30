@@ -33,10 +33,12 @@ describe('portable diagnostic readers', () => {
       path: '/legacy',
     };
 
-    const parsed = parseStudioPayload(JSON.stringify({
-      ...snapshot,
-      routes: [route, { ...route, graphNodeId: 'custom-node', kind: 'custom', params: ['id'] }],
-    }));
+    const parsed = parseStudioPayload(
+      JSON.stringify({
+        ...snapshot,
+        routes: [route, { ...route, graphNodeId: 'custom-node', kind: 'custom', params: ['id'] }],
+      }),
+    );
 
     expect(parsed.payload.snapshot?.routes).toEqual([
       { ...route, graphNodeId: 'route:GET__legacy', kind: 'http', params: [] },
@@ -63,19 +65,19 @@ describe('portable diagnostic readers', () => {
       version: 1,
     };
 
-    const parsed = [snapshot, timing, { snapshot, timing }, report]
-      .map((value) => parseStudioPayload(JSON.stringify(value)).payload);
+    const parsed = [snapshot, timing, { snapshot, timing }, report].map(
+      (value) => parseStudioPayload(JSON.stringify(value)).payload,
+    );
 
-    expect(parsed).toEqual([
-      { snapshot },
-      { timing },
-      { snapshot, timing },
-      { report, snapshot, timing },
-    ]);
-    expect(() => parseStudioPayload(JSON.stringify({
-      ...report,
-      summary: { ...report.summary, componentCount: 1 },
-    }))).toThrow('Inspect report summary does not match');
+    expect(parsed).toEqual([{ snapshot }, { timing }, { snapshot, timing }, { report, snapshot, timing }]);
+    expect(() =>
+      parseStudioPayload(
+        JSON.stringify({
+          ...report,
+          summary: { ...report.summary, componentCount: 1 },
+        }),
+      ),
+    ).toThrow('Inspect report summary does not match');
   });
 
   it.each([
@@ -111,10 +113,14 @@ describe('portable diagnostic readers', () => {
     const parsed = parseStudioLiveEvent(JSON.stringify(event));
 
     expect(parsed).toEqual(event);
-    expect(() => parseStudioLiveEvent(JSON.stringify({
-      ...event,
-      payload: { ...event.payload, body: 'private' },
-    }))).toThrow('must not include');
+    expect(() =>
+      parseStudioLiveEvent(
+        JSON.stringify({
+          ...event,
+          payload: { ...event.payload, body: 'private' },
+        }),
+      ),
+    ).toThrow('must not include');
     expect(() => parseStudioLiveEvent(JSON.stringify({ ...event, version: 2 }))).toThrow();
   });
 });

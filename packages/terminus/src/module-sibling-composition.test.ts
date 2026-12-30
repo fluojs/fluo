@@ -34,7 +34,8 @@ function createPrismaClientStub(query: (statement: string) => Promise<unknown>):
 function createDrizzleDatabaseStub(execute: (query: unknown) => Promise<unknown>): DrizzleDatabaseStub {
   const database: DrizzleDatabaseStub = {
     execute,
-    transaction: async <T>(callback: (transactionDatabase: DrizzleDatabaseStub) => Promise<T> | T) => callback(database),
+    transaction: async <T>(callback: (transactionDatabase: DrizzleDatabaseStub) => Promise<T> | T) =>
+      callback(database),
   };
 
   return database;
@@ -116,9 +117,7 @@ describe('TerminusModule.forRoot sibling module composition', () => {
         CacheRedisModule,
         TerminusModule.forRoot({
           imports: [CacheRedisModule],
-          indicatorProviders: [
-            createRedisHealthIndicatorProvider({ clientName: 'cache', key: 'cache-redis' }),
-          ],
+          indicatorProviders: [createRedisHealthIndicatorProvider({ clientName: 'cache', key: 'cache-redis' })],
         }),
       ],
     });
@@ -186,9 +185,7 @@ describe('TerminusModule.forRoot sibling module composition', () => {
       imports: [
         CacheRedisModule,
         TerminusModule.forRoot({
-          indicatorProviders: [
-            createRedisHealthIndicatorProvider({ clientName: 'cache', key: 'cache-redis' }),
-          ],
+          indicatorProviders: [createRedisHealthIndicatorProvider({ clientName: 'cache', key: 'cache-redis' })],
         }),
       ],
     });

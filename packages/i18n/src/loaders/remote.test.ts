@@ -207,35 +207,39 @@ describe('@fluojs/i18n/loaders/remote', () => {
   });
 
   describe.each(['invalidate', 'clear'] as const)('%s cache invalidation', (operation) => {
-    it.each(['fresh first', 'stale first'] as const)('never caches the invalidated load (%s)', async (completionOrder) => {
-      const stale = createDeferredCatalog();
-      const fresh = createDeferredCatalog();
-      const provider = vi.fn(async (): Promise<I18nMessageTree> => ({ title: 'unexpected extra load' }))
-        .mockImplementationOnce(() => stale.promise)
-        .mockImplementationOnce(() => fresh.promise);
-      const loader = RemoteI18nLoader.create({ provider });
-      const cached = CachedRemoteI18nLoader.create({ loader, ttlMs: 100, now: () => 0 });
+    it.each(['fresh first', 'stale first'] as const)(
+      'never caches the invalidated load (%s)',
+      async (completionOrder) => {
+        const stale = createDeferredCatalog();
+        const fresh = createDeferredCatalog();
+        const provider = vi
+          .fn(async (): Promise<I18nMessageTree> => ({ title: 'unexpected extra load' }))
+          .mockImplementationOnce(() => stale.promise)
+          .mockImplementationOnce(() => fresh.promise);
+        const loader = RemoteI18nLoader.create({ provider });
+        const cached = CachedRemoteI18nLoader.create({ loader, ttlMs: 100, now: () => 0 });
 
-      const staleLoad = cached.load('en', 'common');
-      cached[operation]('en', 'common');
+        const staleLoad = cached.load('en', 'common');
+        cached[operation]('en', 'common');
 
-      if (completionOrder === 'stale first') {
-        stale.resolve({ title: 'old' });
-        await expect(staleLoad).resolves.toEqual({ title: 'old' });
-      }
+        if (completionOrder === 'stale first') {
+          stale.resolve({ title: 'old' });
+          await expect(staleLoad).resolves.toEqual({ title: 'old' });
+        }
 
-      const freshLoad = cached.load('en', 'common');
-      fresh.resolve({ title: 'new' });
-      await expect(freshLoad).resolves.toEqual({ title: 'new' });
+        const freshLoad = cached.load('en', 'common');
+        fresh.resolve({ title: 'new' });
+        await expect(freshLoad).resolves.toEqual({ title: 'new' });
 
-      if (completionOrder === 'fresh first') {
-        stale.resolve({ title: 'old' });
-        await expect(staleLoad).resolves.toEqual({ title: 'old' });
-      }
+        if (completionOrder === 'fresh first') {
+          stale.resolve({ title: 'old' });
+          await expect(staleLoad).resolves.toEqual({ title: 'old' });
+        }
 
-      await expect(cached.load('en', 'common')).resolves.toEqual({ title: 'new' });
-      expect(provider).toHaveBeenCalledTimes(2);
-    });
+        await expect(cached.load('en', 'common')).resolves.toEqual({ title: 'new' });
+        expect(provider).toHaveBeenCalledTimes(2);
+      },
+    );
   });
 
   it('keeps an in-flight load cacheable when a different key is invalidated', async () => {
@@ -358,9 +362,15 @@ describe('@fluojs/i18n/loaders/remote', () => {
       },
     });
 
-    expectI18nThrow(() => new RemoteI18nLoader({ provider: undefined } as unknown as { readonly provider: () => unknown }), 'I18N_INVALID_LOADER_OPTIONS');
+    expectI18nThrow(
+      () => new RemoteI18nLoader({ provider: undefined } as unknown as { readonly provider: () => unknown }),
+      'I18N_INVALID_LOADER_OPTIONS',
+    );
     expectI18nThrow(() => new RemoteI18nLoader({ provider: () => ({}), timeoutMs: 0 }), 'I18N_INVALID_LOADER_OPTIONS');
-    expectI18nThrow(() => new RemoteI18nLoader({ provider: () => ({}), timeoutMs: 2_147_483_648 }), 'I18N_INVALID_LOADER_OPTIONS');
+    expectI18nThrow(
+      () => new RemoteI18nLoader({ provider: () => ({}), timeoutMs: 2_147_483_648 }),
+      'I18N_INVALID_LOADER_OPTIONS',
+    );
     await expectI18nRejection(() => loader.load('../en', 'common'), 'I18N_INVALID_LOADER_OPTIONS');
     await expectI18nRejection(() => loader.load('en', '.'), 'I18N_INVALID_LOADER_OPTIONS');
     await expectI18nRejection(() => loader.load('en', 'common.json'), 'I18N_INVALID_LOADER_OPTIONS');
