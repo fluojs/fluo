@@ -1520,6 +1520,26 @@
       "testsOnly": false
     },
     {
+      "path": "tooling/cli/fixtures/generated-request-dto.ts.fixture",
+      "testsOnly": false
+    },
+    {
+      "path": "tooling/cli/verification-locks/starter-app.json",
+      "testsOnly": false
+    },
+    {
+      "path": "tooling/cli/verification-locks/starter-microservice.json",
+      "testsOnly": false
+    },
+    {
+      "path": "tooling/cli/verification-locks/starter-mixed.json",
+      "testsOnly": false
+    },
+    {
+      "path": "tooling/cli/verification-locks/starter-react-vite-ssr.json",
+      "testsOnly": false
+    },
+    {
       "path": "integration-apps/",
       "testsOnly": false
     },

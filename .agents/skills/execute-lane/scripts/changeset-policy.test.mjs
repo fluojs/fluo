@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { basename, join } from 'node:path';
+import { basename, join, resolve } from 'node:path';
 import test from 'node:test';
 import { verifyChangesetReleaseLane } from '../../../../tooling/release/verify-changeset-release-lane.mjs';
 import { productionManifestDigest, productionInputsPath } from '../../../../tooling/governance/package-production-inputs.mjs';
@@ -248,6 +248,66 @@ test('coverage: an unclassified input is not authorized by an unrelated patch', 
   write('.changeset/fix.md', note('core'));
 
   assert.throws(check, /missing changeset: unknown-input\.mjs/);
+});
+
+test('coverage: CLI verification artifacts are nonshipping only at both snapshots', async t => {
+  const paths = [
+    'tooling/cli/fixtures/generated-request-dto.ts.fixture',
+    'tooling/cli/verification-locks/starter-app.json',
+    'tooling/cli/verification-locks/starter-microservice.json',
+    'tooling/cli/verification-locks/starter-mixed.json',
+    'tooling/cli/verification-locks/starter-react-vite-ssr.json',
+  ];
+  const siblings = ['tooling/cli/fixtures/other-dto.ts.fixture', 'tooling/cli/verification-locks/starter-other.json'];
+  const template = 'packages/cli/src/generators/templates/request-dto.ts.ejs';
+  const source = resolve(import.meta.dirname, '../../../..');
+  const root = mkdtempSync(join(tmpdir(), 'fluo-cli-verification-coverage-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  git(root, 'clone', '--quiet', '--shared', '--single-branch', '--no-checkout', source, '.');
+  git(root, 'read-tree', 'HEAD');
+  git(root, 'checkout', '--', ...paths, template, productionInputsPath);
+
+  const commit = (message, files) => {
+    git(root, 'add', '--', ...files);
+    git(root, '-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.test', 'commit', '--allow-empty', '-m', message);
+    return git(root, 'rev-parse', 'HEAD');
+  };
+  const declaration = readFileSync(join(source, productionInputsPath), 'utf8');
+  const oldDeclaration = JSON.parse(declaration);
+  oldDeclaration.nonProduction = oldDeclaration.nonProduction.filter(rule => !paths.includes(rule.path));
+  writeFileSync(join(root, productionInputsPath), JSON.stringify(oldDeclaration));
+  const undeclaredBase = commit('Base without CLI verification declarations', [productionInputsPath]);
+  writeFileSync(join(root, productionInputsPath), declaration);
+  const declaredBase = commit('Base with repository declarations', [productionInputsPath]);
+  for (const path of paths) appendFileSync(join(root, path), '\n');
+  const head = commit('Change only the five CLI verification artifacts', paths);
+
+  const missingPaths = files =>
+    `missing changeset: ${files.join(', ')} (declare owners or nonshipping evidence for unclassified paths)`;
+  await t.test('both snapshots declared: all five changes pass without a new Changeset', () => {
+    assert.doesNotThrow(() => verifyChangesetCoverage(root, { base: declaredBase, head }));
+  });
+  await t.test('HEAD only declared: all five paths still need nonshipping evidence', () => {
+    assert.throws(() => verifyChangesetCoverage(root, { base: undeclaredBase, head }), {
+      message: missingPaths(paths),
+    });
+  });
+  await t.test('undeclared sibling files in either directory still fail', () => {
+    writeFileSync(join(root, siblings[0]), 'export {};\n');
+    writeFileSync(join(root, siblings[1]), '{}\n');
+    const siblingHead = commit('Add undeclared verification siblings', siblings);
+    assert.throws(() => verifyChangesetCoverage(root, { base: head, head: siblingHead }), {
+      message: missingPaths(siblings),
+    });
+  });
+  await t.test('a shipped CLI template still requires a new CLI Changeset', () => {
+    const base = git(root, 'rev-parse', 'HEAD');
+    appendFileSync(join(root, template), '\n');
+    const templateHead = commit('Change the shipped request DTO template', [template]);
+    assert.throws(() => verifyChangesetCoverage(root, { base, head: templateHead }), {
+      message: 'missing changeset: @fluojs/cli',
+    });
+  });
 });
 
 test('coverage: a build change alongside a lint command cannot use an empty marker', t => {
