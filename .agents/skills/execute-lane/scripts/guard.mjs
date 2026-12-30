@@ -1,6 +1,5 @@
 // Publication checks are read-only. Inspect and accept-local record requirements. GitHub observations
 // and command outcomes come from the trusted lead, never a worker or issue body.
-import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { readFileSync, realpathSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -17,6 +16,7 @@ import { aggregateReviewerGate } from '../../review-head/scripts/contracts.mjs';
 import { hasRegistrationMarker } from '../../search-issue/scripts/issue-text.mjs';
 import { readRegisteredAgents, validateDispatchRegistration } from './dispatch-targets.mjs';
 import { selectFocusedCompanions, selectNodeImpact } from './focused-companions.mjs';
+import { baseSource, git, gitBytes } from './git-source.mjs';
 import { checkVerifyNode } from './verify-with-node.mjs';
 import { checkRegistration } from '../../../workflow-contracts/issue-approval.mjs';
 import { readIntake } from './intake.mjs';
@@ -29,15 +29,6 @@ function requireMatch(condition, reason) {
 const sha = value => typeof value === 'string' && /^[a-f0-9]{40}$/u.test(value) && /[1-9a-f]/u.test(value);
 const text = value => typeof value === 'string' && Boolean(value.trim());
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
-
-function gitBytes(cwd, ...args) {
-  return execFileSync('git', ['--no-optional-locks', '--no-replace-objects', '-c', 'core.fsmonitor=false', ...args], {
-    cwd, stdio: 'pipe', timeout: 30000, maxBuffer: 16 * 1024 * 1024,
-    env: Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('GIT_'))),
-  });
-}
-
-const git = (cwd, ...args) => gitBytes(cwd, ...args).toString('utf8').replace(/\n$/u, '');
 
 function candidate(root, input, intake, cleaning) {
   const { branch, base, issue, repository, token } = input;
@@ -60,9 +51,9 @@ function candidate(root, input, intake, cleaning) {
   const required = classifyReviewAxes(paths);
   const axes = REVIEW_AXES.filter(axis => required.includes(axis) || floor.includes(axis));
   const checks = selectFocusedCompanions(paths).map(({ argv }) => argv.join(' '));
-  const previousSource = path => git(cwd, 'ls-tree', '-z', mergeBase, '--', `:(literal)${path}`)
-    ? git(cwd, 'cat-file', 'blob', `${mergeBase}:${path}`) : '';
-  if (selectNodeImpact(paths, input.resourceImpact, cwd, previousSource).impacted) { checks.push('pnpm test:node'); }
+  if (selectNodeImpact(paths, input.resourceImpact, cwd, baseSource(cwd, mergeBase)).impacted) {
+    checks.push('pnpm test:node');
+  }
   const binding = { repository, issue: issue.number, digest: issueDigest(issue), branch, base, mergeBase, head, axes, checks,
     attempt: hash(token), intake: intake.sha256 };
   return { cwd, owner, paths, axes, checks, binding, upstream, baseBranch: intake.baseBranch };

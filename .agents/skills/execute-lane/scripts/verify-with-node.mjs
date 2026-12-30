@@ -1,4 +1,4 @@
-import { execFileSync, spawnSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { isAbsolute } from 'node:path';
@@ -7,6 +7,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { checkExclusions, checkNodeInvocation, nodeExclusion } from '../../../../tooling/ci/verification-node.mjs';
 import { checkRunnerMarkers, commandDigest } from '../../../../tooling/ci/verification-origin.mjs';
 import { nodeSuiteFiles } from './focused-companions.mjs';
+import { git } from './git-source.mjs';
 
 const verify = { executable: 'pnpm', argv: ['verify'] };
 
@@ -36,11 +37,10 @@ async function run(work, log) {
   if (!/^[a-f0-9]{64}$/u.test(work) || !isAbsolute(log)) {
     throw new TypeError('Expected work_sha256 and a fresh absolute log path outside the checkout');
   }
-  const git = (...args) => execFileSync('git', args, { encoding: 'utf8', timeout: 30000 }).trimEnd();
-  const head = git('rev-parse', 'HEAD');
+  const head = git(root, 'rev-parse', 'HEAD');
   const assertClean = () => {
-    if (git('rev-parse', '--show-toplevel', 'HEAD') !== `${root}\n${head}`
-      || git('status', '--porcelain', '--untracked-files=all')) {
+    if (git(root, 'rev-parse', '--show-toplevel', 'HEAD') !== `${root}\n${head}`
+      || git(root, 'status', '--porcelain', '--untracked-files=all')) {
       throw new TypeError('Expected the same clean HEAD');
     }
   };

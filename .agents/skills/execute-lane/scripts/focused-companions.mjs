@@ -2,6 +2,7 @@ import { globSync, lstatSync, readFileSync, realpathSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { baseSource } from './git-source.mjs';
 
 const discovery = 'tooling/release/security-dependency-consumers.test.ts';
 const babel = 'tooling/babel/babel8-baseline.test.ts';
@@ -83,16 +84,38 @@ export function selectFocusedCompanions(paths) {
 // lead's assessment of shared resources and indirect callers.
 const resourcePath = /(?:^|[./_-])(?:node|workers?|process|subprocess|watch|watcher|locks?|redis|native|socket|server|listener|shutdown|fixtures?|reload|lifecycle|sandbox|spawn|signal|timer)(?:[./_-]|$)/iu;
 const resourceModule = /^(?:node:)?(?:child_process|worker_threads|cluster|net|http2?|https|dgram|tls|process|timers|fs)(?:\/promises)?$/u;
-const resourceUse = /\b(?:process|globalThis)\s*[.[]|\b(?:spawn|fork|execFile|listen|watch|setInterval|setTimeout|setImmediate|fetch|Worker|WebSocket)\s*\(/u;
-const unresolvedImport = /\b(?:import|require)\s*\((?!\s*(?:['"][^'"]+['"]\s*[,)]|`\$\{new URL\(['"]\.\.?\/))/u;
-function usesResources(source) {
-  if (unresolvedImport.test(source) || resourceUse.test(source.replace(/\bprocess\.env\.VITEST(?=\s*\?(?![?.]))/gu, ''))) {
-    return true;
+const resourceName = /^(?:process|global|globalThis|spawn|fork|execFile|listen|watch|setInterval|setTimeout|setImmediate|fetch|Worker|WebSocket)$/u;
+
+function usesResources(path, source) {
+  if (path.endsWith('.css')) { return false; }
+  const ts = createRequire(import.meta.url)('typescript');
+  const file = ts.createSourceFile(path, source, ts.ScriptTarget.Latest);
+  function visit(node) {
+    // A runner-selection read is not a mutation. All other process references,
+    // including destructuring, aliases and computed properties, are conservative.
+    if (ts.isConditionalExpression(node) && node.condition.getText(file) === 'process.env.VITEST') {
+      return visit(node.whenTrue) || visit(node.whenFalse);
+    }
+    if (ts.isIdentifier(node) && resourceName.test(node.text)) { return true; }
+    if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) {
+      if (node.moduleSpecifier?.text === 'node:fs' && node.importClause?.getText(file).replace(/\s/gu, '') === '{readFileSync}') {
+        return false;
+      }
+      if (resourceModule.test(node.moduleSpecifier?.text)) { return true; }
+    }
+    if (ts.isCallExpression(node) && (node.expression.kind === ts.SyntaxKind.ImportKeyword
+      || (ts.isIdentifier(node.expression) && node.expression.text === 'require'))) {
+      const specifier = node.arguments[0];
+      if (!specifier) { return true; }
+      if (ts.isStringLiteralLike(specifier)) { return resourceModule.test(specifier.text); }
+      // A module-relative URL with a cache-busting query still names a local file.
+      if (!/^`\$\{new URL\(['"]\.\.?\/[^'"]+['"],\s*import\.meta\.url\)\.href\}\?[^$`]*`$/u.test(specifier.getText(file))) {
+        return true;
+      }
+    }
+    return ts.forEachChild(node, visit);
   }
-  // Resolve module references, not incidental strings such as a validation enum's 'http'.
-  const { preProcessFile } = createRequire(import.meta.url)('typescript');
-  const code = source.replace(/import\s*\{\s*readFileSync\s*\}\s*from\s*['"]node:fs['"]/gu, '');
-  return preProcessFile(code, true, true).importedFiles.some(({ fileName }) => resourceModule.test(fileName));
+  return file.parseDiagnostics.length > 0 || visit(file);
 }
 const prose = /^(?:docs\/.+\.(?:md|png|jpg|svg|webp)|(?:packages\/[\w.-]+\/)?(?:README|CONTRIBUTING)(?:\.ko)?\.md|\.changeset\/[a-z0-9][a-z0-9-]*\.md)$/u;
 const nodeInputs = [
@@ -110,7 +133,7 @@ export function nodeSuiteFiles(root) {
   return groups.flat().sort();
 }
 
-export function selectNodeImpact(changedPaths, resourceImpact = false, root = process.cwd(), previousSource) {
+export function selectNodeImpact(changedPaths, resourceImpact = false, root = process.cwd(), previousSource = baseSource(root)) {
   const paths = [...new Set(changedPaths)].sort();
   const full = reason => ({ paths, impacted: true, reason, argv: ['pnpm', 'test:node'],
     cost: 'Run the original full inter-file concurrent suite after focused checks.' });
@@ -134,8 +157,8 @@ export function selectNodeImpact(changedPaths, resourceImpact = false, root = pr
         return full(`Shared, resource-sensitive or unknown input: ${path}`);
       }
       const file = join(root, path);
-      if (!lstatSync(file).isFile() || realpathSync(file) !== file || usesResources(readFileSync(file, 'utf8'))
-        || (previousSource && usesResources(previousSource(path)))) {
+      if (!lstatSync(file).isFile() || realpathSync(file) !== file || usesResources(path, readFileSync(file, 'utf8'))
+        || usesResources(path, previousSource(path))) {
         return full(`Resource isolation not established: ${path}`);
       }
       // Test-only and Studio presentation edits do not change the shipped Node entry.
@@ -159,7 +182,7 @@ export function selectNodeImpact(changedPaths, resourceImpact = false, root = pr
       reason: scope.mode === 'docs' ? scope.reason : 'Resource-isolated package change; retain focused and companion checks.',
       cost: `Focused checks avoid an additional local run of ${files.length} concurrent Node test files.` };
   } catch {
-    return full('Unknown impact: unavailable Node inputs or workspace graph.');
+    return full('Unknown impact: unavailable source, Git base, Node inputs or workspace graph.');
   }
 }
 
@@ -167,9 +190,13 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const paths = readFileSync(0, 'utf8').split('\0').filter(Boolean);
   const companions = selectFocusedCompanions(paths);
   const flags = process.argv.slice(2);
-  if (flags.length && (flags[0] !== '--node-impact' || flags.slice(1).some(flag => flag !== '--resource-impact'))) {
-    throw new Error('Expected [--node-impact [--resource-impact]]');
+  const bases = flags.filter(flag => /^--base=[0-9a-f]{40}$/u.test(flag));
+  if (flags.length && (flags[0] !== '--node-impact' || bases.length > 1
+    || flags.slice(1).some(flag => flag !== '--resource-impact' && flag !== bases[0]))) {
+    throw new Error('Expected [--node-impact [--base=<commit SHA>] [--resource-impact]]');
   }
-  const result = flags.length ? { companions, nodeImpact: selectNodeImpact(paths, flags.includes('--resource-impact')) } : companions;
+  const root = process.cwd();
+  const result = flags.length ? { companions, nodeImpact: selectNodeImpact(paths, flags.includes('--resource-impact'),
+    root, baseSource(root, bases[0]?.slice('--base='.length))) } : companions;
   process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
 }

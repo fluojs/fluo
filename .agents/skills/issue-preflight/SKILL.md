@@ -45,6 +45,9 @@ Add implicated axes; never subtract from the floor. Stop on scope drift.
 From the intended checkout the lead supplies all likely paths and later all actual authored paths
 (including removals) as NUL-delimited input to the trusted
 `node .agents/skills/execute-lane/scripts/focused-companions.mjs --node-impact`.
+Refresh `origin/main` first, or supply `--base=<full target commit SHA>`
+for another verified base. The CLI and guard inspect the current source
+and its merge-base version. An unavailable source baseline requires Node.
 Include direct checks **and** affected companion commands. For ordinary
 package changes check the affected package and consumers, for tests run
 the changed suites and regression cases, and for prose check documentation.

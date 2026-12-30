@@ -1,8 +1,12 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { selectFocusedCompanions, selectNodeImpact } from './focused-companions.mjs';
+import { git } from './guard.fixture.mjs';
 
 const discovery = 'tooling/release/security-dependency-consumers.test.ts';
 const babel = 'tooling/babel/babel8-baseline.test.ts';
@@ -92,6 +96,51 @@ test('impact: a resource removed from a previously shared file still requires No
     "process.env.VITEST = 'true';", 'setTimeout(callback, 5);']) {
     assert.equal(selectNodeImpact([path], false, process.cwd(), () => previous).impacted, true, previous);
   }
+});
+
+test('impact CLI: compare both commits, including indirect access to process state', t => {
+  const cwd = realpathSync(mkdtempSync(join(tmpdir(), 'fluo-node-impact-')));
+  t.after(() => rmSync(cwd, { recursive: true, force: true }));
+  const put = (file, text) => {
+    mkdirSync(join(cwd, dirname(file)), { recursive: true });
+    writeFileSync(join(cwd, file), text);
+  };
+  const path = 'packages/example/src/example.test.ts';
+  const report = (...flags) => JSON.parse(execFileSync(process.execPath,
+    [fileURLToPath(new URL('./focused-companions.mjs', import.meta.url)), '--node-impact', ...flags],
+    { cwd, encoding: 'utf8', input: `${path}\0` })).nodeImpact;
+  const commit = () => {
+    git(cwd, 'add', '.');
+    git(cwd, 'commit', '-m', 'change test resource use');
+    return git(cwd, 'rev-parse', 'HEAD');
+  };
+  git(cwd, 'init', '-b', 'main');
+  git(cwd, 'config', 'user.name', 'Fixture');
+  git(cwd, 'config', 'user.email', 'fixture@example.invalid');
+  const { scripts } = JSON.parse(readFileSync(new URL('../../../../package.json', import.meta.url)));
+  put('package.json', JSON.stringify({ scripts }));
+  for (const pattern of scripts['test:node'].split(' ').slice(2)) { put(pattern.replace('*', 'one'), ''); }
+  put('pnpm-workspace.yaml', 'packages:\n  - packages/*\n');
+  put('packages/example/package.json', '{"name":"example"}');
+  put(path, "import { request } from 'node:http';");
+  const shared = commit();
+  git(cwd, 'update-ref', 'refs/remotes/origin/main', shared);
+  put(path, 'export const value = 42;');
+  const ordinary = commit();
+
+  assert.equal(report().impacted, true, 'removed network import');
+  git(cwd, 'update-ref', 'refs/remotes/origin/main', ordinary);
+  assert.equal(report().impacted, false, 'ordinary source control');
+  assert.equal(report(`--base=${shared}`).impacted, true);
+  for (const source of ["global.process.env.X = 'y';", "global['process'].env.X = 'y';",
+    "const { env } = process; env.X = 'y';", 'global.cache = new Map();']) {
+    put(path, source);
+    assert.equal(report().impacted, true, source);
+  }
+  put(path, 'export const value = 43;');
+  git(cwd, 'update-ref', '-d', 'refs/remotes/origin/main');
+  assert.equal(report().impacted, true, 'unknown base');
+  assert.equal(report(`--base=${ordinary}`).impacted, false);
 });
 
 test('impact: prose skips Node, but not required docs checks or stricter mixed changes', () => {
