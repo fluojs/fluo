@@ -5,7 +5,13 @@ import type { CompiledModule } from '@fluojs/runtime';
 import { FluoFactory } from '@fluojs/runtime';
 import { describe, expect, it, vi } from 'vitest';
 
-import { BidiStreamPattern, ClientStreamPattern, EventPattern, MessagePattern, ServerStreamPattern } from './decorators.js';
+import {
+  BidiStreamPattern,
+  ClientStreamPattern,
+  EventPattern,
+  MessagePattern,
+  ServerStreamPattern,
+} from './decorators.js';
 import { MicroservicesModule } from './module.js';
 import { MicroserviceLifecycleService } from './service.js';
 import { MICROSERVICE, MICROSERVICE_OPTIONS } from './tokens.js';
@@ -58,7 +64,14 @@ function createDisposalGate() {
     },
     async verifyPending(dispatch: Promise<unknown>) {
       let settled = false;
-      const observed = dispatch.then(() => { settled = true; }, () => { settled = true; });
+      const observed = dispatch.then(
+        () => {
+          settled = true;
+        },
+        () => {
+          settled = true;
+        },
+      );
       try {
         await entered.wait();
         await new Promise<void>((resolve) => setImmediate(resolve));
@@ -228,11 +241,7 @@ class InMemoryLoopbackTransport implements MicroserviceTransport {
     return await this.clientStreamHandler(pattern, streamFrom(values));
   }
 
-  async dispatchBidiStream(
-    pattern: string,
-    values: readonly unknown[],
-    writer: ServerStreamWriter,
-  ): Promise<void> {
+  async dispatchBidiStream(pattern: string, values: readonly unknown[], writer: ServerStreamWriter): Promise<void> {
     if (!this.bidiStreamHandler) {
       throw new Error('Bidi stream handler is not listening.');
     }
@@ -340,8 +349,7 @@ describe('@fluojs/microservices', () => {
       providers: [Store, UserHandlers],
     });
 
-    const microservice = await FluoFactory.createMicroservice(AppModule, {
-    });
+    const microservice = await FluoFactory.createMicroservice(AppModule, {});
 
     await microservice.listen();
     const response = await microservice.send('user.create', { name: 'ayden' });
@@ -488,7 +496,9 @@ describe('@fluojs/microservices', () => {
     const app = await FluoFactory.create(AppModule);
     const exportedValue = await app.container.resolve(EXTRA_MICROSERVICE_EXPORT);
     const lifecycleService = await app.container.resolve(MicroserviceLifecycleService);
-    const compiledMicroserviceModule = app.modules.find((compiledModule: CompiledModule) => compiledModule.type === microserviceModule);
+    const compiledMicroserviceModule = app.modules.find(
+      (compiledModule: CompiledModule) => compiledModule.type === microserviceModule,
+    );
 
     expect(exportedValue).toBe('module-first-registration');
     expect(lifecycleService).toBeInstanceOf(MicroserviceLifecycleService);
@@ -516,7 +526,11 @@ describe('@fluojs/microservices', () => {
     });
 
     const app = await FluoFactory.create(AppModule);
-    const microservice = await app.container.resolve<{ listen(): Promise<void>; send(pattern: string, payload: unknown): Promise<unknown>; close(): Promise<void> }>(MICROSERVICE);
+    const microservice = await app.container.resolve<{
+      listen(): Promise<void>;
+      send(pattern: string, payload: unknown): Promise<unknown>;
+      close(): Promise<void>;
+    }>(MICROSERVICE);
 
     await microservice.listen();
     await expect(microservice.send('math.sum', { a: 3, b: 4 })).resolves.toBe(7);
@@ -653,8 +667,7 @@ describe('@fluojs/microservices', () => {
       providers: [Store],
     });
 
-    const microservice = await FluoFactory.createMicroservice(AppModule, {
-    });
+    const microservice = await FluoFactory.createMicroservice(AppModule, {});
 
     await microservice.listen();
     await microservice.emit('audit.login', { message: 'one' });
@@ -702,8 +715,7 @@ describe('@fluojs/microservices', () => {
       providers: [Store, FirstHandler, SecondHandler],
     });
 
-    const microservice = await FluoFactory.createMicroservice(AppModule, {
-    });
+    const microservice = await FluoFactory.createMicroservice(AppModule, {});
     const payload = { meta: { role: 'original' } };
 
     await microservice.listen();
@@ -742,8 +754,7 @@ describe('@fluojs/microservices', () => {
       providers: [Store, RequestHandler],
     });
 
-    const microservice = await FluoFactory.createMicroservice(AppModule, {
-    });
+    const microservice = await FluoFactory.createMicroservice(AppModule, {});
     const payload = { meta: { role: 'original' } };
 
     await microservice.listen();
@@ -1077,7 +1088,9 @@ describe('@fluojs/microservices', () => {
     const microservice = await FluoFactory.createMicroservice(AppModule);
     await microservice.listen();
 
-    await expect(microservice.send('user.lookup', {})).rejects.toThrow('Multiple message handlers matched pattern "user.lookup"');
+    await expect(microservice.send('user.lookup', {})).rejects.toThrow(
+      'Multiple message handlers matched pattern "user.lookup"',
+    );
 
     await microservice.close();
   });
@@ -1112,10 +1125,7 @@ describe('@fluojs/microservices', () => {
     const microservice = await FluoFactory.createMicroservice(AppModule);
     await microservice.listen();
 
-    const [first, second] = await Promise.all([
-      microservice.send('scope.id', {}),
-      microservice.send('scope.id', {}),
-    ]);
+    const [first, second] = await Promise.all([microservice.send('scope.id', {}), microservice.send('scope.id', {})]);
 
     expect(first).not.toBe(second);
     expect(first).toBeTypeOf('number');
@@ -1498,7 +1508,9 @@ describe('@fluojs/microservices', () => {
 
     const written: unknown[] = [];
     const writer: ServerStreamWriter = {
-      write(data) { written.push(data); },
+      write(data) {
+        written.push(data);
+      },
       end() {},
       error() {},
     };
@@ -1549,7 +1561,9 @@ describe('@fluojs/microservices', () => {
     const writer: ServerStreamWriter = {
       write() {},
       end() {},
-      error(err) { receivedError = err; },
+      error(err) {
+        receivedError = err;
+      },
     };
 
     await transport.dispatchServerStream('stream.fail', {}, writer);
@@ -1594,17 +1608,29 @@ describe('@fluojs/microservices', () => {
     const firstWritten: unknown[] = [];
     const secondWritten: unknown[] = [];
 
-    await transport.dispatchServerStream('stream.scope', {}, {
-      write(data) { firstWritten.push(data); },
-      end() {},
-      error() {},
-    });
+    await transport.dispatchServerStream(
+      'stream.scope',
+      {},
+      {
+        write(data) {
+          firstWritten.push(data);
+        },
+        end() {},
+        error() {},
+      },
+    );
 
-    await transport.dispatchServerStream('stream.scope', {}, {
-      write(data) { secondWritten.push(data); },
-      end() {},
-      error() {},
-    });
+    await transport.dispatchServerStream(
+      'stream.scope',
+      {},
+      {
+        write(data) {
+          secondWritten.push(data);
+        },
+        end() {},
+        error() {},
+      },
+    );
 
     expect(firstWritten).toEqual([{ scopeId: 1 }]);
     expect(secondWritten).toEqual([{ scopeId: 2 }]);
@@ -1668,23 +1694,23 @@ describe('@fluojs/microservices', () => {
     class AppModule {}
     defineModuleMetadata(AppModule, {
       imports: [MicroservicesModule.forRoot({ transport })],
-      providers: [
-        ClientStreamContext,
-        ClientStreamHandler,
-        FailingClientStreamContext,
-        FailingClientStreamHandler,
-      ],
+      providers: [ClientStreamContext, ClientStreamHandler, FailingClientStreamContext, FailingClientStreamHandler],
     });
 
     const microservice = await FluoFactory.createMicroservice(AppModule);
     await microservice.listen();
 
-    await expect(transport.dispatchClientStream('stream.client', [{ value: 1 }, { value: 2 }]))
-      .resolves.toEqual({ scopeId: 1, total: 3 });
-    await expect(transport.dispatchClientStream('stream.client', [{ value: 3 }]))
-      .resolves.toEqual({ scopeId: 2, total: 3 });
-    await expect(transport.dispatchClientStream('stream.client.fail', [{ value: 99 }]))
-      .rejects.toThrow('client stream failed');
+    await expect(transport.dispatchClientStream('stream.client', [{ value: 1 }, { value: 2 }])).resolves.toEqual({
+      scopeId: 1,
+      total: 3,
+    });
+    await expect(transport.dispatchClientStream('stream.client', [{ value: 3 }])).resolves.toEqual({
+      scopeId: 2,
+      total: 3,
+    });
+    await expect(transport.dispatchClientStream('stream.client.fail', [{ value: 99 }])).rejects.toThrow(
+      'client stream failed',
+    );
 
     expect(disposed).toEqual([1, 2]);
     expect(failedDisposed).toHaveLength(1);
@@ -1753,14 +1779,18 @@ describe('@fluojs/microservices', () => {
 
     const firstWritten: unknown[] = [];
     await transport.dispatchBidiStream('stream.bidi', [{ value: 10 }, { value: 20 }], {
-      write(data) { firstWritten.push(data); },
+      write(data) {
+        firstWritten.push(data);
+      },
       end() {},
       error() {},
     });
 
     const secondWritten: unknown[] = [];
     await transport.dispatchBidiStream('stream.bidi', [{ value: 30 }], {
-      write(data) { secondWritten.push(data); },
+      write(data) {
+        secondWritten.push(data);
+      },
       end() {},
       error() {},
     });
@@ -1769,7 +1799,9 @@ describe('@fluojs/microservices', () => {
     await transport.dispatchBidiStream('stream.bidi.fail', [{ value: 99 }], {
       write() {},
       end() {},
-      error(err) { bidiError = err; },
+      error(err) {
+        bidiError = err;
+      },
     });
 
     expect(firstWritten).toEqual([

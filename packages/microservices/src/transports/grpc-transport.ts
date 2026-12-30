@@ -1,6 +1,21 @@
-import type { MicroserviceTransport, MicroserviceTransportLogger, ServerStreamWriter, TransportBidiStreamHandler, TransportClientStreamHandler, TransportHandler, TransportServerStreamHandler } from '../types.js';
+import type {
+  MicroserviceTransport,
+  MicroserviceTransportLogger,
+  ServerStreamWriter,
+  TransportBidiStreamHandler,
+  TransportClientStreamHandler,
+  TransportHandler,
+  TransportServerStreamHandler,
+} from '../types.js';
 import { logTransportEventHandlerFailure } from './event-handler-logger.js';
-import { abortGrpcClientStream, failGrpcServerStream, grpcReadableToAsyncIterable, type GrpcDuplexStreamLike, type GrpcReadableStreamLike, type GrpcWritableStreamLike } from './grpc-stream.js';
+import {
+  abortGrpcClientStream,
+  failGrpcServerStream,
+  grpcReadableToAsyncIterable,
+  type GrpcDuplexStreamLike,
+  type GrpcReadableStreamLike,
+  type GrpcWritableStreamLike,
+} from './grpc-stream.js';
 
 type DynamicImport = (specifier: string) => Promise<unknown>;
 
@@ -88,7 +103,7 @@ const grpcKinds = {
   message: 'message',
 } as const;
 
-type GrpcTransportKind = typeof grpcKinds[keyof typeof grpcKinds];
+type GrpcTransportKind = (typeof grpcKinds)[keyof typeof grpcKinds];
 
 /** Options for configuring the gRPC microservice transport. */
 export interface GrpcMicroserviceTransportOptions {
@@ -232,7 +247,9 @@ export class GrpcMicroserviceTransport implements MicroserviceTransport {
         }
 
         if (!hasRegisteredMethod) {
-          throw new Error('GrpcMicroserviceTransport could not register any RPC handlers. At least one unary, server-streaming, client-streaming, or bidirectional-streaming method is required.');
+          throw new Error(
+            'GrpcMicroserviceTransport could not register any RPC handlers. At least one unary, server-streaming, client-streaming, or bidirectional-streaming method is required.',
+          );
         }
 
         await this.bindServer(server, grpc);
@@ -458,9 +475,7 @@ export class GrpcMicroserviceTransport implements MicroserviceTransport {
 
     for (const [methodName, methodDefinition] of Object.entries(serviceConstructor.service)) {
       if (methodDefinition.requestStream && methodDefinition.responseStream) {
-        implementation[methodName] = (
-          call: GrpcDuplexStreamLike & { metadata?: GrpcMetadataLike },
-        ) => {
+        implementation[methodName] = (call: GrpcDuplexStreamLike & { metadata?: GrpcMetadataLike }) => {
           void this.handleInboundBidiStream(serviceName, methodName, call).catch((error) => {
             this.failServerStream(call, error);
           });
@@ -473,11 +488,13 @@ export class GrpcMicroserviceTransport implements MicroserviceTransport {
           call: GrpcReadableStreamLike & { metadata?: GrpcMetadataLike },
           callback: (error: Error | null | { code?: number; message: string }, response?: unknown) => void,
         ) => {
-          void this.handleInboundClientStream(serviceName, methodName, call).then((response) => {
-            callback(null, response);
-          }).catch((error) => {
-            callback(this.mapGrpcHandlerError(error));
-          });
+          void this.handleInboundClientStream(serviceName, methodName, call)
+            .then((response) => {
+              callback(null, response);
+            })
+            .catch((error) => {
+              callback(this.mapGrpcHandlerError(error));
+            });
         };
         continue;
       }
@@ -497,11 +514,13 @@ export class GrpcMicroserviceTransport implements MicroserviceTransport {
         call: { metadata?: GrpcMetadataLike; request: unknown },
         callback: (error: Error | null | { code?: number; message: string }, response?: unknown) => void,
       ) => {
-        void this.handleInboundUnary(serviceName, methodName, call).then((response) => {
-          callback(null, response);
-        }).catch((error) => {
-          callback(this.mapGrpcHandlerError(error));
-        });
+        void this.handleInboundUnary(serviceName, methodName, call)
+          .then((response) => {
+            callback(null, response);
+          })
+          .catch((error) => {
+            callback(this.mapGrpcHandlerError(error));
+          });
       };
     }
 
@@ -633,7 +652,9 @@ export class GrpcMicroserviceTransport implements MicroserviceTransport {
     const method = runtime.client[parsedPattern.methodName];
 
     if (typeof method !== 'function') {
-      throw new Error(`GrpcMicroserviceTransport could not resolve unary method "${parsedPattern.serviceName}.${parsedPattern.methodName}".`);
+      throw new Error(
+        `GrpcMicroserviceTransport could not resolve unary method "${parsedPattern.serviceName}.${parsedPattern.methodName}".`,
+      );
     }
 
     const requestId = crypto.randomUUID();
@@ -683,7 +704,11 @@ export class GrpcMicroserviceTransport implements MicroserviceTransport {
       const deadline = new Date(Date.now() + this.requestTimeoutMs);
 
       timeout = setTimeout(() => {
-        entry.reject(new Error(`gRPC request timed out after ${String(this.requestTimeoutMs)}ms waiting for pattern "${parsedPattern.serviceName}.${parsedPattern.methodName}".`));
+        entry.reject(
+          new Error(
+            `gRPC request timed out after ${String(this.requestTimeoutMs)}ms waiting for pattern "${parsedPattern.serviceName}.${parsedPattern.methodName}".`,
+          ),
+        );
         activeCall?.cancel?.();
       }, this.requestTimeoutMs);
 
@@ -701,32 +726,30 @@ export class GrpcMicroserviceTransport implements MicroserviceTransport {
         signal.addEventListener('abort', abortHandler, { once: true });
       }
 
-      void Promise.resolve().then(() => {
-        if (!this.pending.has(requestId)) {
-          return;
-        }
+      void Promise.resolve()
+        .then(() => {
+          if (!this.pending.has(requestId)) {
+            return;
+          }
 
-        if (signal?.aborted) {
-          entry.reject(new Error('gRPC request aborted before dispatch.'));
-          return;
-        }
+          if (signal?.aborted) {
+            entry.reject(new Error('gRPC request aborted before dispatch.'));
+            return;
+          }
 
-        if (this.closing) {
-          entry.reject(new Error('gRPC microservice transport closed before response.'));
-          return;
-        }
+          if (this.closing) {
+            entry.reject(new Error('gRPC microservice transport closed before response.'));
+            return;
+          }
 
-        activeCall = (method as (
-          request: unknown,
-          metadata: GrpcMetadataLike,
-          options: { deadline: Date },
-          callback: (error: { code?: number; message?: string } | null, response: unknown) => void,
-        ) => { cancel?: () => void }).call(
-          runtime.client,
-          payload,
-          metadata,
-          { deadline },
-          (error, response) => {
+          activeCall = (
+            method as (
+              request: unknown,
+              metadata: GrpcMetadataLike,
+              options: { deadline: Date },
+              callback: (error: { code?: number; message?: string } | null, response: unknown) => void,
+            ) => { cancel?: () => void }
+          ).call(runtime.client, payload, metadata, { deadline }, (error, response) => {
             if (error) {
               if (signal?.aborted) {
                 entry.reject(new Error('gRPC request aborted.'));
@@ -734,23 +757,28 @@ export class GrpcMicroserviceTransport implements MicroserviceTransport {
               }
 
               if (isGrpcStatus(error, this.resolveGrpcStatusCode('DEADLINE_EXCEEDED', 4))) {
-                entry.reject(new Error(`gRPC request timed out after ${String(this.requestTimeoutMs)}ms waiting for pattern "${parsedPattern.serviceName}.${parsedPattern.methodName}".`));
+                entry.reject(
+                  new Error(
+                    `gRPC request timed out after ${String(this.requestTimeoutMs)}ms waiting for pattern "${parsedPattern.serviceName}.${parsedPattern.methodName}".`,
+                  ),
+                );
                 return;
               }
 
-              const message = typeof error.message === 'string' && error.message.length > 0
-                ? error.message
-                : 'Unhandled gRPC transport error';
+              const message =
+                typeof error.message === 'string' && error.message.length > 0
+                  ? error.message
+                  : 'Unhandled gRPC transport error';
               entry.reject(new Error(message));
               return;
             }
 
             entry.resolve(response);
-          },
-        );
-      }).catch((error: unknown) => {
-        entry.reject(error instanceof Error ? error : new Error('Failed to send gRPC request.'));
-      });
+          });
+        })
+        .catch((error: unknown) => {
+          entry.reject(error instanceof Error ? error : new Error('Failed to send gRPC request.'));
+        });
     });
   }
 
@@ -763,14 +791,13 @@ export class GrpcMicroserviceTransport implements MicroserviceTransport {
     const method = runtime.client[parsedPattern.methodName];
 
     if (typeof method !== 'function') {
-      throw new Error(`GrpcMicroserviceTransport could not resolve server-streaming method "${parsedPattern.serviceName}.${parsedPattern.methodName}".`);
+      throw new Error(
+        `GrpcMicroserviceTransport could not resolve server-streaming method "${parsedPattern.serviceName}.${parsedPattern.methodName}".`,
+      );
     }
 
     const metadata = this.createMetadata(grpcKinds.message);
-    const stream = (method as (
-      request: unknown,
-      metadata: GrpcMetadataLike,
-    ) => GrpcReadableStreamLike).call(
+    const stream = (method as (request: unknown, metadata: GrpcMetadataLike) => GrpcReadableStreamLike).call(
       runtime.client,
       payload,
       metadata,
@@ -790,7 +817,9 @@ export class GrpcMicroserviceTransport implements MicroserviceTransport {
     const method = runtime.client[parsedPattern.methodName];
 
     if (typeof method !== 'function') {
-      throw new Error(`GrpcMicroserviceTransport could not resolve client-streaming method "${parsedPattern.serviceName}.${parsedPattern.methodName}".`);
+      throw new Error(
+        `GrpcMicroserviceTransport could not resolve client-streaming method "${parsedPattern.serviceName}.${parsedPattern.methodName}".`,
+      );
     }
 
     const metadata = this.createMetadata(grpcKinds.message);
@@ -825,36 +854,35 @@ export class GrpcMicroserviceTransport implements MicroserviceTransport {
         complete();
       };
 
-      callStream = (method as (
-        metadata: GrpcMetadataLike,
-        callback: (error: { code?: number; message?: string } | null, response: unknown) => void,
-      ) => GrpcWritableStreamLike).call(
-        runtime.client,
-        metadata,
-        (error: { code?: number; message?: string } | null, response: unknown) => {
-          // A local writer.error() failure is the authoritative cause: the transport-level
-          // status that follows an aborted call would otherwise mask it.
-          if (writerError) {
-            settle(() => reject(writerError));
+      callStream = (
+        method as (
+          metadata: GrpcMetadataLike,
+          callback: (error: { code?: number; message?: string } | null, response: unknown) => void,
+        ) => GrpcWritableStreamLike
+      ).call(runtime.client, metadata, (error: { code?: number; message?: string } | null, response: unknown) => {
+        // A local writer.error() failure is the authoritative cause: the transport-level
+        // status that follows an aborted call would otherwise mask it.
+        if (writerError) {
+          settle(() => reject(writerError));
+          return;
+        }
+
+        if (error) {
+          if (signal?.aborted) {
+            settle(() => reject(new Error('gRPC client stream aborted.')));
             return;
           }
 
-          if (error) {
-            if (signal?.aborted) {
-              settle(() => reject(new Error('gRPC client stream aborted.')));
-              return;
-            }
-
-            const message = typeof error.message === 'string' && error.message.length > 0
+          const message =
+            typeof error.message === 'string' && error.message.length > 0
               ? error.message
               : 'Unhandled gRPC client stream error';
-            settle(() => reject(new Error(message)));
-            return;
-          }
+          settle(() => reject(new Error(message)));
+          return;
+        }
 
-          settle(() => resolve(response));
-        },
-      );
+        settle(() => resolve(response));
+      });
 
       if (signal && !settled) {
         const onAbort = () => {
@@ -919,14 +947,14 @@ export class GrpcMicroserviceTransport implements MicroserviceTransport {
     const method = runtime.client[parsedPattern.methodName];
 
     if (typeof method !== 'function') {
-      throw new Error(`GrpcMicroserviceTransport could not resolve bidirectional-streaming method "${parsedPattern.serviceName}.${parsedPattern.methodName}".`);
+      throw new Error(
+        `GrpcMicroserviceTransport could not resolve bidirectional-streaming method "${parsedPattern.serviceName}.${parsedPattern.methodName}".`,
+      );
     }
 
     const metadata = this.createMetadata(grpcKinds.message);
 
-    const duplexStream = (method as (
-      metadata: GrpcMetadataLike,
-    ) => GrpcDuplexStreamLike).call(
+    const duplexStream = (method as (metadata: GrpcMetadataLike) => GrpcDuplexStreamLike).call(
       runtime.client,
       metadata,
     );
@@ -1007,11 +1035,7 @@ export class GrpcMicroserviceTransport implements MicroserviceTransport {
 
     const serviceConstructor = this.resolveServiceConstructor(this.packageRoot, serviceName);
     const credentials = this.options.channelCredentials ?? grpc.credentials.createInsecure();
-    const ClientConstructor = grpc.makeGenericClientConstructor(
-      serviceConstructor.service,
-      serviceName,
-      {},
-    );
+    const ClientConstructor = grpc.makeGenericClientConstructor(serviceConstructor.service, serviceName, {});
     const client = new ClientConstructor(this.options.url, credentials, this.options.channelOptions);
     const runtime = {
       client,
@@ -1062,9 +1086,10 @@ export class GrpcMicroserviceTransport implements MicroserviceTransport {
   private resolveTargetServices(
     packageRoot: Readonly<Record<string, unknown>>,
   ): ReadonlyArray<readonly [string, GrpcServiceConstructorLike]> {
-    const names = this.options.services && this.options.services.length > 0
-      ? [...this.options.services]
-      : Object.keys(packageRoot).filter((name) => this.isServiceConstructor(packageRoot[name]));
+    const names =
+      this.options.services && this.options.services.length > 0
+        ? [...this.options.services]
+        : Object.keys(packageRoot).filter((name) => this.isServiceConstructor(packageRoot[name]));
 
     if (names.length === 0) {
       throw new Error(`GrpcMicroserviceTransport found no services under proto package "${this.options.packageName}".`);
@@ -1080,7 +1105,9 @@ export class GrpcMicroserviceTransport implements MicroserviceTransport {
     const candidate = packageRoot[serviceName];
 
     if (!this.isServiceConstructor(candidate)) {
-      throw new Error(`GrpcMicroserviceTransport could not resolve service "${serviceName}" in package "${this.options.packageName}".`);
+      throw new Error(
+        `GrpcMicroserviceTransport could not resolve service "${serviceName}" in package "${this.options.packageName}".`,
+      );
     }
 
     return candidate;
@@ -1097,9 +1124,8 @@ export class GrpcMicroserviceTransport implements MicroserviceTransport {
   }
 
   private async bindServer(server: GrpcServerLike, grpc: GrpcJsLike): Promise<void> {
-    const credentials = this.options.serverCredentials
-      ?? this.options.credentials
-      ?? grpc.ServerCredentials?.createInsecure?.();
+    const credentials =
+      this.options.serverCredentials ?? this.options.credentials ?? grpc.ServerCredentials?.createInsecure?.();
 
     if (credentials === undefined || credentials === null) {
       throw new Error(
@@ -1144,7 +1170,7 @@ export class GrpcMicroserviceTransport implements MicroserviceTransport {
       return this.options.grpc;
     }
 
-    const loaded = await this.loadPeerModule('@grpc/grpc-js') as { default?: unknown };
+    const loaded = (await this.loadPeerModule('@grpc/grpc-js')) as { default?: unknown };
     const grpc = (loaded.default ?? loaded) as GrpcJsLike;
 
     if (!grpc || typeof grpc !== 'object' || typeof grpc.loadPackageDefinition !== 'function') {
@@ -1159,7 +1185,7 @@ export class GrpcMicroserviceTransport implements MicroserviceTransport {
       return this.options.protoLoader;
     }
 
-    const loaded = await this.loadPeerModule('@grpc/proto-loader') as { default?: unknown };
+    const loaded = (await this.loadPeerModule('@grpc/proto-loader')) as { default?: unknown };
     const protoLoader = (loaded.default ?? loaded) as ProtoLoaderLike;
 
     if (!protoLoader || typeof protoLoader !== 'object' || typeof protoLoader.loadSync !== 'function') {
@@ -1219,9 +1245,10 @@ export class GrpcMicroserviceTransport implements MicroserviceTransport {
   private mapGrpcHandlerError(error: unknown): { code?: number; message: string } {
     if (error && typeof error === 'object' && 'code' in error && 'message' in error) {
       const candidate = error as { code?: unknown; message?: unknown };
-      const message = typeof candidate.message === 'string' && candidate.message.length > 0
-        ? candidate.message
-        : 'Unhandled microservice error';
+      const message =
+        typeof candidate.message === 'string' && candidate.message.length > 0
+          ? candidate.message
+          : 'Unhandled microservice error';
 
       return {
         code: typeof candidate.code === 'number' ? candidate.code : this.resolveGrpcStatusCode('INTERNAL', 13),
@@ -1229,11 +1256,12 @@ export class GrpcMicroserviceTransport implements MicroserviceTransport {
       };
     }
 
-    const message = error instanceof Error
-      ? error.message
-      : 'Unhandled microservice error';
+    const message = error instanceof Error ? error.message : 'Unhandled microservice error';
 
-    if (message.includes('No message handler registered for pattern') || message.includes('No server-stream handler registered for pattern')) {
+    if (
+      message.includes('No message handler registered for pattern') ||
+      message.includes('No server-stream handler registered for pattern')
+    ) {
       return this.createGrpcError(this.resolveGrpcStatusCode('UNIMPLEMENTED', 12), message);
     }
 
@@ -1248,7 +1276,10 @@ export class GrpcMicroserviceTransport implements MicroserviceTransport {
     return { code, message };
   }
 
-  private resolveGrpcStatusCode(name: 'CANCELLED' | 'DEADLINE_EXCEEDED' | 'INTERNAL' | 'INVALID_ARGUMENT' | 'UNIMPLEMENTED', fallback: number): number {
+  private resolveGrpcStatusCode(
+    name: 'CANCELLED' | 'DEADLINE_EXCEEDED' | 'INTERNAL' | 'INVALID_ARGUMENT' | 'UNIMPLEMENTED',
+    fallback: number,
+  ): number {
     const status = this.grpc?.status;
     const code = status?.[name];
 
@@ -1280,9 +1311,8 @@ function isGrpcStatus(error: { code?: number } | null | undefined, code: number)
 }
 
 function createMissingPeerDependencyError(specifier: string, originalError: unknown): Error {
-  const details = originalError instanceof Error && typeof originalError.message === 'string'
-    ? ` (${originalError.message})`
-    : '';
+  const details =
+    originalError instanceof Error && typeof originalError.message === 'string' ? ` (${originalError.message})` : '';
 
   return new Error(
     `Missing optional peer dependency "${specifier}" required by GrpcMicroserviceTransport. Install it with "pnpm add ${specifier}" in your application.${details}`,

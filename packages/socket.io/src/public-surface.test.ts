@@ -25,7 +25,9 @@ describe('@fluojs/socket.io public surface', () => {
   it('keeps the Bun engine dependency out of the Node module-load path', () => {
     const adapterSource = readFileSync(resolve(sourceDir, 'adapter.ts'), 'utf8');
 
-    expect(adapterSource).not.toMatch(/^import\s+\{[^}]*BunEngineServer[^}]*\}\s+from\s+['"]@socket\.io\/bun-engine['"];$/m);
+    expect(adapterSource).not.toMatch(
+      /^import\s+\{[^}]*BunEngineServer[^}]*\}\s+from\s+['"]@socket\.io\/bun-engine['"];$/m,
+    );
   });
 
   it('keeps Node async context loading deferred until gateway invocation', () => {
@@ -56,22 +58,15 @@ describe('@fluojs/socket.io public surface', () => {
     const roomContractIsSharedContract: WebSocketRoomService = {} as SocketIoRoomService;
 
     expect(roomContractIsSharedContract).toBeDefined();
-    expectTypeOf<SocketIoRoomService['joinRoom']>().parameters.toEqualTypeOf<[
-      socketId: string,
-      room: string,
-      namespacePath?: string,
-    ]>();
-    expectTypeOf<SocketIoRoomService['leaveRoom']>().parameters.toEqualTypeOf<[
-      socketId: string,
-      room: string,
-      namespacePath?: string,
-    ]>();
-    expectTypeOf<SocketIoRoomService['broadcastToRoom']>().parameters.toEqualTypeOf<[
-      room: string,
-      event: string,
-      data: unknown,
-      namespacePath?: string,
-    ]>();
+    expectTypeOf<SocketIoRoomService['joinRoom']>().parameters.toEqualTypeOf<
+      [socketId: string, room: string, namespacePath?: string]
+    >();
+    expectTypeOf<SocketIoRoomService['leaveRoom']>().parameters.toEqualTypeOf<
+      [socketId: string, room: string, namespacePath?: string]
+    >();
+    expectTypeOf<SocketIoRoomService['broadcastToRoom']>().parameters.toEqualTypeOf<
+      [room: string, event: string, data: unknown, namespacePath?: string]
+    >();
     expectTypeOf<Parameters<SocketIoRoomService['getRooms']>>().toEqualTypeOf<[socketId: string]>();
     expectTypeOf<Parameters<SocketIoRoomService['broadcastToRoom']>[0]>().toEqualTypeOf<string>();
   });
@@ -80,7 +75,7 @@ describe('@fluojs/socket.io public surface', () => {
     const typesSource = readFileSync(resolve(sourceDir, 'types.ts'), 'utf8');
 
     expect(typesSource).not.toContain("from 'node:http'");
-    expect(typesSource).not.toContain('import(\'node:http\')');
+    expect(typesSource).not.toContain("import('node:http')");
     expectTypeOf<IncomingMessage>().toMatchTypeOf<SocketIoHandshakeRequest>();
     expectTypeOf<Request>().toMatchTypeOf<SocketIoHandshakeRequest>();
     expectTypeOf<RootSocketIoHandshakeRequest>().toEqualTypeOf<SocketIoHandshakeRequest>();

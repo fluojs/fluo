@@ -100,20 +100,14 @@ describe('NatsMicroserviceTransport request callback boundary', () => {
     const transport = new NatsMicroserviceTransport({ client, codec });
     transport.setLogger(logger);
     await transport.listen(async () => ({ reserved: true }));
-    const frame = codec.encode(
-      JSON.stringify({ kind: 'message', pattern: 'inventory.reserve', payload: {} }),
-    );
+    const frame = codec.encode(JSON.stringify({ kind: 'message', pattern: 'inventory.reserve', payload: {} }));
 
     // When
     client.dispatchRequest(frame, respond);
 
     // Then
     await vi.waitFor(() => {
-      expect(logger.error).toHaveBeenCalledWith(
-        'Request callback failed.',
-        responseError,
-        'NatsMicroserviceTransport',
-      );
+      expect(logger.error).toHaveBeenCalledWith('Request callback failed.', responseError, 'NatsMicroserviceTransport');
     });
     expect(respond).toHaveBeenCalledTimes(1);
     expect(client.closeCalled).toBe(false);
@@ -151,11 +145,7 @@ describe('NatsMicroserviceTransport request callback boundary', () => {
 
     // Then
     await vi.waitFor(() => {
-      expect(logger.error).toHaveBeenCalledWith(
-        'Request callback failed.',
-        encodeError,
-        'NatsMicroserviceTransport',
-      );
+      expect(logger.error).toHaveBeenCalledWith('Request callback failed.', encodeError, 'NatsMicroserviceTransport');
     });
 
     await transport.close();

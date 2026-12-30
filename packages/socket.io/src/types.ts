@@ -106,11 +106,7 @@ export interface SocketIoConnectionGuardContext {
  */
 export type SocketIoConnectionGuard = (
   context: SocketIoConnectionGuardContext,
-) =>
-  | Promise<boolean | SocketIoGuardRejection | void>
-  | boolean
-  | SocketIoGuardRejection
-  | void;
+) => Promise<boolean | SocketIoGuardRejection | void> | boolean | SocketIoGuardRejection | void;
 
 /**
  * Runtime context passed to Socket.IO message guards before matched gateway message handlers execute.
@@ -144,11 +140,7 @@ export interface SocketIoMessageGuardContext {
  */
 export type SocketIoMessageGuard = (
   context: SocketIoMessageGuardContext,
-) =>
-  | Promise<boolean | SocketIoGuardRejection | void>
-  | boolean
-  | SocketIoGuardRejection
-  | void;
+) => Promise<boolean | SocketIoGuardRejection | void> | boolean | SocketIoGuardRejection | void;
 
 /**
  * Options accepted by {@link SocketIoModule.forRoot}.

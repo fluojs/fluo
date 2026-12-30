@@ -145,12 +145,16 @@ export class NatsMicroserviceTransport implements MicroserviceTransport {
     }
 
     try {
-      this.subscriptions.push(this.options.client.subscribe(this.eventSubject, (message) => {
-        this.handleEventMessageSafely(message);
-      }));
-      this.subscriptions.push(this.options.client.subscribe(this.messageSubject, (message) => {
-        this.handleRequestMessageSafely(message);
-      }));
+      this.subscriptions.push(
+        this.options.client.subscribe(this.eventSubject, (message) => {
+          this.handleEventMessageSafely(message);
+        }),
+      );
+      this.subscriptions.push(
+        this.options.client.subscribe(this.messageSubject, (message) => {
+          this.handleRequestMessageSafely(message);
+        }),
+      );
     } catch (error) {
       for (const subscription of this.subscriptions.reverse()) {
         try {
@@ -238,37 +242,37 @@ export class NatsMicroserviceTransport implements MicroserviceTransport {
         signal.addEventListener('abort', abortHandler, { once: true });
       }
 
-      void Promise.resolve().then(async () => {
-        if (settled) {
-          return;
-        }
+      void Promise.resolve()
+        .then(async () => {
+          if (settled) {
+            return;
+          }
 
-        if (signal?.aborted) {
-          entry.reject(new Error('NATS request aborted before publish.'));
-          return;
-        }
+          if (signal?.aborted) {
+            entry.reject(new Error('NATS request aborted before publish.'));
+            return;
+          }
 
-        if (this.closing) {
-          entry.reject(new Error('NATS microservice transport closed before request dispatch.'));
-          return;
-        }
+          if (this.closing) {
+            entry.reject(new Error('NATS microservice transport closed before request dispatch.'));
+            return;
+          }
 
-        const responseMessage = await this.options.client.request(
-          this.messageSubject,
-          this.encode(request),
-          { timeout: this.requestTimeoutMs },
-        );
-        const response = this.decode<NatsTransportResponse>(responseMessage.data);
+          const responseMessage = await this.options.client.request(this.messageSubject, this.encode(request), {
+            timeout: this.requestTimeoutMs,
+          });
+          const response = this.decode<NatsTransportResponse>(responseMessage.data);
 
-        if (response.error) {
-          entry.reject(new Error(response.error));
-          return;
-        }
+          if (response.error) {
+            entry.reject(new Error(response.error));
+            return;
+          }
 
-        entry.resolve(response.payload);
-      }).catch((error: unknown) => {
-        entry.reject(error instanceof Error ? error : new Error('Failed to send NATS request.'));
-      });
+          entry.resolve(response.payload);
+        })
+        .catch((error: unknown) => {
+          entry.reject(error instanceof Error ? error : new Error('Failed to send NATS request.'));
+        });
     });
   }
 
@@ -331,10 +335,7 @@ export class NatsMicroserviceTransport implements MicroserviceTransport {
       }
 
       if (cleanupErrors.length > 1) {
-        throw new AggregateError(
-          cleanupErrors,
-          'NATS subscription cleanup failed for multiple subscriptions.',
-        );
+        throw new AggregateError(cleanupErrors, 'NATS subscription cleanup failed for multiple subscriptions.');
       }
     })();
 

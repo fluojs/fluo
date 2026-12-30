@@ -7,7 +7,9 @@ export default createFluoVitestWorkspaceConfig(new URL('../../', import.meta.url
     alias: [
       {
         find: '@fluojs/testing/fetch-style-websocket-conformance',
-        replacement: fileURLToPath(new URL('../testing/src/conformance/fetch-style-websocket-conformance.ts', import.meta.url)),
+        replacement: fileURLToPath(
+          new URL('../testing/src/conformance/fetch-style-websocket-conformance.ts', import.meta.url),
+        ),
       },
     ],
   },

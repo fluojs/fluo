@@ -43,9 +43,11 @@ function defineStandardHandlerMetadata(
   handlerMetadata: WebSocketGatewayHandlerMetadata,
 ): void {
   const bag = getStandardMetadataBag(metadata);
-  const inherited = bag[webSocketHandlerMetadataSymbol] as Map<string | symbol, WebSocketGatewayHandlerMetadata> | undefined;
+  const inherited = bag[webSocketHandlerMetadataSymbol] as
+    | Map<string | symbol, WebSocketGatewayHandlerMetadata>
+    | undefined;
   const map = Object.hasOwn(bag, webSocketHandlerMetadataSymbol)
-    ? inherited ?? new Map<string | symbol, WebSocketGatewayHandlerMetadata>()
+    ? (inherited ?? new Map<string | symbol, WebSocketGatewayHandlerMetadata>())
     : new Map<string | symbol, WebSocketGatewayHandlerMetadata>(inherited);
 
   map.set(propertyKey, {
@@ -58,11 +60,15 @@ function defineStandardHandlerMetadata(
 function createMethodDecorator(metadata: WebSocketGatewayHandlerMetadata): MethodDecoratorLike {
   const decorator = (_value: Function, context: ClassMethodDecoratorContext) => {
     if (context.private) {
-      throw new Error(`@${metadata.type === 'message' ? 'OnMessage' : metadata.type === 'connect' ? 'OnConnect' : 'OnDisconnect'}() cannot be used on private methods.`);
+      throw new Error(
+        `@${metadata.type === 'message' ? 'OnMessage' : metadata.type === 'connect' ? 'OnConnect' : 'OnDisconnect'}() cannot be used on private methods.`,
+      );
     }
 
     if (context.static) {
-      throw new Error(`@${metadata.type === 'message' ? 'OnMessage' : metadata.type === 'connect' ? 'OnConnect' : 'OnDisconnect'}() cannot be used on static methods.`);
+      throw new Error(
+        `@${metadata.type === 'message' ? 'OnMessage' : metadata.type === 'connect' ? 'OnConnect' : 'OnDisconnect'}() cannot be used on static methods.`,
+      );
     }
 
     defineStandardHandlerMetadata(context.metadata, context.name, metadata);
@@ -88,9 +94,7 @@ function createMethodDecorator(metadata: WebSocketGatewayHandlerMetadata): Metho
  * @remarks
  * Multiple gateways may share one `path`; handlers run in discovery order.
  */
-export function WebSocketGateway(
-  options: WebSocketGatewayOptions = {},
-): ClassDecoratorLike {
+export function WebSocketGateway(options: WebSocketGatewayOptions = {}): ClassDecoratorLike {
   const decorator = (_value: Function, context: ClassDecoratorContext) => {
     defineStandardGatewayMetadata(context.metadata, options);
   };

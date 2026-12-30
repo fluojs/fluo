@@ -38,15 +38,20 @@ export class MicroservicesModule {
             const runtime = service as MicroserviceLifecycleService;
 
             return {
-              bidiStream: runtime.bidiStream ? (pattern: string, signal?: AbortSignal) => runtime.bidiStream!(pattern, signal) : undefined,
-              clientStream: runtime.clientStream ? (pattern: string, signal?: AbortSignal) => runtime.clientStream!(pattern, signal) : undefined,
+              bidiStream: runtime.bidiStream
+                ? (pattern: string, signal?: AbortSignal) => runtime.bidiStream!(pattern, signal)
+                : undefined,
+              clientStream: runtime.clientStream
+                ? (pattern: string, signal?: AbortSignal) => runtime.clientStream!(pattern, signal)
+                : undefined,
               close: (signal?: string) => runtime.close(signal),
               emit: (pattern: string, payload: unknown) => runtime.emit(pattern, payload),
               listen: () => runtime.listen(),
               markShutdownStarted: () => runtime.markShutdownStarted(),
               send: (pattern: string, payload: unknown, signal?: AbortSignal) => runtime.send(pattern, payload, signal),
               serverStream: runtime.serverStream
-                ? (pattern: string, payload: unknown, signal?: AbortSignal) => runtime.serverStream!(pattern, payload, signal)
+                ? (pattern: string, payload: unknown, signal?: AbortSignal) =>
+                    runtime.serverStream!(pattern, payload, signal)
                 : undefined,
             };
           },

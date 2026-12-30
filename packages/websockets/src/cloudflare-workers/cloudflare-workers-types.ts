@@ -1,6 +1,4 @@
-import type {
-  CloudflareWorkerWebSocket,
-} from '@fluojs/platform-cloudflare-workers';
+import type { CloudflareWorkerWebSocket } from '@fluojs/platform-cloudflare-workers';
 
 import type {
   WebSocketModuleOptions as SharedWebSocketModuleOptions,
@@ -10,12 +8,10 @@ import type {
 /**
  * Defines the typed Cloudflare Workers gateway message handler signature.
  */
-export type TypedOnMessageHandler<TEvents extends Record<string, unknown>, K extends keyof TEvents> = import('../types.js').TypedOnMessageHandler<
-  TEvents,
-  K,
-  CloudflareWorkerWebSocket,
-  Request
->;
+export type TypedOnMessageHandler<
+  TEvents extends Record<string, unknown>,
+  K extends keyof TEvents,
+> = import('../types.js').TypedOnMessageHandler<TEvents, K, CloudflareWorkerWebSocket, Request>;
 
 /**
  * Describes the Cloudflare Workers request and socket context passed to gateway handlers.

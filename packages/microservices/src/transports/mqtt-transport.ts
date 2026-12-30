@@ -25,17 +25,8 @@ interface MqttClientLike {
   end(force?: boolean, callback?: (error?: Error) => void): void;
   off?(event: 'message', listener: (topic: string, payload: Buffer, packet: MqttPacketLike) => void): void;
   on(event: 'message', listener: (topic: string, payload: Buffer, packet: MqttPacketLike) => void): void;
-  publish(
-    topic: string,
-    payload: string,
-    options: MqttPublishOptions,
-    callback?: (error?: Error) => void,
-  ): void;
-  subscribe(
-    topic: string,
-    options: MqttSubscribeOptions,
-    callback?: (error?: Error) => void,
-  ): void;
+  publish(topic: string, payload: string, options: MqttPublishOptions, callback?: (error?: Error) => void): void;
+  subscribe(topic: string, options: MqttSubscribeOptions, callback?: (error?: Error) => void): void;
   unsubscribe(topic: string, callback?: (error?: Error) => void): void;
 }
 
@@ -284,7 +275,11 @@ export class MqttMicroserviceTransport implements MicroserviceTransport {
       this.pending.set(requestId, entry);
 
       timeout = setTimeout(() => {
-        entry.reject(new Error(`MQTT request timed out after ${String(this.requestTimeoutMs)}ms waiting for pattern "${pattern}".`));
+        entry.reject(
+          new Error(
+            `MQTT request timed out after ${String(this.requestTimeoutMs)}ms waiting for pattern "${pattern}".`,
+          ),
+        );
       }, this.requestTimeoutMs);
 
       if (signal) {
@@ -300,44 +295,46 @@ export class MqttMicroserviceTransport implements MicroserviceTransport {
         signal.addEventListener('abort', abortHandler, { once: true });
       }
 
-      void Promise.resolve().then(async () => {
-        if (!this.pending.has(requestId)) {
-          return;
-        }
+      void Promise.resolve()
+        .then(async () => {
+          if (!this.pending.has(requestId)) {
+            return;
+          }
 
-        if (signal?.aborted) {
-          entry.reject(new Error('MQTT request aborted before publish.'));
-          return;
-        }
+          if (signal?.aborted) {
+            entry.reject(new Error('MQTT request aborted before publish.'));
+            return;
+          }
 
-        if (this.closing) {
-          entry.reject(new Error('MQTT microservice transport closed before response.'));
-          return;
-        }
+          if (this.closing) {
+            entry.reject(new Error('MQTT microservice transport closed before response.'));
+            return;
+          }
 
-        const client = await this.resolveClient();
+          const client = await this.resolveClient();
 
-        if (!this.pending.has(requestId)) {
-          return;
-        }
+          if (!this.pending.has(requestId)) {
+            return;
+          }
 
-        if (signal?.aborted) {
-          entry.reject(new Error('MQTT request aborted before publish.'));
-          return;
-        }
+          if (signal?.aborted) {
+            entry.reject(new Error('MQTT request aborted before publish.'));
+            return;
+          }
 
-        if (this.closing) {
-          entry.reject(new Error('MQTT microservice transport closed before response.'));
-          return;
-        }
+          if (this.closing) {
+            entry.reject(new Error('MQTT microservice transport closed before response.'));
+            return;
+          }
 
-        await this.publish(client, this.messageTopic, frame, {
-          qos: this.messageQos,
-          retain: this.messageRetain,
+          await this.publish(client, this.messageTopic, frame, {
+            qos: this.messageQos,
+            retain: this.messageRetain,
+          });
+        })
+        .catch((error: unknown) => {
+          entry.reject(error instanceof Error ? error : new Error('Failed to publish MQTT request.'));
         });
-      }).catch((error: unknown) => {
-        entry.reject(error instanceof Error ? error : new Error('Failed to publish MQTT request.'));
-      });
     });
   }
 
@@ -491,9 +488,7 @@ export class MqttMicroserviceTransport implements MicroserviceTransport {
       return;
     }
 
-    const replyTopic = frame.replyTopic && frame.replyTopic.length > 0
-      ? frame.replyTopic
-      : this.replyTopic;
+    const replyTopic = frame.replyTopic && frame.replyTopic.length > 0 ? frame.replyTopic : this.replyTopic;
 
     try {
       const payload = await this.handler({
@@ -503,27 +498,37 @@ export class MqttMicroserviceTransport implements MicroserviceTransport {
         requestId: frame.requestId,
       });
 
-      await this.publish(client, replyTopic, {
-        kind: mqttKinds.response,
-        pattern: frame.pattern,
-        payload,
-        requestId: frame.requestId,
-      }, {
-        qos: this.responseQos,
-        retain: this.responseRetain,
-      });
+      await this.publish(
+        client,
+        replyTopic,
+        {
+          kind: mqttKinds.response,
+          pattern: frame.pattern,
+          payload,
+          requestId: frame.requestId,
+        },
+        {
+          qos: this.responseQos,
+          retain: this.responseRetain,
+        },
+      );
     } catch (error: unknown) {
       const errorMessage = error instanceof Error ? error.message : 'Unhandled microservice error';
 
-      await this.publish(client, replyTopic, {
-        error: errorMessage,
-        kind: mqttKinds.response,
-        pattern: frame.pattern,
-        requestId: frame.requestId,
-      }, {
-        qos: this.responseQos,
-        retain: this.responseRetain,
-      });
+      await this.publish(
+        client,
+        replyTopic,
+        {
+          error: errorMessage,
+          kind: mqttKinds.response,
+          pattern: frame.pattern,
+          requestId: frame.requestId,
+        },
+        {
+          qos: this.responseQos,
+          retain: this.responseRetain,
+        },
+      );
     }
   }
 
@@ -571,7 +576,7 @@ export class MqttMicroserviceTransport implements MicroserviceTransport {
     const moduleLoader = this.options.moduleLoader ?? defaultDynamicImport;
 
     try {
-      const loaded = await moduleLoader('mqtt') as { default?: unknown };
+      const loaded = (await moduleLoader('mqtt')) as { default?: unknown };
       const mqtt = (loaded.default ?? loaded) as MqttModuleLike;
 
       if (!mqtt || typeof mqtt !== 'object' || typeof mqtt.connect !== 'function') {
@@ -677,7 +682,11 @@ function parseEnvelope(rawMessage: string): MqttEnvelope | undefined {
 
   const candidate = parsed as Partial<MqttEnvelope>;
 
-  if (candidate.kind !== mqttKinds.event && candidate.kind !== mqttKinds.message && candidate.kind !== mqttKinds.response) {
+  if (
+    candidate.kind !== mqttKinds.event &&
+    candidate.kind !== mqttKinds.message &&
+    candidate.kind !== mqttKinds.response
+  ) {
     return undefined;
   }
 
@@ -701,9 +710,8 @@ function parseEnvelope(rawMessage: string): MqttEnvelope | undefined {
 }
 
 function createMissingPeerDependencyError(specifier: string, originalError: unknown): Error {
-  const details = originalError instanceof Error && typeof originalError.message === 'string'
-    ? ` (${originalError.message})`
-    : '';
+  const details =
+    originalError instanceof Error && typeof originalError.message === 'string' ? ` (${originalError.message})` : '';
 
   return new Error(
     `Missing optional peer dependency "${specifier}" required by MqttMicroserviceTransport. Install it with "pnpm add ${specifier}" in your application.${details}`,

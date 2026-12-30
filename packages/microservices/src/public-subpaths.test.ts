@@ -27,9 +27,7 @@ const transports = [
 describe('@fluojs/microservices transport subpath exports', () => {
   const { directory: packageRoot, consume } = emittedPackage(import.meta.url, '@fluojs/microservices');
   it('keeps documented transport subpaths aligned with emitted dist artifacts', () => {
-    const packageJson = JSON.parse(
-      readFileSync(resolve(packageRoot, 'package.json'), 'utf8'),
-    ) as {
+    const packageJson = JSON.parse(readFileSync(resolve(packageRoot, 'package.json'), 'utf8')) as {
       exports: Record<string, ExportTarget>;
     };
 
@@ -76,26 +74,40 @@ describe('@fluojs/microservices transport subpath exports', () => {
   function verifyConsumers() {
     const entries = [
       ['@fluojs/microservices', 'dist/index', Object.keys(microservices).sort()],
-      ...transports.map(([subpath, transport]) => [
-        `@fluojs/microservices/${subpath}`, `dist/transports/${subpath}-transport`, [transport],
-      ] as const),
+      ...transports.map(
+        ([subpath, transport]) =>
+          [`@fluojs/microservices/${subpath}`, `dist/transports/${subpath}-transport`, [transport]] as const,
+      ),
     ] as const;
     const fixture = resolve(packageRoot, 'public-subpaths-consumer.ts');
     const options: ts.CompilerOptions = {
-      module: ts.ModuleKind.NodeNext, moduleResolution: ts.ModuleResolutionKind.NodeNext,
+      module: ts.ModuleKind.NodeNext,
+      moduleResolution: ts.ModuleResolutionKind.NodeNext,
       types: ['node'],
-      noEmit: true, strict: true, target: ts.ScriptTarget.ESNext,
+      noEmit: true,
+      strict: true,
+      target: ts.ScriptTarget.ESNext,
     };
     const host = ts.createCompilerHost(options);
     host.getCurrentDirectory = () => packageRoot;
     for (const [specifier, target, names] of entries) {
-      const output = execFileSync(process.execPath, ['--input-type=module', '--eval', `
+      const output = execFileSync(
+        process.execPath,
+        [
+          '--input-type=module',
+          '--eval',
+          `
         const api = await import(${JSON.stringify(specifier)});
         process.stdout.write(JSON.stringify({ url: import.meta.resolve(${JSON.stringify(specifier)}), names: Object.keys(api).sort() }));
-      `], { cwd: packageRoot, encoding: 'utf8', env: { ...process.env, NODE_PATH: '', NODE_OPTIONS: '' } });
+      `,
+        ],
+        { cwd: packageRoot, encoding: 'utf8', env: { ...process.env, NODE_PATH: '', NODE_OPTIONS: '' } },
+      );
       expect(JSON.parse(output)).toEqual({ url: pathToFileURL(resolve(packageRoot, `${target}.js`)).href, names });
-      expect(ts.resolveModuleName(specifier, fixture, options, host, undefined, undefined, ts.ModuleKind.ESNext)
-        .resolvedModule?.resolvedFileName).toBe(resolve(packageRoot, `${target}.d.ts`));
+      expect(
+        ts.resolveModuleName(specifier, fixture, options, host, undefined, undefined, ts.ModuleKind.ESNext)
+          .resolvedModule?.resolvedFileName,
+      ).toBe(resolve(packageRoot, `${target}.d.ts`));
     }
     const source = `
       import type { Microservice, MicroserviceModuleOptions, MicroserviceModuleRegistrationOptions,
@@ -107,31 +119,53 @@ describe('@fluojs/microservices transport subpath exports', () => {
       type Registration = Pick<MicroserviceModuleRegistrationOptions, 'additionalExports' | 'providers'>;
       type Client = RedisStreamClientLike['xreadgroup'];
       type RedisWrite = RedisStreamWriteOptions;
-      ${transports.map(([subpath, transport, option]) => `
+      ${transports
+        .map(
+          ([subpath, transport, option]) => `
         import { ${transport}, type ${option} } from '@fluojs/microservices/${subpath}';
         type ${transport}Consumer = [typeof ${transport}, ${option}];
         // @ts-expect-error transport must not be exposed by the root
         import { ${transport} as Root${transport} } from '@fluojs/microservices';
         // @ts-expect-error transport options must not be exposed by the root
         import type { ${option} as Root${option} } from '@fluojs/microservices';
-      `).join('\n')}
+      `,
+        )
+        .join('\n')}
       // @ts-expect-error stream-specific helper must not be exposed by the root
       import type { RedisStreamClientLike as RootRedisStreamClientLike } from '@fluojs/microservices';
-      ${['HandlerDescriptor', 'HandlerMetadata', 'TransportPacket', 'TransportHandler',
-        'TransportServerStreamHandler', 'TransportClientStreamHandler', 'TransportBidiStreamHandler',
-        'KafkaTransportMessage', 'NatsTransportMessage', 'NatsTransportResponse',
-        'RabbitMqTransportMessage', 'RedisStreamTransportMessage'].map((name) => `
+      ${[
+        'HandlerDescriptor',
+        'HandlerMetadata',
+        'TransportPacket',
+        'TransportHandler',
+        'TransportServerStreamHandler',
+        'TransportClientStreamHandler',
+        'TransportBidiStreamHandler',
+        'KafkaTransportMessage',
+        'NatsTransportMessage',
+        'NatsTransportResponse',
+        'RabbitMqTransportMessage',
+        'RedisStreamTransportMessage',
+      ]
+        .map(
+          (name) => `
         // @ts-expect-error internal type must not be exposed by the root
         import type { ${name} } from '@fluojs/microservices';
-      `).join('\n')}
+      `,
+        )
+        .join('\n')}
       type Facade = Microservice['listen'];
       type AcceptedPattern = Pattern;
     `;
     const original = host.getSourceFile;
-    host.getSourceFile = (path, languageVersion, onError, shouldCreateNewSourceFile) => path === fixture
-      ? ts.createSourceFile(path, source, languageVersion, true)
-      : original(path, languageVersion, onError, shouldCreateNewSourceFile);
-    expect(ts.getPreEmitDiagnostics(ts.createProgram([fixture], options, host))
-      .map((d) => ts.flattenDiagnosticMessageText(d.messageText, '\n'))).toEqual([]);
+    host.getSourceFile = (path, languageVersion, onError, shouldCreateNewSourceFile) =>
+      path === fixture
+        ? ts.createSourceFile(path, source, languageVersion, true)
+        : original(path, languageVersion, onError, shouldCreateNewSourceFile);
+    expect(
+      ts
+        .getPreEmitDiagnostics(ts.createProgram([fixture], options, host))
+        .map((d) => ts.flattenDiagnosticMessageText(d.messageText, '\n')),
+    ).toEqual([]);
   }
 });

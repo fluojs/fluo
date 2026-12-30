@@ -11,24 +11,15 @@ import type {
 import { resolveFetchStyleHttpAdapterRealtimeBindingInstallation } from '@fluojs/http/internal';
 import type { BunWebSocketBinding } from '@fluojs/platform-bun';
 import type { OnApplicationBootstrap, OnApplicationShutdown, OnModuleDestroy } from '@fluojs/core';
-import type {
-  ApplicationLogger,
-  CompiledModule,
-} from '@fluojs/runtime';
+import type { ApplicationLogger, CompiledModule } from '@fluojs/runtime';
 import {
   APPLICATION_LOGGER,
   COMPILED_MODULES,
   HTTP_APPLICATION_ADAPTER,
   RUNTIME_CONTAINER,
 } from '@fluojs/runtime/internal';
-import type {
-  WebSocketGatewayDescriptor,
-  WebSocketGatewayHandlerDescriptor,
-} from '@fluojs/websockets';
-import {
-  discoverGatewayDescriptors,
-  resolveGatewayInstance,
-} from '@fluojs/websockets/internal';
+import type { WebSocketGatewayDescriptor, WebSocketGatewayHandlerDescriptor } from '@fluojs/websockets';
+import { discoverGatewayDescriptors, resolveGatewayInstance } from '@fluojs/websockets/internal';
 import type { Server as BunEngineServer } from '@socket.io/bun-engine';
 import { type Namespace, Server, type ServerOptions, type Socket } from 'socket.io';
 import {
@@ -118,7 +109,7 @@ type SocketIoBootstrapRuntime =
       kind: 'bun';
     };
 
-type BunEngineServerConstructor = typeof import('@socket.io/bun-engine')['Server'];
+type BunEngineServerConstructor = (typeof import('@socket.io/bun-engine'))['Server'];
 
 async function loadBunEngineServer(): Promise<BunEngineServerConstructor> {
   return (await import('@socket.io/bun-engine')).Server;
@@ -184,11 +175,13 @@ function isNodeHttpServerLike(value: unknown): value is NodeHttpServerLike {
   }
 
   const candidate = value as Partial<NodeHttpServerLike>;
-  return typeof candidate.close === 'function'
-    && typeof candidate.emit === 'function'
-    && typeof candidate.listeners === 'function'
-    && typeof candidate.on === 'function'
-    && typeof candidate.removeAllListeners === 'function';
+  return (
+    typeof candidate.close === 'function' &&
+    typeof candidate.emit === 'function' &&
+    typeof candidate.listeners === 'function' &&
+    typeof candidate.on === 'function' &&
+    typeof candidate.removeAllListeners === 'function'
+  );
 }
 
 function normalizeCorsForBunEngine(cors: SocketIoModuleOptions['cors']): BunEngineCorsOptions | undefined {
@@ -222,10 +215,9 @@ function normalizeCorsForBunEngine(cors: SocketIoModuleOptions['cors']): BunEngi
     exposedHeaders: cors.exposedHeaders,
     maxAge: cors.maxAge,
     methods: cors.methods,
-    origin:
-      Array.isArray(origin)
-        ? origin.filter((value): value is RegExp | string => typeof value === 'string' || value instanceof RegExp)
-        : origin,
+    origin: Array.isArray(origin)
+      ? origin.filter((value): value is RegExp | string => typeof value === 'string' || value instanceof RegExp)
+      : origin,
   };
 }
 
@@ -241,13 +233,15 @@ function isBunHandshakeRequestReference(value: unknown): value is BunHandshakeRe
   }
 
   const candidate = value as Partial<BunHandshakeRequestReference>;
-  return typeof candidate.url === 'string'
-    && typeof candidate.headers === 'object'
-    && candidate.headers !== null
-    && typeof candidate._query === 'object'
-    && candidate._query !== null
-    && typeof candidate.connection === 'object'
-    && candidate.connection !== null;
+  return (
+    typeof candidate.url === 'string' &&
+    typeof candidate.headers === 'object' &&
+    candidate.headers !== null &&
+    typeof candidate._query === 'object' &&
+    candidate._query !== null &&
+    typeof candidate.connection === 'object' &&
+    candidate.connection !== null
+  );
 }
 
 function toBunHandshakeRequest(reference: BunHandshakeRequestReference): Request {
@@ -257,9 +251,7 @@ function toBunHandshakeRequest(reference: BunHandshakeRequestReference): Request
   });
 }
 
-function resolveSocketIoBootstrapRuntime(
-  adapter: HttpApplicationAdapter,
-): SocketIoBootstrapRuntime {
+function resolveSocketIoBootstrapRuntime(adapter: HttpApplicationAdapter): SocketIoBootstrapRuntime {
   if (typeof adapter.getRealtimeCapability !== 'function') {
     throw new Error(
       'Socket.IO bootstrap requires an HTTP adapter with getRealtimeCapability(). Use a platform adapter that exposes a server-backed realtime capability or @fluojs/platform-bun for the official Bun engine path.',
@@ -276,15 +268,11 @@ function resolveSocketIoBootstrapRuntime(
   }
 
   if (!isFetchStyleRealtimeCapability(capability)) {
-    throw new Error(
-      `Socket.IO bootstrap requires a server-backed realtime capability. ${capability.reason}`,
-    );
+    throw new Error(`Socket.IO bootstrap requires a server-backed realtime capability. ${capability.reason}`);
   }
 
   if (capability.support !== 'supported') {
-    throw new Error(
-      `Socket.IO Bun bootstrap requires supported fetch-style websocket hosting. ${capability.reason}`,
-    );
+    throw new Error(`Socket.IO Bun bootstrap requires supported fetch-style websocket hosting. ${capability.reason}`);
   }
 
   const bindingInstallation = resolveFetchStyleHttpAdapterRealtimeBindingInstallation(capability);
@@ -392,11 +380,10 @@ export class SocketIoLifecycleService
     }
 
     const io = new Server(this.createServerOptions());
-    const initialization = this.installBunSocketIoBinding(runtime, io)
-      .then(() => {
-        this.io = io;
-        return io;
-      });
+    const initialization = this.installBunSocketIoBinding(runtime, io).then(() => {
+      this.io = io;
+      return io;
+    });
     this.serverInitializationPromise = initialization;
 
     try {
@@ -416,11 +403,7 @@ export class SocketIoLifecycleService
       return;
     }
 
-    const descriptors = discoverGatewayDescriptors(
-      this.compiledModules,
-      this.logger,
-      'SocketIoLifecycleService',
-    );
+    const descriptors = discoverGatewayDescriptors(this.compiledModules, this.logger, 'SocketIoLifecycleService');
 
     if (descriptors.length === 0) {
       await this.ensureBunRealtimeBindingForRawServerAccess();
@@ -621,7 +604,10 @@ export class SocketIoLifecycleService
     return resolveSocketIoMaxHttpBufferSize(this.moduleOptions);
   }
 
-  private async installBunSocketIoBinding(runtime: Extract<SocketIoBootstrapRuntime, { kind: 'bun' }>, io: Server): Promise<void> {
+  private async installBunSocketIoBinding(
+    runtime: Extract<SocketIoBootstrapRuntime, { kind: 'bun' }>,
+    io: Server,
+  ): Promise<void> {
     if (this.bunEngine) {
       return;
     }
@@ -652,9 +638,7 @@ export class SocketIoLifecycleService
           }
         }),
       ]);
-      const cleanupErrors = cleanupResults.flatMap((result) =>
-        result.status === 'rejected' ? [result.reason] : [],
-      );
+      const cleanupErrors = cleanupResults.flatMap((result) => (result.status === 'rejected' ? [result.reason] : []));
 
       if (cleanupErrors.length > 0) {
         throw new AggregateError(
@@ -765,7 +749,9 @@ export class SocketIoLifecycleService
   }
 
   private resolveRequiredNamespace(namespacePath?: string): Namespace {
-    const namespace = namespacePath ? this.resolveNamespace(normalizeGatewayPath(namespacePath)) : this.resolveContextNamespace();
+    const namespace = namespacePath
+      ? this.resolveNamespace(normalizeGatewayPath(namespacePath))
+      : this.resolveContextNamespace();
 
     if (!namespace) {
       throw new Error('Socket.IO room helpers require an explicit namespace outside gateway handler context.');
@@ -774,7 +760,10 @@ export class SocketIoLifecycleService
     return namespace;
   }
 
-  private resolveRoomOperationTarget(socketId: string, namespacePath?: string): { namespace: Namespace; socket?: Socket } {
+  private resolveRoomOperationTarget(
+    socketId: string,
+    namespacePath?: string,
+  ): { namespace: Namespace; socket?: Socket } {
     const namespace = namespacePath ? this.resolveRequiredNamespace(namespacePath) : this.resolveContextNamespace();
 
     if (namespace) {
@@ -870,7 +859,7 @@ export class SocketIoLifecycleService
 
     this.socketRegistry.set(socket.id, socket);
     this.attachConnectionListeners(state, resolved, socket, request);
-    resolved.push(...await this.resolveConnectionGateways(descriptors));
+    resolved.push(...(await this.resolveConnectionGateways(descriptors)));
     await this.runConnectHandlers(resolved, socket, request);
     state.handlersReady = true;
     await this.replayBufferedConnectionEvents(state, resolved, socket, request);
@@ -960,10 +949,9 @@ export class SocketIoLifecycleService
       }
 
       void this.trackGatewayWork(
-        this.handleDisconnect(resolved, socket, reason, description)
-          .finally(() => {
-            this.socketRegistry.delete(socket.id);
-          }),
+        this.handleDisconnect(resolved, socket, reason, description).finally(() => {
+          this.socketRegistry.delete(socket.id);
+        }),
       );
     });
   }
@@ -1028,8 +1016,9 @@ export class SocketIoLifecycleService
     acknowledgement?: (...callbackArgs: unknown[]) => void,
   ): Promise<void> {
     const hasMatchingHandlers = resolved.some(
-      ({ descriptor }) => descriptor.wildcardMessageHandlers.length > 0
-        || (descriptor.messageHandlersByEvent.get(event)?.length ?? 0) > 0,
+      ({ descriptor }) =>
+        descriptor.wildcardMessageHandlers.length > 0 ||
+        (descriptor.messageHandlersByEvent.get(event)?.length ?? 0) > 0,
     );
 
     if (!hasMatchingHandlers) {
@@ -1117,10 +1106,7 @@ export class SocketIoLifecycleService
     descriptor: WebSocketGatewayDescriptor,
     event: string,
   ): readonly WebSocketGatewayHandlerDescriptor[] {
-    return [
-      ...descriptor.wildcardMessageHandlers,
-      ...(descriptor.messageHandlersByEvent.get(event) ?? []),
-    ];
+    return [...descriptor.wildcardMessageHandlers, ...(descriptor.messageHandlersByEvent.get(event) ?? [])];
   }
 
   private async handleDisconnect(
@@ -1168,7 +1154,10 @@ export class SocketIoLifecycleService
 
       await namespaceContext.run(
         descriptor.path,
-        async () => await Promise.resolve((value as (this: unknown, ...handlerArgs: unknown[]) => unknown).call(instance, ...args)),
+        async () =>
+          await Promise.resolve(
+            (value as (this: unknown, ...handlerArgs: unknown[]) => unknown).call(instance, ...args),
+          ),
       );
     } catch (error) {
       this.logger.error(
@@ -1198,12 +1187,7 @@ export class SocketIoLifecycleService
   }
 
   private resolveGatewayInstance(descriptor: WebSocketGatewayDescriptor): Promise<unknown | undefined> {
-    return resolveGatewayInstance(
-      this.runtimeContainer,
-      descriptor,
-      this.logger,
-      'SocketIoLifecycleService',
-    );
+    return resolveGatewayInstance(this.runtimeContainer, descriptor, this.logger, 'SocketIoLifecycleService');
   }
 
   private trackGatewayWork(work: Promise<void>): Promise<void> {
@@ -1232,10 +1216,7 @@ export class SocketIoLifecycleService
     const deadline = Date.now() + timeoutMs;
 
     const initialization = this.serverInitializationPromise;
-    if (
-      initialization !== undefined
-      && !(await this.awaitSettledWithinDeadline(initialization, deadline))
-    ) {
+    if (initialization !== undefined && !(await this.awaitSettledWithinDeadline(initialization, deadline))) {
       this.cleanupLateInitialization(initialization);
       return;
     }
@@ -1340,9 +1321,9 @@ export class SocketIoLifecycleService
 
   private clearManagedState(): void {
     const clearPreListenRealtimeBinding =
-      this.realtimeBindingInstallation !== undefined
-      && typeof this.adapter.getServer === 'function'
-      && this.adapter.getServer() === undefined;
+      this.realtimeBindingInstallation !== undefined &&
+      typeof this.adapter.getServer === 'function' &&
+      this.adapter.getServer() === undefined;
 
     this.wired = false;
     this.io = undefined;

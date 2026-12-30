@@ -10,7 +10,12 @@ import type {
 } from '@fluojs/platform-cloudflare-workers';
 import type { OnApplicationBootstrap, OnApplicationShutdown, OnModuleDestroy } from '@fluojs/core';
 import type { ApplicationLogger, CompiledModule } from '@fluojs/runtime';
-import { APPLICATION_LOGGER, COMPILED_MODULES, HTTP_APPLICATION_ADAPTER, RUNTIME_CONTAINER } from '@fluojs/runtime/internal';
+import {
+  APPLICATION_LOGGER,
+  COMPILED_MODULES,
+  HTTP_APPLICATION_ADAPTER,
+  RUNTIME_CONTAINER,
+} from '@fluojs/runtime/internal';
 
 import {
   assertNoFetchStyleServerBackedGatewayOptIn,
@@ -27,9 +32,7 @@ import {
 } from '../internal/shared.js';
 import { WEBSOCKET_OPTIONS_INTERNAL } from '../options-token.internal.js';
 import type { WebSocketGatewayDescriptor, WebSocketRoomService, WebSocketUpgradeRejection } from '../types.js';
-import type {
-  WebSocketModuleOptions,
-} from './cloudflare-workers-types.js';
+import type { WebSocketModuleOptions } from './cloudflare-workers-types.js';
 
 interface BufferedDisconnectEvent {
   code: number;
@@ -150,9 +153,8 @@ export class CloudflareWorkersWebSocketGatewayLifecycleService
     const descriptorsByPath = this.groupDescriptorsByPath(descriptors);
 
     return {
-      fetch: (request, host) => this.trackPendingUpgradeOperation(
-        this.handleUpgradeRequest(request, host, descriptorsByPath),
-      ),
+      fetch: (request, host) =>
+        this.trackPendingUpgradeOperation(this.handleUpgradeRequest(request, host, descriptorsByPath)),
     };
   }
 
@@ -208,7 +210,9 @@ export class CloudflareWorkersWebSocketGatewayLifecycleService
     }
 
     serverSocket.accept();
-    void this.trackPendingUpgradeOperation(this.bindConnectionHandlers(serverSocket, request, matchedDescriptors)).catch((error) => {
+    void this.trackPendingUpgradeOperation(
+      this.bindConnectionHandlers(serverSocket, request, matchedDescriptors),
+    ).catch((error) => {
       this.unregisterTrackedSocketWithDeferredStateCleanup(this.findSocketId(serverSocket));
       this.logger.error('WebSocket gateway open lifecycle failed.', error, LIFECYCLE_LOG_CONTEXT);
       serverSocket.close(1011, 'Internal server error');
@@ -366,7 +370,10 @@ export class CloudflareWorkersWebSocketGatewayLifecycleService
   }
 
   private maybeCompactBufferedMessages(state: ConnectionHandlerState): void {
-    if (state.bufferedMessagesStartIndex === 0 || state.bufferedMessagesStartIndex < state.bufferedMessages.length / 2) {
+    if (
+      state.bufferedMessagesStartIndex === 0 ||
+      state.bufferedMessagesStartIndex < state.bufferedMessages.length / 2
+    ) {
       return;
     }
 
@@ -584,7 +591,12 @@ export class CloudflareWorkersWebSocketGatewayLifecycleService
     const resolved: ResolvedGatewayInstance[] = [];
 
     for (const descriptor of state.descriptors) {
-      const instance = await resolveGatewayInstance(this.runtimeContainer, descriptor, this.logger, LIFECYCLE_LOG_CONTEXT);
+      const instance = await resolveGatewayInstance(
+        this.runtimeContainer,
+        descriptor,
+        this.logger,
+        LIFECYCLE_LOG_CONTEXT,
+      );
 
       if (instance !== undefined) {
         resolved.push({ descriptor, instance });
@@ -594,10 +606,7 @@ export class CloudflareWorkersWebSocketGatewayLifecycleService
     state.resolved = resolved;
   }
 
-  private async runConnectHandlers(
-    state: ConnectionHandlerState,
-    socket: CloudflareWorkerWebSocket,
-  ): Promise<void> {
+  private async runConnectHandlers(state: ConnectionHandlerState, socket: CloudflareWorkerWebSocket): Promise<void> {
     for (const { descriptor, instance } of state.resolved) {
       await runGatewayHandlers(
         instance,
@@ -808,7 +817,10 @@ export class CloudflareWorkersWebSocketGatewayLifecycleService
     let trackedOperation: Promise<void> | undefined;
 
     trackedOperation = operation
-      .then(() => undefined, () => undefined)
+      .then(
+        () => undefined,
+        () => undefined,
+      )
       .finally(() => {
         if (trackedOperation) {
           this.pendingUpgradeOperations.delete(trackedOperation);
@@ -832,7 +844,11 @@ export class CloudflareWorkersWebSocketGatewayLifecycleService
         }
 
         settled = true;
-        reject(new Error(`Timed out while waiting for in-flight Cloudflare Worker websocket upgrades after ${String(timeoutMs)}ms.`));
+        reject(
+          new Error(
+            `Timed out while waiting for in-flight Cloudflare Worker websocket upgrades after ${String(timeoutMs)}ms.`,
+          ),
+        );
       }, timeoutMs);
 
       Promise.all([...this.pendingUpgradeOperations])
@@ -887,10 +903,7 @@ export class CloudflareWorkersWebSocketGatewayLifecycleService
     });
   }
 
-  private async awaitHandlerQueueDrain(
-    states: readonly ConnectionHandlerState[],
-    timeoutMs: number,
-  ): Promise<void> {
+  private async awaitHandlerQueueDrain(states: readonly ConnectionHandlerState[], timeoutMs: number): Promise<void> {
     if (states.length === 0) {
       return;
     }
@@ -903,13 +916,17 @@ export class CloudflareWorkersWebSocketGatewayLifecycleService
         }
 
         settled = true;
-        reject(new Error(`Timed out while closing Cloudflare Worker websocket connections after ${String(timeoutMs)}ms.`));
+        reject(
+          new Error(`Timed out while closing Cloudflare Worker websocket connections after ${String(timeoutMs)}ms.`),
+        );
       }, timeoutMs);
 
-      Promise.all(states.map(async (state) => {
-        await state.connectLifecyclePromise;
-        await state.disconnectLifecyclePromise;
-      }))
+      Promise.all(
+        states.map(async (state) => {
+          await state.connectLifecyclePromise;
+          await state.disconnectLifecyclePromise;
+        }),
+      )
         .then(() => {
           if (settled) {
             return;
@@ -1043,16 +1060,19 @@ export class CloudflareWorkersWebSocketGatewayLifecycleService
 }
 
 function createCloudflareWorkersWebSocketShutdownResponse(): Response {
-  return new Response(JSON.stringify({
-    error: {
-      code: 'SERVICE_UNAVAILABLE',
-      message: 'Server is shutting down.',
+  return new Response(
+    JSON.stringify({
+      error: {
+        code: 'SERVICE_UNAVAILABLE',
+        message: 'Server is shutting down.',
+        status: 503,
+      },
+    }),
+    {
+      headers: {
+        'content-type': 'application/json',
+      },
       status: 503,
     },
-  }), {
-    headers: {
-      'content-type': 'application/json',
-    },
-    status: 503,
-  });
+  );
 }

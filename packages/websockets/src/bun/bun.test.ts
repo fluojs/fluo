@@ -13,10 +13,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { OnConnect, OnDisconnect, OnMessage, WebSocketGateway } from '../decorators.js';
 import * as bunPublicApi from './bun.js';
-import {
-  BunWebSocketGatewayLifecycleService,
-  BunWebSocketModule,
-} from './bun.js';
+import { BunWebSocketGatewayLifecycleService, BunWebSocketModule } from './bun.js';
 
 type MockSocket = BunServerWebSocket<unknown> & {
   closeCalls: Array<{ code?: number; reason?: string }>;
@@ -47,7 +44,8 @@ class TestBunAdapter implements HttpApplicationAdapter {
       support: 'supported' as const,
       version: 1 as const,
       bindingInstallation: {
-        install: (binding: unknown | undefined) => this.installRealtimeBinding(binding as BunWebSocketBinding | undefined),
+        install: (binding: unknown | undefined) =>
+          this.installRealtimeBinding(binding as BunWebSocketBinding | undefined),
         version: 1 as const,
       },
     };
@@ -137,10 +135,7 @@ class TestBunServer {
   }
 }
 
-function createMockSocket(
-  data: unknown,
-  onClose?: (code?: number, reason?: string) => void,
-): MockSocket {
+function createMockSocket(data: unknown, onClose?: (code?: number, reason?: string) => void): MockSocket {
   const subscriptions = new Set<string>();
   let readyState = WEBSOCKET_OPEN_READY_STATE;
   const socket: MockSocket = {
@@ -323,9 +318,11 @@ describe('@fluojs/websockets/bun', () => {
       await app.listen();
 
       const server = adapter.getServer();
-      const upgradeResponse = await server?.fetch(new Request('http://127.0.0.1:3000/chat', {
-        headers: { upgrade: 'websocket' },
-      }));
+      const upgradeResponse = await server?.fetch(
+        new Request('http://127.0.0.1:3000/chat', {
+          headers: { upgrade: 'websocket' },
+        }),
+      );
 
       const socket = server?.lastSocket;
       expect(upgradeResponse).toBeUndefined();
@@ -351,52 +348,57 @@ describe('@fluojs/websockets/bun', () => {
     }
   });
 
-  it.each(['false', 'throw'] as const)('accepts a Bun upgrade after a native %s failure releases its reservation', async (failure) => {
-    const adapter = new TestBunAdapter();
-    const connected = createDeferred<void>();
+  it.each(['false', 'throw'] as const)(
+    'accepts a Bun upgrade after a native %s failure releases its reservation',
+    async (failure) => {
+      const adapter = new TestBunAdapter();
+      const connected = createDeferred<void>();
 
-    @WebSocketGateway({ path: '/upgrade-retry' })
-    class Gateway {
-      @OnConnect()
-      onConnect(): void { connected.resolve(); }
-    }
-
-    class AppModule {}
-    defineModule(AppModule, {
-      imports: [BunWebSocketModule.forRoot({ limits: { maxConnections: 1 } })],
-      providers: [Gateway],
-    });
-    const app = await FluoFactory.create(AppModule, { adapter });
-    try {
-      await app.listen();
-      const server = adapter.getServer();
-      if (!server) {
-        throw new Error('Expected Bun test server.');
-      }
-      vi.spyOn(server, 'upgrade').mockImplementationOnce(() => {
-        if (failure === 'throw') {
-          throw new Error('Native upgrade failed.');
+      @WebSocketGateway({ path: '/upgrade-retry' })
+      class Gateway {
+        @OnConnect()
+        onConnect(): void {
+          connected.resolve();
         }
-        return false;
-      });
-      const request = new Request('http://127.0.0.1:3000/upgrade-retry', {
-        headers: { upgrade: 'websocket' },
-      });
-      if (failure === 'throw') {
-        await expect(server.fetch(request)).rejects.toThrow('Native upgrade failed.');
-      } else {
-        expect((await server.fetch(request))?.status).toBe(400);
       }
 
-      const response = await server.fetch(request);
-      await connected.promise;
+      class AppModule {}
+      defineModule(AppModule, {
+        imports: [BunWebSocketModule.forRoot({ limits: { maxConnections: 1 } })],
+        providers: [Gateway],
+      });
+      const app = await FluoFactory.create(AppModule, { adapter });
+      try {
+        await app.listen();
+        const server = adapter.getServer();
+        if (!server) {
+          throw new Error('Expected Bun test server.');
+        }
+        vi.spyOn(server, 'upgrade').mockImplementationOnce(() => {
+          if (failure === 'throw') {
+            throw new Error('Native upgrade failed.');
+          }
+          return false;
+        });
+        const request = new Request('http://127.0.0.1:3000/upgrade-retry', {
+          headers: { upgrade: 'websocket' },
+        });
+        if (failure === 'throw') {
+          await expect(server.fetch(request)).rejects.toThrow('Native upgrade failed.');
+        } else {
+          expect((await server.fetch(request))?.status).toBe(400);
+        }
 
-      expect(response).toBeUndefined();
-      expect(server.lastSocket?.readyState).toBe(WEBSOCKET_OPEN_READY_STATE);
-    } finally {
-      await app.close();
-    }
-  });
+        const response = await server.fetch(request);
+        await connected.promise;
+
+        expect(response).toBeUndefined();
+        expect(server.lastSocket?.readyState).toBe(WEBSOCKET_OPEN_READY_STATE);
+      } finally {
+        await app.close();
+      }
+    },
+  );
 
   it('manages rooms and rejects stale joins through the Bun lifecycle service', async () => {
     const adapter = new TestBunAdapter();
@@ -406,11 +408,15 @@ describe('@fluojs/websockets/bun', () => {
     @WebSocketGateway({ path: '/rooms' })
     class RoomGateway {
       @OnConnect()
-      onConnect(): void { connected.resolve(); }
+      onConnect(): void {
+        connected.resolve();
+      }
       @OnMessage('ping')
       onPing() {}
       @OnDisconnect()
-      onDisconnect(): void { disconnected.resolve(); }
+      onDisconnect(): void {
+        disconnected.resolve();
+      }
     }
 
     class AppModule {}
@@ -420,16 +426,20 @@ describe('@fluojs/websockets/bun', () => {
     });
 
     const app = await FluoFactory.create(AppModule, { adapter });
-    const service = await app.container.resolve<BunWebSocketGatewayLifecycleService>(BunWebSocketGatewayLifecycleService);
+    const service = await app.container.resolve<BunWebSocketGatewayLifecycleService>(
+      BunWebSocketGatewayLifecycleService,
+    );
     service.joinRoom('socket-unknown', 'room-stale');
     expect(Array.from(service.getRooms('socket-unknown'))).toEqual([]);
 
     try {
       await app.listen();
       const server = adapter.getServer();
-      const upgradeResponse = await server?.fetch(new Request('http://127.0.0.1:3000/rooms', {
-        headers: { upgrade: 'websocket' },
-      }));
+      const upgradeResponse = await server?.fetch(
+        new Request('http://127.0.0.1:3000/rooms', {
+          headers: { upgrade: 'websocket' },
+        }),
+      );
 
       const socket = server?.lastSocket;
       const socketRegistry = Reflect.get(service, 'socketRegistry') as Map<string, BunServerWebSocket>;
@@ -453,9 +463,7 @@ describe('@fluojs/websockets/bun', () => {
       service.leaveRoom(socketId, 'room-a');
       service.broadcastToRoom('room-a', 'order.updated', { orderId: 'ord_after_leave' });
 
-      expect(socket.sentMessages).toEqual([
-        JSON.stringify({ data: { orderId: 'ord_bun' }, event: 'order.updated' }),
-      ]);
+      expect(socket.sentMessages).toEqual([JSON.stringify({ data: { orderId: 'ord_bun' }, event: 'order.updated' })]);
       expect(Array.from(service.getRooms(socketId))).toEqual(['room-b']);
       expect(Array.from(snapshot).sort()).toEqual(['room-a', 'room-b']);
 
@@ -492,7 +500,9 @@ describe('@fluojs/websockets/bun', () => {
       constructor(private readonly state: GatewayState) {}
 
       @OnConnect()
-      onConnect(): void { connected.resolve(); }
+      onConnect(): void {
+        connected.resolve();
+      }
 
       @OnMessage('first')
       async onFirst(payload: unknown) {
@@ -522,9 +532,11 @@ describe('@fluojs/websockets/bun', () => {
       await app.listen();
 
       const server = adapter.getServer();
-      const upgradeResponse = await server?.fetch(new Request('http://127.0.0.1:3000/ignored-return', {
-        headers: { upgrade: 'websocket' },
-      }));
+      const upgradeResponse = await server?.fetch(
+        new Request('http://127.0.0.1:3000/ignored-return', {
+          headers: { upgrade: 'websocket' },
+        }),
+      );
 
       const socket = server?.lastSocket;
       expect(upgradeResponse).toBeUndefined();
@@ -557,36 +569,41 @@ describe('@fluojs/websockets/bun', () => {
     ['undefined', (): undefined => undefined, undefined],
     ['no return value', (): void => {}, undefined],
     ['false', (): false => false, 403],
-  ] as const)('maps a Bun guard %s outcome to the documented upgrade decision', async (_outcome, guard, expectedStatus) => {
-    const adapter = new TestBunAdapter();
+  ] as const)(
+    'maps a Bun guard %s outcome to the documented upgrade decision',
+    async (_outcome, guard, expectedStatus) => {
+      const adapter = new TestBunAdapter();
 
-    @WebSocketGateway({ path: '/guard-outcome' })
-    class GuardedGateway {
-      @OnMessage('ping')
-      onPing() {}
-    }
+      @WebSocketGateway({ path: '/guard-outcome' })
+      class GuardedGateway {
+        @OnMessage('ping')
+        onPing() {}
+      }
 
-    class AppModule {}
-    defineModule(AppModule, {
-      imports: [BunWebSocketModule.forRoot({ upgrade: { guard } })],
-      providers: [GuardedGateway],
-    });
+      class AppModule {}
+      defineModule(AppModule, {
+        imports: [BunWebSocketModule.forRoot({ upgrade: { guard } })],
+        providers: [GuardedGateway],
+      });
 
-    const app = await FluoFactory.create(AppModule, { adapter });
-    try {
-      await app.listen();
+      const app = await FluoFactory.create(AppModule, { adapter });
+      try {
+        await app.listen();
 
-      const server = adapter.getServer();
-      const response = await server?.fetch(new Request('http://127.0.0.1:3000/guard-outcome', {
-        headers: { upgrade: 'websocket' },
-      }));
+        const server = adapter.getServer();
+        const response = await server?.fetch(
+          new Request('http://127.0.0.1:3000/guard-outcome', {
+            headers: { upgrade: 'websocket' },
+          }),
+        );
 
-      expect(response?.status).toBe(expectedStatus);
-      expect(server?.lastSocket !== undefined).toBe(expectedStatus === undefined);
-    } finally {
-      await app.close();
-    }
-  });
+        expect(response?.status).toBe(expectedStatus);
+        expect(server?.lastSocket !== undefined).toBe(expectedStatus === undefined);
+      } finally {
+        await app.close();
+      }
+    },
+  );
 
   it('rejects anonymous upgrade requests before the Bun websocket upgrade completes', async () => {
     const adapter = new TestBunAdapter();
@@ -599,15 +616,17 @@ describe('@fluojs/websockets/bun', () => {
 
     class AppModule {}
     defineModule(AppModule, {
-      imports: [BunWebSocketModule.forRoot({
-        upgrade: {
-          guard(request) {
-            return request instanceof Request && request.headers.get('authorization') === 'Bearer bun'
-              ? true
-              : { body: 'Authentication required.', status: 401 };
+      imports: [
+        BunWebSocketModule.forRoot({
+          upgrade: {
+            guard(request) {
+              return request instanceof Request && request.headers.get('authorization') === 'Bearer bun'
+                ? true
+                : { body: 'Authentication required.', status: 401 };
+            },
           },
-        },
-      })],
+        }),
+      ],
       providers: [GuardedGateway],
     });
 
@@ -615,9 +634,11 @@ describe('@fluojs/websockets/bun', () => {
     try {
       await app.listen();
 
-      const response = await adapter.getServer()?.fetch(new Request('http://127.0.0.1:3000/guarded', {
-        headers: { upgrade: 'websocket' },
-      }));
+      const response = await adapter.getServer()?.fetch(
+        new Request('http://127.0.0.1:3000/guarded', {
+          headers: { upgrade: 'websocket' },
+        }),
+      );
 
       expect(response?.status).toBe(401);
       expect(await response?.text()).toBe('Authentication required.');
@@ -637,13 +658,15 @@ describe('@fluojs/websockets/bun', () => {
 
     class AppModule {}
     defineModule(AppModule, {
-      imports: [BunWebSocketModule.forRoot({
-        upgrade: {
-          guard() {
-            throw new UnauthorizedException('Authentication required.');
+      imports: [
+        BunWebSocketModule.forRoot({
+          upgrade: {
+            guard() {
+              throw new UnauthorizedException('Authentication required.');
+            },
           },
-        },
-      })],
+        }),
+      ],
       providers: [GuardedGateway],
     });
 
@@ -651,9 +674,11 @@ describe('@fluojs/websockets/bun', () => {
     try {
       await app.listen();
 
-      const response = await adapter.getServer()?.fetch(new Request('http://127.0.0.1:3000/thrown-guard', {
-        headers: { upgrade: 'websocket' },
-      }));
+      const response = await adapter.getServer()?.fetch(
+        new Request('http://127.0.0.1:3000/thrown-guard', {
+          headers: { upgrade: 'websocket' },
+        }),
+      );
 
       expect(response?.status).toBe(401);
       expect(await response?.text()).toBe('Authentication required.');
@@ -673,11 +698,13 @@ describe('@fluojs/websockets/bun', () => {
 
     class AppModule {}
     defineModule(AppModule, {
-      imports: [BunWebSocketModule.forRoot({
-        limits: {
-          maxConnections: 1,
-        },
-      })],
+      imports: [
+        BunWebSocketModule.forRoot({
+          limits: {
+            maxConnections: 1,
+          },
+        }),
+      ],
       providers: [LimitedGateway],
     });
 
@@ -685,12 +712,16 @@ describe('@fluojs/websockets/bun', () => {
     await app.listen();
 
     const server = adapter.getServer();
-    const firstUpgrade = await server?.fetch(new Request('http://127.0.0.1:3000/limited', {
-      headers: { upgrade: 'websocket' },
-    }));
-    const secondUpgrade = await server?.fetch(new Request('http://127.0.0.1:3000/limited', {
-      headers: { upgrade: 'websocket' },
-    }));
+    const firstUpgrade = await server?.fetch(
+      new Request('http://127.0.0.1:3000/limited', {
+        headers: { upgrade: 'websocket' },
+      }),
+    );
+    const secondUpgrade = await server?.fetch(
+      new Request('http://127.0.0.1:3000/limited', {
+        headers: { upgrade: 'websocket' },
+      }),
+    );
 
     expect(firstUpgrade).toBeUndefined();
     expect(secondUpgrade?.status).toBe(429);
@@ -710,17 +741,19 @@ describe('@fluojs/websockets/bun', () => {
 
     class AppModule {}
     defineModule(AppModule, {
-      imports: [BunWebSocketModule.forRoot({
-        limits: {
-          maxConnections: 1,
-        },
-        upgrade: {
-          async guard() {
-            await guardGate.promise;
-            return true;
+      imports: [
+        BunWebSocketModule.forRoot({
+          limits: {
+            maxConnections: 1,
           },
-        },
-      })],
+          upgrade: {
+            async guard() {
+              await guardGate.promise;
+              return true;
+            },
+          },
+        }),
+      ],
       providers: [LimitedGateway],
     });
 
@@ -728,13 +761,17 @@ describe('@fluojs/websockets/bun', () => {
     await app.listen();
 
     const server = adapter.getServer();
-    const firstUpgradePromise = server?.fetch(new Request('http://127.0.0.1:3000/limited-race', {
-      headers: { upgrade: 'websocket' },
-    }));
+    const firstUpgradePromise = server?.fetch(
+      new Request('http://127.0.0.1:3000/limited-race', {
+        headers: { upgrade: 'websocket' },
+      }),
+    );
 
-    const secondUpgrade = await server?.fetch(new Request('http://127.0.0.1:3000/limited-race', {
-      headers: { upgrade: 'websocket' },
-    }));
+    const secondUpgrade = await server?.fetch(
+      new Request('http://127.0.0.1:3000/limited-race', {
+        headers: { upgrade: 'websocket' },
+      }),
+    );
 
     expect(secondUpgrade?.status).toBe(429);
 
@@ -757,14 +794,16 @@ describe('@fluojs/websockets/bun', () => {
 
     class AppModule {}
     defineModule(AppModule, {
-      imports: [BunWebSocketModule.forRoot({
-        upgrade: {
-          async guard() {
-            await guardGate.promise;
-            return true;
+      imports: [
+        BunWebSocketModule.forRoot({
+          upgrade: {
+            async guard() {
+              await guardGate.promise;
+              return true;
+            },
           },
-        },
-      })],
+        }),
+      ],
       providers: [GuardedGateway],
     });
 
@@ -772,9 +811,11 @@ describe('@fluojs/websockets/bun', () => {
     await app.listen();
 
     const server = adapter.getServer();
-    const upgradePromise = server?.fetch(new Request('http://127.0.0.1:3000/shutdown-guard-race', {
-      headers: { upgrade: 'websocket' },
-    }));
+    const upgradePromise = server?.fetch(
+      new Request('http://127.0.0.1:3000/shutdown-guard-race', {
+        headers: { upgrade: 'websocket' },
+      }),
+    );
 
     const closePromise = app.close();
 
@@ -817,9 +858,11 @@ describe('@fluojs/websockets/bun', () => {
 
     class AppModule {}
     defineModule(AppModule, {
-      imports: [BunWebSocketModule.forRoot({
-        shutdown: { timeoutMs: 200 },
-      })],
+      imports: [
+        BunWebSocketModule.forRoot({
+          shutdown: { timeoutMs: 200 },
+        }),
+      ],
       providers: [GatewayState, ShutdownGateway],
     });
 
@@ -829,9 +872,11 @@ describe('@fluojs/websockets/bun', () => {
     await app.listen();
 
     const server = adapter.getServer();
-    const upgradeResponse = await server?.fetch(new Request('http://127.0.0.1:3000/shutdown', {
-      headers: { upgrade: 'websocket' },
-    }));
+    const upgradeResponse = await server?.fetch(
+      new Request('http://127.0.0.1:3000/shutdown', {
+        headers: { upgrade: 'websocket' },
+      }),
+    );
 
     const socket = server?.lastSocket;
     expect(upgradeResponse).toBeUndefined();
@@ -886,9 +931,11 @@ describe('@fluojs/websockets/bun', () => {
     await app.listen();
 
     const server = adapter.getServer();
-    await server?.fetch(new Request('http://127.0.0.1:3000/shutdown-async-close', {
-      headers: { upgrade: 'websocket' },
-    }));
+    await server?.fetch(
+      new Request('http://127.0.0.1:3000/shutdown-async-close', {
+        headers: { upgrade: 'websocket' },
+      }),
+    );
 
     if (!server) {
       throw new Error('Expected Bun test server to be available after websocket upgrade.');
@@ -952,9 +999,11 @@ describe('@fluojs/websockets/bun', () => {
     await app.listen();
 
     const server = adapter.getServer();
-    await server?.fetch(new Request('http://127.0.0.1:3000/shutdown-async-disconnect', {
-      headers: { upgrade: 'websocket' },
-    }));
+    await server?.fetch(
+      new Request('http://127.0.0.1:3000/shutdown-async-disconnect', {
+        headers: { upgrade: 'websocket' },
+      }),
+    );
 
     await connected.promise;
 
@@ -1007,9 +1056,11 @@ describe('@fluojs/websockets/bun', () => {
       await app.listen();
       const server = adapter.getServer();
 
-      await server?.fetch(new Request('http://127.0.0.1:3000/shutdown-queued-disconnect', {
-        headers: { upgrade: 'websocket' },
-      }));
+      await server?.fetch(
+        new Request('http://127.0.0.1:3000/shutdown-queued-disconnect', {
+          headers: { upgrade: 'websocket' },
+        }),
+      );
       await connected.promise;
       await server?.emitClose(1000, 'Client closed');
       await disconnectStarted.promise;
@@ -1058,16 +1109,20 @@ describe('@fluojs/websockets/bun', () => {
     });
 
     const app = await FluoFactory.create(AppModule, { adapter });
-    const service = await app.container.resolve<BunWebSocketGatewayLifecycleService>(BunWebSocketGatewayLifecycleService);
+    const service = await app.container.resolve<BunWebSocketGatewayLifecycleService>(
+      BunWebSocketGatewayLifecycleService,
+    );
     let closePromise: Promise<void> | undefined;
 
     try {
       await app.listen();
       const server = adapter.getServer();
 
-      await server?.fetch(new Request('http://127.0.0.1:3000/shutdown-broadcast-failure', {
-        headers: { upgrade: 'websocket' },
-      }));
+      await server?.fetch(
+        new Request('http://127.0.0.1:3000/shutdown-broadcast-failure', {
+          headers: { upgrade: 'websocket' },
+        }),
+      );
       await connected.promise;
 
       const socket = server?.lastSocket;
@@ -1143,9 +1198,11 @@ describe('@fluojs/websockets/bun', () => {
     await app.listen();
 
     const server = adapter.getServer();
-    await server?.fetch(new Request('http://127.0.0.1:3000/shutdown-disconnect-timeout', {
-      headers: { upgrade: 'websocket' },
-    }));
+    await server?.fetch(
+      new Request('http://127.0.0.1:3000/shutdown-disconnect-timeout', {
+        headers: { upgrade: 'websocket' },
+      }),
+    );
 
     await connected.promise;
 
@@ -1199,9 +1256,11 @@ describe('@fluojs/websockets/bun', () => {
     await app.listen();
 
     const server = adapter.getServer();
-    await server?.fetch(new Request('http://127.0.0.1:3000/shutdown-connect-in-flight', {
-      headers: { upgrade: 'websocket' },
-    }));
+    await server?.fetch(
+      new Request('http://127.0.0.1:3000/shutdown-connect-in-flight', {
+        headers: { upgrade: 'websocket' },
+      }),
+    );
     await connectStarted.promise;
 
     const shutdownEntered = observeShutdownEntry(await app.container.resolve(BunWebSocketGatewayLifecycleService));
@@ -1266,9 +1325,11 @@ describe('@fluojs/websockets/bun', () => {
 
     server.openDeliveryPromise = openGate.promise;
 
-    const upgradeResponse = await server.fetch(new Request('http://127.0.0.1:3000/shutdown-open-race', {
-      headers: { upgrade: 'websocket' },
-    }));
+    const upgradeResponse = await server.fetch(
+      new Request('http://127.0.0.1:3000/shutdown-open-race', {
+        headers: { upgrade: 'websocket' },
+      }),
+    );
 
     const socket = server.lastSocket;
 
@@ -1320,11 +1381,13 @@ describe('@fluojs/websockets/bun', () => {
 
     class AppModule {}
     defineModule(AppModule, {
-      imports: [BunWebSocketModule.forRoot({
-        limits: {
-          maxPayloadBytes: 4,
-        },
-      })],
+      imports: [
+        BunWebSocketModule.forRoot({
+          limits: {
+            maxPayloadBytes: 4,
+          },
+        }),
+      ],
       providers: [GatewayState, PayloadGateway],
     });
 
@@ -1333,9 +1396,11 @@ describe('@fluojs/websockets/bun', () => {
     await app.listen();
 
     const server = adapter.getServer();
-    await server?.fetch(new Request('http://127.0.0.1:3000/payload', {
-      headers: { upgrade: 'websocket' },
-    }));
+    await server?.fetch(
+      new Request('http://127.0.0.1:3000/payload', {
+        headers: { upgrade: 'websocket' },
+      }),
+    );
 
     const socket = server?.lastSocket;
 
@@ -1371,11 +1436,13 @@ describe('@fluojs/websockets/bun', () => {
 
     class AppModule {}
     defineModule(AppModule, {
-      imports: [BunWebSocketModule.forRoot({
-        limits: {
-          maxPayloadBytes: 4,
-        },
-      })],
+      imports: [
+        BunWebSocketModule.forRoot({
+          limits: {
+            maxPayloadBytes: 4,
+          },
+        }),
+      ],
       providers: [GatewayState, BinaryPayloadGateway],
     });
 
@@ -1384,9 +1451,11 @@ describe('@fluojs/websockets/bun', () => {
     await app.listen();
 
     const server = adapter.getServer();
-    await server?.fetch(new Request('http://127.0.0.1:3000/binary-payload', {
-      headers: { upgrade: 'websocket' },
-    }));
+    await server?.fetch(
+      new Request('http://127.0.0.1:3000/binary-payload', {
+        headers: { upgrade: 'websocket' },
+      }),
+    );
 
     const socket = server?.lastSocket;
 
@@ -1424,11 +1493,13 @@ describe('@fluojs/websockets/bun', () => {
 
     class AppModule {}
     defineModule(AppModule, {
-      imports: [BunWebSocketModule.forRoot({
-        limits: {
-          maxPayloadBytes: 10,
-        },
-      })],
+      imports: [
+        BunWebSocketModule.forRoot({
+          limits: {
+            maxPayloadBytes: 10,
+          },
+        }),
+      ],
       providers: [GatewayState, BinaryPayloadGateway],
     });
 
@@ -1437,9 +1508,11 @@ describe('@fluojs/websockets/bun', () => {
     await app.listen();
 
     const server = adapter.getServer();
-    await server?.fetch(new Request('http://127.0.0.1:3000/binary-ok', {
-      headers: { upgrade: 'websocket' },
-    }));
+    await server?.fetch(
+      new Request('http://127.0.0.1:3000/binary-ok', {
+        headers: { upgrade: 'websocket' },
+      }),
+    );
 
     const socket = server?.lastSocket;
 
@@ -1478,11 +1551,13 @@ describe('@fluojs/websockets/bun', () => {
 
     class AppModule {}
     defineModule(AppModule, {
-      imports: [BunWebSocketModule.forRoot({
-        limits: {
-          maxPayloadBytes: 64,
-        },
-      })],
+      imports: [
+        BunWebSocketModule.forRoot({
+          limits: {
+            maxPayloadBytes: 64,
+          },
+        }),
+      ],
       providers: [GatewayState, ArrayBufferPayloadGateway],
     });
 
@@ -1491,9 +1566,11 @@ describe('@fluojs/websockets/bun', () => {
     await app.listen();
 
     const server = adapter.getServer();
-    await server?.fetch(new Request('http://127.0.0.1:3000/array-buffer-ok', {
-      headers: { upgrade: 'websocket' },
-    }));
+    await server?.fetch(
+      new Request('http://127.0.0.1:3000/array-buffer-ok', {
+        headers: { upgrade: 'websocket' },
+      }),
+    );
 
     const socket = server?.lastSocket;
 
@@ -1542,9 +1619,13 @@ describe('@fluojs/websockets/bun', () => {
     @WebSocketGateway({ path: '/terminal-error' })
     class TerminalGateway {
       @OnConnect()
-      onConnect(): void { connected.resolve(); }
+      onConnect(): void {
+        connected.resolve();
+      }
       @OnDisconnect()
-      onDisconnect(): void { disconnected.resolve(); }
+      onDisconnect(): void {
+        disconnected.resolve();
+      }
     }
     class AppModule {}
     defineModule(AppModule, { imports: [BunWebSocketModule.forRoot()], providers: [TerminalGateway] });
@@ -1574,7 +1655,9 @@ describe('@fluojs/websockets/bun', () => {
     @WebSocketGateway({ path: '/replies' })
     class ReplyGateway {
       @OnConnect()
-      onConnect(): void { connected.resolve(); }
+      onConnect(): void {
+        connected.resolve();
+      }
       @OnMessage('ping')
       onPing(payload: unknown, _socket: BunServerWebSocket, _request: Request, socketId: string) {
         socketIds.push(socketId);
@@ -1618,7 +1701,9 @@ describe('@fluojs/websockets/bun', () => {
     @WebSocketGateway({ path: '/reply-failure' })
     class ReplyGateway {
       @OnConnect()
-      onConnect(): void { connected.resolve(); }
+      onConnect(): void {
+        connected.resolve();
+      }
       @OnMessage('ping')
       async onPing(payload: unknown) {
         handledPayloads.push(payload);
@@ -1646,10 +1731,17 @@ describe('@fluojs/websockets/bun', () => {
     await server?.fetch(new Request('http://127.0.0.1:3000/reply-failure', { headers: { upgrade: 'websocket' } }));
     await connected.promise;
     const socket = server?.lastSocket;
-    const state = [...(Reflect.get(service, 'socketStates') as Map<string, {
-      connectLifecyclePromise: Promise<void>;
-      handlerQueue: Promise<void>;
-    }>).values()][0];
+    const state = [
+      ...(
+        Reflect.get(service, 'socketStates') as Map<
+          string,
+          {
+            connectLifecyclePromise: Promise<void>;
+            handlerQueue: Promise<void>;
+          }
+        >
+      ).values(),
+    ][0];
     if (!server || !socket || !state) throw new Error('Expected an open Bun reply-failure socket.');
     await state.connectLifecyclePromise;
     socket.send = () => 0;
@@ -1685,7 +1777,9 @@ describe('@fluojs/websockets/bun', () => {
     @WebSocketGateway({ path: '/buffer' })
     class BufferGateway {
       @OnConnect()
-      onConnect(): void { connected.resolve(); }
+      onConnect(): void {
+        connected.resolve();
+      }
       @OnMessage()
       async onMessage(payload: unknown): Promise<void> {
         messages.push(String(payload));
@@ -1718,8 +1812,8 @@ describe('@fluojs/websockets/bun', () => {
 
     // Then
     expect(messages).toEqual(expected);
-    expect(socket.closeCalls).toEqual(closeCalls.length === 0
-      ? [{ code: 1001, reason: 'Server shutting down' }]
-      : closeCalls);
+    expect(socket.closeCalls).toEqual(
+      closeCalls.length === 0 ? [{ code: 1001, reason: 'Server shutting down' }] : closeCalls,
+    );
   });
 });

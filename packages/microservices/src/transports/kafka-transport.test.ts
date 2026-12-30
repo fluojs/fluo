@@ -487,13 +487,15 @@ describe('KafkaMicroserviceTransport', () => {
       throw new Error('Expected Kafka request callback to be registered.');
     }
 
-    const delivery = requestCallback(JSON.stringify({
-      kind: 'message',
-      pattern: 'audit.login',
-      payload: { message: 'ok' },
-      replyTopic: 'test.responses',
-      requestId: 'request-1',
-    }));
+    const delivery = requestCallback(
+      JSON.stringify({
+        kind: 'message',
+        pattern: 'audit.login',
+        payload: { message: 'ok' },
+        replyTopic: 'test.responses',
+        requestId: 'request-1',
+      }),
+    );
 
     await expect(Promise.resolve(delivery)).rejects.toBe(responsePublishError);
     expect(responsePublishAttempts).toBe(1);
@@ -526,7 +528,9 @@ describe('KafkaMicroserviceTransport', () => {
       },
     });
 
-    await expect(transport.listen(() => Promise.resolve(undefined))).rejects.toThrow('subscribe failed on second topic');
+    await expect(transport.listen(() => Promise.resolve(undefined))).rejects.toThrow(
+      'subscribe failed on second topic',
+    );
 
     expect(subscribed).toHaveLength(1);
     expect(unsubscribed).toEqual(subscribed);

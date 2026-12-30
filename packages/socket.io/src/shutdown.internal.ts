@@ -34,7 +34,10 @@ function forceDisconnectManagedClients(io: SocketIoCloseTarget): void {
  * @param timeoutMs Maximum graceful close duration before managed clients are force-disconnected.
  * @returns A close result that identifies graceful completion or forced client cleanup.
  */
-export function closeSocketIoServerWithTimeout(io: SocketIoCloseTarget, timeoutMs: number): Promise<SocketIoCloseResult> {
+export function closeSocketIoServerWithTimeout(
+  io: SocketIoCloseTarget,
+  timeoutMs: number,
+): Promise<SocketIoCloseResult> {
   return new Promise<SocketIoCloseResult>((resolve, reject) => {
     let settled = false;
     const timeout = setTimeout(() => {

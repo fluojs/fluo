@@ -26,7 +26,9 @@ function isFakeServerCredentials(value: unknown): value is FakeServerCredentials
 }
 
 function isFakeChannelCredentials(value: unknown): value is FakeChannelCredentials {
-  return typeof value === 'object' && value !== null && (value as FakeChannelCredentials).__type === 'ChannelCredentials';
+  return (
+    typeof value === 'object' && value !== null && (value as FakeChannelCredentials).__type === 'ChannelCredentials'
+  );
 }
 
 class FakeGrpcMetadata {
@@ -51,20 +53,26 @@ type UnaryImplementation = (
   callback: (error: { code?: number; message?: string } | null, payload?: unknown) => void,
 ) => void;
 
-type ServerStreamImplementation = (
-  call: { metadata?: FakeGrpcMetadata; request: unknown; write(data: unknown): boolean; end(): void; destroy(err?: Error): void },
-) => void;
+type ServerStreamImplementation = (call: {
+  metadata?: FakeGrpcMetadata;
+  request: unknown;
+  write(data: unknown): boolean;
+  end(): void;
+  destroy(err?: Error): void;
+}) => void;
 
 type ClientStreamImplementation = (
   call: FakeReadableStream & { metadata?: FakeGrpcMetadata },
   callback: (error: { code?: number; message?: string } | null, payload?: unknown) => void,
 ) => void;
 
-type BidiStreamImplementation = (
-  call: FakeBidiHalf & { metadata?: FakeGrpcMetadata },
-) => void;
+type BidiStreamImplementation = (call: FakeBidiHalf & { metadata?: FakeGrpcMetadata }) => void;
 
-type ServiceImplementation = UnaryImplementation | ServerStreamImplementation | ClientStreamImplementation | BidiStreamImplementation;
+type ServiceImplementation =
+  | UnaryImplementation
+  | ServerStreamImplementation
+  | ClientStreamImplementation
+  | BidiStreamImplementation;
 
 class FakeGrpcServer {
   bindCount = 0;
@@ -126,7 +134,10 @@ class FakeGrpcServer {
     this.forceShutdownCount += 1;
   }
 
-  resolveImplementation(serviceDefinition: Record<string, FakeGrpcMethodDefinition>, methodName: string): ServiceImplementation | undefined {
+  resolveImplementation(
+    serviceDefinition: Record<string, FakeGrpcMethodDefinition>,
+    methodName: string,
+  ): ServiceImplementation | undefined {
     const key = Object.keys(serviceDefinition).sort().join(',');
     return this.services.get(key)?.[methodName];
   }
@@ -310,16 +321,17 @@ class FakeGrpcRuntime {
     return class FakeGrpcClient {
       [methodName: string]: unknown;
 
-      constructor(private readonly address: string, credentials?: unknown) {
+      constructor(
+        private readonly address: string,
+        credentials?: unknown,
+      ) {
         if (!isFakeChannelCredentials(credentials)) {
           throw new Error('Channel credentials must be a ChannelCredentials object');
         }
 
         for (const [methodName, methodDef] of Object.entries(serviceDefinition)) {
           if (methodDef.requestStream && methodDef.responseStream) {
-            this[methodName] = (
-              metadata: FakeGrpcMetadata,
-            ) => {
+            this[methodName] = (metadata: FakeGrpcMetadata) => {
               const { clientStream, serverStream } = createBidiStreamPair();
 
               void runtime.dispatchBidiStream(
@@ -343,10 +355,7 @@ class FakeGrpcRuntime {
             ) => {
               const inboundStream = new FakeReadableStream();
               let settled = false;
-              const settleOnce = (
-                error: { code?: number; message?: string } | null,
-                response: unknown,
-              ) => {
+              const settleOnce = (error: { code?: number; message?: string } | null, response: unknown) => {
                 if (settled) {
                   return;
                 }
@@ -401,10 +410,7 @@ class FakeGrpcRuntime {
           }
 
           if (methodDef.responseStream) {
-            this[methodName] = (
-              payload: unknown,
-              metadata: FakeGrpcMetadata,
-            ) => {
+            this[methodName] = (payload: unknown, metadata: FakeGrpcMetadata) => {
               const stream = new FakeReadableStream();
 
               void runtime.dispatchServerStream(
@@ -447,7 +453,9 @@ class FakeGrpcRuntime {
               const remaining = deadlineMs - Date.now();
 
               if (remaining <= 0) {
-                settle(() => callback({ code: runtime.status.DEADLINE_EXCEEDED, message: 'deadline exceeded' }, undefined));
+                settle(() =>
+                  callback({ code: runtime.status.DEADLINE_EXCEEDED, message: 'deadline exceeded' }, undefined),
+                );
                 return {
                   cancel() {
                     return;
@@ -456,7 +464,9 @@ class FakeGrpcRuntime {
               }
 
               timer = setTimeout(() => {
-                settle(() => callback({ code: runtime.status.DEADLINE_EXCEEDED, message: 'deadline exceeded' }, undefined));
+                settle(() =>
+                  callback({ code: runtime.status.DEADLINE_EXCEEDED, message: 'deadline exceeded' }, undefined),
+                );
               }, remaining);
             }
 
@@ -650,12 +660,14 @@ class FakeGrpcRuntime {
   }
 }
 
-function createGrpcTransport(options: {
-  channelCredentials?: unknown;
-  credentials?: unknown;
-  serverCredentials?: unknown;
-  useSuppliedServer?: boolean;
-} = {}): { runtime: FakeGrpcRuntime; server: FakeGrpcServer | undefined; transport: GrpcMicroserviceTransport } {
+function createGrpcTransport(
+  options: {
+    channelCredentials?: unknown;
+    credentials?: unknown;
+    serverCredentials?: unknown;
+    useSuppliedServer?: boolean;
+  } = {},
+): { runtime: FakeGrpcRuntime; server: FakeGrpcServer | undefined; transport: GrpcMicroserviceTransport } {
   const mathService = class FakeMathService {
     static readonly service = {
       Notify: { requestStream: false, responseStream: false },
@@ -2022,7 +2034,9 @@ describe('GrpcMicroserviceTransport', () => {
       channelCredentials: invalidChannelCreds,
     });
     await transport.listen(async () => ({ sum: 7 }));
-    await expect(transport.send('MathService.Sum', { a: 3, b: 4 })).rejects.toThrow('Channel credentials must be a ChannelCredentials object');
+    await expect(transport.send('MathService.Sum', { a: 3, b: 4 })).rejects.toThrow(
+      'Channel credentials must be a ChannelCredentials object',
+    );
     await transport.close();
   });
 

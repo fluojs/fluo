@@ -20,9 +20,9 @@ describe('@fluojs/microservices runtime support metadata', () => {
   });
 
   it('allows the full supported Node range across mandatory dependencies', () => {
-    expect(() => enforceMandatoryFirstPartyDependencyEngineAlignment(
-      undefined, new Set(['@fluojs/microservices']),
-    )).not.toThrow();
+    expect(() =>
+      enforceMandatoryFirstPartyDependencyEngineAlignment(undefined, new Set(['@fluojs/microservices'])),
+    ).not.toThrow();
   });
 
   it('documents the supported Node.js range in both README mirrors', () => {

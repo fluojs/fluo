@@ -16,11 +16,7 @@ class TimeoutNatsClient {
     return;
   }
 
-  request(
-    _subject: string,
-    _payload: Uint8Array,
-    options?: NatsRequestOptions,
-  ): Promise<{ data: Uint8Array }> {
+  request(_subject: string, _payload: Uint8Array, options?: NatsRequestOptions): Promise<{ data: Uint8Array }> {
     this.requestOptions = options;
 
     return new Promise<{ data: Uint8Array }>((_resolve, reject) => {
@@ -30,10 +26,7 @@ class TimeoutNatsClient {
     });
   }
 
-  subscribe(
-    _subject: string,
-    _handler: (message: { data: Uint8Array; respond(data: Uint8Array): void }) => void,
-  ) {
+  subscribe(_subject: string, _handler: (message: { data: Uint8Array; respond(data: Uint8Array): void }) => void) {
     return {
       unsubscribe() {
         return;

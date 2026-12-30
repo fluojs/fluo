@@ -252,7 +252,9 @@ describe('RedisPubSubMicroserviceTransport', () => {
 
     let handled = 0;
 
-    const handler = async (packet: Parameters<typeof transport.listen>[0] extends (arg: infer T) => unknown ? T : never) => {
+    const handler = async (
+      packet: Parameters<typeof transport.listen>[0] extends (arg: infer T) => unknown ? T : never,
+    ) => {
       if (packet.kind === 'event' && packet.pattern === 'audit.value') {
         handled += 1;
       }

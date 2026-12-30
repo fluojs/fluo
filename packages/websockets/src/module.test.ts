@@ -17,7 +17,6 @@ import {
   UnauthorizedException,
 } from '@fluojs/http';
 
-
 import { type ApplicationLogger, FluoFactory, defineModule } from '@fluojs/runtime';
 import { HTTP_APPLICATION_ADAPTER } from '@fluojs/runtime/internal';
 import { NodeHttpApplicationAdapter } from '@fluojs/platform-nodejs';
@@ -146,13 +145,17 @@ async function closeWebSocketFixture(app: { close(): Promise<void> }, socket: We
 }
 
 function createUpgradeRequest(path: string): string {
-  return 'GET ' + path + ' HTTP/1.1\r\n'
-    + 'Host: 127.0.0.1\r\n'
-    + 'Connection: Upgrade\r\n'
-    + 'Upgrade: websocket\r\n'
-    + 'Sec-WebSocket-Version: 13\r\n'
-    + 'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n'
-    + '\r\n';
+  return (
+    'GET ' +
+    path +
+    ' HTTP/1.1\r\n' +
+    'Host: 127.0.0.1\r\n' +
+    'Connection: Upgrade\r\n' +
+    'Upgrade: websocket\r\n' +
+    'Sec-WebSocket-Version: 13\r\n' +
+    'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n' +
+    '\r\n'
+  );
 }
 
 async function readUpgradeResponse(port: number, request: string): Promise<string> {
@@ -201,7 +204,10 @@ function onceCloseDetails(socket: WebSocket): Promise<{ code: number; reason: Bu
 }
 
 type ServerBackedGatewayScenario = {
-  bootstrap: typeof createNodeTestApplication | typeof createFastifyTestApplication | typeof createExpressTestApplication;
+  bootstrap:
+    | typeof createNodeTestApplication
+    | typeof createFastifyTestApplication
+    | typeof createExpressTestApplication;
   name: string;
 };
 
@@ -265,7 +271,13 @@ function createTestLifecycleService(
     async listen() {},
   };
 
-  return new NodeWebSocketGatewayLifecycleServiceImplementation(new Container(), [], createLogger(loggerEvents), adapter, options);
+  return new NodeWebSocketGatewayLifecycleServiceImplementation(
+    new Container(),
+    [],
+    createLogger(loggerEvents),
+    adapter,
+    options,
+  );
 }
 
 type MockSocketListeners = {
@@ -372,10 +384,10 @@ describe('@fluojs/websockets', () => {
     );
     const lifecycleProvider = providers.find(
       (provider: unknown) =>
-        typeof provider === 'object'
-        && provider !== null
-        && 'provide' in provider
-        && provider.provide === NodeWebSocketGatewayLifecycleService,
+        typeof provider === 'object' &&
+        provider !== null &&
+        'provide' in provider &&
+        provider.provide === NodeWebSocketGatewayLifecycleService,
     );
 
     expect(lifecycleProvider).toBeDefined();
@@ -960,7 +972,9 @@ describe('@fluojs/websockets', () => {
         port: 0,
       });
       const state = await app.container.resolve(GatewayState);
-      const service = await app.container.resolve(NodeWebSocketGatewayLifecycleService) as unknown as NodeWebSocketGatewayLifecycleServiceImplementation;
+      const service = (await app.container.resolve(
+        NodeWebSocketGatewayLifecycleService,
+      )) as unknown as NodeWebSocketGatewayLifecycleServiceImplementation;
 
       try {
         await app.listen();
@@ -996,7 +1010,7 @@ describe('@fluojs/websockets', () => {
         await app.close();
       }
 
-      expect((Reflect.get(state, 'disconnectCount') as number)).toBe(1);
+      expect(Reflect.get(state, 'disconnectCount') as number).toBe(1);
     });
   }
 
@@ -1089,17 +1103,17 @@ describe('@fluojs/websockets', () => {
 
     class AppModule {}
     defineModule(AppModule, {
-      imports: [WebSocketModule.forRoot({
-        upgrade: {
-          guard(request) {
-            const authorization = request.headers.authorization;
+      imports: [
+        WebSocketModule.forRoot({
+          upgrade: {
+            guard(request) {
+              const authorization = request.headers.authorization;
 
-            return authorization === 'Bearer node'
-              ? true
-              : { body: 'Authentication required.', status: 401 };
+              return authorization === 'Bearer node' ? true : { body: 'Authentication required.', status: 401 };
+            },
           },
-        },
-      })],
+        }),
+      ],
       providers: [GuardedGateway],
     });
 
@@ -1130,13 +1144,15 @@ describe('@fluojs/websockets', () => {
 
     class AppModule {}
     defineModule(AppModule, {
-      imports: [WebSocketModule.forRoot({
-        upgrade: {
-          guard() {
-            throw new UnauthorizedException('Authentication required.');
+      imports: [
+        WebSocketModule.forRoot({
+          upgrade: {
+            guard() {
+              throw new UnauthorizedException('Authentication required.');
+            },
           },
-        },
-      })],
+        }),
+      ],
       providers: [GuardedGateway],
     });
 
@@ -1167,11 +1183,13 @@ describe('@fluojs/websockets', () => {
 
     class AppModule {}
     defineModule(AppModule, {
-      imports: [WebSocketModule.forRoot({
-        limits: {
-          maxConnections: 1,
-        },
-      })],
+      imports: [
+        WebSocketModule.forRoot({
+          limits: {
+            maxConnections: 1,
+          },
+        }),
+      ],
       providers: [LimitedGateway],
     });
 
@@ -1282,7 +1300,11 @@ describe('@fluojs/websockets', () => {
     const firstPromise = resolveUpgradeRejection.call(service, { headers: {} } as IncomingMessage, '/limited-race');
     await guardStarted.promise;
 
-    const secondResult = await resolveUpgradeRejection.call(service, { headers: {} } as IncomingMessage, '/limited-race');
+    const secondResult = await resolveUpgradeRejection.call(
+      service,
+      { headers: {} } as IncomingMessage,
+      '/limited-race',
+    );
 
     expect(secondResult).toEqual({ body: 'WebSocket connection limit exceeded.', status: 429 });
 
@@ -1309,11 +1331,13 @@ describe('@fluojs/websockets', () => {
 
     class AppModule {}
     defineModule(AppModule, {
-      imports: [WebSocketModule.forRoot({
-        limits: {
-          maxPayloadBytes: 8,
-        },
-      })],
+      imports: [
+        WebSocketModule.forRoot({
+          limits: {
+            maxPayloadBytes: 8,
+          },
+        }),
+      ],
       providers: [GatewayState, PayloadGateway],
     });
 
@@ -1364,11 +1388,13 @@ describe('@fluojs/websockets', () => {
 
     class AppModule {}
     defineModule(AppModule, {
-      imports: [WebSocketModule.forRoot({
-        limits: {
-          maxPayloadBytes: 4,
-        },
-      })],
+      imports: [
+        WebSocketModule.forRoot({
+          limits: {
+            maxPayloadBytes: 4,
+          },
+        }),
+      ],
       providers: [GatewayState, PayloadGateway],
     });
 
@@ -1421,11 +1447,13 @@ describe('@fluojs/websockets', () => {
 
     class AppModule {}
     defineModule(AppModule, {
-      imports: [WebSocketModule.forRoot({
-        limits: {
-          maxPayloadBytes: 10,
-        },
-      })],
+      imports: [
+        WebSocketModule.forRoot({
+          limits: {
+            maxPayloadBytes: 10,
+          },
+        }),
+      ],
       providers: [GatewayState, PayloadGateway],
     });
 
@@ -1525,11 +1553,13 @@ describe('@fluojs/websockets', () => {
 
     class AppModule {}
     defineModule(AppModule, {
-      imports: [WebSocketModule.forRoot({
-        limits: {
-          maxPayloadBytes: 10,
-        },
-      })],
+      imports: [
+        WebSocketModule.forRoot({
+          limits: {
+            maxPayloadBytes: 10,
+          },
+        }),
+      ],
       providers: [GatewayState, PayloadGateway],
     });
 
@@ -1838,7 +1868,9 @@ describe('@fluojs/websockets', () => {
 
     service.broadcastToRoom('room-default-backpressure', 'order.updated', { orderId: 'ord_default' });
 
-    expect(atLimit.send).toHaveBeenCalledWith(JSON.stringify({ data: { orderId: 'ord_default' }, event: 'order.updated' }));
+    expect(atLimit.send).toHaveBeenCalledWith(
+      JSON.stringify({ data: { orderId: 'ord_default' }, event: 'order.updated' }),
+    );
     expect(aboveLimit.send).not.toHaveBeenCalled();
     expect(aboveLimit.terminate).not.toHaveBeenCalled();
   });
@@ -1867,10 +1899,14 @@ describe('@fluojs/websockets', () => {
     const gate = createDeferred<void>();
     const handledPayloads: unknown[] = [];
 
-    Reflect.set(service, 'handleMessage', async (_resolved: unknown, _socket: WebSocket, _request: IncomingMessage, data: unknown) => {
-      handledPayloads.push(data);
-      await gate.promise;
-    });
+    Reflect.set(
+      service,
+      'handleMessage',
+      async (_resolved: unknown, _socket: WebSocket, _request: IncomingMessage, data: unknown) => {
+        handledPayloads.push(data);
+        await gate.promise;
+      },
+    );
 
     const state = {
       enqueuedMessageCount: 0,
@@ -1916,13 +1952,17 @@ describe('@fluojs/websockets', () => {
     const gate = createDeferred<void>();
     const handledPayloads: unknown[] = [];
 
-    Reflect.set(service, 'handleMessage', async (_resolved: unknown, _socket: WebSocket, _request: IncomingMessage, data: unknown) => {
-      handledPayloads.push(data);
+    Reflect.set(
+      service,
+      'handleMessage',
+      async (_resolved: unknown, _socket: WebSocket, _request: IncomingMessage, data: unknown) => {
+        handledPayloads.push(data);
 
-      if (data === 'first') {
-        await gate.promise;
-      }
-    });
+        if (data === 'first') {
+          await gate.promise;
+        }
+      },
+    );
 
     const state = {
       enqueuedMessageCount: 0,
@@ -2222,7 +2262,9 @@ describe('@fluojs/websockets', () => {
 
       expect(
         loggerEvents.some((event) =>
-          event.includes('error:WebSocketGatewayLifecycleService:Failed to close websocket server for path /hang within 25ms.'),
+          event.includes(
+            'error:WebSocketGatewayLifecycleService:Failed to close websocket server for path /hang within 25ms.',
+          ),
         ),
       ).toBe(true);
     } finally {
@@ -2360,7 +2402,9 @@ describe('@fluojs/websockets', () => {
       port: 0,
       shutdownTimeoutMs: 200,
     });
-    const service = await app.container.resolve(NodeWebSocketGatewayLifecycleService) as unknown as NodeWebSocketGatewayLifecycleServiceImplementation;
+    const service = (await app.container.resolve(
+      NodeWebSocketGatewayLifecycleService,
+    )) as unknown as NodeWebSocketGatewayLifecycleServiceImplementation;
 
     await app.listen();
     const port = await getApplicationPort(app);
@@ -2374,11 +2418,11 @@ describe('@fluojs/websockets', () => {
     await closed;
 
     expect(socket.readyState).toBe(WebSocket.CLOSED);
-    expect((Reflect.get(service, 'attachments') as unknown[])).toHaveLength(0);
-    expect((Reflect.get(service, 'ownedUpgradeServers') as unknown[])).toHaveLength(0);
+    expect(Reflect.get(service, 'attachments') as unknown[]).toHaveLength(0);
+    expect(Reflect.get(service, 'ownedUpgradeServers') as unknown[]).toHaveLength(0);
     expect((Reflect.get(service, 'socketRegistry') as Map<string, WebSocket>).size).toBe(0);
     expect((Reflect.get(service, 'pingPending') as Set<string>).size).toBe(0);
-    expect((Reflect.get(service, 'heartbeatTimer') as ReturnType<typeof setInterval> | undefined)).toBeUndefined();
+    expect(Reflect.get(service, 'heartbeatTimer') as ReturnType<typeof setInterval> | undefined).toBeUndefined();
   });
 
   it('rejects in-flight Node upgrades once shutdown begins during an async guard', async () => {
@@ -2393,15 +2437,17 @@ describe('@fluojs/websockets', () => {
 
     class AppModule {}
     defineModule(AppModule, {
-      imports: [WebSocketModule.forRoot({
-        upgrade: {
-          async guard() {
-            guardStarted.resolve();
-            await guardGate.promise;
-            return true;
+      imports: [
+        WebSocketModule.forRoot({
+          upgrade: {
+            async guard() {
+              guardStarted.resolve();
+              await guardGate.promise;
+              return true;
+            },
           },
-        },
-      })],
+        }),
+      ],
       providers: [GuardedGateway],
     });
 
@@ -2413,7 +2459,9 @@ describe('@fluojs/websockets', () => {
 
     await app.listen();
     const port = await getApplicationPort(app);
-    const service = await app.container.resolve(NodeWebSocketGatewayLifecycleService) as unknown as NodeWebSocketGatewayLifecycleServiceImplementation;
+    const service = (await app.container.resolve(
+      NodeWebSocketGatewayLifecycleService,
+    )) as unknown as NodeWebSocketGatewayLifecycleServiceImplementation;
 
     const responsePromise = readUpgradeResponse(port, createUpgradeRequest('/shutdown-guard-race'));
     await guardStarted.promise;
@@ -2478,9 +2526,7 @@ describe('@fluojs/websockets', () => {
     await onceOpen(socket);
     await connected.promise;
 
-    const shutdownEntered = observeShutdownEntry(
-      await app.container.resolve(NodeWebSocketGatewayLifecycleService),
-    );
+    const shutdownEntered = observeShutdownEntry(await app.container.resolve(NodeWebSocketGatewayLifecycleService));
     let closed = false;
     const closePromise = app.close().then(() => {
       closed = true;
@@ -2508,7 +2554,10 @@ describe('@fluojs/websockets', () => {
       const state = createTrackedSocketState('socket-timeout', {
         disconnect: new Promise<void>(() => {}),
       });
-      const socketStates = Reflect.get(service, 'socketStates') as Map<string, ReturnType<typeof createTrackedSocketState>>;
+      const socketStates = Reflect.get(service, 'socketStates') as Map<
+        string,
+        ReturnType<typeof createTrackedSocketState>
+      >;
       const closeGatewayAttachments = Reflect.get(service, 'closeGatewayAttachments') as (
         attachments: ReadonlyArray<{
           descriptors: readonly unknown[];
@@ -2523,25 +2572,31 @@ describe('@fluojs/websockets', () => {
 
       socketStates.set(state.socketId, state);
 
-      const closePromise = closeGatewayAttachments.call(service, [
-        {
-          descriptors: [],
-          path: '/disconnect-timeout',
-          server: {
-            clients: new Set([socket]),
-            close(callback?: (error?: Error) => void) {
-              callback?.();
+      const closePromise = closeGatewayAttachments.call(
+        service,
+        [
+          {
+            descriptors: [],
+            path: '/disconnect-timeout',
+            server: {
+              clients: new Set([socket]),
+              close(callback?: (error?: Error) => void) {
+                callback?.();
+              },
             },
           },
-        },
-      ], 25);
+        ],
+        25,
+      );
 
       await vi.advanceTimersByTimeAsync(25);
       await closePromise;
 
       expect(
         loggerEvents.some((event) =>
-          event.includes('error:WebSocketGatewayLifecycleService:Failed to close Node websocket connections within 25ms.'),
+          event.includes(
+            'error:WebSocketGatewayLifecycleService:Failed to close Node websocket connections within 25ms.',
+          ),
         ),
       ).toBe(true);
     } finally {
@@ -2596,9 +2651,7 @@ describe('@fluojs/websockets', () => {
     await onceOpen(socket);
     await connectStarted.promise;
 
-    const shutdownEntered = observeShutdownEntry(
-      await app.container.resolve(NodeWebSocketGatewayLifecycleService),
-    );
+    const shutdownEntered = observeShutdownEntry(await app.container.resolve(NodeWebSocketGatewayLifecycleService));
     let closed = false;
     const closePromise = app.close().then(() => {
       closed = true;
@@ -2628,15 +2681,20 @@ describe('@fluojs/websockets', () => {
 
     expect(() => emitError(new Error('socket exploded'))).not.toThrow();
     expect(
-      loggerEvents.some((event) => event.includes('error:WebSocketGatewayLifecycleService:WebSocket gateway socket emitted an error.:socket exploded')),
+      loggerEvents.some((event) =>
+        event.includes(
+          'error:WebSocketGatewayLifecycleService:WebSocket gateway socket emitted an error.:socket exploded',
+        ),
+      ),
     ).toBe(true);
   });
 });
 
 // Test-local setup uses only public APIs and remains outside shipped artifacts.
-type ExpressTestApplicationOptions = Omit<FixtureRuntime.CreateApplicationOptions, 'adapter'> & FixtureExpressPlatform.ExpressAdapterOptions & {
-  shutdownSignals?: false | readonly FixtureNodePlatform.NodeShutdownSignal[];
-};
+type ExpressTestApplicationOptions = Omit<FixtureRuntime.CreateApplicationOptions, 'adapter'> &
+  FixtureExpressPlatform.ExpressAdapterOptions & {
+    shutdownSignals?: false | readonly FixtureNodePlatform.NodeShutdownSignal[];
+  };
 
 function createExpressTestApplication(
   rootModule: FixtureRuntime.ModuleType,
@@ -2652,9 +2710,10 @@ function createExpressTestApplication(
   });
 }
 
-type FastifyTestApplicationOptions = Omit<FixtureRuntime.CreateApplicationOptions, 'adapter'> & FixtureFastifyPlatform.FastifyAdapterOptions & {
-  shutdownSignals?: false | readonly FixtureNodePlatform.NodeShutdownSignal[];
-};
+type FastifyTestApplicationOptions = Omit<FixtureRuntime.CreateApplicationOptions, 'adapter'> &
+  FixtureFastifyPlatform.FastifyAdapterOptions & {
+    shutdownSignals?: false | readonly FixtureNodePlatform.NodeShutdownSignal[];
+  };
 
 function createFastifyTestApplication(
   rootModule: FixtureRuntime.ModuleType,
@@ -2670,14 +2729,12 @@ function createFastifyTestApplication(
   });
 }
 
-type NodeTestApplicationOptions = Omit<FixtureRuntime.CreateApplicationOptions, 'adapter'> & FixtureNodePlatform.NodeHttpAdapterOptions & {
-  shutdownSignals?: false | readonly FixtureNodePlatform.NodeShutdownSignal[];
-};
+type NodeTestApplicationOptions = Omit<FixtureRuntime.CreateApplicationOptions, 'adapter'> &
+  FixtureNodePlatform.NodeHttpAdapterOptions & {
+    shutdownSignals?: false | readonly FixtureNodePlatform.NodeShutdownSignal[];
+  };
 
-function createNodeTestApplication(
-  rootModule: FixtureRuntime.ModuleType,
-  options: NodeTestApplicationOptions = {},
-) {
+function createNodeTestApplication(rootModule: FixtureRuntime.ModuleType, options: NodeTestApplicationOptions = {}) {
   return FixtureRuntime.FluoFactory.create(rootModule, {
     ...options,
     adapter: FixtureNodePlatform.NodeHttpApplicationAdapter.create({

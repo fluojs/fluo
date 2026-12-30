@@ -6,10 +6,7 @@ import {
   getStandardMetadataBag,
 } from '@fluojs/core/internal';
 
-import type {
-  WebSocketGatewayHandlerMetadata,
-  WebSocketGatewayMetadata,
-} from './types.js';
+import type { WebSocketGatewayHandlerMetadata, WebSocketGatewayMetadata } from './types.js';
 
 type StandardMetadataBag = Record<PropertyKey, unknown>;
 

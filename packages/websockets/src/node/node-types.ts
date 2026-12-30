@@ -10,12 +10,10 @@ import type {
 /**
  * Strongly typed message handler signature for the Node websocket runtime.
  */
-export type TypedOnMessageHandler<TEvents extends Record<string, unknown>, K extends keyof TEvents> = import('../types.js').TypedOnMessageHandler<
-  TEvents,
-  K,
-  WebSocket,
-  IncomingMessage
->;
+export type TypedOnMessageHandler<
+  TEvents extends Record<string, unknown>,
+  K extends keyof TEvents,
+> = import('../types.js').TypedOnMessageHandler<TEvents, K, WebSocket, IncomingMessage>;
 
 /**
  * Request and socket context passed to Node websocket gateway handlers.

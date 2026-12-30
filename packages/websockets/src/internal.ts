@@ -3,8 +3,4 @@
  *
  * @internal
  */
-export {
-  discoverGatewayDescriptors,
-  resolveGatewayInstance,
-  type ResolvedGatewayInstance,
-} from './internal/shared.js';
+export { discoverGatewayDescriptors, resolveGatewayInstance, type ResolvedGatewayInstance } from './internal/shared.js';

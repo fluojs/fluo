@@ -10,7 +10,12 @@ import type {
 } from '@fluojs/platform-bun';
 import type { OnApplicationBootstrap, OnApplicationShutdown, OnModuleDestroy } from '@fluojs/core';
 import type { ApplicationLogger, CompiledModule } from '@fluojs/runtime';
-import { APPLICATION_LOGGER, COMPILED_MODULES, HTTP_APPLICATION_ADAPTER, RUNTIME_CONTAINER } from '@fluojs/runtime/internal';
+import {
+  APPLICATION_LOGGER,
+  COMPILED_MODULES,
+  HTTP_APPLICATION_ADAPTER,
+  RUNTIME_CONTAINER,
+} from '@fluojs/runtime/internal';
 import {
   assertNoFetchStyleServerBackedGatewayOptIn,
   discoverGatewayDescriptors,
@@ -25,14 +30,8 @@ import {
   WebSocketRoomIndex,
 } from '../internal/shared.js';
 import { WEBSOCKET_OPTIONS_INTERNAL } from '../options-token.internal.js';
-import type {
-  WebSocketGatewayDescriptor,
-  WebSocketRoomService,
-  WebSocketUpgradeRejection,
-} from '../types.js';
-import type {
-  WebSocketModuleOptions,
-} from './bun-types.js';
+import type { WebSocketGatewayDescriptor, WebSocketRoomService, WebSocketUpgradeRejection } from '../types.js';
+import type { WebSocketModuleOptions } from './bun-types.js';
 
 interface BufferedDisconnectEvent {
   code: number;
@@ -155,9 +154,8 @@ export class BunWebSocketGatewayLifecycleService
     const descriptorsByPath = this.groupDescriptorsByPath(descriptors);
 
     return {
-      fetch: (request, server) => this.trackPendingUpgradeOperation(
-        this.handleUpgradeRequest(request, server, descriptorsByPath),
-      ),
+      fetch: (request, server) =>
+        this.trackPendingUpgradeOperation(this.handleUpgradeRequest(request, server, descriptorsByPath)),
       websocket: {
         close: (socket, code, reason) => {
           this.unregisterSocketWithDeferredStateCleanup(socket.data.state);
@@ -360,7 +358,10 @@ export class BunWebSocketGatewayLifecycleService
   }
 
   private maybeCompactBufferedMessages(state: ConnectionHandlerState): void {
-    if (state.bufferedMessagesStartIndex === 0 || state.bufferedMessagesStartIndex < state.bufferedMessages.length / 2) {
+    if (
+      state.bufferedMessagesStartIndex === 0 ||
+      state.bufferedMessagesStartIndex < state.bufferedMessages.length / 2
+    ) {
       return;
     }
 
@@ -591,7 +592,12 @@ export class BunWebSocketGatewayLifecycleService
     const resolved: ResolvedGatewayInstance[] = [];
 
     for (const descriptor of state.descriptors) {
-      const instance = await resolveGatewayInstance(this.runtimeContainer, descriptor, this.logger, LIFECYCLE_LOG_CONTEXT);
+      const instance = await resolveGatewayInstance(
+        this.runtimeContainer,
+        descriptor,
+        this.logger,
+        LIFECYCLE_LOG_CONTEXT,
+      );
 
       if (instance !== undefined) {
         resolved.push({ descriptor, instance });
@@ -606,7 +612,14 @@ export class BunWebSocketGatewayLifecycleService
     socket: BunServerWebSocket<BunSocketData>,
   ): Promise<void> {
     for (const { descriptor, instance } of state.resolved) {
-      await runGatewayHandlers(instance, descriptor, 'connect', [socket, state.request, state.socketId], this.logger, LIFECYCLE_LOG_CONTEXT);
+      await runGatewayHandlers(
+        instance,
+        descriptor,
+        'connect',
+        [socket, state.request, state.socketId],
+        this.logger,
+        LIFECYCLE_LOG_CONTEXT,
+      );
     }
   }
 
@@ -807,7 +820,10 @@ export class BunWebSocketGatewayLifecycleService
     let trackedOperation: Promise<void> | undefined;
 
     trackedOperation = operation
-      .then(() => undefined, () => undefined)
+      .then(
+        () => undefined,
+        () => undefined,
+      )
       .finally(() => {
         if (trackedOperation) {
           this.pendingUpgradeOperations.delete(trackedOperation);
@@ -886,10 +902,7 @@ export class BunWebSocketGatewayLifecycleService
     });
   }
 
-  private async awaitHandlerQueueDrain(
-    states: readonly ConnectionHandlerState[],
-    timeoutMs: number,
-  ): Promise<void> {
+  private async awaitHandlerQueueDrain(states: readonly ConnectionHandlerState[], timeoutMs: number): Promise<void> {
     if (states.length === 0) {
       return;
     }
@@ -905,10 +918,12 @@ export class BunWebSocketGatewayLifecycleService
         reject(new Error(`Timed out while closing Bun websocket connections after ${String(timeoutMs)}ms.`));
       }, timeoutMs);
 
-      Promise.all(states.map(async (state) => {
-        await state.connectLifecyclePromise;
-        await state.disconnectLifecyclePromise;
-      }))
+      Promise.all(
+        states.map(async (state) => {
+          await state.connectLifecyclePromise;
+          await state.disconnectLifecyclePromise;
+        }),
+      )
         .then(() => {
           if (settled) {
             return;

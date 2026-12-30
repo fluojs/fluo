@@ -24,11 +24,13 @@ describe('Socket.IO module option validation', () => {
       options: { engine: { maxHttpBufferSize: 1.5 } },
     },
     {
-      expectedMessage: 'Socket.IO configuration buffer.maxPendingMessagesPerSocket must be a positive integer when provided.',
+      expectedMessage:
+        'Socket.IO configuration buffer.maxPendingMessagesPerSocket must be a positive integer when provided.',
       options: { buffer: { maxPendingMessagesPerSocket: 1.5 } },
     },
     {
-      expectedMessage: 'Socket.IO configuration buffer.maxPendingMessagesPerSocket must be a positive integer when provided.',
+      expectedMessage:
+        'Socket.IO configuration buffer.maxPendingMessagesPerSocket must be a positive integer when provided.',
       options: { buffer: { maxPendingMessagesPerSocket: Number.POSITIVE_INFINITY } },
     },
     {

@@ -66,7 +66,13 @@ class MockRedisStreamBus implements RedisStreamClientLike {
     return;
   }
 
-  async xgroup(_command: 'CREATE', _stream: string, _group: string, _id: string, _options?: { mkstream?: boolean }): Promise<void> {
+  async xgroup(
+    _command: 'CREATE',
+    _stream: string,
+    _group: string,
+    _id: string,
+    _options?: { mkstream?: boolean },
+  ): Promise<void> {
     return;
   }
 }

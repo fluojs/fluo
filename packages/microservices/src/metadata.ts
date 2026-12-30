@@ -39,7 +39,11 @@ function getOrCreateHandlerMap(target: object): Map<MetadataPropertyKey, Handler
  * @param propertyKey The property key.
  * @param metadata The metadata.
  */
-export function defineHandlerMetadata(target: object, propertyKey: MetadataPropertyKey, metadata: HandlerMetadata): void {
+export function defineHandlerMetadata(
+  target: object,
+  propertyKey: MetadataPropertyKey,
+  metadata: HandlerMetadata,
+): void {
   const map = getOrCreateHandlerMap(target);
   const current = map.get(propertyKey) ?? [];
   current.push(cloneHandlerMetadata(metadata));

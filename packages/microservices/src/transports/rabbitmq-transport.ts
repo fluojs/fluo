@@ -54,11 +54,14 @@ export class RabbitMqMicroserviceTransport implements MicroserviceTransport {
   private logger: MicroserviceTransportLogger | undefined;
   private readonly eventQueue: string;
   private readonly messageQueue: string;
-  private readonly pending = new Map<string, {
-    reject: (error: unknown) => void;
-    resolve: (value: unknown) => void;
-    timeout: ReturnType<typeof setTimeout>;
-  }>();
+  private readonly pending = new Map<
+    string,
+    {
+      reject: (error: unknown) => void;
+      resolve: (value: unknown) => void;
+      timeout: ReturnType<typeof setTimeout>;
+    }
+  >();
   private readonly requestTimeoutMs: number;
   private readonly responseQueue: string;
   private readonly subscribedQueues = new Set<string>();
@@ -186,7 +189,9 @@ export class RabbitMqMicroserviceTransport implements MicroserviceTransport {
       let settled = false;
       const timeout = setTimeout(() => {
         settle(() => {
-          reject(new Error(`RabbitMQ request timed out after ${this.requestTimeoutMs}ms waiting for pattern "${pattern}".`));
+          reject(
+            new Error(`RabbitMQ request timed out after ${this.requestTimeoutMs}ms waiting for pattern "${pattern}".`),
+          );
         });
       }, this.requestTimeoutMs);
 
@@ -240,31 +245,33 @@ export class RabbitMqMicroserviceTransport implements MicroserviceTransport {
         signal.addEventListener('abort', abortHandler, { once: true });
       }
 
-      void Promise.resolve().then(async () => {
-        if (settled) {
-          return;
-        }
+      void Promise.resolve()
+        .then(async () => {
+          if (settled) {
+            return;
+          }
 
-        if (signal?.aborted) {
+          if (signal?.aborted) {
+            settle(() => {
+              reject(new Error('RabbitMQ request aborted before publish.'));
+            });
+            return;
+          }
+
+          if (this.closing) {
+            settle(() => {
+              reject(new Error('RabbitMQ microservice transport closed before request dispatch.'));
+            });
+            return;
+          }
+
+          await this.options.publisher.publish(this.messageQueue, JSON.stringify(message));
+        })
+        .catch((error: unknown) => {
           settle(() => {
-            reject(new Error('RabbitMQ request aborted before publish.'));
+            reject(error instanceof Error ? error : new Error('Failed to publish RabbitMQ request.'));
           });
-          return;
-        }
-
-        if (this.closing) {
-          settle(() => {
-            reject(new Error('RabbitMQ microservice transport closed before request dispatch.'));
-          });
-          return;
-        }
-
-        await this.options.publisher.publish(this.messageQueue, JSON.stringify(message));
-      }).catch((error: unknown) => {
-        settle(() => {
-          reject(error instanceof Error ? error : new Error('Failed to publish RabbitMQ request.'));
         });
-      });
     });
   }
 
@@ -345,7 +352,6 @@ export class RabbitMqMicroserviceTransport implements MicroserviceTransport {
   }
 
   private async handleInboundMessage(rawMessage: string): Promise<void> {
-
     let message: RabbitMqTransportMessage;
 
     try {
@@ -388,9 +394,8 @@ export class RabbitMqMicroserviceTransport implements MicroserviceTransport {
       return;
     }
 
-    const replyQueue = typeof message.replyTo === 'string' && message.replyTo.length > 0
-      ? message.replyTo
-      : this.responseQueue;
+    const replyQueue =
+      typeof message.replyTo === 'string' && message.replyTo.length > 0 ? message.replyTo : this.responseQueue;
 
     let payload: unknown;
 
@@ -404,21 +409,27 @@ export class RabbitMqMicroserviceTransport implements MicroserviceTransport {
     } catch (error: unknown) {
       const errorMessage = error instanceof Error ? error.message : 'Unhandled microservice error';
 
-      await this.options.publisher.publish(replyQueue, JSON.stringify({
-        error: errorMessage,
-        kind: 'response',
-        pattern: message.pattern,
-        requestId: message.requestId,
-      } satisfies RabbitMqTransportMessage));
+      await this.options.publisher.publish(
+        replyQueue,
+        JSON.stringify({
+          error: errorMessage,
+          kind: 'response',
+          pattern: message.pattern,
+          requestId: message.requestId,
+        } satisfies RabbitMqTransportMessage),
+      );
       return;
     }
 
-    await this.options.publisher.publish(replyQueue, JSON.stringify({
-      kind: 'response',
-      pattern: message.pattern,
-      payload,
-      requestId: message.requestId,
-    } satisfies RabbitMqTransportMessage));
+    await this.options.publisher.publish(
+      replyQueue,
+      JSON.stringify({
+        kind: 'response',
+        pattern: message.pattern,
+        payload,
+        requestId: message.requestId,
+      } satisfies RabbitMqTransportMessage),
+    );
   }
 
   private handleResponse(message: RabbitMqTransportMessage): void {

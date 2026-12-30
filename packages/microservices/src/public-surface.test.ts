@@ -27,9 +27,7 @@ describe('@fluojs/microservices root barrel public surface', () => {
   });
 
   it('keeps broker dependencies on the published manifest contract', () => {
-    const packageJson = JSON.parse(
-      readFileSync(resolve(import.meta.dirname, '../package.json'), 'utf8'),
-    ) as {
+    const packageJson = JSON.parse(readFileSync(resolve(import.meta.dirname, '../package.json'), 'utf8')) as {
       peerDependencies?: Record<string, string>;
       peerDependenciesMeta?: Record<string, { optional?: boolean }>;
     };
@@ -64,8 +62,12 @@ describe('@fluojs/microservices root barrel public surface', () => {
       expect(documentation).not.toContain('examples/microservices-tcp');
       expect(documentation).not.toContain('examples/microservices-kafka');
     }
-    expect(readme).toContain('Runnable starter examples are generated with `fluo new --shape microservice --transport <transport> --runtime node --platform none`');
-    expect(koreanReadme).toContain('실행 가능한 스타터 예제는 지원되는 TCP, Redis Streams, NATS, Kafka, RabbitMQ, MQTT, gRPC 트랜스포트 변형에 대해 `fluo new --shape microservice --transport <transport> --runtime node --platform none`로 생성합니다.');
+    expect(readme).toContain(
+      'Runnable starter examples are generated with `fluo new --shape microservice --transport <transport> --runtime node --platform none`',
+    );
+    expect(koreanReadme).toContain(
+      '실행 가능한 스타터 예제는 지원되는 TCP, Redis Streams, NATS, Kafka, RabbitMQ, MQTT, gRPC 트랜스포트 변형에 대해 `fluo new --shape microservice --transport <transport> --runtime node --platform none`로 생성합니다.',
+    );
   });
 
   it('documents transports and transport options as subpath-only imports in both API references', () => {

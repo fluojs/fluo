@@ -1,7 +1,12 @@
 import * as FixtureRuntime from '@fluojs/runtime';
 import * as FixtureNodePlatform from '@fluojs/platform-nodejs';
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { createServer as createHttpServer, type IncomingMessage, type Server as NodeHttpServer, type ServerResponse } from 'node:http';
+import {
+  createServer as createHttpServer,
+  type IncomingMessage,
+  type Server as NodeHttpServer,
+  type ServerResponse,
+} from 'node:http';
 import type { AddressInfo } from 'node:net';
 
 import { Inject, Scope } from '@fluojs/core';
@@ -152,7 +157,10 @@ async function writeWebResponse(response: Response, target: ServerResponse): Pro
 }
 
 interface BunRealtimeBinding {
-  fetch(request: Request, server: TestBunServer): Response | Promise<Response> | undefined | Promise<Response | undefined>;
+  fetch(
+    request: Request,
+    server: TestBunServer,
+  ): Response | Promise<Response> | undefined | Promise<Response | undefined>;
   idleTimeout?: number;
   maxRequestBodySize?: number;
   websocket?: unknown;
@@ -378,7 +386,10 @@ describe('@fluojs/socket.io', () => {
     const providers = getModuleMetadata(SocketIoModule.forRoot())?.providers ?? [];
     const serverProvider = providers.find(
       (provider: unknown) =>
-        typeof provider === 'object' && provider !== null && 'provide' in provider && provider.provide === SOCKETIO_SERVER,
+        typeof provider === 'object' &&
+        provider !== null &&
+        'provide' in provider &&
+        provider.provide === SOCKETIO_SERVER,
     ) as { inject?: unknown[]; useFactory?: (service: unknown) => unknown } | undefined;
     const roomProvider = providers.find(
       (provider: unknown) =>
@@ -694,36 +705,39 @@ describe('@fluojs/socket.io', () => {
       createAdapter: ({ port }: { port: number }) => new TestBunSocketIoAdapter(port),
       name: 'Bun',
     },
-  ])('rejects polling on the $name runtime when websocket is the only configured transport', async ({ createAdapter }) => {
-    class AppModule {}
-    defineModule(AppModule, {
-      imports: [SocketIoModule.forRoot({ transports: ['websocket'] })],
-    });
-
-    const adapter = createAdapter({ port: 0 });
-    const app = await FluoFactory.create(AppModule, { adapter });
-    let socket: ClientSocket | undefined;
-
-    try {
-      await app.listen();
-      const port = getBoundPortFromAdapter(adapter);
-
-      const activeSocket = createClient(`http://127.0.0.1:${String(port)}`, {
-        reconnection: false,
-        transports: ['polling'],
-      });
-      socket = activeSocket;
-      const outcome = await new Promise<'connect-error' | 'connected'>((resolve) => {
-        activeSocket.once('connect', () => resolve('connected'));
-        activeSocket.once('connect_error', () => resolve('connect-error'));
+  ])(
+    'rejects polling on the $name runtime when websocket is the only configured transport',
+    async ({ createAdapter }) => {
+      class AppModule {}
+      defineModule(AppModule, {
+        imports: [SocketIoModule.forRoot({ transports: ['websocket'] })],
       });
 
-      expect(outcome).toBe('connect-error');
-    } finally {
-      socket?.close();
-      await app.close();
-    }
-  });
+      const adapter = createAdapter({ port: 0 });
+      const app = await FluoFactory.create(AppModule, { adapter });
+      let socket: ClientSocket | undefined;
+
+      try {
+        await app.listen();
+        const port = getBoundPortFromAdapter(adapter);
+
+        const activeSocket = createClient(`http://127.0.0.1:${String(port)}`, {
+          reconnection: false,
+          transports: ['polling'],
+        });
+        socket = activeSocket;
+        const outcome = await new Promise<'connect-error' | 'connected'>((resolve) => {
+          activeSocket.once('connect', () => resolve('connected'));
+          activeSocket.once('connect_error', () => resolve('connect-error'));
+        });
+
+        expect(outcome).toBe('connect-error');
+      } finally {
+        socket?.close();
+        await app.close();
+      }
+    },
+  );
 
   it('rejects Bun polling handshakes whose query claims the websocket transport', async () => {
     class AppModule {}
@@ -767,19 +781,21 @@ describe('@fluojs/socket.io', () => {
 
     class AppModule {}
     defineModule(AppModule, {
-      imports: [SocketIoModule.forRoot({
-        auth: {
-          connection({ request }) {
-            connectionRequest = request;
-            return true;
+      imports: [
+        SocketIoModule.forRoot({
+          auth: {
+            connection({ request }) {
+              connectionRequest = request;
+              return true;
+            },
+            message({ request }) {
+              messageRequest = request;
+              return true;
+            },
           },
-          message({ request }) {
-            messageRequest = request;
-            return true;
-          },
-        },
-        transports: ['websocket'],
-      })],
+          transports: ['websocket'],
+        }),
+      ],
       providers: [RequestShapeGateway],
     });
 
@@ -801,14 +817,21 @@ describe('@fluojs/socket.io', () => {
       });
 
       expect(acknowledgement).toBe('ok');
-      const observedConnectionRequest = expectDefined(connectionRequest, 'Expected connection guard request to be captured.');
+      const observedConnectionRequest = expectDefined(
+        connectionRequest,
+        'Expected connection guard request to be captured.',
+      );
       const observedHandlerRequest = expectDefined(handlerRequest, 'Expected handler request to be captured.');
       const observedMessageRequest = expectDefined(messageRequest, 'Expected message guard request to be captured.');
 
       expect(observedConnectionRequest).not.toBeInstanceOf(Request);
       expect(observedHandlerRequest).not.toBeInstanceOf(Request);
       expect(observedMessageRequest).not.toBeInstanceOf(Request);
-      if (observedConnectionRequest instanceof Request || observedHandlerRequest instanceof Request || observedMessageRequest instanceof Request) {
+      if (
+        observedConnectionRequest instanceof Request ||
+        observedHandlerRequest instanceof Request ||
+        observedMessageRequest instanceof Request
+      ) {
         throw new Error('Expected Node-backed guards and handlers to receive Node-like handshake requests.');
       }
       expect(observedConnectionRequest.method).toBe('GET');
@@ -843,19 +866,21 @@ describe('@fluojs/socket.io', () => {
 
     class AppModule {}
     defineModule(AppModule, {
-      imports: [SocketIoModule.forRoot({
-        auth: {
-          connection({ request }) {
-            connectionRequest = request;
-            return true;
+      imports: [
+        SocketIoModule.forRoot({
+          auth: {
+            connection({ request }) {
+              connectionRequest = request;
+              return true;
+            },
+            message({ request }) {
+              messageRequest = request;
+              return true;
+            },
           },
-          message({ request }) {
-            messageRequest = request;
-            return true;
-          },
-        },
-        transports: ['polling'],
-      })],
+          transports: ['polling'],
+        }),
+      ],
       providers: [RequestShapeGateway],
     });
 
@@ -879,14 +904,21 @@ describe('@fluojs/socket.io', () => {
       });
 
       expect(acknowledgement).toBe('ok');
-      const observedConnectionRequest = expectDefined(connectionRequest, 'Expected connection guard request to be captured.');
+      const observedConnectionRequest = expectDefined(
+        connectionRequest,
+        'Expected connection guard request to be captured.',
+      );
       const observedHandlerRequest = expectDefined(handlerRequest, 'Expected handler request to be captured.');
       const observedMessageRequest = expectDefined(messageRequest, 'Expected message guard request to be captured.');
 
       expect(observedConnectionRequest).toBeInstanceOf(Request);
       expect(observedHandlerRequest).toBeInstanceOf(Request);
       expect(observedMessageRequest).toBeInstanceOf(Request);
-      if (!(observedConnectionRequest instanceof Request) || !(observedHandlerRequest instanceof Request) || !(observedMessageRequest instanceof Request)) {
+      if (
+        !(observedConnectionRequest instanceof Request) ||
+        !(observedHandlerRequest instanceof Request) ||
+        !(observedMessageRequest instanceof Request)
+      ) {
         throw new Error('Expected Bun guards and handlers to receive Web-standard Request instances.');
       }
       expect(new URL(observedConnectionRequest.url).pathname).toBe('/socket.io/');
@@ -1003,7 +1035,10 @@ describe('@fluojs/socket.io', () => {
 
   it('rejects function and boolean-array Bun CORS origins before binding the Bun engine', () => {
     for (const cors of [
-      { origin: (_origin: string | undefined, callback: (error: Error | null, allow?: boolean) => void) => callback(null, true) },
+      {
+        origin: (_origin: string | undefined, callback: (error: Error | null, allow?: boolean) => void) =>
+          callback(null, true),
+      },
       { origin: ['https://app.example.com', false] },
     ]) {
       const service = new SocketIoLifecycleService(
@@ -1312,16 +1347,18 @@ describe('@fluojs/socket.io', () => {
 
     class AppModule {}
     defineModule(AppModule, {
-      imports: [SocketIoModule.forRoot({
-        auth: {
-          connection({ socket }) {
-            return socket.handshake.auth.token === 'demo-token'
-              ? true
-              : { data: { code: 'AUTH_REQUIRED' }, message: 'Authentication required.' };
+      imports: [
+        SocketIoModule.forRoot({
+          auth: {
+            connection({ socket }) {
+              return socket.handshake.auth.token === 'demo-token'
+                ? true
+                : { data: { code: 'AUTH_REQUIRED' }, message: 'Authentication required.' };
+            },
           },
-        },
-        transports: ['websocket'],
-      })],
+          transports: ['websocket'],
+        }),
+      ],
       providers: [GatewayState, GuardedGateway],
     });
 
@@ -1384,14 +1421,16 @@ describe('@fluojs/socket.io', () => {
 
     class AppModule {}
     defineModule(AppModule, {
-      imports: [SocketIoModule.forRoot({
-        auth: {
-          connection() {
-            return false;
+      imports: [
+        SocketIoModule.forRoot({
+          auth: {
+            connection() {
+              return false;
+            },
           },
-        },
-        transports: ['websocket'],
-      })],
+          transports: ['websocket'],
+        }),
+      ],
       providers: [GatewayState, GuardedGateway],
     });
 
@@ -1446,17 +1485,19 @@ describe('@fluojs/socket.io', () => {
 
     class AppModule {}
     defineModule(AppModule, {
-      imports: [SocketIoModule.forRoot({
-        auth: {
-          connection() {
-            guardCalls.push('connection');
+      imports: [
+        SocketIoModule.forRoot({
+          auth: {
+            connection() {
+              guardCalls.push('connection');
+            },
+            message({ payload }) {
+              guardCalls.push(`message:${String(payload)}`);
+            },
           },
-          message({ payload }) {
-            guardCalls.push(`message:${String(payload)}`);
-          },
-        },
-        transports: ['websocket'],
-      })],
+          transports: ['websocket'],
+        }),
+      ],
       providers: [GatewayState, GuardedGateway],
     });
 
@@ -1510,24 +1551,24 @@ describe('@fluojs/socket.io', () => {
 
     class AppModule {}
     defineModule(AppModule, {
-      imports: [SocketIoModule.forRoot({
-        auth: {
-          message({ payload }) {
-            if (payload === 'false-rejected') {
-              return false;
-            }
+      imports: [
+        SocketIoModule.forRoot({
+          auth: {
+            message({ payload }) {
+              if (payload === 'false-rejected') {
+                return false;
+              }
 
-            if (payload === 'disconnect') {
-              return { disconnect: true, message: 'Disconnecting event.' };
-            }
+              if (payload === 'disconnect') {
+                return { disconnect: true, message: 'Disconnecting event.' };
+              }
 
-            return payload === 'allowed'
-              ? true
-              : { data: { code: 'AUTH_REQUIRED' }, message: 'Forbidden event.' };
+              return payload === 'allowed' ? true : { data: { code: 'AUTH_REQUIRED' }, message: 'Forbidden event.' };
+            },
           },
-        },
-        transports: ['websocket'],
-      })],
+          transports: ['websocket'],
+        }),
+      ],
       providers: [GatewayState, GuardedGateway],
     });
 
@@ -1611,20 +1652,22 @@ describe('@fluojs/socket.io', () => {
 
     class AppModule {}
     defineModule(AppModule, {
-      imports: [SocketIoModule.forRoot({
-        auth: {
-          async message({ payload }) {
-            if (payload === 'allowed') {
-              return true;
-            }
+      imports: [
+        SocketIoModule.forRoot({
+          auth: {
+            async message({ payload }) {
+              if (payload === 'allowed') {
+                return true;
+              }
 
-            const error = new Error('Forbidden event.') as Error & { data?: unknown };
-            error.data = { code: 'AUTH_REQUIRED' };
-            return await Promise.reject(error);
+              const error = new Error('Forbidden event.') as Error & { data?: unknown };
+              error.data = { code: 'AUTH_REQUIRED' };
+              return await Promise.reject(error);
+            },
           },
-        },
-        transports: ['websocket'],
-      })],
+          transports: ['websocket'],
+        }),
+      ],
       providers: [GatewayState, GuardedGateway],
     });
 
@@ -1638,7 +1681,11 @@ describe('@fluojs/socket.io', () => {
       restoreErrorLog = () => errorLog.mockRestore();
       errorLog.mockImplementation((message: unknown, error?: unknown) => {
         loggerEvents.push(`${String(message)}:${error instanceof Error ? error.message : 'none'}`);
-        if (stripAnsi(String(message)).includes('[SocketIoLifecycleService] Socket.IO message guard for event ping on socket')) {
+        if (
+          stripAnsi(String(message)).includes(
+            '[SocketIoLifecycleService] Socket.IO message guard for event ping on socket',
+          )
+        ) {
           errorLogged.resolve();
         }
       });
@@ -1703,12 +1750,14 @@ describe('@fluojs/socket.io', () => {
 
     class AppModule {}
     defineModule(AppModule, {
-      imports: [SocketIoModule.forRoot({
-        engine: {
-          maxHttpBufferSize: 32,
-        },
-        transports: ['websocket'],
-      })],
+      imports: [
+        SocketIoModule.forRoot({
+          engine: {
+            maxHttpBufferSize: 32,
+          },
+          transports: ['websocket'],
+        }),
+      ],
       providers: [GatewayState, PayloadGateway],
     });
 
@@ -1760,12 +1809,14 @@ describe('@fluojs/socket.io', () => {
 
     class AppModule {}
     defineModule(AppModule, {
-      imports: [SocketIoModule.forRoot({
-        engine: {
-          maxHttpBufferSize: 32,
-        },
-        transports: ['polling'],
-      })],
+      imports: [
+        SocketIoModule.forRoot({
+          engine: {
+            maxHttpBufferSize: 32,
+          },
+          transports: ['polling'],
+        }),
+      ],
       providers: [GatewayState, PayloadGateway],
     });
 
@@ -1800,50 +1851,50 @@ describe('@fluojs/socket.io', () => {
 
   for (const scenario of supportedSocketIoAdapterScenarios) {
     it(`boots a real ${scenario.name} app and handles connect, message, room broadcast, and disconnect`, async () => {
-    const disconnectHandled = createDeferred<void>();
+      const disconnectHandled = createDeferred<void>();
 
-    class GatewayState {
-      connectCount = 0;
-      disconnectCount = 0;
-      disconnectReason: string | undefined;
-      lastSocketId: string | undefined;
-      messages: unknown[] = [];
-    }
-
-    @Inject(GatewayState, SOCKETIO_ROOM_SERVICE)
-    @WebSocketGateway({ path: '/chat' })
-    class ChatGateway {
-      constructor(
-        private readonly state: GatewayState,
-        private readonly rooms: SocketIoRoomService,
-      ) {}
-
-      @OnConnect()
-      onConnect(socket: Socket) {
-        this.state.connectCount += 1;
-        this.state.lastSocketId = socket.id;
-        this.rooms.joinRoom(socket.id, 'room:chat');
+      class GatewayState {
+        connectCount = 0;
+        disconnectCount = 0;
+        disconnectReason: string | undefined;
+        lastSocketId: string | undefined;
+        messages: unknown[] = [];
       }
 
-      @OnMessage('ping')
-      onPing(payload: unknown) {
-        this.state.messages.push(payload);
-        this.rooms.broadcastToRoom('room:chat', 'room:pong', payload);
+      @Inject(GatewayState, SOCKETIO_ROOM_SERVICE)
+      @WebSocketGateway({ path: '/chat' })
+      class ChatGateway {
+        constructor(
+          private readonly state: GatewayState,
+          private readonly rooms: SocketIoRoomService,
+        ) {}
+
+        @OnConnect()
+        onConnect(socket: Socket) {
+          this.state.connectCount += 1;
+          this.state.lastSocketId = socket.id;
+          this.rooms.joinRoom(socket.id, 'room:chat');
+        }
+
+        @OnMessage('ping')
+        onPing(payload: unknown) {
+          this.state.messages.push(payload);
+          this.rooms.broadcastToRoom('room:chat', 'room:pong', payload);
+        }
+
+        @OnDisconnect()
+        onDisconnect(_socket: Socket, reason: string) {
+          this.state.disconnectCount += 1;
+          this.state.disconnectReason = reason;
+          disconnectHandled.resolve();
+        }
       }
 
-      @OnDisconnect()
-      onDisconnect(_socket: Socket, reason: string) {
-        this.state.disconnectCount += 1;
-        this.state.disconnectReason = reason;
-        disconnectHandled.resolve();
-      }
-    }
-
-    class AppModule {}
-    defineModule(AppModule, {
-      imports: [SocketIoModule.forRoot({ transports: ['websocket'] })],
-      providers: [GatewayState, ChatGateway],
-    });
+      class AppModule {}
+      defineModule(AppModule, {
+        imports: [SocketIoModule.forRoot({ transports: ['websocket'] })],
+        providers: [GatewayState, ChatGateway],
+      });
 
       const { adapter, app } = await createSocketIoAdapterFirstApplication(AppModule, scenario, { port: 0 });
       const state = await app.container.resolve(GatewayState);
@@ -1917,7 +1968,9 @@ describe('@fluojs/socket.io', () => {
     try {
       expect(
         loggerEvents.some((event) =>
-          stripAnsi(event).includes('[SocketIoLifecycleService] RequestGateway in module AppModule declares @WebSocketGateway() but is registered with request scope.'),
+          stripAnsi(event).includes(
+            '[SocketIoLifecycleService] RequestGateway in module AppModule declares @WebSocketGateway() but is registered with request scope.',
+          ),
         ),
       ).toBe(true);
     } finally {
@@ -1987,7 +2040,6 @@ describe('@fluojs/socket.io', () => {
       await disconnectHandled.promise;
       expect(state.messages).toEqual(['early']);
       expect(state.disconnects).toBe(1);
-
     } finally {
       socket?.close();
       connected.resolve();
@@ -2022,16 +2074,18 @@ describe('@fluojs/socket.io', () => {
 
     class AppModule {}
     defineModule(AppModule, {
-      imports: [SocketIoModule.forRoot({
-        auth: {
-          message({ payload }) {
-            return payload === 'allowed'
-              ? true
-              : { data: { code: 'BUFFERED_REJECTED' }, message: 'Buffered event rejected.' };
+      imports: [
+        SocketIoModule.forRoot({
+          auth: {
+            message({ payload }) {
+              return payload === 'allowed'
+                ? true
+                : { data: { code: 'BUFFERED_REJECTED' }, message: 'Buffered event rejected.' };
+            },
           },
-        },
-        transports: ['websocket'],
-      })],
+          transports: ['websocket'],
+        }),
+      ],
       providers: [GatewayState, BufferedGuardGateway],
     });
 
@@ -2141,7 +2195,10 @@ describe('@fluojs/socket.io', () => {
     const socket = {
       id: 'socket-1',
       disconnect: () => undefined,
-      on(event: 'disconnect' | 'error', listener: ((reason: string, description: unknown) => void) | ((error: Error) => void)) {
+      on(
+        event: 'disconnect' | 'error',
+        listener: ((reason: string, description: unknown) => void) | ((error: Error) => void),
+      ) {
         if (event === 'disconnect') {
           listeners.disconnect = listener as (reason: string, description: unknown) => void;
         } else {
@@ -2163,7 +2220,9 @@ describe('@fluojs/socket.io', () => {
     listeners.error?.(new Error('socket exploded'));
 
     expect(socketRegistry.has(socket.id)).toBe(true);
-    expect(loggerEvents).toContain('error:SocketIoLifecycleService:Socket.IO gateway socket emitted an error.:socket exploded');
+    expect(loggerEvents).toContain(
+      'error:SocketIoLifecycleService:Socket.IO gateway socket emitted an error.:socket exploded',
+    );
   });
 
   it('waits for disconnect handlers to settle before removing the socket from the registry', async () => {
@@ -2303,66 +2362,66 @@ describe('@fluojs/socket.io', () => {
 
   for (const scenario of supportedSocketIoAdapterScenarios) {
     it(`isolates same room names across namespaces on ${scenario.name}`, async () => {
-    class GatewayState {
-      adminMessages: unknown[] = [];
-      chatMessages: unknown[] = [];
-    }
-
-    @Inject(GatewayState, SOCKETIO_ROOM_SERVICE)
-    @WebSocketGateway({ path: '/chat' })
-    class ChatGateway {
-      constructor(
-        private readonly state: GatewayState,
-        private readonly rooms: SocketIoRoomService,
-      ) {}
-
-      @OnConnect()
-      onConnect(socket: Socket) {
-        this.rooms.joinRoom(socket.id, 'shared-room');
+      class GatewayState {
+        adminMessages: unknown[] = [];
+        chatMessages: unknown[] = [];
       }
 
-      @OnMessage('ping')
-      onPing(payload: unknown) {
-        this.state.chatMessages.push(payload);
-        this.rooms.broadcastToRoom('shared-room', 'chat:broadcast', payload);
-      }
-    }
+      @Inject(GatewayState, SOCKETIO_ROOM_SERVICE)
+      @WebSocketGateway({ path: '/chat' })
+      class ChatGateway {
+        constructor(
+          private readonly state: GatewayState,
+          private readonly rooms: SocketIoRoomService,
+        ) {}
 
-    @Inject(GatewayState, SOCKETIO_ROOM_SERVICE)
-    @WebSocketGateway({ path: '/admin' })
-    class AdminGateway {
-      constructor(
-        private readonly state: GatewayState,
-        private readonly rooms: SocketIoRoomService,
-      ) {}
+        @OnConnect()
+        onConnect(socket: Socket) {
+          this.rooms.joinRoom(socket.id, 'shared-room');
+        }
 
-      @OnConnect()
-      onConnect(socket: Socket) {
-        this.rooms.joinRoom(socket.id, 'shared-room');
-      }
-
-      @OnMessage('ping')
-      onPing(payload: unknown) {
-        this.state.adminMessages.push(payload);
-        this.rooms.broadcastToRoom('shared-room', 'admin:broadcast', payload);
+        @OnMessage('ping')
+        onPing(payload: unknown) {
+          this.state.chatMessages.push(payload);
+          this.rooms.broadcastToRoom('shared-room', 'chat:broadcast', payload);
+        }
       }
 
-      @OnMessage('probe')
-      onProbe(
-        _payload: unknown,
-        _socket: Socket,
-        _request: SocketIoHandshakeRequest,
-        acknowledgement?: (response: string) => void,
-      ) {
-        acknowledgement?.('admin-probe-complete');
-      }
-    }
+      @Inject(GatewayState, SOCKETIO_ROOM_SERVICE)
+      @WebSocketGateway({ path: '/admin' })
+      class AdminGateway {
+        constructor(
+          private readonly state: GatewayState,
+          private readonly rooms: SocketIoRoomService,
+        ) {}
 
-    class AppModule {}
-    defineModule(AppModule, {
-      imports: [SocketIoModule.forRoot({ transports: ['websocket'] })],
-      providers: [GatewayState, ChatGateway, AdminGateway],
-    });
+        @OnConnect()
+        onConnect(socket: Socket) {
+          this.rooms.joinRoom(socket.id, 'shared-room');
+        }
+
+        @OnMessage('ping')
+        onPing(payload: unknown) {
+          this.state.adminMessages.push(payload);
+          this.rooms.broadcastToRoom('shared-room', 'admin:broadcast', payload);
+        }
+
+        @OnMessage('probe')
+        onProbe(
+          _payload: unknown,
+          _socket: Socket,
+          _request: SocketIoHandshakeRequest,
+          acknowledgement?: (response: string) => void,
+        ) {
+          acknowledgement?.('admin-probe-complete');
+        }
+      }
+
+      class AppModule {}
+      defineModule(AppModule, {
+        imports: [SocketIoModule.forRoot({ transports: ['websocket'] })],
+        providers: [GatewayState, ChatGateway, AdminGateway],
+      });
 
       const { adapter, app } = await createSocketIoAdapterFirstApplication(AppModule, scenario, { port: 0 });
       const state = await app.container.resolve(GatewayState);
@@ -2555,16 +2614,18 @@ describe('@fluojs/socket.io', () => {
 
     class AppModule {}
     defineModule(AppModule, {
-      imports: [SocketIoModule.forRoot({
-        auth: {
-          async connection() {
-            guardStarted.resolve();
-            await guardRelease.promise;
-            return true;
+      imports: [
+        SocketIoModule.forRoot({
+          auth: {
+            async connection() {
+              guardStarted.resolve();
+              await guardRelease.promise;
+              return true;
+            },
           },
-        },
-        transports: ['websocket'],
-      })],
+          transports: ['websocket'],
+        }),
+      ],
       providers: [GatewayState, GuardShutdownGateway],
     });
 
@@ -2722,17 +2783,17 @@ describe('@fluojs/socket.io', () => {
 
   for (const scenario of supportedSocketIoAdapterScenarios) {
     it(`closes active socket.io clients during ${scenario.name} application shutdown`, async () => {
-    @WebSocketGateway({ path: '/shutdown' })
-    class ShutdownGateway {
-      @OnConnect()
-      onConnect() {}
-    }
+      @WebSocketGateway({ path: '/shutdown' })
+      class ShutdownGateway {
+        @OnConnect()
+        onConnect() {}
+      }
 
-    class AppModule {}
-    defineModule(AppModule, {
-      imports: [SocketIoModule.forRoot()],
-      providers: [ShutdownGateway],
-    });
+      class AppModule {}
+      defineModule(AppModule, {
+        imports: [SocketIoModule.forRoot()],
+        providers: [ShutdownGateway],
+      });
 
       const { adapter, app } = await createSocketIoAdapterFirstApplication(AppModule, scenario, {
         port: 0,
@@ -2825,14 +2886,12 @@ describe('@fluojs/socket.io', () => {
 });
 
 // Test-local setup uses only public APIs and remains outside shipped artifacts.
-type NodeTestApplicationOptions = Omit<FixtureRuntime.CreateApplicationOptions, 'adapter'> & FixtureNodePlatform.NodeHttpAdapterOptions & {
-  shutdownSignals?: false | readonly FixtureNodePlatform.NodeShutdownSignal[];
-};
+type NodeTestApplicationOptions = Omit<FixtureRuntime.CreateApplicationOptions, 'adapter'> &
+  FixtureNodePlatform.NodeHttpAdapterOptions & {
+    shutdownSignals?: false | readonly FixtureNodePlatform.NodeShutdownSignal[];
+  };
 
-function createNodeTestApplication(
-  rootModule: FixtureRuntime.ModuleType,
-  options: NodeTestApplicationOptions = {},
-) {
+function createNodeTestApplication(rootModule: FixtureRuntime.ModuleType, options: NodeTestApplicationOptions = {}) {
   return FixtureRuntime.FluoFactory.create(rootModule, {
     ...options,
     adapter: FixtureNodePlatform.NodeHttpApplicationAdapter.create(options),

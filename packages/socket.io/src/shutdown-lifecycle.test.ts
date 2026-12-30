@@ -40,10 +40,13 @@ describe('SocketIoLifecycleService shutdown state retention', () => {
     const disconnectStarted = createDeferred();
     const io = {
       close(callback?: () => void) {
-        const work = Reflect.get(service, 'trackGatewayWork').call(service, (async () => {
-          disconnectStarted.resolve();
-          await disconnectRelease.promise;
-        })());
+        const work = Reflect.get(service, 'trackGatewayWork').call(
+          service,
+          (async () => {
+            disconnectStarted.resolve();
+            await disconnectRelease.promise;
+          })(),
+        );
         void work;
         callback?.();
       },

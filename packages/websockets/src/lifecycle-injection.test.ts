@@ -41,50 +41,52 @@ const runtimes: ReadonlyArray<{
 ];
 
 describe('WebSocket lifecycle consumer injection (#4161)', () => {
-  it.each(runtimes)('$name forRoot: consumer injection shares the registered lifecycle instance', async ({
-    forRoot,
-    token,
-  }) => {
-    @Inject(token)
-    class PresenceService {
-      constructor(readonly rooms: WebSocketRoomService) {}
-    }
+  it.each(runtimes)(
+    '$name forRoot: consumer injection shares the registered lifecycle instance',
+    async ({ forRoot, token }) => {
+      @Inject(token)
+      class PresenceService {
+        constructor(readonly rooms: WebSocketRoomService) {}
+      }
 
-    @Module({ imports: [forRoot()], providers: [PresenceService] })
-    class ConsumerModule {}
+      @Module({ imports: [forRoot()], providers: [PresenceService] })
+      class ConsumerModule {}
 
-    const app = await FluoFactory.create(ConsumerModule);
-
-    try {
-      const presence = await app.container.resolve(PresenceService);
-      expect(presence.rooms).toBe(await app.container.resolve(token));
-
-      // Test.createTestingModule hosts the production graph with explicit
-      // runtime context; it does not create an HTTP application shell itself.
-      const module = await Test.createTestingModule({
-        rootModule: ConsumerModule,
-        providers: await Promise.all(
-          [RUNTIME_CONTAINER, COMPILED_MODULES, APPLICATION_LOGGER, HTTP_APPLICATION_ADAPTER].map(async (provide) => ({
-            provide,
-            useValue: await app.container.resolve<unknown>(provide),
-          })),
-        ),
-      }).compile();
+      const app = await FluoFactory.create(ConsumerModule);
 
       try {
-        const testingPresence = await module.resolve(PresenceService);
-        const consumer = module.modules.find((entry) => entry.type === ConsumerModule);
+        const presence = await app.container.resolve(PresenceService);
+        expect(presence.rooms).toBe(await app.container.resolve(token));
 
-        expect(testingPresence.rooms).toBe(await module.container.resolve(token));
-        expect(consumer?.importedExportedTokens).toEqual(new Set([token]));
-        expect(consumer?.importedExportedTokens.has(WEBSOCKET_OPTIONS_INTERNAL)).toBe(false);
+        // Test.createTestingModule hosts the production graph with explicit
+        // runtime context; it does not create an HTTP application shell itself.
+        const module = await Test.createTestingModule({
+          rootModule: ConsumerModule,
+          providers: await Promise.all(
+            [RUNTIME_CONTAINER, COMPILED_MODULES, APPLICATION_LOGGER, HTTP_APPLICATION_ADAPTER].map(
+              async (provide) => ({
+                provide,
+                useValue: await app.container.resolve<unknown>(provide),
+              }),
+            ),
+          ),
+        }).compile();
+
+        try {
+          const testingPresence = await module.resolve(PresenceService);
+          const consumer = module.modules.find((entry) => entry.type === ConsumerModule);
+
+          expect(testingPresence.rooms).toBe(await module.container.resolve(token));
+          expect(consumer?.importedExportedTokens).toEqual(new Set([token]));
+          expect(consumer?.importedExportedTokens.has(WEBSOCKET_OPTIONS_INTERNAL)).toBe(false);
+        } finally {
+          await module.container.dispose();
+        }
       } finally {
-        await module.container.dispose();
+        await app.close();
       }
-    } finally {
-      await app.close();
-    }
-  });
+    },
+  );
 
   it.each(runtimes)('$name forRoot: consumer injection keeps internal options private', async ({ forRoot }) => {
     @Inject(WEBSOCKET_OPTIONS_INTERNAL)

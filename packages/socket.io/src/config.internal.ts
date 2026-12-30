@@ -12,10 +12,7 @@ export const DEFAULT_SOCKETIO_MAX_HTTP_BUFFER_SIZE = 1_048_576;
 /** Default graceful Socket.IO shutdown timeout in milliseconds. */
 export const DEFAULT_SOCKETIO_SHUTDOWN_TIMEOUT_MS = 5_000;
 
-type NumericOptionPath =
-  | 'buffer.maxPendingMessagesPerSocket'
-  | 'engine.maxHttpBufferSize'
-  | 'shutdown.timeoutMs';
+type NumericOptionPath = 'buffer.maxPendingMessagesPerSocket' | 'engine.maxHttpBufferSize' | 'shutdown.timeoutMs';
 
 function isPositiveInteger(value: unknown): value is number {
   return typeof value === 'number' && Number.isInteger(value) && Number.isFinite(value) && value > 0;
