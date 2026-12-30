@@ -11,18 +11,34 @@ const observerDouble = {
 function fixture() {
   const events: string[] = [];
   const session = {
-    startTransaction: vi.fn(() => { events.push('start'); }),
-    commitTransaction: vi.fn(() => { events.push('commit'); }),
-    abortTransaction: vi.fn(() => { events.push('abort'); }),
-    endSession: vi.fn(() => { events.push('end'); }),
+    startTransaction: vi.fn(() => {
+      events.push('start');
+    }),
+    commitTransaction: vi.fn(() => {
+      events.push('commit');
+    }),
+    abortTransaction: vi.fn(() => {
+      events.push('abort');
+    }),
+    endSession: vi.fn(() => {
+      events.push('end');
+    }),
   };
-  const conn = new MongooseConnection({ startSession: async () => session }, () => { events.push('dispose'); }, { strictTransactions: false, rollbackObserver: observerDouble });
+  const conn = new MongooseConnection(
+    { startSession: async () => session },
+    () => {
+      events.push('dispose');
+    },
+    { strictTransactions: false, rollbackObserver: observerDouble },
+  );
   return { conn, events, session };
 }
 
 function barrier() {
   let release = () => {};
-  const promise = new Promise<void>((resolve) => { release = resolve; });
+  const promise = new Promise<void>((resolve) => {
+    release = resolve;
+  });
   return { promise, release };
 }
 
@@ -32,16 +48,21 @@ describe.each(['transaction', 'requestTransaction'] as const)('Mongoose manual %
     const { conn, events, session } = fixture();
     const failure = { accepted: false };
     const abortError = new Error('abort failed');
-    session.abortTransaction.mockImplementation(() => { throw abortError; });
+    session.abortTransaction.mockImplementation(() => {
+      throw abortError;
+    });
     const callback = async () => {
-      conn.afterCommit(() => { events.push('hook'); });
+      conn.afterCommit(() => {
+        events.push('hook');
+      });
       return failure;
     };
     const policy = { shouldRollback: () => true };
     // When
-    const transaction = entry === 'transaction'
-      ? conn.transaction(callback, policy)
-      : conn.requestTransaction(callback, undefined, policy);
+    const transaction =
+      entry === 'transaction'
+        ? conn.transaction(callback, policy)
+        : conn.requestTransaction(callback, undefined, policy);
     // Then
     await expect(transaction).rejects.toBeInstanceOf(AggregateError);
     await expect(transaction).rejects.toMatchObject({
@@ -61,13 +82,16 @@ describe.each(['transaction', 'requestTransaction'] as const)('Mongoose manual %
     const { conn, events, session } = fixture();
     const failure = { accepted: false };
     const cleanupError = new Error('end failed');
-    session.endSession.mockImplementation(() => { throw cleanupError; });
+    session.endSession.mockImplementation(() => {
+      throw cleanupError;
+    });
     const policy = { shouldRollback: () => true };
     const callback = async () => failure;
     // When
-    const transaction = entry === 'transaction'
-      ? conn.transaction(callback, policy)
-      : conn.requestTransaction(callback, undefined, policy);
+    const transaction =
+      entry === 'transaction'
+        ? conn.transaction(callback, policy)
+        : conn.requestTransaction(callback, undefined, policy);
     // Then
     await expect(transaction).rejects.toMatchObject({
       errors: [expect.objectContaining({ result: failure }), cleanupError],
@@ -87,8 +111,12 @@ describe.each(['transaction', 'requestTransaction'] as const)('Mongoose manual %
     const failure = { accepted: false };
     const abortError = new Error('abort failed');
     const cleanupError = new Error('end failed');
-    session.abortTransaction.mockImplementation(() => { throw abortError; });
-    session.endSession.mockImplementation(() => { throw cleanupError; });
+    session.abortTransaction.mockImplementation(() => {
+      throw abortError;
+    });
+    session.endSession.mockImplementation(() => {
+      throw cleanupError;
+    });
     const callback = async () => {
       await conn.requestTransaction(async () => failure, undefined, { shouldRollback: () => true });
       return 'accepted';
@@ -120,16 +148,21 @@ describe.each(['transaction', 'requestTransaction'] as const)('Mongoose manual %
     // Given
     const { conn, events, session } = fixture();
     const commitError = new Error('commit failed');
-    session.commitTransaction.mockImplementation(() => { throw commitError; });
+    session.commitTransaction.mockImplementation(() => {
+      throw commitError;
+    });
     const callback = async () => {
-      conn.afterCommit(() => { events.push('hook'); });
+      conn.afterCommit(() => {
+        events.push('hook');
+      });
       return 42;
     };
     const policy = { shouldRollback: () => false };
     // When
-    const transaction = entry === 'transaction'
-      ? conn.transaction(callback, policy)
-      : conn.requestTransaction(callback, undefined, policy);
+    const transaction =
+      entry === 'transaction'
+        ? conn.transaction(callback, policy)
+        : conn.requestTransaction(callback, undefined, policy);
     // Then
     await expect(transaction).rejects.toBe(commitError);
     expect(events).toEqual(['start', 'abort', 'end']);
@@ -139,8 +172,12 @@ describe.each(['transaction', 'requestTransaction'] as const)('Mongoose manual %
     // Given
     const { conn, events, session } = fixture();
     const callbackError = new Error('callback failed');
-    session.abortTransaction.mockImplementation(() => { throw new Error('legacy abort failed'); });
-    const callback = async () => { throw callbackError; };
+    session.abortTransaction.mockImplementation(() => {
+      throw new Error('legacy abort failed');
+    });
+    const callback = async () => {
+      throw callbackError;
+    };
     // When
     const transaction = entry === 'transaction' ? conn.transaction(callback) : conn.requestTransaction(callback);
     // Then
@@ -153,15 +190,20 @@ describe.each(['transaction', 'requestTransaction'] as const)('Mongoose manual %
     const { conn, events, session } = fixture();
     const hookError = new TransactionRollbackOnlyError('unrelated failure');
     const callback = async () => {
-      conn.afterCommit(() => { throw hookError; });
-      conn.afterCommit(() => { events.push('remaining-hook'); });
+      conn.afterCommit(() => {
+        throw hookError;
+      });
+      conn.afterCommit(() => {
+        events.push('remaining-hook');
+      });
       return 42;
     };
     const policy = { shouldRollback: () => false };
     // When
-    const transaction = entry === 'transaction'
-      ? conn.transaction(callback, policy)
-      : conn.requestTransaction(callback, undefined, policy);
+    const transaction =
+      entry === 'transaction'
+        ? conn.transaction(callback, policy)
+        : conn.requestTransaction(callback, undefined, policy);
     // Then
     await expect(transaction).rejects.toBeInstanceOf(AfterCommitError);
     await expect(transaction).rejects.toMatchObject({ committed: true, errors: [hookError] });
@@ -196,10 +238,12 @@ describe('Mongoose Result rollback lifecycle', () => {
     const failure = { accepted: false };
     let returned = false;
     // When
-    const transaction = conn.transaction(async () => failure, { shouldRollback: () => true }).then((value) => {
-      returned = true;
-      return value;
-    });
+    const transaction = conn
+      .transaction(async () => failure, { shouldRollback: () => true })
+      .then((value) => {
+        returned = true;
+        return value;
+      });
     const observed = Promise.allSettled([transaction]);
     let shutdown: Promise<void> | undefined;
     try {

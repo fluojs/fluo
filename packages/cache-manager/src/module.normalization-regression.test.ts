@@ -16,12 +16,15 @@ describe('CacheModule.forRoot', () => {
     });
   });
 
-  it.each([null, '', 'ignore', false, 0, {}, []])('rejects invalid rememberCacheErrors %j during registration', (value) => {
-    const options: CacheModuleOptions = {};
-    Object.defineProperty(options, 'rememberCacheErrors', { enumerable: true, value });
+  it.each([null, '', 'ignore', false, 0, {}, []])(
+    'rejects invalid rememberCacheErrors %j during registration',
+    (value) => {
+      const options: CacheModuleOptions = {};
+      Object.defineProperty(options, 'rememberCacheErrors', { enumerable: true, value });
 
-    expect(() => CacheModule.forRoot(options)).toThrow(/rememberCacheErrors.*"throw".*"bypass"/);
-  });
+      expect(() => CacheModule.forRoot(options)).toThrow(/rememberCacheErrors.*"throw".*"bypass"/);
+    },
+  );
 
   it.each(['mongo', ''])('rejects unsupported store %j during registration', (store) => {
     const options: CacheModuleOptions = {};
@@ -52,27 +55,29 @@ describe('CacheModule.forRoot', () => {
     expect(() => CacheModule.forRoot(options)).toThrow(/store.*get.*set.*del.*reset/);
   });
 
-  it.each(['plain', 'prototype'])('accepts a %s store without invoking operations or validating optional hooks', (kind) => {
-    const operation = vi.fn(async () => undefined);
-    const store = kind === 'plain'
-      ? { get: operation, set: operation, del: operation, reset: operation }
-      : new MemoryStore();
-    for (const method of ['close', 'dispose', 'atomicUpdate']) {
-      Object.defineProperty(store, method, {
-        get: () => {
-          throw new Error(`Registration must not inspect optional ${method}.`);
-        },
+  it.each(['plain', 'prototype'])(
+    'accepts a %s store without invoking operations or validating optional hooks',
+    (kind) => {
+      const operation = vi.fn(async () => undefined);
+      const store =
+        kind === 'plain' ? { get: operation, set: operation, del: operation, reset: operation } : new MemoryStore();
+      for (const method of ['close', 'dispose', 'atomicUpdate']) {
+        Object.defineProperty(store, method, {
+          get: () => {
+            throw new Error(`Registration must not inspect optional ${method}.`);
+          },
+        });
+      }
+
+      const providers = getModuleMetadata(CacheModule.forRoot({ store }))?.providers ?? [];
+
+      expect(providers).toContainEqual({
+        provide: CACHE_OPTIONS,
+        useValue: expect.objectContaining({ store, ttl: 0 }),
       });
-    }
-
-    const providers = getModuleMetadata(CacheModule.forRoot({ store }))?.providers ?? [];
-
-    expect(providers).toContainEqual({
-      provide: CACHE_OPTIONS,
-      useValue: expect.objectContaining({ store, ttl: 0 }),
-    });
-    expect(operation).not.toHaveBeenCalled();
-  });
+      expect(operation).not.toHaveBeenCalled();
+    },
+  );
 
   it.each([{}, { store: undefined }, { store: 'memory' }] satisfies CacheModuleOptions[])(
     'keeps the memory store and TTL defaults for %j',
@@ -136,11 +141,11 @@ describe('CacheModule.forRoot', () => {
       },
     };
 
-    const providers = getModuleMetadata(
-      CacheModule.forRoot({ store: 'memory', ttlJitter }),
-    )?.providers ?? [];
+    const providers = getModuleMetadata(CacheModule.forRoot({ store: 'memory', ttlJitter }))?.providers ?? [];
     const optionsProvider = providers.find(
-      (provider: unknown): provider is {
+      (
+        provider: unknown,
+      ): provider is {
         readonly provide: typeof CACHE_OPTIONS;
         readonly useValue: NormalizedCacheModuleOptions;
       } =>

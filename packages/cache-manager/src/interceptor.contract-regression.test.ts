@@ -154,9 +154,7 @@ describe('CacheInterceptor contract regressions', () => {
 
       expect(del.mock.calls.map(([key]) => key)).toEqual(expected);
       for (const key of keys) {
-        await expect(cache.get(key)).resolves.toEqual(
-          expected.includes(key) ? undefined : { version: 'previous' },
-        );
+        await expect(cache.get(key)).resolves.toEqual(expected.includes(key) ? undefined : { version: 'previous' });
       }
     },
   );
@@ -314,12 +312,15 @@ describe('CacheInterceptor contract regressions', () => {
     let aborted = false;
     requestContext.request.isAborted = () => aborted;
     let resolveSend: () => void = () => {};
-    requestContext.response.send = vi.fn(() => new Promise<void>((resolve) => {
-      resolveSend = () => {
-        requestContext.response.committed = true;
-        resolve();
-      };
-    }));
+    requestContext.response.send = vi.fn(
+      () =>
+        new Promise<void>((resolve) => {
+          resolveSend = () => {
+            requestContext.response.committed = true;
+            resolve();
+          };
+        }),
+    );
     const context = createContext(ProductController, 'refresh', requestContext);
     const next: CallHandler = {
       handle: vi.fn(async () => ({ refreshed: true })),

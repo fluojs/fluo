@@ -68,94 +68,96 @@ const mockRedisState = vi.hoisted(() => ({
 
 vi.mock('ioredis', async () => {
   const { EventEmitter } = await import('node:events');
-  return { default: class MockRedis extends EventEmitter {
-    readonly options: Record<string, unknown>;
-    status = mockRedisState.initialStatus;
-    private readonly storage = new Map<string, string>();
+  return {
+    default: class MockRedis extends EventEmitter {
+      readonly options: Record<string, unknown>;
+      status = mockRedisState.initialStatus;
+      private readonly storage = new Map<string, string>();
 
-    constructor(options: Record<string, unknown> = {}) {
-      super();
-      this.options = options;
-      mockRedisState.instances.push(this);
-    }
-
-    connect = vi.fn(async (): Promise<void> => {
-      mockRedisState.events.push('connect');
-
-      if (mockRedisState.connectHangs) {
-        await new Promise(() => {});
-        return;
+      constructor(options: Record<string, unknown> = {}) {
+        super();
+        this.options = options;
+        mockRedisState.instances.push(this);
       }
 
-      if (mockRedisState.connectDeferred) {
-        await mockRedisState.connectDeferred.promise;
+      connect = vi.fn(async (): Promise<void> => {
+        mockRedisState.events.push('connect');
+
+        if (mockRedisState.connectHangs) {
+          await new Promise(() => {});
+          return;
+        }
+
+        if (mockRedisState.connectDeferred) {
+          await mockRedisState.connectDeferred.promise;
+        }
+
+        if (mockRedisState.connectError) {
+          throw mockRedisState.connectError;
+        }
+
+        this.status = 'ready';
+      });
+
+      disconnect(): void {
+        mockRedisState.events.push('disconnect');
+        if (mockRedisState.disconnectStatus !== undefined) {
+          this.status = mockRedisState.disconnectStatus;
+        } else if (!mockRedisState.disconnectLeavesOpen) {
+          this.status = 'end';
+        }
       }
 
-      if (mockRedisState.connectError) {
-        throw mockRedisState.connectError;
-      }
+      async quit(): Promise<'OK'> {
+        mockRedisState.events.push('quit');
 
-      this.status = 'ready';
-    });
+        if (mockRedisState.quitHangs) {
+          await new Promise(() => {});
+          return 'OK';
+        }
 
-    disconnect(): void {
-      mockRedisState.events.push('disconnect');
-      if (mockRedisState.disconnectStatus !== undefined) {
-        this.status = mockRedisState.disconnectStatus;
-      } else if (!mockRedisState.disconnectLeavesOpen) {
+        if (mockRedisState.quitDeferred) {
+          const result = await mockRedisState.quitDeferred.promise;
+          this.status = 'end';
+          return result;
+        }
+
+        if (mockRedisState.quitError) {
+          throw mockRedisState.quitError;
+        }
+
         this.status = 'end';
-      }
-    }
-
-    async quit(): Promise<'OK'> {
-      mockRedisState.events.push('quit');
-
-      if (mockRedisState.quitHangs) {
-        await new Promise(() => {});
         return 'OK';
       }
 
-      if (mockRedisState.quitDeferred) {
-        const result = await mockRedisState.quitDeferred.promise;
-        this.status = 'end';
-        return result;
+      async get(key: string): Promise<string | null> {
+        if (mockRedisState.getError) {
+          throw mockRedisState.getError;
+        }
+
+        return this.storage.get(key) ?? null;
       }
 
-      if (mockRedisState.quitError) {
-        throw mockRedisState.quitError;
+      async set(key: string, value: string, ...args: unknown[]): Promise<'OK'> {
+        if (mockRedisState.setError) {
+          throw mockRedisState.setError;
+        }
+
+        mockRedisState.setCalls.push({ args, key, value });
+        this.storage.set(key, value);
+        return 'OK';
       }
 
-      this.status = 'end';
-      return 'OK';
-    }
+      async del(key: string): Promise<number> {
+        if (mockRedisState.delError) {
+          throw mockRedisState.delError;
+        }
 
-    async get(key: string): Promise<string | null> {
-      if (mockRedisState.getError) {
-        throw mockRedisState.getError;
+        const existed = this.storage.delete(key);
+        return existed ? 1 : 0;
       }
-
-      return this.storage.get(key) ?? null;
-    }
-
-    async set(key: string, value: string, ...args: unknown[]): Promise<'OK'> {
-      if (mockRedisState.setError) {
-        throw mockRedisState.setError;
-      }
-
-      mockRedisState.setCalls.push({ args, key, value });
-      this.storage.set(key, value);
-      return 'OK';
-    }
-
-    async del(key: string): Promise<number> {
-      if (mockRedisState.delError) {
-        throw mockRedisState.delError;
-      }
-
-      const existed = this.storage.delete(key);
-      return existed ? 1 : 0;
-    }
-  } };
+    },
+  };
 });
 
 import {
@@ -288,7 +290,9 @@ describe('@fluojs/redis', () => {
     });
 
     const bootstrapPromise = FluoFactory.create(AppModule);
-    const bootstrapAssertion = expect(bootstrapPromise).rejects.toThrow('Redis client default connect timed out after 25ms.');
+    const bootstrapAssertion = expect(bootstrapPromise).rejects.toThrow(
+      'Redis client default connect timed out after 25ms.',
+    );
     await vi.advanceTimersByTimeAsync(25);
 
     await bootstrapAssertion;
@@ -372,9 +376,11 @@ describe('@fluojs/redis', () => {
     } finally {
       connectDeferred.resolve(undefined);
       await bootstrapPromise.catch(() => undefined);
-      await Promise.allSettled(mockRedisState.instances.flatMap((instance) =>
-        vi.mocked(instance.connect).mock.results.map((result) => result.value),
-      ));
+      await Promise.allSettled(
+        mockRedisState.instances.flatMap((instance) =>
+          vi.mocked(instance.connect).mock.results.map((result) => result.value),
+        ),
+      );
       process.off('unhandledRejection', onUnhandledRejection);
     }
   });
@@ -396,7 +402,9 @@ describe('@fluojs/redis', () => {
     });
 
     const bootstrapPromise = FluoFactory.create(AppModule);
-    const bootstrapAssertion = expect(bootstrapPromise).rejects.toThrow('Redis client cache connect timed out after 25ms.');
+    const bootstrapAssertion = expect(bootstrapPromise).rejects.toThrow(
+      'Redis client cache connect timed out after 25ms.',
+    );
     await vi.advanceTimersByTimeAsync(25);
 
     await bootstrapAssertion;
@@ -458,38 +466,37 @@ describe('@fluojs/redis', () => {
     );
   });
 
-  it.each([
-    { global: true },
-    { global: false },
-    { global: false, name: 'cache' },
-  ] as const)('does not forward module-only name, global, and lifecycle fields to ioredis for %j', async (registration) => {
-    class AppModule {}
-    defineModule(AppModule, {
-      imports: [
-        RedisModule.forRoot({
-          ...registration,
-          db: 2,
-          host: '127.0.0.1',
-          lifecycle: { connectTimeoutMs: 25, quitTimeoutMs: 30 },
-          port: 6380,
-        }),
-      ],
-    });
+  it.each([{ global: true }, { global: false }, { global: false, name: 'cache' }] as const)(
+    'does not forward module-only name, global, and lifecycle fields to ioredis for %j',
+    async (registration) => {
+      class AppModule {}
+      defineModule(AppModule, {
+        imports: [
+          RedisModule.forRoot({
+            ...registration,
+            db: 2,
+            host: '127.0.0.1',
+            lifecycle: { connectTimeoutMs: 25, quitTimeoutMs: 30 },
+            port: 6380,
+          }),
+        ],
+      });
 
-    const app = await FluoFactory.create(AppModule);
+      const app = await FluoFactory.create(AppModule);
 
-    expect(mockRedisState.instances[0]?.options).toMatchObject({
-      db: 2,
-      host: '127.0.0.1',
-      lazyConnect: true,
-      port: 6380,
-    });
-    expect(mockRedisState.instances[0]?.options).not.toHaveProperty('name');
-    expect(mockRedisState.instances[0]?.options).not.toHaveProperty('global');
-    expect(mockRedisState.instances[0]?.options).not.toHaveProperty('lifecycle');
+      expect(mockRedisState.instances[0]?.options).toMatchObject({
+        db: 2,
+        host: '127.0.0.1',
+        lazyConnect: true,
+        port: 6380,
+      });
+      expect(mockRedisState.instances[0]?.options).not.toHaveProperty('name');
+      expect(mockRedisState.instances[0]?.options).not.toHaveProperty('global');
+      expect(mockRedisState.instances[0]?.options).not.toHaveProperty('lifecycle');
 
-    await app.close();
-  });
+      await app.close();
+    },
+  );
 
   it('keeps a named registration separate from the ioredis Sentinel master name', async () => {
     const CACHE_REDIS_CLIENT = getRedisClientToken('cache');
@@ -582,10 +589,7 @@ describe('@fluojs/redis', () => {
 
     class AppModule {}
     defineModule(AppModule, {
-      imports: [
-        RedisModule.forRoot({ db: 0, host: '127.0.0.1', port: 6379 }),
-        FeatureModule,
-      ],
+      imports: [RedisModule.forRoot({ db: 0, host: '127.0.0.1', port: 6379 }), FeatureModule],
     });
 
     const app = await FluoFactory.create(AppModule);
@@ -926,37 +930,40 @@ describe('@fluojs/redis', () => {
     ['negative infinite TTL', Number.NEGATIVE_INFINITY, []],
     ['NaN TTL', Number.NaN, []],
     ['omitted TTL', undefined, []],
-  ])('serializes values and forwards %s using the documented RedisService.set args', async (_caseName, ttlSeconds, expectedArgs) => {
-    @Inject(RedisService)
-    class CacheFacade {
-      constructor(readonly redisService: RedisService) {}
-    }
+  ])(
+    'serializes values and forwards %s using the documented RedisService.set args',
+    async (_caseName, ttlSeconds, expectedArgs) => {
+      @Inject(RedisService)
+      class CacheFacade {
+        constructor(readonly redisService: RedisService) {}
+      }
 
-    class FeatureModule {}
-    defineModule(FeatureModule, {
-      providers: [CacheFacade],
-    });
+      class FeatureModule {}
+      defineModule(FeatureModule, {
+        providers: [CacheFacade],
+      });
 
-    class AppModule {}
-    defineModule(AppModule, {
-      imports: [RedisModule.forRoot({ host: '127.0.0.1', port: 6379 }), FeatureModule],
-    });
+      class AppModule {}
+      defineModule(AppModule, {
+        imports: [RedisModule.forRoot({ host: '127.0.0.1', port: 6379 }), FeatureModule],
+      });
 
-    const app = await FluoFactory.create(AppModule);
-    const cacheFacade = await app.container.resolve(CacheFacade);
+      const app = await FluoFactory.create(AppModule);
+      const cacheFacade = await app.container.resolve(CacheFacade);
 
-    await cacheFacade.redisService.set('ttl:key', { ttl: ttlSeconds ?? null }, ttlSeconds);
+      await cacheFacade.redisService.set('ttl:key', { ttl: ttlSeconds ?? null }, ttlSeconds);
 
-    expect(mockRedisState.setCalls).toEqual([
-      {
-        args: expectedArgs,
-        key: 'ttl:key',
-        value: JSON.stringify({ ttl: ttlSeconds ?? null }),
-      },
-    ]);
+      expect(mockRedisState.setCalls).toEqual([
+        {
+          args: expectedArgs,
+          key: 'ttl:key',
+          value: JSON.stringify({ ttl: ttlSeconds ?? null }),
+        },
+      ]);
 
-    await app.close();
-  });
+      await app.close();
+    },
+  );
 
   it('returns raw string when stored value is not JSON', async () => {
     @Inject(RedisService)
@@ -986,21 +993,33 @@ describe('@fluojs/redis', () => {
   });
 
   it.each([
-    ['get', () => {
-      mockRedisState.getError = new Error('get failed');
-    }, async (redisService: RedisService) => {
-      await expect(redisService.get('broken:key')).rejects.toThrow('get failed');
-    }],
-    ['set', () => {
-      mockRedisState.setError = new Error('set failed');
-    }, async (redisService: RedisService) => {
-      await expect(redisService.set('broken:key', { ok: false })).rejects.toThrow('set failed');
-    }],
-    ['del', () => {
-      mockRedisState.delError = new Error('del failed');
-    }, async (redisService: RedisService) => {
-      await expect(redisService.del('broken:key')).rejects.toThrow('del failed');
-    }],
+    [
+      'get',
+      () => {
+        mockRedisState.getError = new Error('get failed');
+      },
+      async (redisService: RedisService) => {
+        await expect(redisService.get('broken:key')).rejects.toThrow('get failed');
+      },
+    ],
+    [
+      'set',
+      () => {
+        mockRedisState.setError = new Error('set failed');
+      },
+      async (redisService: RedisService) => {
+        await expect(redisService.set('broken:key', { ok: false })).rejects.toThrow('set failed');
+      },
+    ],
+    [
+      'del',
+      () => {
+        mockRedisState.delError = new Error('del failed');
+      },
+      async (redisService: RedisService) => {
+        await expect(redisService.del('broken:key')).rejects.toThrow('del failed');
+      },
+    ],
   ] as const)('propagates Redis command errors from RedisService.%s', async (_operation, arrange, act) => {
     @Inject(RedisService)
     class CacheFacade {
@@ -1059,12 +1078,36 @@ describe('@fluojs/redis', () => {
 
   it.each([
     ['ready', { critical: true, status: 'ready' }, { status: 'healthy' }],
-    ['wait', { critical: true, reason: 'Redis client is still in lazyConnect wait state.', status: 'not-ready' }, { reason: 'Redis client is wait.', status: 'degraded' }],
-    ['connect', { critical: true, reason: 'Redis client is connect.', status: 'degraded' }, { reason: 'Redis client is connect.', status: 'degraded' }],
-    ['connecting', { critical: true, reason: 'Redis client is connecting.', status: 'degraded' }, { reason: 'Redis client is connecting.', status: 'degraded' }],
-    ['reconnecting', { critical: true, reason: 'Redis client is reconnecting.', status: 'degraded' }, { reason: 'Redis client is reconnecting.', status: 'degraded' }],
-    ['close', { critical: true, reason: 'Redis client is close.', status: 'not-ready' }, { reason: 'Redis client is close.', status: 'unhealthy' }],
-    ['end', { critical: true, reason: 'Redis client is end.', status: 'not-ready' }, { reason: 'Redis client is end.', status: 'unhealthy' }],
+    [
+      'wait',
+      { critical: true, reason: 'Redis client is still in lazyConnect wait state.', status: 'not-ready' },
+      { reason: 'Redis client is wait.', status: 'degraded' },
+    ],
+    [
+      'connect',
+      { critical: true, reason: 'Redis client is connect.', status: 'degraded' },
+      { reason: 'Redis client is connect.', status: 'degraded' },
+    ],
+    [
+      'connecting',
+      { critical: true, reason: 'Redis client is connecting.', status: 'degraded' },
+      { reason: 'Redis client is connecting.', status: 'degraded' },
+    ],
+    [
+      'reconnecting',
+      { critical: true, reason: 'Redis client is reconnecting.', status: 'degraded' },
+      { reason: 'Redis client is reconnecting.', status: 'degraded' },
+    ],
+    [
+      'close',
+      { critical: true, reason: 'Redis client is close.', status: 'not-ready' },
+      { reason: 'Redis client is close.', status: 'unhealthy' },
+    ],
+    [
+      'end',
+      { critical: true, reason: 'Redis client is end.', status: 'not-ready' },
+      { reason: 'Redis client is end.', status: 'unhealthy' },
+    ],
   ] as const)('reports ownership/readiness/health semantics for %s platform snapshots', (status, readiness, health) => {
     const snapshot = createRedisPlatformStatusSnapshot({ status });
 
@@ -1101,5 +1144,4 @@ describe('@fluojs/redis', () => {
     });
     expect(namedSnapshot.ownership).toEqual({ externallyManaged: false, ownsResources: true });
   });
-
 });

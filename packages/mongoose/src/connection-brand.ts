@@ -30,14 +30,16 @@ export function markMongooseConnectionHandle<THandle extends object>(handle: THa
  * @internal
  */
 export function isCompatibleMongooseConnectionHandle(value: unknown): value is object {
-  return typeof value === 'object'
-    && value !== null
-    && Reflect.get(value, MONGOOSE_CONNECTION_OWNER) === MONGOOSE_CONNECTION_OWNER_VERSION
-    && hasMethod(value, 'current')
-    && hasMethod(value, 'currentSession')
-    && hasMethod(value, 'createPlatformStatusSnapshot')
-    && hasMethod(value, 'model')
-    && hasMethod(value, 'requestTransaction')
-    && hasMethod(value, 'transaction')
-    && hasMethod(value, 'afterCommit');
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    Reflect.get(value, MONGOOSE_CONNECTION_OWNER) === MONGOOSE_CONNECTION_OWNER_VERSION &&
+    hasMethod(value, 'current') &&
+    hasMethod(value, 'currentSession') &&
+    hasMethod(value, 'createPlatformStatusSnapshot') &&
+    hasMethod(value, 'model') &&
+    hasMethod(value, 'requestTransaction') &&
+    hasMethod(value, 'transaction') &&
+    hasMethod(value, 'afterCommit')
+  );
 }

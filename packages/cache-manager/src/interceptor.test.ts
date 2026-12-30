@@ -1,4 +1,11 @@
-import { type CallHandler, type HttpMethod, type InterceptorContext, type Principal, type RequestContext, SseResponse } from '@fluojs/http';
+import {
+  type CallHandler,
+  type HttpMethod,
+  type InterceptorContext,
+  type Principal,
+  type RequestContext,
+  SseResponse,
+} from '@fluojs/http';
 import { defineModule, FluoFactory } from '@fluojs/runtime';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -158,9 +165,12 @@ function createDeferredSignal(): { promise: Promise<void>; resolve: () => void }
 async function awaitSignal(signal: Promise<void>, description: string): Promise<void> {
   let timeout: ReturnType<typeof setTimeout> | undefined;
   try {
-    await Promise.race([signal, new Promise<never>((_resolve, reject) => {
-      timeout = setTimeout(() => reject(new Error(`Timed out waiting for ${description}.`)), 1_000);
-    })]);
+    await Promise.race([
+      signal,
+      new Promise<never>((_resolve, reject) => {
+        timeout = setTimeout(() => reject(new Error(`Timed out waiting for ${description}.`)), 1_000);
+      }),
+    ]);
   } finally {
     clearTimeout(timeout);
   }
@@ -199,8 +209,16 @@ describe('CacheInterceptor', () => {
     }
 
     const { interceptor } = createInterceptor({ httpKeyStrategy: 'route' });
-    const firstContext = createContext(ProductController, 'list', createRequestContext('GET', '/products?page=2', '/products'));
-    const secondContext = createContext(ProductController, 'list', createRequestContext('GET', '/products?page=9', '/products'));
+    const firstContext = createContext(
+      ProductController,
+      'list',
+      createRequestContext('GET', '/products?page=2', '/products'),
+    );
+    const secondContext = createContext(
+      ProductController,
+      'list',
+      createRequestContext('GET', '/products?page=9', '/products'),
+    );
     const next: CallHandler = {
       handle: vi.fn(async () => ({ count: 1 })),
     };
@@ -239,7 +257,12 @@ describe('CacheInterceptor', () => {
     const { cacheService, interceptor } = createInterceptor();
     await cacheService.set('GET:/products', { count: 1 }, 120);
 
-    const context = createContext(ProductController, 'refresh', createRequestContext('POST', '/products/refresh'), 'POST');
+    const context = createContext(
+      ProductController,
+      'refresh',
+      createRequestContext('POST', '/products/refresh'),
+      'POST',
+    );
     const next: CallHandler = {
       handle: vi.fn(async () => ({ refreshed: true })),
     };
@@ -260,7 +283,12 @@ describe('CacheInterceptor', () => {
     const del = vi.spyOn(cacheService, 'del');
     await cacheService.set('GET:/products', { count: 1 }, 120);
 
-    const context = createContext(ProductController, 'refresh', createRequestContext('POST', '/products/refresh'), 'POST');
+    const context = createContext(
+      ProductController,
+      'refresh',
+      createRequestContext('POST', '/products/refresh'),
+      'POST',
+    );
     const next: CallHandler = {
       handle: vi.fn(async () => {
         throw new Error('refresh failed');
@@ -278,7 +306,11 @@ describe('CacheInterceptor', () => {
     }
 
     const { interceptor } = createInterceptor({ ttl: 0 });
-    const context = createContext(ProductController, 'list', createRequestContext('GET', '/products?page=2', '/products'));
+    const context = createContext(
+      ProductController,
+      'list',
+      createRequestContext('GET', '/products?page=2', '/products'),
+    );
     const next: CallHandler = {
       handle: vi.fn(async () => ({ count: 1 })),
     };
@@ -298,7 +330,11 @@ describe('CacheInterceptor', () => {
     vi.spyOn(cacheService, 'get').mockRejectedValueOnce(new Error('redis down'));
     vi.spyOn(cacheService, 'set').mockRejectedValueOnce(new Error('redis down'));
 
-    const context = createContext(ProductController, 'list', createRequestContext('GET', '/products?page=2', '/products'));
+    const context = createContext(
+      ProductController,
+      'list',
+      createRequestContext('GET', '/products?page=2', '/products'),
+    );
     const next: CallHandler = {
       handle: vi.fn(async () => ({ count: 1 })),
     };
@@ -354,13 +390,15 @@ describe('CacheInterceptor', () => {
     secondRequestContext.response.committed = false;
     const set = vi.spyOn(cacheService, 'set');
     const next: CallHandler = {
-      handle: vi.fn<CallHandler['handle']>()
-        .mockResolvedValueOnce(first)
-        .mockResolvedValueOnce(second),
+      handle: vi.fn<CallHandler['handle']>().mockResolvedValueOnce(first).mockResolvedValueOnce(second),
     };
 
-    await expect(interceptor.intercept(createContext(EventsController, 'stream', firstRequestContext), next)).resolves.toBe(first);
-    await expect(interceptor.intercept(createContext(EventsController, 'stream', secondRequestContext), next)).resolves.toBe(second);
+    await expect(
+      interceptor.intercept(createContext(EventsController, 'stream', firstRequestContext), next),
+    ).resolves.toBe(first);
+    await expect(
+      interceptor.intercept(createContext(EventsController, 'stream', secondRequestContext), next),
+    ).resolves.toBe(second);
 
     expect(first).not.toBeInstanceOf(SseResponse);
     expect(next.handle).toHaveBeenCalledTimes(2);
@@ -374,13 +412,18 @@ describe('CacheInterceptor', () => {
     }
 
     const { interceptor, cacheService } = createInterceptor({ ttl: 120 });
-    const firstContext = createContext(ProductController, 'optional', createRequestContext('GET', '/products/optional', '/products/optional'));
-    const secondContext = createContext(ProductController, 'optional', createRequestContext('GET', '/products/optional', '/products/optional'));
+    const firstContext = createContext(
+      ProductController,
+      'optional',
+      createRequestContext('GET', '/products/optional', '/products/optional'),
+    );
+    const secondContext = createContext(
+      ProductController,
+      'optional',
+      createRequestContext('GET', '/products/optional', '/products/optional'),
+    );
     const next: CallHandler = {
-      handle: vi
-        .fn<CallHandler['handle']>()
-        .mockResolvedValueOnce(undefined)
-        .mockResolvedValueOnce(undefined),
+      handle: vi.fn<CallHandler['handle']>().mockResolvedValueOnce(undefined).mockResolvedValueOnce(undefined),
     };
 
     await expect(interceptor.intercept(firstContext, next)).resolves.toBeUndefined();
@@ -791,8 +834,18 @@ describe('CacheInterceptor', () => {
           detail() {}
         }
         const { interceptor, cacheService } = createInterceptor({ httpKeyStrategy });
-        const paths = ['/items/1', '/items/1|principal:issuer-a:alice', '/items/1%7Cprincipal:issuer-a:alice', '/items/1%257Cprincipal:issuer-a:alice'];
-        const keys = ['/items/1', '/items/1%7Cprincipal:issuer-a:alice', '/items/1%257Cprincipal:issuer-a:alice', '/items/1%25257Cprincipal:issuer-a:alice'];
+        const paths = [
+          '/items/1',
+          '/items/1|principal:issuer-a:alice',
+          '/items/1%7Cprincipal:issuer-a:alice',
+          '/items/1%257Cprincipal:issuer-a:alice',
+        ];
+        const keys = [
+          '/items/1',
+          '/items/1%7Cprincipal:issuer-a:alice',
+          '/items/1%257Cprincipal:issuer-a:alice',
+          '/items/1%25257Cprincipal:issuer-a:alice',
+        ];
 
         for (const [index, path] of paths.entries()) {
           const context = createContext(ItemController, 'detail', createRequestContext('GET', path));
@@ -818,9 +871,9 @@ describe('CacheInterceptor', () => {
           { issuer: 'issuer|a', subject: 'alice%7C', claims: {} },
           { issuer: 'issuer%7Ca', subject: 'alice|', claims: {} },
         ];
-        const contexts = principals.map((principal) => createContext(
-          ItemController, 'detail', createRequestContext('GET', '/items/1', '/items/1', {}, principal),
-        ));
+        const contexts = principals.map((principal) =>
+          createContext(ItemController, 'detail', createRequestContext('GET', '/items/1', '/items/1', {}, principal)),
+        );
         let handlerCalls = 0;
         const next = { handle: vi.fn(async () => ({ handlerCalls: ++handlerCalls })) };
 
@@ -862,7 +915,7 @@ describe('CacheInterceptor', () => {
     it.each([
       ['route', '/users/1', '/users/2'],
       ['route+query', '/users/1?page=1', '/users/2?page=1'],
-    ] satisfies Array<["route" | "route+query", string, string]>)(
+    ] satisfies Array<['route' | 'route+query', string, string]>)(
       'strategy %j uses concrete request paths for parameterized routes',
       async (strategy, expectedFirstKey, expectedSecondKey) => {
         class UserController {
@@ -886,10 +939,7 @@ describe('CacheInterceptor', () => {
           '/users/:id',
         );
         const next: CallHandler = {
-          handle: vi
-            .fn<CallHandler['handle']>()
-            .mockResolvedValueOnce({ id: '1' })
-            .mockResolvedValueOnce({ id: '2' }),
+          handle: vi.fn<CallHandler['handle']>().mockResolvedValueOnce({ id: '1' }).mockResolvedValueOnce({ id: '2' }),
         };
 
         await interceptor.intercept(firstContext, next);
@@ -910,8 +960,16 @@ describe('CacheInterceptor', () => {
       }
 
       const { interceptor, cacheService } = createInterceptor({ httpKeyStrategy: 'route' });
-      const firstContext = createContext(ProductController, 'list', createRequestContext('GET', '/products?page=1', '/products'));
-      const secondContext = createContext(ProductController, 'list', createRequestContext('GET', '/products?page=2', '/products'));
+      const firstContext = createContext(
+        ProductController,
+        'list',
+        createRequestContext('GET', '/products?page=1', '/products'),
+      );
+      const secondContext = createContext(
+        ProductController,
+        'list',
+        createRequestContext('GET', '/products?page=2', '/products'),
+      );
       const next: CallHandler = {
         handle: vi.fn(async () => ({ page: 1 })),
       };
@@ -1028,9 +1086,21 @@ describe('CacheInterceptor', () => {
       }
 
       const { interceptor, cacheService } = createInterceptor({ httpKeyStrategy: 'route+query' });
-      const firstContext = createContext(ProductController, 'list', createRequestContext('GET', '/products?page=1&sort=asc', '/products'));
-      const secondContext = createContext(ProductController, 'list', createRequestContext('GET', '/products?sort=asc&page=1', '/products'));
-      const thirdContext = createContext(ProductController, 'list', createRequestContext('GET', '/products?page=2&sort=asc', '/products'));
+      const firstContext = createContext(
+        ProductController,
+        'list',
+        createRequestContext('GET', '/products?page=1&sort=asc', '/products'),
+      );
+      const secondContext = createContext(
+        ProductController,
+        'list',
+        createRequestContext('GET', '/products?sort=asc&page=1', '/products'),
+      );
+      const thirdContext = createContext(
+        ProductController,
+        'list',
+        createRequestContext('GET', '/products?page=2&sort=asc', '/products'),
+      );
       const next: CallHandler = {
         handle: vi.fn(async () => ({ data: 'response' })),
       };
@@ -1051,8 +1121,16 @@ describe('CacheInterceptor', () => {
       }
 
       const { interceptor } = createInterceptor({ httpKeyStrategy: 'route+query' });
-      const firstContext = createContext(ProductController, 'list', createRequestContext('GET', '/products?b=2&a=1', '/products'));
-      const secondContext = createContext(ProductController, 'list', createRequestContext('GET', '/products?a=1&b=2', '/products'));
+      const firstContext = createContext(
+        ProductController,
+        'list',
+        createRequestContext('GET', '/products?b=2&a=1', '/products'),
+      );
+      const secondContext = createContext(
+        ProductController,
+        'list',
+        createRequestContext('GET', '/products?a=1&b=2', '/products'),
+      );
       const next: CallHandler = {
         handle: vi.fn(async () => ({ data: 'test' })),
       };
@@ -1070,9 +1148,21 @@ describe('CacheInterceptor', () => {
       }
 
       const { interceptor, cacheService } = createInterceptor({ httpKeyStrategy: 'route+query' });
-      const firstContext = createContext(ProductController, 'list', createRequestContext('GET', '/products?tag=b&tag=a&page=1', '/products'));
-      const secondContext = createContext(ProductController, 'list', createRequestContext('GET', '/products?page=1&tag=a&tag=b', '/products'));
-      const thirdContext = createContext(ProductController, 'list', createRequestContext('GET', '/products?page=1&tag=a&tag=c', '/products'));
+      const firstContext = createContext(
+        ProductController,
+        'list',
+        createRequestContext('GET', '/products?tag=b&tag=a&page=1', '/products'),
+      );
+      const secondContext = createContext(
+        ProductController,
+        'list',
+        createRequestContext('GET', '/products?page=1&tag=a&tag=b', '/products'),
+      );
+      const thirdContext = createContext(
+        ProductController,
+        'list',
+        createRequestContext('GET', '/products?page=1&tag=a&tag=c', '/products'),
+      );
       const next: CallHandler = {
         handle: vi.fn(async () => ({ data: 'tags' })),
       };
@@ -1089,37 +1179,52 @@ describe('CacheInterceptor', () => {
     it.each([
       {
         part: 'parameter names',
-        query: { '\u00e9': '1', '\u00e4': '1', a: '1', B: '1', 'e\u0301': '1', '\uffff': '1', '\ud83d\ude00': '1', omitted: undefined },
+        query: {
+          '\u00e9': '1',
+          '\u00e4': '1',
+          a: '1',
+          B: '1',
+          'e\u0301': '1',
+          '\uffff': '1',
+          '\ud83d\ude00': '1',
+          omitted: undefined,
+        },
         key: '/products?B=1&a=1&e%CC%81=1&%C3%A4=1&%C3%A9=1&%F0%9F%98%80=1&%EF%BF%BF=1',
       },
       {
         part: 'repeated values',
-        query: { tag: ['\u00e9', '\u00e4', 'a', 'B', 'e\u0301', '\uffff', '\ud83d\ude00', 'a', 'a &'], omitted: undefined },
+        query: {
+          tag: ['\u00e9', '\u00e4', 'a', 'B', 'e\u0301', '\uffff', '\ud83d\ude00', 'a', 'a &'],
+          omitted: undefined,
+        },
         key: '/products?tag=B&tag=a&tag=a&tag=a%20%26&tag=e%CC%81&tag=%C3%A4&tag=%C3%A9&tag=%F0%9F%98%80&tag=%EF%BF%BF',
       },
-    ])('strategy "route+query" sorts $part by decoded UTF-16 code units independently of collation', async ({ query, key }) => {
-      class ProductController {
-        list() {}
-      }
+    ])(
+      'strategy "route+query" sorts $part by decoded UTF-16 code units independently of collation',
+      async ({ query, key }) => {
+        class ProductController {
+          list() {}
+        }
 
-      const { interceptor, cacheService } = createInterceptor({ httpKeyStrategy: 'route+query' });
-      const requestContext = createRequestContext('GET', '/products', '/products');
-      requestContext.request.query = query;
-      const originalQuery = structuredClone(query);
-      const context = createContext(ProductController, 'list', requestContext);
-      const next: CallHandler = { handle: vi.fn(async () => ({ data: 'ordered' })) };
-      // Force collation ties without relying on the host's installed locales.
-      const collation = vi.spyOn(String.prototype, 'localeCompare').mockReturnValue(0);
+        const { interceptor, cacheService } = createInterceptor({ httpKeyStrategy: 'route+query' });
+        const requestContext = createRequestContext('GET', '/products', '/products');
+        requestContext.request.query = query;
+        const originalQuery = structuredClone(query);
+        const context = createContext(ProductController, 'list', requestContext);
+        const next: CallHandler = { handle: vi.fn(async () => ({ data: 'ordered' })) };
+        // Force collation ties without relying on the host's installed locales.
+        const collation = vi.spyOn(String.prototype, 'localeCompare').mockReturnValue(0);
 
-      try {
-        await interceptor.intercept(context, next);
+        try {
+          await interceptor.intercept(context, next);
 
-        expect(await cacheService.get(key)).toEqual({ data: 'ordered' });
-        expect(requestContext.request.query).toEqual(originalQuery);
-      } finally {
-        collation.mockRestore();
-      }
-    });
+          expect(await cacheService.get(key)).toEqual({ data: 'ordered' });
+          expect(requestContext.request.query).toEqual(originalQuery);
+        } finally {
+          collation.mockRestore();
+        }
+      },
+    );
 
     it('strategy "route+query" treats no-query and empty-query differently from route-only', async () => {
       class ProductController {
@@ -1128,8 +1233,16 @@ describe('CacheInterceptor', () => {
       }
 
       const { interceptor, cacheService } = createInterceptor({ httpKeyStrategy: 'route+query' });
-      const noQueryContext = createContext(ProductController, 'list', createRequestContext('GET', '/products', '/products'));
-      const withQueryContext = createContext(ProductController, 'list', createRequestContext('GET', '/products?page=1', '/products'));
+      const noQueryContext = createContext(
+        ProductController,
+        'list',
+        createRequestContext('GET', '/products', '/products'),
+      );
+      const withQueryContext = createContext(
+        ProductController,
+        'list',
+        createRequestContext('GET', '/products?page=1', '/products'),
+      );
       const next: CallHandler = {
         handle: vi.fn(async () => ({ data: 'response' })),
       };
@@ -1155,8 +1268,16 @@ describe('CacheInterceptor', () => {
       };
 
       const { interceptor, cacheService } = createInterceptor({ httpKeyStrategy: customStrategy });
-      const firstContext = createContext(ProductController, 'list', createRequestContext('GET', '/products', '/products', { 'x-tenant-id': 'tenant-a' }));
-      const secondContext = createContext(ProductController, 'list', createRequestContext('GET', '/products', '/products', { 'x-tenant-id': 'tenant-b' }));
+      const firstContext = createContext(
+        ProductController,
+        'list',
+        createRequestContext('GET', '/products', '/products', { 'x-tenant-id': 'tenant-a' }),
+      );
+      const secondContext = createContext(
+        ProductController,
+        'list',
+        createRequestContext('GET', '/products', '/products', { 'x-tenant-id': 'tenant-b' }),
+      );
       const next: CallHandler = {
         handle: vi.fn(async () => ({ data: 'response' })),
       };
@@ -1177,7 +1298,11 @@ describe('CacheInterceptor', () => {
       }
 
       const { interceptor, cacheService } = createInterceptor({ httpKeyStrategy: 'route+query' });
-      const context = createContext(ProductController, 'list', createRequestContext('GET', '/products?page=1', '/products'));
+      const context = createContext(
+        ProductController,
+        'list',
+        createRequestContext('GET', '/products?page=1', '/products'),
+      );
       const next: CallHandler = {
         handle: vi.fn(async () => ({ data: 'test' })),
       };
@@ -1217,10 +1342,7 @@ describe('CacheInterceptor', () => {
           createRequestContext('GET', '/products?page=2', '/products'),
         );
         const next: CallHandler = {
-          handle: vi
-            .fn()
-            .mockResolvedValueOnce({ page: 1 })
-            .mockResolvedValueOnce({ page: 2 }),
+          handle: vi.fn().mockResolvedValueOnce({ page: 1 }).mockResolvedValueOnce({ page: 2 }),
         };
 
         await expect(interceptor.intercept(firstContext, next)).resolves.toEqual({ page: 1 });
@@ -1239,8 +1361,16 @@ describe('CacheInterceptor', () => {
       }
 
       const { interceptor } = createInterceptor({ httpKeyStrategy: 'route' });
-      const firstContext = createContext(ProductController, 'list', createRequestContext('GET', '/products?page=1', '/products'));
-      const secondContext = createContext(ProductController, 'list', createRequestContext('GET', '/products?page=2', '/products'));
+      const firstContext = createContext(
+        ProductController,
+        'list',
+        createRequestContext('GET', '/products?page=1', '/products'),
+      );
+      const secondContext = createContext(
+        ProductController,
+        'list',
+        createRequestContext('GET', '/products?page=2', '/products'),
+      );
       const next: CallHandler = {
         handle: vi.fn(async () => ({ count: 1 })),
       };
@@ -1250,6 +1380,5 @@ describe('CacheInterceptor', () => {
 
       expect(next.handle).toHaveBeenCalledTimes(1);
     });
-
   });
 });

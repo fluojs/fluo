@@ -43,7 +43,9 @@ class ApplicationOwnedRedisClient implements RedisCompatibleClient {
 function isNormalizedOptionsProvider(
   provider: unknown,
 ): provider is { provide: typeof CACHE_OPTIONS; useValue: NormalizedCacheModuleOptions } {
-  return typeof provider === 'object' && provider !== null && 'provide' in provider && provider.provide === CACHE_OPTIONS;
+  return (
+    typeof provider === 'object' && provider !== null && 'provide' in provider && provider.provide === CACHE_OPTIONS
+  );
 }
 
 function isStoreFactoryProvider(
@@ -82,11 +84,13 @@ describe('optional Redis peer contract', () => {
 
     class AppModule {}
     defineModule(AppModule, {
-      imports: [CacheModule.forRoot({
-        keyPrefix: 'direct:',
-        redis: { client: redisClient },
-        store: 'redis',
-      })],
+      imports: [
+        CacheModule.forRoot({
+          keyPrefix: 'direct:',
+          redis: { client: redisClient },
+          store: 'redis',
+        }),
+      ],
     });
 
     // When

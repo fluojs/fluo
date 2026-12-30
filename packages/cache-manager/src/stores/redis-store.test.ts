@@ -121,7 +121,9 @@ describe('RedisStore', () => {
     const client = new AtomicRedisClient();
     const store = new RedisStore(client, { atomicUpdates: true, keyPrefix: 'cache:' });
     const value = { nested: { count: 1 } };
-    client.beforeExec = async () => { value.nested.count = 2; };
+    client.beforeExec = async () => {
+      value.nested.count = 2;
+    };
 
     // When
     const result = await store.atomicUpdate?.update('snapshot', () => ({ action: 'set', value }));
@@ -151,7 +153,12 @@ describe('RedisStore', () => {
         value: {
           toJSON() {
             serializations += 1;
-            return { attempt, get revision() { return ++reads; } };
+            return {
+              attempt,
+              get revision() {
+                return ++reads;
+              },
+            };
           },
         },
       };
@@ -169,7 +176,11 @@ describe('RedisStore', () => {
     const store = new RedisStore(client, { atomicUpdates: true, keyPrefix: 'cache:' });
     await store.set('snapshot', { count: 1 });
     const failure = new Error('JSON preparation failed.');
-    const value = { toJSON() { throw failure; } };
+    const value = {
+      toJSON() {
+        throw failure;
+      },
+    };
 
     // When
     const update = store.atomicUpdate?.update('snapshot', () => ({ action: 'set', value }));
@@ -317,10 +328,13 @@ describe('RedisStore', () => {
 
     const client = new RefreshingRedisClient();
     const store = new RedisStore(client, { keyPrefix: 'cache:' });
-    client.storage.set('cache:short', JSON.stringify({
-      expiresAt: Date.parse('2026-03-24T00:00:00.250Z'),
-      value: { stale: true },
-    }));
+    client.storage.set(
+      'cache:short',
+      JSON.stringify({
+        expiresAt: Date.parse('2026-03-24T00:00:00.250Z'),
+        value: { stale: true },
+      }),
+    );
 
     await expect(store.get('short')).resolves.toBeUndefined();
 

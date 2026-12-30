@@ -1,4 +1,9 @@
-import type { PlatformDiagnosticIssue, PlatformHealthReport, PlatformReadinessReport, PlatformStatusSnapshot } from '@fluojs/diagnostics';
+import type {
+  PlatformDiagnosticIssue,
+  PlatformHealthReport,
+  PlatformReadinessReport,
+  PlatformStatusSnapshot,
+} from '@fluojs/diagnostics';
 
 /**
  * Snapshot shape produced by the cache-manager platform status helpers.
@@ -80,7 +85,9 @@ function createHealth(input: CacheManagerStatusAdapterInput): PlatformHealthRepo
  * @param input Store metadata and readiness hints collected during bootstrap.
  * @returns A cache-manager status snapshot suitable for platform diagnostics.
  */
-export function createCacheManagerPlatformStatusSnapshot(input: CacheManagerStatusAdapterInput): CacheManagerPlatformStatusSnapshot {
+export function createCacheManagerPlatformStatusSnapshot(
+  input: CacheManagerStatusAdapterInput,
+): CacheManagerPlatformStatusSnapshot {
   const storeOwnershipMode = resolveStoreOwnershipMode(input);
   const backingReady = isBackingStoreReady(input);
   const componentId = input.componentId ?? 'cache-manager.default';
@@ -120,7 +127,9 @@ export function createCacheManagerPlatformStatusSnapshot(input: CacheManagerStat
  * @param input Store metadata and readiness hints collected during bootstrap.
  * @returns Zero or more diagnostic issues describing degraded or unavailable cache backing stores.
  */
-export function createCacheManagerPlatformDiagnosticIssues(input: CacheManagerStatusAdapterInput): PlatformDiagnosticIssue[] {
+export function createCacheManagerPlatformDiagnosticIssues(
+  input: CacheManagerStatusAdapterInput,
+): PlatformDiagnosticIssue[] {
   if (isBackingStoreReady(input)) {
     return [];
   }
@@ -134,9 +143,10 @@ export function createCacheManagerPlatformDiagnosticIssues(input: CacheManagerSt
       componentId,
       cause: input.backingStoreReason,
       dependsOn: input.dependencyId ? [input.dependencyId] : undefined,
-      fixHint: input.storeKind === 'redis'
-        ? 'Verify Redis connectivity, or treat cache as non-critical by keeping cacheCriticalPath disabled.'
-        : 'Restore cache backing store availability or disable cache-critical readiness requirements.',
+      fixHint:
+        input.storeKind === 'redis'
+          ? 'Verify Redis connectivity, or treat cache as non-critical by keeping cacheCriticalPath disabled.'
+          : 'Restore cache backing store availability or disable cache-critical readiness requirements.',
       message: critical
         ? 'Cache manager is part of a declared critical path, but the backing store is not ready.'
         : 'Cache backing store is degraded; request handling can continue with cache misses in non-critical mode.',

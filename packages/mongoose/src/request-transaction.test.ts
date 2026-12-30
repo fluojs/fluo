@@ -38,17 +38,35 @@ function createResponse(): FrameworkResponse & { body?: unknown } {
 }
 
 function createRequest(signal: AbortSignal): FrameworkRequest {
-  return { cookies: {}, headers: {}, method: 'GET', params: {}, path: '/request', query: {}, raw: {}, signal, url: '/request' };
+  return {
+    cookies: {},
+    headers: {},
+    method: 'GET',
+    params: {},
+    path: '/request',
+    query: {},
+    raw: {},
+    signal,
+    url: '/request',
+  };
 }
 
 describe('application-owned Mongoose request transaction boundary', () => {
   it('wraps a routed handler in an explicit request transaction', async () => {
     const events: string[] = [];
     const session: MongooseSessionLike = {
-      abortTransaction() { events.push('transaction:abort'); },
-      commitTransaction() { events.push('transaction:commit'); },
-      endSession() { events.push('session:end'); },
-      startTransaction() { events.push('transaction:start'); },
+      abortTransaction() {
+        events.push('transaction:abort');
+      },
+      commitTransaction() {
+        events.push('transaction:commit');
+      },
+      endSession() {
+        events.push('session:end');
+      },
+      startTransaction() {
+        events.push('transaction:start');
+      },
     };
     const connection = {
       async startSession(): Promise<MongooseSessionLike> {
@@ -98,9 +116,12 @@ describe('application-owned Mongoose request transaction boundary', () => {
   });
 
   it('rejects a pre-aborted request transaction without starting native delegation', async () => {
-    const transaction = vi.fn(() => new Promise<never>(() => {
-      // Keep accidental native startup pending so the call count is the failure, not a native rejection.
-    }));
+    const transaction = vi.fn(
+      () =>
+        new Promise<never>(() => {
+          // Keep accidental native startup pending so the call count is the failure, not a native rejection.
+        }),
+    );
     const callback = vi.fn(async () => 'result');
     const mongoose = new MongooseConnection({ transaction });
     const signal = AbortSignal.abort(new Error('request cancelled before delegation'));

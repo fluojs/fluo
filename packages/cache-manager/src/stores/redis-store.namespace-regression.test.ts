@@ -31,9 +31,7 @@ class NamespaceSensitiveRedisClient implements RedisCompatibleClient {
 
     this.scanPatterns.push(pattern);
 
-    return pattern === ESCAPED_SCAN_PATTERN
-      ? ['0', [OWNED_KEY]]
-      : ['0', [OWNED_KEY, NON_OWNED_GLOB_MATCH]];
+    return pattern === ESCAPED_SCAN_PATTERN ? ['0', [OWNED_KEY]] : ['0', [OWNED_KEY, NON_OWNED_GLOB_MATCH]];
   }
 
   set(): 'OK' {

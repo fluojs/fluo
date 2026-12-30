@@ -63,8 +63,13 @@ describe('Redis lifecycle completion', () => {
 
         const closing = app.close();
         const outcome = closing.then(
-          () => { settled = true; },
-          (error: unknown) => { settled = true; return error; },
+          () => {
+            settled = true;
+          },
+          (error: unknown) => {
+            settled = true;
+            return error;
+          },
         );
         if (failure === 'rejection') {
           quit.reject(new Error('QUIT rejected'));
@@ -114,8 +119,13 @@ describe('Redis lifecycle completion', () => {
         let settled = false;
 
         const outcome = app.close().then(
-          () => { settled = true; },
-          (error: unknown) => { settled = true; return error; },
+          () => {
+            settled = true;
+          },
+          (error: unknown) => {
+            settled = true;
+            return error;
+          },
         );
         if (failure === 'rejection') {
           quit.reject(quitError);
@@ -174,7 +184,9 @@ describe('Redis lifecycle completion', () => {
     const client = await app.container.resolve<Redis>(getRedisClientToken());
     const quitError = new Error('QUIT rejected');
     vi.mocked(client.quit).mockRejectedValue(quitError);
-    vi.mocked(client.disconnect).mockImplementation(() => { throw new Error('disconnect failed'); });
+    vi.mocked(client.disconnect).mockImplementation(() => {
+      throw new Error('disconnect failed');
+    });
 
     await expect(app.close()).rejects.toBe(quitError);
 
@@ -188,8 +200,13 @@ describe('Redis lifecycle completion', () => {
       vi.mocked(Redis.prototype.connect).mockReturnValue(new Promise(() => {}));
       let settled = false;
       const outcome = createApplication(undefined, { connectTimeoutMs: timeoutMs }).then(
-        () => { settled = true; },
-        (error: unknown) => { settled = true; return error; },
+        () => {
+          settled = true;
+        },
+        (error: unknown) => {
+          settled = true;
+          return error;
+        },
       );
 
       await vi.advanceTimersByTimeAsync(timeoutMs - 1);
@@ -206,7 +223,9 @@ describe('Redis lifecycle completion', () => {
       const app = await createApplication(undefined, { quitTimeoutMs: timeoutMs });
       vi.mocked(Redis.prototype.quit).mockReturnValue(new Promise(() => {}));
       let settled = false;
-      const outcome = app.close().then(() => { settled = true; });
+      const outcome = app.close().then(() => {
+        settled = true;
+      });
 
       await vi.advanceTimersByTimeAsync(timeoutMs - 1);
 

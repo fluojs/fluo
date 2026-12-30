@@ -1,9 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import {
-  createCacheManagerPlatformDiagnosticIssues,
-  createCacheManagerPlatformStatusSnapshot,
-} from './status.js';
+import { createCacheManagerPlatformDiagnosticIssues, createCacheManagerPlatformStatusSnapshot } from './status.js';
 
 describe('createCacheManagerPlatformStatusSnapshot', () => {
   it('reports memory store as framework-owned and ready', () => {

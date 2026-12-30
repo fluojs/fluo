@@ -26,47 +26,63 @@ function barrier() {
 function fixture(mode: 'manual' | 'delegated') {
   const events: string[] = [];
   const session: MongooseSessionLike = {
-    startTransaction: vi.fn(() => { events.push('start'); }),
-    commitTransaction: vi.fn(() => { events.push('commit'); }),
-    abortTransaction: vi.fn(() => { events.push('abort'); }),
-    endSession: vi.fn(() => { events.push('end'); }),
+    startTransaction: vi.fn(() => {
+      events.push('start');
+    }),
+    commitTransaction: vi.fn(() => {
+      events.push('commit');
+    }),
+    abortTransaction: vi.fn(() => {
+      events.push('abort');
+    }),
+    endSession: vi.fn(() => {
+      events.push('end');
+    }),
   };
-  const root: MongooseConnectionLike = mode === 'manual'
-    ? { startSession: async () => session }
-    : {
-      async transaction<T>(fn: (session: MongooseSessionLike) => Promise<T>): Promise<T> {
-        try {
-          await session.startTransaction();
-          const result = await fn(session);
-          await session.commitTransaction();
-          return result;
-        } catch (error) {
-          await session.abortTransaction();
-          throw error;
-        } finally {
-          // Mirrors the installed Mongoose peer: the delegate fires endSession() from its
-          // finally without awaiting the returned cleanup promise.
-          void Promise.resolve(session.endSession()).catch(() => undefined);
-        }
-      },
-    };
-  const conn = new MongooseConnection(root, () => { events.push('dispose'); });
+  const root: MongooseConnectionLike =
+    mode === 'manual'
+      ? { startSession: async () => session }
+      : {
+          async transaction<T>(fn: (session: MongooseSessionLike) => Promise<T>): Promise<T> {
+            try {
+              await session.startTransaction();
+              const result = await fn(session);
+              await session.commitTransaction();
+              return result;
+            } catch (error) {
+              await session.abortTransaction();
+              throw error;
+            } finally {
+              // Mirrors the installed Mongoose peer: the delegate fires endSession() from its
+              // finally without awaiting the returned cleanup promise.
+              void Promise.resolve(session.endSession()).catch(() => undefined);
+            }
+          },
+        };
+  const conn = new MongooseConnection(root, () => {
+    events.push('dispose');
+  });
   return { conn, events, root, session };
 }
 
 describe.each(['manual', 'delegated'] as const)('Mongoose afterCommit %s boundary', (mode) => {
   it('registers synchronously and runs only after commit and session cleanup', async () => {
     const { conn, events, root, session } = fixture(mode);
-    const value = await conn.transaction(async () => {
-      expect(conn.currentSession()).toBe(session);
-      expect(conn.afterCommit(() => {
-        expect(conn.currentSession()).toBeUndefined();
-        expect(conn.current()).toBe(root);
-        events.push('hook');
-      })).toBeUndefined();
-      expect(events).toEqual(['start']);
-      return 42;
-    }, { requireAfterCommit: true });
+    const value = await conn.transaction(
+      async () => {
+        expect(conn.currentSession()).toBe(session);
+        expect(
+          conn.afterCommit(() => {
+            expect(conn.currentSession()).toBeUndefined();
+            expect(conn.current()).toBe(root);
+            events.push('hook');
+          }),
+        ).toBeUndefined();
+        expect(events).toEqual(['start']);
+        return 42;
+      },
+      { requireAfterCommit: true },
+    );
     expect(value).toBe(42);
     expect(events).toEqual(['start', 'commit', 'end', 'hook']);
   });
@@ -82,7 +98,9 @@ describe.each(['manual', 'delegated'] as const)('Mongoose afterCommit %s boundar
         await release.promise;
         events.push('first:end');
       });
-      conn.afterCommit(() => { events.push('second'); });
+      conn.afterCommit(() => {
+        events.push('second');
+      });
     });
     await entered.promise;
     expect(events).toEqual(['start', 'commit', 'end', 'first:start']);
@@ -102,7 +120,9 @@ describe.each(['manual', 'delegated'] as const)('Mongoose afterCommit %s boundar
       events.push('end:done');
     });
     const transaction = conn.transaction(async () => {
-      conn.afterCommit(() => { events.push('hook'); });
+      conn.afterCommit(() => {
+        events.push('hook');
+      });
     });
     await ending.promise;
     expect(events).toEqual(['start', 'commit', 'end:start']);
@@ -114,10 +134,14 @@ describe.each(['manual', 'delegated'] as const)('Mongoose afterCommit %s boundar
   it('discards hooks when the outer callback throws', async () => {
     const { conn, events } = fixture(mode);
     const failure = new Error('callback failed');
-    await expect(conn.transaction(async () => {
-      conn.afterCommit(() => { events.push('hook'); });
-      throw failure;
-    })).rejects.toBe(failure);
+    await expect(
+      conn.transaction(async () => {
+        conn.afterCommit(() => {
+          events.push('hook');
+        });
+        throw failure;
+      }),
+    ).rejects.toBe(failure);
     expect(events).toEqual(['start', 'abort', 'end']);
   });
 
@@ -128,22 +152,34 @@ describe.each(['manual', 'delegated'] as const)('Mongoose afterCommit %s boundar
 
       @Transaction(undefined, { requireAfterCommit: true })
       async execute() {
-        this.conn.afterCommit(() => { events.push('service'); });
+        this.conn.afterCommit(() => {
+          events.push('service');
+        });
         return 'done';
       }
     }
     const service = new Service();
-    const value = await conn.requestTransaction(async () => {
-      conn.afterCommit(() => {
-        expect(conn.currentSession()).toBeUndefined();
-        events.push('outer');
-      });
-      await conn.requestTransaction(async () => {
-        conn.afterCommit(() => { events.push('nested'); });
-      }, undefined, { requireAfterCommit: true });
-      expect(events).toEqual(['start']);
-      return service.execute();
-    }, undefined, { requireAfterCommit: true });
+    const value = await conn.requestTransaction(
+      async () => {
+        conn.afterCommit(() => {
+          expect(conn.currentSession()).toBeUndefined();
+          events.push('outer');
+        });
+        await conn.requestTransaction(
+          async () => {
+            conn.afterCommit(() => {
+              events.push('nested');
+            });
+          },
+          undefined,
+          { requireAfterCommit: true },
+        );
+        expect(events).toEqual(['start']);
+        return service.execute();
+      },
+      undefined,
+      { requireAfterCommit: true },
+    );
     expect(value).toBe('done');
     expect(events).toEqual(['start', 'commit', 'end', 'outer', 'nested', 'service']);
   });
@@ -152,11 +188,17 @@ describe.each(['manual', 'delegated'] as const)('Mongoose afterCommit %s boundar
     const { conn, events } = fixture(mode);
     const failure = new Error('nested failed');
     await conn.transaction(async () => {
-      await expect(conn.transaction(async () => {
-        conn.afterCommit(() => { events.push('nested'); });
-        throw failure;
-      })).rejects.toBe(failure);
-      conn.afterCommit(() => { events.push('outer'); });
+      await expect(
+        conn.transaction(async () => {
+          conn.afterCommit(() => {
+            events.push('nested');
+          });
+          throw failure;
+        }),
+      ).rejects.toBe(failure);
+      conn.afterCommit(() => {
+        events.push('outer');
+      });
     });
     expect(events).toEqual(['start', 'commit', 'end', 'nested', 'outer']);
   });
@@ -164,10 +206,16 @@ describe.each(['manual', 'delegated'] as const)('Mongoose afterCommit %s boundar
   it('discards hooks when commit fails', async () => {
     const { conn, events, session } = fixture(mode);
     const failure = new Error('commit failed');
-    vi.mocked(session.commitTransaction).mockImplementation(() => { throw failure; });
-    await expect(conn.transaction(async () => {
-      conn.afterCommit(() => { events.push('hook'); });
-    })).rejects.toBe(failure);
+    vi.mocked(session.commitTransaction).mockImplementation(() => {
+      throw failure;
+    });
+    await expect(
+      conn.transaction(async () => {
+        conn.afterCommit(() => {
+          events.push('hook');
+        });
+      }),
+    ).rejects.toBe(failure);
     expect(events).toEqual(['start', 'abort', 'end']);
   });
 
@@ -176,10 +224,18 @@ describe.each(['manual', 'delegated'] as const)('Mongoose afterCommit %s boundar
     const first = new Error('first hook failed');
     const second = new Error('second hook failed');
     const result = conn.transaction(async () => {
-      conn.afterCommit(() => { throw first; });
-      conn.afterCommit(() => { events.push('middle'); });
-      conn.afterCommit(async () => { throw second; });
-      conn.afterCommit(async () => { events.push('last'); });
+      conn.afterCommit(() => {
+        throw first;
+      });
+      conn.afterCommit(() => {
+        events.push('middle');
+      });
+      conn.afterCommit(async () => {
+        throw second;
+      });
+      conn.afterCommit(async () => {
+        events.push('last');
+      });
     });
     await expect(result).rejects.toBeInstanceOf(AfterCommitError);
     await expect(result).rejects.toMatchObject({
@@ -214,7 +270,9 @@ describe.each(['manual', 'delegated'] as const)('Mongoose afterCommit %s boundar
     const controller = new AbortController();
     const reason = new Error('request cancelled');
     const transaction = conn.requestTransaction(async () => {
-      conn.afterCommit(() => { events.push('hook'); });
+      conn.afterCommit(() => {
+        events.push('hook');
+      });
       started.release();
       await release.promise;
       events.push('callback:end');
@@ -258,11 +316,15 @@ describe.each(['manual', 'delegated'] as const)('Mongoose afterCommit %s boundar
     const started = barrier();
     const release = barrier();
     const transaction = conn.requestTransaction(async () => {
-      conn.afterCommit(() => { events.push('hook'); });
+      conn.afterCommit(() => {
+        events.push('hook');
+      });
       started.release();
       await release.promise;
     });
-    const rejected = expect(transaction).rejects.toThrow('Application shutdown interrupted an open request transaction.');
+    const rejected = expect(transaction).rejects.toThrow(
+      'Application shutdown interrupted an open request transaction.',
+    );
     await started.promise;
     const shutdown = conn.onApplicationShutdown();
     expect(events).toEqual(['start']);
@@ -301,7 +363,9 @@ describe.each(['manual', 'delegated'] as const)('Mongoose afterCommit %s boundar
       conn.afterCommit(async () => {
         expect(conn.currentSession()).toBeUndefined();
         await conn.transaction(async () => {
-          conn.afterCommit(() => { events.push('fresh'); });
+          conn.afterCommit(() => {
+            events.push('fresh');
+          });
         });
       });
     });
@@ -354,7 +418,9 @@ describe.each(['manual', 'delegated'] as const)('Mongoose afterCommit %s boundar
       continuation = released.promise.then(async () => {
         const callback = async () => {
           expect(conn.currentSession()).toBeDefined();
-          conn.afterCommit(() => { events.push('fresh'); });
+          conn.afterCommit(() => {
+            events.push('fresh');
+          });
         };
         if (boundary === 'manual') {
           await conn.transaction(callback, { requireAfterCommit: required });
@@ -369,46 +435,56 @@ describe.each(['manual', 'delegated'] as const)('Mongoose afterCommit %s boundar
     expect(events).toEqual(['start', 'commit', 'end', 'start', 'commit', 'end', 'fresh']);
   });
 
-  it.each(['signal', 'shutdown'])('preserves confirmed commit after %s cancellation during commit', async (cancellation) => {
-    const { conn, events, session } = fixture(mode);
-    const committing = barrier();
-    const finishCommit = barrier();
-    const controller = new AbortController();
-    vi.mocked(session.commitTransaction).mockImplementation(async () => {
-      events.push('commit:start');
-      committing.release();
-      await finishCommit.promise;
-      events.push('commit:done');
-    });
-    const transaction = conn.requestTransaction(async () => {
-      conn.afterCommit(() => { events.push('hook'); });
-      return 42;
-    }, controller.signal);
-    await committing.promise;
-    let shutdown: Promise<void> | undefined;
-    if (cancellation === 'signal') {
-      controller.abort(new Error('cancelled while committing'));
-    } else {
-      shutdown = conn.onApplicationShutdown();
-    }
-    finishCommit.release();
-    await expect(transaction).resolves.toBe(42);
-    await shutdown;
-    expect(events).toEqual([
-      'start', 'commit:start', 'commit:done', 'end', 'hook',
-      ...(cancellation === 'shutdown' ? ['dispose'] : []),
-    ]);
-    expect(session.abortTransaction).not.toHaveBeenCalled();
-  });
+  it.each(['signal', 'shutdown'])(
+    'preserves confirmed commit after %s cancellation during commit',
+    async (cancellation) => {
+      const { conn, events, session } = fixture(mode);
+      const committing = barrier();
+      const finishCommit = barrier();
+      const controller = new AbortController();
+      vi.mocked(session.commitTransaction).mockImplementation(async () => {
+        events.push('commit:start');
+        committing.release();
+        await finishCommit.promise;
+        events.push('commit:done');
+      });
+      const transaction = conn.requestTransaction(async () => {
+        conn.afterCommit(() => {
+          events.push('hook');
+        });
+        return 42;
+      }, controller.signal);
+      await committing.promise;
+      let shutdown: Promise<void> | undefined;
+      if (cancellation === 'signal') {
+        controller.abort(new Error('cancelled while committing'));
+      } else {
+        shutdown = conn.onApplicationShutdown();
+      }
+      finishCommit.release();
+      await expect(transaction).resolves.toBe(42);
+      await shutdown;
+      expect(events).toEqual([
+        'start',
+        'commit:start',
+        'commit:done',
+        'end',
+        'hook',
+        ...(cancellation === 'shutdown' ? ['dispose'] : []),
+      ]);
+      expect(session.abortTransaction).not.toHaveBeenCalled();
+    },
+  );
 
   it.each(['signal', 'shutdown'])('preserves legacy no-hook %s cancellation during commit', async (cancellation) => {
     const { conn, events, session } = fixture(mode);
     const committing = barrier();
     const finishCommit = barrier();
     const controller = new AbortController();
-    const reason = cancellation === 'signal'
-      ? 'cancelled while committing'
-      : 'Application shutdown interrupted an open request transaction.';
+    const reason =
+      cancellation === 'signal'
+        ? 'cancelled while committing'
+        : 'Application shutdown interrupted an open request transaction.';
     vi.mocked(session.commitTransaction).mockImplementation(async () => {
       events.push('commit:start');
       committing.release();
@@ -416,9 +492,10 @@ describe.each(['manual', 'delegated'] as const)('Mongoose afterCommit %s boundar
       events.push('commit:done');
     });
     const transaction = conn.requestTransaction(async () => 42, controller.signal);
-    const result = mode === 'delegated'
-      ? expect(transaction).rejects.toMatchObject({ name: 'AbortError', message: reason })
-      : expect(transaction).resolves.toBe(42);
+    const result =
+      mode === 'delegated'
+        ? expect(transaction).rejects.toMatchObject({ name: 'AbortError', message: reason })
+        : expect(transaction).resolves.toBe(42);
     await committing.promise;
     let shutdown: Promise<void> | undefined;
     if (cancellation === 'signal') {
@@ -430,7 +507,10 @@ describe.each(['manual', 'delegated'] as const)('Mongoose afterCommit %s boundar
     await result;
     await shutdown;
     expect(events).toEqual([
-      'start', 'commit:start', 'commit:done', 'end',
+      'start',
+      'commit:start',
+      'commit:done',
+      'end',
       ...(cancellation === 'shutdown' ? ['dispose'] : []),
     ]);
     expect(session.abortTransaction).not.toHaveBeenCalled();
@@ -447,11 +527,14 @@ describe('Mongoose afterCommit ownership and public API', () => {
   ])('preserves legacy cleanup error identity for $boundary with options=$options', async ({ boundary, options }) => {
     const { conn, events, session } = fixture('manual');
     const cleanupFailure = new Error('legacy endSession failure');
-    vi.mocked(session.endSession).mockImplementation(async () => { throw cleanupFailure; });
+    vi.mocked(session.endSession).mockImplementation(async () => {
+      throw cleanupFailure;
+    });
     const callback = async () => 42;
-    const transaction = boundary === 'manual'
-      ? conn.transaction(callback, options)
-      : conn.requestTransaction(callback, undefined, options);
+    const transaction =
+      boundary === 'manual'
+        ? conn.transaction(callback, options)
+        : conn.requestTransaction(callback, undefined, options);
     await expect(transaction).rejects.toBe(cleanupFailure);
     expect(events).toEqual(['start', 'commit']);
     expect(session.abortTransaction).not.toHaveBeenCalled();
@@ -467,7 +550,9 @@ describe('Mongoose afterCommit ownership and public API', () => {
   ])('keeps no-hook cleanup commitment for $boundary with $optIn opt-in', async ({ boundary, optIn }) => {
     const { conn, session } = fixture('manual');
     const cleanupFailure = new Error('opted-in endSession failure');
-    vi.mocked(session.endSession).mockImplementation(async () => { throw cleanupFailure; });
+    vi.mocked(session.endSession).mockImplementation(async () => {
+      throw cleanupFailure;
+    });
     const options = { requireAfterCommit: true };
     const callback = async () => {
       if (optIn === 'nested transaction') {
@@ -477,9 +562,10 @@ describe('Mongoose afterCommit ownership and public API', () => {
       }
     };
     const rootOptions = optIn === 'root' ? options : undefined;
-    const transaction = boundary === 'manual'
-      ? conn.transaction(callback, rootOptions)
-      : conn.requestTransaction(callback, undefined, rootOptions);
+    const transaction =
+      boundary === 'manual'
+        ? conn.transaction(callback, rootOptions)
+        : conn.requestTransaction(callback, undefined, rootOptions);
     await expect(transaction).rejects.toBeInstanceOf(AfterCommitCleanupError);
     await expect(transaction).rejects.toMatchObject({
       committed: true,
@@ -506,14 +592,18 @@ describe('Mongoose afterCommit ownership and public API', () => {
         await finishCommit.promise;
       });
       const options = { requireAfterCommit: true };
-      const transaction = conn.requestTransaction(async () => {
-        if (optIn === 'nested transaction') {
-          await conn.transaction(async () => {}, options);
-        } else if (optIn === 'nested request') {
-          await conn.requestTransaction(async () => {}, undefined, options);
-        }
-        return 42;
-      }, controller.signal, optIn === 'root' ? options : undefined);
+      const transaction = conn.requestTransaction(
+        async () => {
+          if (optIn === 'nested transaction') {
+            await conn.transaction(async () => {}, options);
+          } else if (optIn === 'nested request') {
+            await conn.requestTransaction(async () => {}, undefined, options);
+          }
+          return 42;
+        },
+        controller.signal,
+        optIn === 'root' ? options : undefined,
+      );
       await committing.promise;
       controller.abort(new Error('cancelled while committing'));
       finishCommit.release();
@@ -527,59 +617,69 @@ describe('Mongoose afterCommit ownership and public API', () => {
     { boundary: 'manual', hookFails: true },
     { boundary: 'request', hookFails: false },
     { boundary: 'request', hookFails: true },
-  ])('drains committed hooks after cleanup failure in $boundary with hookFails=$hookFails', async ({ boundary, hookFails }) => {
-    const { conn, events, session } = fixture('manual');
-    const cleanupFailure = new Error('endSession failed');
-    const hookFailure = new Error('hook failed');
-    vi.mocked(session.endSession).mockImplementation(async () => {
-      events.push('end:failed');
-      throw cleanupFailure;
-    });
-    const callback = async () => {
-      conn.afterCommit(async () => {
-        expect(conn.currentSession()).toBeUndefined();
-        events.push('first');
-        if (hookFails) throw hookFailure;
+  ])(
+    'drains committed hooks after cleanup failure in $boundary with hookFails=$hookFails',
+    async ({ boundary, hookFails }) => {
+      const { conn, events, session } = fixture('manual');
+      const cleanupFailure = new Error('endSession failed');
+      const hookFailure = new Error('hook failed');
+      vi.mocked(session.endSession).mockImplementation(async () => {
+        events.push('end:failed');
+        throw cleanupFailure;
       });
-      conn.afterCommit(() => { events.push('second'); });
-    };
-    const transaction = boundary === 'manual' ? conn.transaction(callback) : conn.requestTransaction(callback);
-    await expect(transaction).rejects.toMatchObject({
-      committed: true,
-      cause: cleanupFailure,
-      errors: hookFails ? [cleanupFailure, hookFailure] : [cleanupFailure],
-      results: [
-        hookFails ? { status: 'rejected', reason: hookFailure } : { status: 'fulfilled', value: undefined },
-        { status: 'fulfilled', value: undefined },
-      ],
-    });
-    await expect(transaction).rejects.toBeInstanceOf(AfterCommitCleanupError);
-    const outcome = await transaction.catch((error: unknown) => error);
-    if (!(outcome instanceof AfterCommitCleanupError)) throw new Error('Expected an AfterCommitCleanupError.');
-    expect(outcome).not.toBeInstanceOf(AfterCommitError);
-    expect(outcome.cause).toBe(cleanupFailure);
-    expect(outcome.errors[0]).toBe(cleanupFailure);
-    if (hookFails) {
-      expect(outcome.errors[1]).toBe(hookFailure);
-      const failedHook = outcome.results[0];
-      if (failedHook?.status !== 'rejected') throw new Error('Expected a rejected hook.');
-      expect(failedHook.reason).toBe(hookFailure);
-    }
-    expect(events).toEqual(['start', 'commit', 'end:failed', 'first', 'second']);
-    expect(session.abortTransaction).not.toHaveBeenCalled();
-    await conn.onApplicationShutdown();
-    expect(events.at(-1)).toBe('dispose');
-  });
+      const callback = async () => {
+        conn.afterCommit(async () => {
+          expect(conn.currentSession()).toBeUndefined();
+          events.push('first');
+          if (hookFails) throw hookFailure;
+        });
+        conn.afterCommit(() => {
+          events.push('second');
+        });
+      };
+      const transaction = boundary === 'manual' ? conn.transaction(callback) : conn.requestTransaction(callback);
+      await expect(transaction).rejects.toMatchObject({
+        committed: true,
+        cause: cleanupFailure,
+        errors: hookFails ? [cleanupFailure, hookFailure] : [cleanupFailure],
+        results: [
+          hookFails ? { status: 'rejected', reason: hookFailure } : { status: 'fulfilled', value: undefined },
+          { status: 'fulfilled', value: undefined },
+        ],
+      });
+      await expect(transaction).rejects.toBeInstanceOf(AfterCommitCleanupError);
+      const outcome = await transaction.catch((error: unknown) => error);
+      if (!(outcome instanceof AfterCommitCleanupError)) throw new Error('Expected an AfterCommitCleanupError.');
+      expect(outcome).not.toBeInstanceOf(AfterCommitError);
+      expect(outcome.cause).toBe(cleanupFailure);
+      expect(outcome.errors[0]).toBe(cleanupFailure);
+      if (hookFails) {
+        expect(outcome.errors[1]).toBe(hookFailure);
+        const failedHook = outcome.results[0];
+        if (failedHook?.status !== 'rejected') throw new Error('Expected a rejected hook.');
+        expect(failedHook.reason).toBe(hookFailure);
+      }
+      expect(events).toEqual(['start', 'commit', 'end:failed', 'first', 'second']);
+      expect(session.abortTransaction).not.toHaveBeenCalled();
+      await conn.onApplicationShutdown();
+      expect(events.at(-1)).toBe('dispose');
+    },
+  );
 
   it('preflights required capability before manual, request, or decorated callbacks', async () => {
     const conn = new MongooseConnection({});
     const callback = vi.fn(async () => 42);
-    await expect(conn.transaction(callback, { requireAfterCommit: true })).rejects.toBeInstanceOf(AfterCommitCapabilityError);
-    await expect(conn.requestTransaction(callback, undefined, { requireAfterCommit: true }))
-      .rejects.toBeInstanceOf(AfterCommitCapabilityError);
+    await expect(conn.transaction(callback, { requireAfterCommit: true })).rejects.toBeInstanceOf(
+      AfterCommitCapabilityError,
+    );
+    await expect(conn.requestTransaction(callback, undefined, { requireAfterCommit: true })).rejects.toBeInstanceOf(
+      AfterCommitCapabilityError,
+    );
     class Service {
       @Transaction(() => conn, { requireAfterCommit: true })
-      async execute() { return callback(); }
+      async execute() {
+        return callback();
+      }
     }
     await expect(new Service().execute()).rejects.toBeInstanceOf(AfterCommitCapabilityError);
     expect(callback).not.toHaveBeenCalled();
@@ -592,29 +692,33 @@ describe('Mongoose afterCommit ownership and public API', () => {
   });
 
   describe.each(['transaction', 'requestTransaction'] as const)('%s manual session preflight', (entry) => {
-    it.each(['commitTransaction', 'endSession'] as const)('retires a session missing %s before starting work', async (missing) => {
-      const { conn, events, session } = fixture('manual');
-      const callback = vi.fn(async () => 42);
-      Reflect.deleteProperty(session, missing);
-      const options = { requireAfterCommit: true };
+    it.each(['commitTransaction', 'endSession'] as const)(
+      'retires a session missing %s before starting work',
+      async (missing) => {
+        const { conn, events, session } = fixture('manual');
+        const callback = vi.fn(async () => 42);
+        Reflect.deleteProperty(session, missing);
+        const options = { requireAfterCommit: true };
 
-      const transaction = entry === 'transaction'
-        ? conn.transaction(callback, options)
-        : conn.requestTransaction(callback, undefined, options);
+        const transaction =
+          entry === 'transaction'
+            ? conn.transaction(callback, options)
+            : conn.requestTransaction(callback, undefined, options);
 
-      await expect(transaction).rejects.toBeInstanceOf(AfterCommitCapabilityError);
-      expect(callback).not.toHaveBeenCalled();
-      expect(session.startTransaction).not.toHaveBeenCalled();
-      expect(session.abortTransaction).not.toHaveBeenCalled();
-      expect(events).toEqual(missing === 'endSession' ? [] : ['end']);
-      expect(conn.currentSession()).toBeUndefined();
-      expect(conn.createPlatformStatusSnapshot().details).toMatchObject({
-        activeSessions: 0,
-        activeRequestTransactions: 0,
-      });
-      await conn.onApplicationShutdown();
-      expect(events.at(-1)).toBe('dispose');
-    });
+        await expect(transaction).rejects.toBeInstanceOf(AfterCommitCapabilityError);
+        expect(callback).not.toHaveBeenCalled();
+        expect(session.startTransaction).not.toHaveBeenCalled();
+        expect(session.abortTransaction).not.toHaveBeenCalled();
+        expect(events).toEqual(missing === 'endSession' ? [] : ['end']);
+        expect(conn.currentSession()).toBeUndefined();
+        expect(conn.createPlatformStatusSnapshot().details).toMatchObject({
+          activeSessions: 0,
+          activeRequestTransactions: 0,
+        });
+        await conn.onApplicationShutdown();
+        expect(events.at(-1)).toBe('dispose');
+      },
+    );
 
     it('preserves rollback capability error priority when both options reject the session', async () => {
       const { root, session } = fixture('manual');
@@ -627,9 +731,10 @@ describe('Mongoose afterCommit ownership and public API', () => {
       const callback = vi.fn(async () => 42);
       const options = { requireAfterCommit: true, shouldRollback: () => true };
 
-      const transaction = entry === 'transaction'
-        ? conn.transaction(callback, options)
-        : conn.requestTransaction(callback, undefined, options);
+      const transaction =
+        entry === 'transaction'
+          ? conn.transaction(callback, options)
+          : conn.requestTransaction(callback, undefined, options);
 
       await expect(transaction).rejects.toBeInstanceOf(TransactionRollbackCapabilityError);
       expect(callback).not.toHaveBeenCalled();
@@ -649,10 +754,14 @@ describe('Mongoose afterCommit ownership and public API', () => {
     };
     class Service {
       @Transaction(() => legacy, { requireAfterCommit: true })
-      async required() { return callback(); }
+      async required() {
+        return callback();
+      }
 
       @Transaction(() => legacy)
-      async compatible() { return callback(); }
+      async compatible() {
+        return callback();
+      }
     }
     const service = new Service();
     await expect(service.required()).rejects.toBeInstanceOf(AfterCommitCapabilityError);
@@ -669,15 +778,20 @@ describe('Mongoose afterCommit ownership and public API', () => {
     const hooks: string[] = [];
     let entered = 0;
     const conn = new MongooseConnection({
-      async startSession() { return fixture('manual').session; },
+      async startSession() {
+        return fixture('manual').session;
+      },
     });
-    const run = (name: string) => conn.transaction(async () => {
-      conn.afterCommit(() => { hooks.push(name); });
-      entered += 1;
-      if (entered === 2) allEntered.release();
-      await allEntered.promise;
-      if (name === 'first') await releaseFirst.promise;
-    });
+    const run = (name: string) =>
+      conn.transaction(async () => {
+        conn.afterCommit(() => {
+          hooks.push(name);
+        });
+        entered += 1;
+        if (entered === 2) allEntered.release();
+        await allEntered.promise;
+        if (name === 'first') await releaseFirst.promise;
+      });
     const first = run('first');
     const second = run('second');
     await second;
@@ -701,7 +815,9 @@ describe('Mongoose afterCommit ownership and public API', () => {
     const value = await conn.transaction(async () => {
       attempt += 1;
       const currentAttempt = attempt;
-      conn.afterCommit(() => { hooks.push(currentAttempt); });
+      conn.afterCommit(() => {
+        hooks.push(currentAttempt);
+      });
       return currentAttempt;
     });
     expect(value).toBe(2);
@@ -722,7 +838,9 @@ describe('Mongoose afterCommit ownership and public API', () => {
     await conn.transaction(async () => {
       attempt += 1;
       const currentAttempt = attempt;
-      conn.afterCommit(() => { hooks.push(currentAttempt); });
+      conn.afterCommit(() => {
+        hooks.push(currentAttempt);
+      });
       if (currentAttempt === 1) throw failure;
     });
     expect(hooks).toEqual([2]);
@@ -732,7 +850,9 @@ describe('Mongoose afterCommit ownership and public API', () => {
     const { session } = fixture('manual');
     const hooks: string[] = [];
     const callback = vi.fn(async () => {
-      conn.afterCommit(() => { hooks.push('hook'); });
+      conn.afterCommit(() => {
+        hooks.push('hook');
+      });
       return 42;
     });
     const conn = new MongooseConnection({
@@ -759,8 +879,9 @@ describe('Mongoose afterCommit ownership and public API', () => {
     expectTypeOf<MongooseHandleProvider['afterCommit']>().toEqualTypeOf<(callback: AfterCommitCallback) => void>();
     expectTypeOf<AfterCommitError['committed']>().toEqualTypeOf<true>();
     expectTypeOf<AfterCommitError['results']>().toEqualTypeOf<readonly PromiseSettledResult<void>[]>();
-    expectTypeOf<ConstructorParameters<typeof AfterCommitError>>()
-      .toEqualTypeOf<[results: readonly PromiseSettledResult<void>[]]>();
+    expectTypeOf<ConstructorParameters<typeof AfterCommitError>>().toEqualTypeOf<
+      [results: readonly PromiseSettledResult<void>[]]
+    >();
     const reason = new Error('hook');
     const results: readonly PromiseSettledResult<void>[] = [
       { status: 'fulfilled', value: undefined },
@@ -784,13 +905,29 @@ describe('Mongoose @Transaction requireAfterCommit owner preflight', () => {
       let afterCommitCalls = 0;
       let hookCalls = 0;
       const target = {
-        afterCommit(callback: () => void) { afterCommitCalls += 1; callback(); },
-        createPlatformStatusSnapshot() { return {}; },
-        current() { return {}; },
-        currentSession() { return undefined; },
-        model() { return {}; },
-        requestTransaction<T>(callback: () => Promise<T>) { return callback(); },
-        transaction<T>(callback: () => Promise<T>) { transactionCalls += 1; return callback(); },
+        afterCommit(callback: () => void) {
+          afterCommitCalls += 1;
+          callback();
+        },
+        createPlatformStatusSnapshot() {
+          return {};
+        },
+        current() {
+          return {};
+        },
+        currentSession() {
+          return undefined;
+        },
+        model() {
+          return {};
+        },
+        requestTransaction<T>(callback: () => Promise<T>) {
+          return callback();
+        },
+        transaction<T>(callback: () => Promise<T>) {
+          transactionCalls += 1;
+          return callback();
+        },
       };
       if (kind === 'incomplete') {
         Object.defineProperty(target, Symbol.for('@fluojs/mongoose/MongooseConnection.owner'), { value: 1 });
@@ -800,7 +937,9 @@ describe('Mongoose @Transaction requireAfterCommit owner preflight', () => {
         @copyB.Transaction(() => target, { requireAfterCommit: true })
         async run() {
           methodCalls += 1;
-          target.afterCommit(() => { hookCalls += 1; });
+          target.afterCommit(() => {
+            hookCalls += 1;
+          });
           return 'ran';
         }
       }
@@ -824,11 +963,21 @@ describe('Mongoose @Transaction requireAfterCommit owner preflight', () => {
       const result = { ok: true };
       const target = {
         afterCommit() {},
-        createPlatformStatusSnapshot() { return {}; },
-        current() { return {}; },
-        currentSession() { return undefined; },
-        model() { return {}; },
-        requestTransaction<T>(callback: () => Promise<T>) { return callback(); },
+        createPlatformStatusSnapshot() {
+          return {};
+        },
+        current() {
+          return {};
+        },
+        currentSession() {
+          return undefined;
+        },
+        model() {
+          return {};
+        },
+        requestTransaction<T>(callback: () => Promise<T>) {
+          return callback();
+        },
         transaction<T>(callback: () => Promise<T>, boundary?: unknown) {
           received.push(boundary);
           return callback();
@@ -864,14 +1013,20 @@ describe('Mongoose @Transaction requireAfterCommit owner preflight', () => {
     const owner = new copyA.MongooseConnection({
       async startSession() {
         return {
-          startTransaction() { events.push('start'); },
+          startTransaction() {
+            events.push('start');
+          },
           async commitTransaction() {
             commitEntered.release();
             await commitRelease.promise;
             events.push('commit');
           },
-          abortTransaction() { events.push('abort'); },
-          async endSession() { events.push('end'); },
+          abortTransaction() {
+            events.push('abort');
+          },
+          async endSession() {
+            events.push('end');
+          },
         };
       },
     });
@@ -880,14 +1035,18 @@ describe('Mongoose @Transaction requireAfterCommit owner preflight', () => {
 
       @copyB.Transaction((self: Service) => self.owner, { requireAfterCommit: true })
       async save() {
-        this.owner.afterCommit(() => { events.push('hook'); });
+        this.owner.afterCommit(() => {
+          events.push('hook');
+        });
         return 'saved';
       }
     }
 
     const run = new Service().save();
     let settled = false;
-    const observed = run.finally(() => { settled = true; });
+    const observed = run.finally(() => {
+      settled = true;
+    });
     try {
       await commitEntered.promise;
       expect(events).toEqual(['start']);

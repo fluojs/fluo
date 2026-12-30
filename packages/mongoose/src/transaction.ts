@@ -7,10 +7,7 @@ type TransactionConnection = {
   transaction<T>(fn: () => Promise<T>, boundary?: TransactionBoundaryOptions<T>): Promise<T>;
 };
 
-type TransactionMethod<THost, TArgs extends unknown[], TResult> = (
-  this: THost,
-  ...args: TArgs
-) => Promise<TResult>;
+type TransactionMethod<THost, TArgs extends unknown[], TResult> = (this: THost, ...args: TArgs) => Promise<TResult>;
 
 function isTransactionConnection(value: unknown): value is TransactionConnection {
   return (
@@ -40,7 +37,10 @@ function collectNestedConnCandidates(self: unknown): TransactionConnection[] {
   return Array.from(candidates);
 }
 
-function resolveTransactionConnection<THost>(self: THost, accessor?: (self: THost) => TransactionConnection): TransactionConnection {
+function resolveTransactionConnection<THost>(
+  self: THost,
+  accessor?: (self: THost) => TransactionConnection,
+): TransactionConnection {
   if (accessor) {
     const connection = accessor(self);
     if (isTransactionConnection(connection)) {

@@ -13,10 +13,13 @@ type Attempt = {
   abortFailure?: unknown;
   committed: boolean;
 };
-type Scope = { attempts: Map<string, Attempt>; requests: Map<string, { attempt: Attempt; abort: boolean; commit: boolean; commandName: unknown }> };
+type Scope = {
+  attempts: Map<string, Attempt>;
+  requests: Map<string, { attempt: Attempt; abort: boolean; commit: boolean; commandName: unknown }>;
+};
 
 function record(value: unknown): RecordValue | undefined {
-  return typeof value === 'object' && value !== null ? value as RecordValue : undefined;
+  return typeof value === 'object' && value !== null ? (value as RecordValue) : undefined;
 }
 
 function sessionKey(value: unknown): string | undefined {
@@ -53,9 +56,15 @@ export function createMongooseRollbackObserver(client: object): TransactionRollb
     succeeded(event: unknown): void;
     failed(event: unknown): void;
   }>();
-  const dispatchStarted = (event: unknown) => { for (const subscription of subscriptions) subscription.started(event); };
-  const dispatchSucceeded = (event: unknown) => { for (const subscription of subscriptions) subscription.succeeded(event); };
-  const dispatchFailed = (event: unknown) => { for (const subscription of subscriptions) subscription.failed(event); };
+  const dispatchStarted = (event: unknown) => {
+    for (const subscription of subscriptions) subscription.started(event);
+  };
+  const dispatchSucceeded = (event: unknown) => {
+    for (const subscription of subscriptions) subscription.succeeded(event);
+  };
+  const dispatchFailed = (event: unknown) => {
+    for (const subscription of subscriptions) subscription.failed(event);
+  };
   return {
     async run(callback) {
       const scope: Scope = { attempts: new Map(), requests: new Map() };
@@ -92,9 +101,11 @@ export function createMongooseRollbackObserver(client: object): TransactionRollb
         if (entry.commit && acknowledged) entry.attempt.committed = true;
         if (entry.abort) {
           entry.attempt.abortSucceeded = acknowledged;
-          entry.attempt.abortFailure = acknowledged ? undefined : succeeded
-            ? new TransactionRollbackUnconfirmedError({ cause: event.reply })
-            : event.failure;
+          entry.attempt.abortFailure = acknowledged
+            ? undefined
+            : succeeded
+              ? new TransactionRollbackUnconfirmedError({ cause: event.reply })
+              : event.failure;
         }
       };
       const succeeded = (event: unknown) => completed(event, true);
@@ -121,9 +132,10 @@ export function createMongooseRollbackObserver(client: object): TransactionRollb
       }
     },
     beginAttempt(session, connection) {
-      const getClient: unknown = ((typeof connection === 'object' && connection !== null) || typeof connection === 'function')
-        ? Reflect.get(connection, 'getClient')
-        : undefined;
+      const getClient: unknown =
+        (typeof connection === 'object' && connection !== null) || typeof connection === 'function'
+          ? Reflect.get(connection, 'getClient')
+          : undefined;
       if (typeof getClient !== 'function' || Reflect.apply(getClient, connection, []) !== client) {
         throw new TransactionRollbackCapabilityError();
       }
@@ -141,8 +153,12 @@ export function createMongooseRollbackObserver(client: object): TransactionRollb
       return {
         confirmRollback() {
           if (attempt.abortFailure !== undefined) throw attempt.abortFailure;
-          if (attempt.transactionNumber === undefined || attempt.pending.size > 0
-            || !attempt.abortSucceeded || attempt.committed) {
+          if (
+            attempt.transactionNumber === undefined ||
+            attempt.pending.size > 0 ||
+            !attempt.abortSucceeded ||
+            attempt.committed
+          ) {
             throw new TransactionRollbackUnconfirmedError();
           }
           return true;

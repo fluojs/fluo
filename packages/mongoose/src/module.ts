@@ -28,7 +28,8 @@ type ResolvedMongooseModuleOptions<TConnection extends MongooseConnectionLike> =
  */
 export type MongooseAsyncModuleOptions<TConnection extends MongooseConnectionLike> = AsyncModuleOptions<
   Omit<MongooseModuleOptions<TConnection>, 'global'>
-> & Pick<MongooseModuleOptions<TConnection>, 'global'>;
+> &
+  Pick<MongooseModuleOptions<TConnection>, 'global'>;
 
 const MONGOOSE_NORMALIZED_OPTIONS = Symbol('fluo.mongoose.normalized-options');
 const MONGOOSE_MODULE_EXPORTS = [MongooseConnection];
@@ -50,7 +51,10 @@ function normalizeMongooseModuleOptions<TConnection extends MongooseConnectionLi
   };
 }
 
-function createRuntimeOptionsProviderValue(strictTransactions: boolean, rollbackObserver?: TransactionRollbackObserver): MongooseRuntimeOptions {
+function createRuntimeOptionsProviderValue(
+  strictTransactions: boolean,
+  rollbackObserver?: TransactionRollbackObserver,
+): MongooseRuntimeOptions {
   return { strictTransactions, ...(rollbackObserver && { rollbackObserver }) };
 }
 

@@ -23,46 +23,49 @@ describe('@fluojs/cache-manager decorators', () => {
     { name: 'key', decorate: CacheKey('child'), expected: ['child', 10, ['parent']] },
     { name: 'ttl', decorate: CacheTTL(0), expected: ['parent', 0, ['parent']] },
     { name: 'eviction', decorate: CacheEvict(''), expected: ['parent', 10, ''] },
-  ])('isolates a $name override after a child-only method while retaining other inherited policies', ({ decorate, expected }) => {
-    class ParentController {
-      @CacheKey('parent')
-      @CacheTTL(10)
-      @CacheEvict(['parent'])
-      @Get('/items')
-      list() {}
+  ])(
+    'isolates a $name override after a child-only method while retaining other inherited policies',
+    ({ decorate, expected }) => {
+      class ParentController {
+        @CacheKey('parent')
+        @CacheTTL(10)
+        @CacheEvict(['parent'])
+        @Get('/items')
+        list() {}
 
-      @CacheKey('unrelated')
-      unrelated() {}
-    }
+        @CacheKey('unrelated')
+        unrelated() {}
+      }
 
-    class ChildController extends ParentController {
-      @CacheKey('child-only')
-      childOnly() {}
+      class ChildController extends ParentController {
+        @CacheKey('child-only')
+        childOnly() {}
 
-      @decorate
-      override list() {}
-    }
+        @decorate
+        override list() {}
+      }
 
-    class SiblingController extends ParentController {}
-    class DescendantController extends ChildController {
-      @CacheTTL(99)
-      override list() {}
-    }
+      class SiblingController extends ParentController {}
+      class DescendantController extends ChildController {
+        @CacheTTL(99)
+        override list() {}
+      }
 
-    const policy = (controller: Function) => {
-      const record = getRoutes(controller).get('list') ?? {};
-      return [getCacheKeyMetadata(record), getCacheTtlMetadata(record), getCacheEvictMetadata(record)];
-    };
+      const policy = (controller: Function) => {
+        const record = getRoutes(controller).get('list') ?? {};
+        return [getCacheKeyMetadata(record), getCacheTtlMetadata(record), getCacheEvictMetadata(record)];
+      };
 
-    expect(policy(ParentController)).toEqual(['parent', 10, ['parent']]);
-    expect(policy(SiblingController)).toEqual(['parent', 10, ['parent']]);
-    expect(policy(ChildController)).toEqual(expected);
-    expect(policy(DescendantController)).toEqual([expected[0], 99, expected[2]]);
-    expect(getRoutes(ParentController).has('childOnly')).toBe(false);
-    expect(getRoutes(SiblingController).has('childOnly')).toBe(false);
-    expect(getCacheKeyMetadata(getRoutes(ChildController).get('unrelated') ?? {})).toBe('unrelated');
-    expect(getRoutes(ChildController).get('list')).toMatchObject({ method: 'GET', path: '/items' });
-  });
+      expect(policy(ParentController)).toEqual(['parent', 10, ['parent']]);
+      expect(policy(SiblingController)).toEqual(['parent', 10, ['parent']]);
+      expect(policy(ChildController)).toEqual(expected);
+      expect(policy(DescendantController)).toEqual([expected[0], 99, expected[2]]);
+      expect(getRoutes(ParentController).has('childOnly')).toBe(false);
+      expect(getRoutes(SiblingController).has('childOnly')).toBe(false);
+      expect(getCacheKeyMetadata(getRoutes(ChildController).get('unrelated') ?? {})).toBe('unrelated');
+      expect(getRoutes(ChildController).get('list')).toMatchObject({ method: 'GET', path: '/items' });
+    },
+  );
 
   it('preserves distinct symbol method names and unrelated symbol metadata during inherited decoration', () => {
     const first = Symbol('list');
@@ -70,7 +73,9 @@ describe('@fluojs/cache-manager decorators', () => {
     const extra = Symbol('extra');
     const marker = { owner: 'route-extension' };
     const addMetadata = (_value: Function, context: ClassMethodDecoratorContext) => {
-      const routeMap = context.metadata?.[cacheRouteMetadataKey] as Map<string | symbol, Record<PropertyKey, unknown>> | undefined;
+      const routeMap = context.metadata?.[cacheRouteMetadataKey] as
+        | Map<string | symbol, Record<PropertyKey, unknown>>
+        | undefined;
       const record = routeMap?.get(context.name);
       if (!record) {
         throw new Error('Expected a cache route record.');
@@ -122,8 +127,9 @@ describe('@fluojs/cache-manager decorators', () => {
         const metadata = {};
         const context = { kind, name: 'invalid', metadata };
 
-        expect(() => Reflect.apply(decorate, undefined, [() => {}, context]))
-          .toThrow(new RegExp(`${name}.*method`, 'i'));
+        expect(() => Reflect.apply(decorate, undefined, [() => {}, context])).toThrow(
+          new RegExp(`${name}.*method`, 'i'),
+        );
         expect(Reflect.ownKeys(metadata)).toEqual([]);
       },
     );

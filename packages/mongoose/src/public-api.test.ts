@@ -55,8 +55,7 @@ describe('@fluojs/mongoose public API surface', () => {
     expectTypeOf<MongooseModuleOptions<ModelOnlyConnection>>().toHaveProperty('connection');
     expectTypeOf<MongooseAsyncModuleOptions<ModelOnlyConnection>>().toHaveProperty('useFactory');
     expectTypeOf<MongooseConnection<ModelOnlyConnection>['current']>().toEqualTypeOf<() => ModelOnlyConnection>();
-    expectTypeOf<MongooseHandleProvider<ModelOnlyConnection>['current']>()
-      .toEqualTypeOf<() => ModelOnlyConnection>();
+    expectTypeOf<MongooseHandleProvider<ModelOnlyConnection>['current']>().toEqualTypeOf<() => ModelOnlyConnection>();
   });
 
   it('keeps documented type-only inputs importable from the root barrel', () => {

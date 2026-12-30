@@ -128,9 +128,12 @@ function createDeferred<T>(): Deferred<T> {
 async function awaitSignal(signal: Promise<unknown>, description: string): Promise<void> {
   let timeout: ReturnType<typeof setTimeout> | undefined;
   try {
-    await Promise.race([signal, new Promise<never>((_resolve, reject) => {
-      timeout = setTimeout(() => reject(new Error(`Timed out waiting for ${description}.`)), 1_000);
-    })]);
+    await Promise.race([
+      signal,
+      new Promise<never>((_resolve, reject) => {
+        timeout = setTimeout(() => reject(new Error(`Timed out waiting for ${description}.`)), 1_000);
+      }),
+    ]);
   } finally {
     clearTimeout(timeout);
   }
@@ -147,47 +150,52 @@ function createCacheService(store: CacheStore, options: Partial<NormalizedCacheM
 
 describe('CacheService — general cache contract (outside HTTP interceptor)', () => {
   describe.each(['throw', 'bypass'] as const)('rememberCacheErrors: %s', (rememberCacheErrors) => {
-    it.each(['get', 'set'] as const)('remember preserves the policy for synchronous and rejected %s failures', async (operation) => {
-      for (const synchronous of [true, false]) {
-        for (const observed of [true, false]) {
-          const failure = new Error('private store error');
-          const store = new MemoryStore();
-          const fail = () => {
-            if (synchronous) throw failure;
-            return Promise.reject(failure);
-          };
-          vi.spyOn(store, operation).mockImplementation(fail);
-          const onCacheOperation = vi.fn();
-          const cache = createCacheService(store, {
-            rememberCacheErrors,
-            observer: observed ? { onCacheOperation } : undefined,
-          });
-          const value = { private: 'loaded' };
-          const loader = vi.fn(async () => value);
-
-          const result = cache.remember('private:key', loader);
-
-          if (rememberCacheErrors === 'bypass') {
-            await expect(result).resolves.toBe(value);
-            expect(loader).toHaveBeenCalledTimes(1);
-            if (operation === 'get') {
-              // The read failure still allows the normal write.
-              vi.mocked(store.get).mockRestore();
-              await expect(store.get('private:key')).resolves.toEqual(value);
-            }
-          } else {
-            await expect(result).rejects.toBe(failure);
-            expect(loader).toHaveBeenCalledTimes(operation === 'get' ? 0 : 1);
-          }
-          expect(onCacheOperation).toHaveBeenCalledTimes(observed ? 1 : 0);
-          if (observed) {
-            expect(onCacheOperation).toHaveBeenCalledWith({
-              operation: 'remember', outcome: 'error', durationMs: expect.any(Number),
+    it.each(['get', 'set'] as const)(
+      'remember preserves the policy for synchronous and rejected %s failures',
+      async (operation) => {
+        for (const synchronous of [true, false]) {
+          for (const observed of [true, false]) {
+            const failure = new Error('private store error');
+            const store = new MemoryStore();
+            const fail = () => {
+              if (synchronous) throw failure;
+              return Promise.reject(failure);
+            };
+            vi.spyOn(store, operation).mockImplementation(fail);
+            const onCacheOperation = vi.fn();
+            const cache = createCacheService(store, {
+              rememberCacheErrors,
+              observer: observed ? { onCacheOperation } : undefined,
             });
+            const value = { private: 'loaded' };
+            const loader = vi.fn(async () => value);
+
+            const result = cache.remember('private:key', loader);
+
+            if (rememberCacheErrors === 'bypass') {
+              await expect(result).resolves.toBe(value);
+              expect(loader).toHaveBeenCalledTimes(1);
+              if (operation === 'get') {
+                // The read failure still allows the normal write.
+                vi.mocked(store.get).mockRestore();
+                await expect(store.get('private:key')).resolves.toEqual(value);
+              }
+            } else {
+              await expect(result).rejects.toBe(failure);
+              expect(loader).toHaveBeenCalledTimes(operation === 'get' ? 0 : 1);
+            }
+            expect(onCacheOperation).toHaveBeenCalledTimes(observed ? 1 : 0);
+            if (observed) {
+              expect(onCacheOperation).toHaveBeenCalledWith({
+                operation: 'remember',
+                outcome: 'error',
+                durationMs: expect.any(Number),
+              });
+            }
           }
         }
-      }
-    });
+      },
+    );
 
     it('remember returns hits without invoking the loader', async () => {
       const store = new MemoryStore();
@@ -199,30 +207,31 @@ describe('CacheService — general cache contract (outside HTTP interceptor)', (
       expect(loader).not.toHaveBeenCalled();
     });
 
-    it.each([true, false])('remember preserves loader failure identity without retries (synchronous=%s)', async (synchronous) => {
-      const failure = new Error('origin failure');
-      const store = new MemoryStore();
-      const set = vi.spyOn(store, 'set');
-      const loader = vi.fn(() => {
-        if (synchronous) throw failure;
-        return Promise.reject(failure);
-      });
-      const cache = createCacheService(store, { rememberCacheErrors });
+    it.each([true, false])(
+      'remember preserves loader failure identity without retries (synchronous=%s)',
+      async (synchronous) => {
+        const failure = new Error('origin failure');
+        const store = new MemoryStore();
+        const set = vi.spyOn(store, 'set');
+        const loader = vi.fn(() => {
+          if (synchronous) throw failure;
+          return Promise.reject(failure);
+        });
+        const cache = createCacheService(store, { rememberCacheErrors });
 
-      const results = await Promise.allSettled([
-        cache.remember('key', loader), cache.remember('key', loader),
-      ]);
+        const results = await Promise.allSettled([cache.remember('key', loader), cache.remember('key', loader)]);
 
-      for (const result of results) {
-        expect(result.status).toBe('rejected');
-        if (result.status === 'rejected') {
-          expect(result.reason).toBe(failure);
+        for (const result of results) {
+          expect(result.status).toBe('rejected');
+          if (result.status === 'rejected') {
+            expect(result.reason).toBe(failure);
+          }
         }
-      }
-      expect(loader).toHaveBeenCalledTimes(1);
-      expect(set).not.toHaveBeenCalled();
-      await expect(cache.remember('key', async () => 'recovered')).resolves.toBe('recovered');
-    });
+        expect(loader).toHaveBeenCalledTimes(1);
+        expect(set).not.toHaveBeenCalled();
+        await expect(cache.remember('key', async () => 'recovered')).resolves.toBe('recovered');
+      },
+    );
   });
 
   it('remember bypass does not contain TTL preparation failures or change direct operation failures', async () => {
@@ -232,7 +241,13 @@ describe('CacheService — general cache contract (outside HTTP interceptor)', (
     const cache = createCacheService(store, {
       rememberCacheErrors: 'bypass',
       ttl: 60,
-      ttlJitter: { ratio: 0.1, mode: 'symmetric', random: () => { throw failure; } },
+      ttlJitter: {
+        ratio: 0.1,
+        mode: 'symmetric',
+        random: () => {
+          throw failure;
+        },
+      },
     });
 
     await expect(cache.remember('key', async () => 'loaded')).rejects.toBe(failure);
@@ -244,37 +259,39 @@ describe('CacheService — general cache contract (outside HTTP interceptor)', (
     }
   });
 
-  it.each([true, false])('remember bypass shares original loader errors after failed reads (synchronous=%s)', async (synchronous) => {
-    const failure = new Error('origin failure');
-    const store = new MemoryStore();
-    vi.spyOn(store, 'get').mockRejectedValue(new Error('store read failed'));
-    const set = vi.spyOn(store, 'set');
-    const loader = vi.fn(() => {
-      if (synchronous) throw failure;
-      return Promise.reject(failure);
-    });
-    const cache = createCacheService(store, { rememberCacheErrors: 'bypass' });
+  it.each([true, false])(
+    'remember bypass shares original loader errors after failed reads (synchronous=%s)',
+    async (synchronous) => {
+      const failure = new Error('origin failure');
+      const store = new MemoryStore();
+      vi.spyOn(store, 'get').mockRejectedValue(new Error('store read failed'));
+      const set = vi.spyOn(store, 'set');
+      const loader = vi.fn(() => {
+        if (synchronous) throw failure;
+        return Promise.reject(failure);
+      });
+      const cache = createCacheService(store, { rememberCacheErrors: 'bypass' });
 
-    const results = await Promise.allSettled([
-      cache.remember('key', loader), cache.remember('key', loader),
-    ]);
+      const results = await Promise.allSettled([cache.remember('key', loader), cache.remember('key', loader)]);
 
-    for (const result of results) {
-      expect(result.status).toBe('rejected');
-      if (result.status === 'rejected') {
-        expect(result.reason).toBe(failure);
+      for (const result of results) {
+        expect(result.status).toBe('rejected');
+        if (result.status === 'rejected') {
+          expect(result.reason).toBe(failure);
+        }
       }
-    }
-    expect(loader).toHaveBeenCalledTimes(1);
-    expect(set).not.toHaveBeenCalled();
-    await expect(cache.remember('key', async () => 'recovered')).resolves.toBe('recovered');
-  });
+      expect(loader).toHaveBeenCalledTimes(1);
+      expect(set).not.toHaveBeenCalled();
+      await expect(cache.remember('key', async () => 'recovered')).resolves.toBe('recovered');
+    },
+  );
 
   it('remember bypass rejects invalid jitter samples before reaching the store', async () => {
     const store = new MemoryStore();
     const set = vi.spyOn(store, 'set');
     const cache = createCacheService(store, {
-      rememberCacheErrors: 'bypass', ttl: 60,
+      rememberCacheErrors: 'bypass',
+      ttl: 60,
       ttlJitter: { ratio: 0.1, mode: 'symmetric', random: () => Number.NaN },
     });
     const loader = vi.fn(async () => 'loaded');
@@ -287,7 +304,9 @@ describe('CacheService — general cache contract (outside HTTP interceptor)', (
 
   it('remember bypass keeps direct store and lifecycle errors unchanged', async () => {
     const failure = new Error('store failure');
-    const fail = async () => { throw failure; };
+    const fail = async () => {
+      throw failure;
+    };
     const store: CacheStore = { get: fail, set: fail, del: fail, reset: fail, close: fail };
     const cache = createCacheService(store, { rememberCacheErrors: 'bypass' });
 

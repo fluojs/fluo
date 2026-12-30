@@ -23,9 +23,7 @@ function getRouteRecord(metadata: unknown, name: string | symbol): StandardMetad
 
   if (!routeMap || !Object.hasOwn(bag, cacheRouteMetadataKey)) {
     // Detach every inherited record before later decorators write other methods.
-    routeMap = new Map(
-      Array.from(routeMap ?? [], ([methodName, record]) => [methodName, { ...record }]),
-    );
+    routeMap = new Map(Array.from(routeMap ?? [], ([methodName, record]) => [methodName, { ...record }]));
     bag[cacheRouteMetadataKey] = routeMap;
   }
 

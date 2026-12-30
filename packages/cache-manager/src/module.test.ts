@@ -1,6 +1,14 @@
 import { Inject } from '@fluojs/core';
 import { getModuleMetadata } from '@fluojs/core/internal';
-import { Controller, type FrameworkRequest, type FrameworkResponse, Get, getCurrentRequestContext, Post, UseInterceptors } from '@fluojs/http';
+import {
+  Controller,
+  type FrameworkRequest,
+  type FrameworkResponse,
+  Get,
+  getCurrentRequestContext,
+  Post,
+  UseInterceptors,
+} from '@fluojs/http';
 import { getRedisClientToken, REDIS_CLIENT } from '@fluojs/redis';
 import { FluoFactory, defineModule } from '@fluojs/runtime';
 import { describe, expect, it, vi } from 'vitest';
@@ -431,13 +439,15 @@ describe('CacheModule.forRoot', () => {
 
     class AppModule {}
     defineModule(AppModule, {
-      imports: [CacheModule.forRoot({
-        store: 'redis',
-        redis: {
-          client: explicitClient,
-          clientName: 'cache',
-        },
-      })],
+      imports: [
+        CacheModule.forRoot({
+          store: 'redis',
+          redis: {
+            client: explicitClient,
+            clientName: 'cache',
+          },
+        }),
+      ],
       providers: [Consumer],
     });
 

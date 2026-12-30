@@ -5,11 +5,7 @@ import { CacheModule } from './module.js';
 import { CacheService } from './service.js';
 import { CACHE_OPTIONS } from './tokens.js';
 import { normalizeCacheTtlJitterOptions } from './ttl-jitter.js';
-import type {
-  CacheStore,
-  NormalizedCacheModuleOptions,
-  NormalizedCacheTtlJitterOptions,
-} from './types.js';
+import type { CacheStore, NormalizedCacheModuleOptions, NormalizedCacheTtlJitterOptions } from './types.js';
 
 const baseOptions: NormalizedCacheModuleOptions = {
   rememberCacheErrors: 'throw',
@@ -178,7 +174,6 @@ describe('CacheService — opt-in TTL jitter', () => {
 
     expect(store.writes).toEqual([{ key: 'remembered', ttlSeconds: 540 }]);
   });
-
 });
 
 function readNormalizedOptions(module: ReturnType<typeof CacheModule.forRoot>): NormalizedCacheModuleOptions {
@@ -207,7 +202,9 @@ describe('CacheModule.forRoot — TTL jitter configuration', () => {
   it('normalizes a configured jitter option to an explicit mode', () => {
     const random = () => 0.5;
 
-    expect(readNormalizedOptions(CacheModule.forRoot({ ttl: 600, ttlJitter: { ratio: 0.2, random } })).ttlJitter).toEqual({
+    expect(
+      readNormalizedOptions(CacheModule.forRoot({ ttl: 600, ttlJitter: { ratio: 0.2, random } })).ttlJitter,
+    ).toEqual({
       mode: 'symmetric',
       random,
       ratio: 0.2,

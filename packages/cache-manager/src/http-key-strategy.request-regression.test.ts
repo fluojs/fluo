@@ -86,11 +86,13 @@ describe('CacheModule HTTP key strategy defaults', () => {
       class AppModule {}
       defineModule(AppModule, {
         controllers: [ItemController],
-        imports: [CacheModule.forRoot({
-          store,
-          httpKeyStrategy: 'route+query',
-          principalScopeResolver: scope === 'resolver' ? () => 'tenant-a' : undefined,
-        })],
+        imports: [
+          CacheModule.forRoot({
+            store,
+            httpKeyStrategy: 'route+query',
+            principalScopeResolver: scope === 'resolver' ? () => 'tenant-a' : undefined,
+          }),
+        ],
       });
       const app = await Test.createApp({ rootModule: AppModule });
       const pathRequest = app.request('GET', '/items/1?page=1');
@@ -101,9 +103,8 @@ describe('CacheModule HTTP key strategy defaults', () => {
           request.principal({ issuer: 'issuer-a', subject: 'alice' });
         }
       }
-      const suffix = scope === 'principal'
-        ? '|principal:issuer-a:alice'
-        : scope === 'resolver' ? '|principal:tenant-a' : '';
+      const suffix =
+        scope === 'principal' ? '|principal:issuer-a:alice' : scope === 'resolver' ? '|principal:tenant-a' : '';
 
       try {
         const pathResponse = await pathRequest.send();
@@ -154,8 +155,7 @@ describe('CacheModule HTTP key strategy defaults', () => {
       });
       const app = await Test.createApp({ rootModule: AppModule });
       const target = query ? '/items/1?page=1' : '/items/1';
-      const authenticated = app.request('GET', '/items/1')
-        .principal({ issuer: 'issuer-a', subject: 'alice' });
+      const authenticated = app.request('GET', '/items/1').principal({ issuer: 'issuer-a', subject: 'alice' });
       if (query) {
         authenticated.query('page', '1');
       }
@@ -197,29 +197,36 @@ describe('CacheModule HTTP key strategy defaults', () => {
       class AppModule {}
       defineModule(AppModule, {
         controllers: [ItemController],
-        imports: [CacheModule.forRoot({
-          store,
-          httpKeyStrategy,
-          principalScopeResolver: (context) => {
-            const scope = context.requestContext.request.headers['x-cache-scope'];
-            return typeof scope === 'string' ? scope : undefined;
-          },
-        })],
+        imports: [
+          CacheModule.forRoot({
+            store,
+            httpKeyStrategy,
+            principalScopeResolver: (context) => {
+              const scope = context.requestContext.request.headers['x-cache-scope'];
+              return typeof scope === 'string' ? scope : undefined;
+            },
+          }),
+        ],
       });
       const app = await Test.createApp({ rootModule: AppModule });
-      const scoped = app.request('GET', '/items/1')
-        .header('x-cache-scope', 'tenant-a|principal:tenant-b');
+      const scoped = app.request('GET', '/items/1').header('x-cache-scope', 'tenant-a|principal:tenant-b');
 
       try {
         const first = await scoped.send();
         const anonymous = await app.request('GET', '/items/1|principal:tenant-a|principal:tenant-b').send();
-        const differentScope = await app.request('GET', '/items/1|principal:tenant-a')
-          .header('x-cache-scope', 'tenant-b').send();
-        const percentScope = await app.request('GET', '/items/1')
-          .header('x-cache-scope', 'tenant-a%7Cprincipal:tenant-b').send();
+        const differentScope = await app
+          .request('GET', '/items/1|principal:tenant-a')
+          .header('x-cache-scope', 'tenant-b')
+          .send();
+        const percentScope = await app
+          .request('GET', '/items/1')
+          .header('x-cache-scope', 'tenant-a%7Cprincipal:tenant-b')
+          .send();
         const repeated = await scoped.send();
 
-        expect([first.status, anonymous.status, differentScope.status, percentScope.status]).toEqual([200, 200, 200, 200]);
+        expect([first.status, anonymous.status, differentScope.status, percentScope.status]).toEqual([
+          200, 200, 200, 200,
+        ]);
         expect(first.body).toEqual({ handlerCalls: 1 });
         expect(anonymous.body).toEqual({ handlerCalls: 2 });
         expect(differentScope.body).toEqual({ handlerCalls: 3 });
@@ -233,71 +240,75 @@ describe('CacheModule HTTP key strategy defaults', () => {
     },
   );
 
-  it.each(['parameter names', 'repeated values'])('reuses reversed Unicode %s and isolates distinct strings', async (part) => {
-    let handlerCalls = 0;
-    const store = new MemoryStore();
+  it.each(['parameter names', 'repeated values'])(
+    'reuses reversed Unicode %s and isolates distinct strings',
+    async (part) => {
+      let handlerCalls = 0;
+      const store = new MemoryStore();
 
-    @Controller('/products')
-    class ProductController {
-      @Get('/')
-      @UseInterceptors(CacheInterceptor)
-      list() {
-        handlerCalls += 1;
-        return { handlerCalls };
+      @Controller('/products')
+      class ProductController {
+        @Get('/')
+        @UseInterceptors(CacheInterceptor)
+        list() {
+          handlerCalls += 1;
+          return { handlerCalls };
+        }
       }
-    }
 
-    class AppModule {}
-    defineModule(AppModule, {
-      controllers: [ProductController],
-      imports: [CacheModule.forRoot({ store })],
-    });
+      class AppModule {}
+      defineModule(AppModule, {
+        controllers: [ProductController],
+        imports: [CacheModule.forRoot({ store })],
+      });
 
-    const app = await Test.createApp({ rootModule: AppModule });
-    const strings = ['\u00e9', 'e\u0301', '\u00e4', 'a', 'B'];
-    const firstRequest = app.request('GET', '/products');
-    const reversedRequest = app.request('GET', '/products');
-    const composedRequest = app.request('GET', '/products').query('tag', '\u00e9');
-    const decomposedRequest = app.request('GET', '/products').query('tag', 'e\u0301');
-    if (part === 'parameter names') {
-      for (const name of strings) {
-        firstRequest.query(name, '1');
+      const app = await Test.createApp({ rootModule: AppModule });
+      const strings = ['\u00e9', 'e\u0301', '\u00e4', 'a', 'B'];
+      const firstRequest = app.request('GET', '/products');
+      const reversedRequest = app.request('GET', '/products');
+      const composedRequest = app.request('GET', '/products').query('tag', '\u00e9');
+      const decomposedRequest = app.request('GET', '/products').query('tag', 'e\u0301');
+      if (part === 'parameter names') {
+        for (const name of strings) {
+          firstRequest.query(name, '1');
+        }
+        for (const name of [...strings].reverse()) {
+          reversedRequest.query(name, '1');
+        }
+      } else {
+        firstRequest.query('tag', strings);
+        reversedRequest.query('tag', [...strings].reverse());
       }
-      for (const name of [...strings].reverse()) {
-        reversedRequest.query(name, '1');
+      const collation = vi.spyOn(String.prototype, 'localeCompare').mockReturnValue(0);
+
+      try {
+        const first = await firstRequest.send();
+        const reversed = await reversedRequest.send();
+        const composed = await composedRequest.send();
+        const decomposed = await decomposedRequest.send();
+        const repeatedComposed = await composedRequest.send();
+
+        expect(first.status).toBe(200);
+        expect(reversed.status).toBe(200);
+        expect(first.body).toEqual({ handlerCalls: 1 });
+        expect(reversed.body).toEqual({ handlerCalls: 1 });
+        expect(composed.body).toEqual({ handlerCalls: 2 });
+        expect(decomposed.body).toEqual({ handlerCalls: 3 });
+        expect(repeatedComposed.body).toEqual({ handlerCalls: 2 });
+        expect(handlerCalls).toBe(3);
+        const canonicalKey =
+          part === 'parameter names'
+            ? '/products?B=1&a=1&e%CC%81=1&%C3%A4=1&%C3%A9=1'
+            : '/products?tag=B&tag=a&tag=e%CC%81&tag=%C3%A4&tag=%C3%A9';
+        await expect(store.get(canonicalKey)).resolves.toEqual(first.body);
+        await expect(store.get('/products?tag=%C3%A9')).resolves.toEqual(composed.body);
+        await expect(store.get('/products?tag=e%CC%81')).resolves.toEqual(decomposed.body);
+      } finally {
+        collation.mockRestore();
+        await app.close();
       }
-    } else {
-      firstRequest.query('tag', strings);
-      reversedRequest.query('tag', [...strings].reverse());
-    }
-    const collation = vi.spyOn(String.prototype, 'localeCompare').mockReturnValue(0);
-
-    try {
-      const first = await firstRequest.send();
-      const reversed = await reversedRequest.send();
-      const composed = await composedRequest.send();
-      const decomposed = await decomposedRequest.send();
-      const repeatedComposed = await composedRequest.send();
-
-      expect(first.status).toBe(200);
-      expect(reversed.status).toBe(200);
-      expect(first.body).toEqual({ handlerCalls: 1 });
-      expect(reversed.body).toEqual({ handlerCalls: 1 });
-      expect(composed.body).toEqual({ handlerCalls: 2 });
-      expect(decomposed.body).toEqual({ handlerCalls: 3 });
-      expect(repeatedComposed.body).toEqual({ handlerCalls: 2 });
-      expect(handlerCalls).toBe(3);
-      const canonicalKey = part === 'parameter names'
-        ? '/products?B=1&a=1&e%CC%81=1&%C3%A4=1&%C3%A9=1'
-        : '/products?tag=B&tag=a&tag=e%CC%81&tag=%C3%A4&tag=%C3%A9';
-      await expect(store.get(canonicalKey)).resolves.toEqual(first.body);
-      await expect(store.get('/products?tag=%C3%A9')).resolves.toEqual(composed.body);
-      await expect(store.get('/products?tag=e%CC%81')).resolves.toEqual(decomposed.body);
-    } finally {
-      collation.mockRestore();
-      await app.close();
-    }
-  });
+    },
+  );
 
   it('defaults to route+query for actual parsed queries and canonicalizes equivalent query order', async () => {
     let handlerCalls = 0;
@@ -326,11 +337,7 @@ describe('CacheModule HTTP key strategy defaults', () => {
       const firstQuery = await app.request('GET', '/products').query('category', 'shirts').send();
       const distinctQuery = await app.request('GET', '/products').query('category', 'shoes').send();
       const repeatedFirstQuery = await app.request('GET', '/products').query('category', 'shirts').send();
-      const canonicalQuery = await app
-        .request('GET', '/products')
-        .query('limit', '10')
-        .query('sort', 'name')
-        .send();
+      const canonicalQuery = await app.request('GET', '/products').query('limit', '10').query('sort', 'name').send();
       const reorderedEquivalentQuery = await app
         .request('GET', '/products')
         .query('sort', 'name')

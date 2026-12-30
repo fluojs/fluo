@@ -112,53 +112,61 @@ describe('CacheService store operation concurrency', () => {
     }
   });
 
-  it.each([false, true])('remember bypass coalesces mixed reads and shares only write errors (write fails=%s)', async (writeFails) => {
-    const entered = createDeferred<void>();
-    const release = createDeferred<void>();
-    const readError = new Error('private read');
-    const writeError = new Error('private write');
-    const observations: Array<{ operation: string; outcome: string; durationMs: number }> = [];
-    let reads = 0;
-    const store: CacheStore = {
-      get() {
-        reads += 1;
-        return reads === 1 ? Promise.reject(readError) : Promise.resolve(undefined);
-      },
-      async set() {
-        entered.resolve();
-        await release.promise;
-        if (writeFails) throw writeError;
-      },
-      async del() {},
-      async reset() {},
-    };
-    const cache = new CacheService(store, {
-      ...cacheOptions, rememberCacheErrors: 'bypass',
-      observer: { onCacheOperation: (event) => { observations.push(event); } },
-    });
-    const loader = vi.fn(async () => 'private value');
-    const first = cache.remember('private key', loader);
-    const firstSettled = Promise.allSettled([first]);
-    const second = cache.remember('private key', loader);
-    const secondSettled = Promise.allSettled([second]);
+  it.each([false, true])(
+    'remember bypass coalesces mixed reads and shares only write errors (write fails=%s)',
+    async (writeFails) => {
+      const entered = createDeferred<void>();
+      const release = createDeferred<void>();
+      const readError = new Error('private read');
+      const writeError = new Error('private write');
+      const observations: Array<{ operation: string; outcome: string; durationMs: number }> = [];
+      let reads = 0;
+      const store: CacheStore = {
+        get() {
+          reads += 1;
+          return reads === 1 ? Promise.reject(readError) : Promise.resolve(undefined);
+        },
+        async set() {
+          entered.resolve();
+          await release.promise;
+          if (writeFails) throw writeError;
+        },
+        async del() {},
+        async reset() {},
+      };
+      const cache = new CacheService(store, {
+        ...cacheOptions,
+        rememberCacheErrors: 'bypass',
+        observer: {
+          onCacheOperation: (event) => {
+            observations.push(event);
+          },
+        },
+      });
+      const loader = vi.fn(async () => 'private value');
+      const first = cache.remember('private key', loader);
+      const firstSettled = Promise.allSettled([first]);
+      const second = cache.remember('private key', loader);
+      const secondSettled = Promise.allSettled([second]);
 
-    try {
-      await awaitSignal(entered.promise, 'shared store write');
-      release.resolve();
+      try {
+        await awaitSignal(entered.promise, 'shared store write');
+        release.resolve();
 
-      expect(await firstSettled).toEqual([{ status: 'fulfilled', value: 'private value' }]);
-      expect(await secondSettled).toEqual([{ status: 'fulfilled', value: 'private value' }]);
-      expect(loader).toHaveBeenCalledTimes(1);
-      expect(observations).toEqual([
-        { operation: 'remember', outcome: 'error', durationMs: expect.any(Number) },
-        { operation: 'remember', outcome: writeFails ? 'error' : 'miss', durationMs: expect.any(Number) },
-      ]);
-    } finally {
-      release.resolve();
-      await Promise.all([firstSettled, secondSettled]);
-      await cache.close();
-    }
-  });
+        expect(await firstSettled).toEqual([{ status: 'fulfilled', value: 'private value' }]);
+        expect(await secondSettled).toEqual([{ status: 'fulfilled', value: 'private value' }]);
+        expect(loader).toHaveBeenCalledTimes(1);
+        expect(observations).toEqual([
+          { operation: 'remember', outcome: 'error', durationMs: expect.any(Number) },
+          { operation: 'remember', outcome: writeFails ? 'error' : 'miss', durationMs: expect.any(Number) },
+        ]);
+      } finally {
+        release.resolve();
+        await Promise.all([firstSettled, secondSettled]);
+        await cache.close();
+      }
+    },
+  );
 
   it.each(['del', 'reset', 'close', 'cleanup failure'] as const)(
     'remember bypass preserves invalidation after a mutating rejected write during %s',
@@ -188,8 +196,13 @@ describe('CacheService store operation concurrency', () => {
           if (boundary === 'cleanup failure' && deletes === 2) throw cleanupError;
           await backing.del(key);
         },
-        async reset() { events.push('reset'); await backing.reset(); },
-        async close() { events.push('close'); },
+        async reset() {
+          events.push('reset');
+          await backing.reset();
+        },
+        async close() {
+          events.push('close');
+        },
       };
       const cache = new CacheService(store, { ...cacheOptions, rememberCacheErrors: 'bypass' });
       const pending = cache.remember('key', async () => 'stale');
@@ -236,54 +249,61 @@ describe('CacheService store operation concurrency', () => {
     },
   );
 
-  it.each(['del', 'reset', 'close'] as const)('remember bypass suppresses late writes after pending read %s', async (boundary) => {
-    const entered = createDeferred<void>();
-    const release = createDeferred<void>();
-    const loaderEntered = createDeferred<void>();
-    const loaderRelease = createDeferred<void>();
-    const events: string[] = [];
-    const store: CacheStore = {
-      async get() {
-        entered.resolve();
-        await release.promise;
-        events.push('read failed');
-        throw new Error('read failure');
-      },
-      set: vi.fn(async () => undefined),
-      async del() {},
-      async reset() { events.push('reset'); },
-      async close() { events.push('close'); },
-    };
-    const cache = new CacheService(store, { ...cacheOptions, rememberCacheErrors: 'bypass' });
-    const pending = cache.remember('key', async () => {
-      loaderEntered.resolve();
-      await loaderRelease.promise;
-      return 'loaded';
-    });
-    const settled = Promise.allSettled([pending]);
-    let boundaryDone: Promise<void> | undefined;
-    let boundarySettlement: Promise<PromiseSettledResult<void>[]> | undefined;
+  it.each(['del', 'reset', 'close'] as const)(
+    'remember bypass suppresses late writes after pending read %s',
+    async (boundary) => {
+      const entered = createDeferred<void>();
+      const release = createDeferred<void>();
+      const loaderEntered = createDeferred<void>();
+      const loaderRelease = createDeferred<void>();
+      const events: string[] = [];
+      const store: CacheStore = {
+        async get() {
+          entered.resolve();
+          await release.promise;
+          events.push('read failed');
+          throw new Error('read failure');
+        },
+        set: vi.fn(async () => undefined),
+        async del() {},
+        async reset() {
+          events.push('reset');
+        },
+        async close() {
+          events.push('close');
+        },
+      };
+      const cache = new CacheService(store, { ...cacheOptions, rememberCacheErrors: 'bypass' });
+      const pending = cache.remember('key', async () => {
+        loaderEntered.resolve();
+        await loaderRelease.promise;
+        return 'loaded';
+      });
+      const settled = Promise.allSettled([pending]);
+      let boundaryDone: Promise<void> | undefined;
+      let boundarySettlement: Promise<PromiseSettledResult<void>[]> | undefined;
 
-    try {
-      await awaitSignal(entered.promise, 'pending store read');
-      boundaryDone = boundary === 'del' ? cache.del('key') : cache[boundary]();
-      boundarySettlement = Promise.allSettled([boundaryDone]);
-      release.resolve();
-      await awaitSignal(boundaryDone, `${boundary} without awaiting the origin loader`);
-      await awaitSignal(loaderEntered.promise, 'origin loader');
-      // Close/reset drain the store read, not this still-pending origin loader.
-      loaderRelease.resolve();
+      try {
+        await awaitSignal(entered.promise, 'pending store read');
+        boundaryDone = boundary === 'del' ? cache.del('key') : cache[boundary]();
+        boundarySettlement = Promise.allSettled([boundaryDone]);
+        release.resolve();
+        await awaitSignal(boundaryDone, `${boundary} without awaiting the origin loader`);
+        await awaitSignal(loaderEntered.promise, 'origin loader');
+        // Close/reset drain the store read, not this still-pending origin loader.
+        loaderRelease.resolve();
 
-      expect(await settled).toEqual([{ status: 'fulfilled', value: 'loaded' }]);
-      expect(store.set).not.toHaveBeenCalled();
-      expect(events).toEqual(boundary === 'del' ? ['read failed'] : ['read failed', boundary]);
-    } finally {
-      release.resolve();
-      loaderRelease.resolve();
-      await Promise.all([settled, boundarySettlement]);
-      await cache.close();
-    }
-  });
+        expect(await settled).toEqual([{ status: 'fulfilled', value: 'loaded' }]);
+        expect(store.set).not.toHaveBeenCalled();
+        expect(events).toEqual(boundary === 'del' ? ['read failed'] : ['read failed', boundary]);
+      } finally {
+        release.resolve();
+        loaderRelease.resolve();
+        await Promise.all([settled, boundarySettlement]);
+        await cache.close();
+      }
+    },
+  );
 
   it.each(['loader', 'store.set'] as const)(
     'remember preserves a post-reset set when old work is paused in %s',
@@ -408,9 +428,8 @@ describe('CacheService store operation concurrency', () => {
             );
             await cache.del(key);
             firstGate.release.resolve();
-            const expected = outcome === 'hit'
-              ? { status: 'fulfilled', value: 'cached' }
-              : { status: 'rejected', reason: failure };
+            const expected =
+              outcome === 'hit' ? { status: 'fulfilled', value: 'cached' } : { status: 'rejected', reason: failure };
             expect(await firstSettled).toEqual([expected]);
             secondGate.release.resolve();
             expect(await secondSettled).toEqual([expected]);
@@ -544,59 +563,62 @@ describe('CacheService store operation concurrency', () => {
     }
   });
 
-  it.each(['throw', 'bypass'] as const)('remember keeps newer pending invalidation when an old %s generation settles', async (rememberCacheErrors) => {
-    const backing = new MemoryStore();
-    const oldEntered = createDeferred<void>();
-    const oldRelease = createDeferred<void>();
-    const newEntered = createDeferred<void>();
-    const newRelease = createDeferred<void>();
-    let reads = 0;
-    const store: CacheStore = {
-      async get<T>(key: string) {
-        reads += 1;
-        if (reads === 2) {
-          newEntered.resolve();
-          await newRelease.promise;
-          if (rememberCacheErrors === 'bypass') throw new Error('read failed');
-          return undefined;
-        }
-        return backing.get<T>(key);
-      },
-      del: (key) => backing.del(key),
-      reset: () => backing.reset(),
-      set: (key, value, ttl) => backing.set(key, value, ttl),
-    };
-    const cache = new CacheService(store, { ...cacheOptions, rememberCacheErrors });
-    const old = cache.remember('key', async () => {
-      oldEntered.resolve();
-      await oldRelease.promise;
-      return 'old';
-    });
-    const oldSettlement = Promise.allSettled([old]);
-    let replacementSettlement: Promise<PromiseSettledResult<string>[]> | undefined;
+  it.each(['throw', 'bypass'] as const)(
+    'remember keeps newer pending invalidation when an old %s generation settles',
+    async (rememberCacheErrors) => {
+      const backing = new MemoryStore();
+      const oldEntered = createDeferred<void>();
+      const oldRelease = createDeferred<void>();
+      const newEntered = createDeferred<void>();
+      const newRelease = createDeferred<void>();
+      let reads = 0;
+      const store: CacheStore = {
+        async get<T>(key: string) {
+          reads += 1;
+          if (reads === 2) {
+            newEntered.resolve();
+            await newRelease.promise;
+            if (rememberCacheErrors === 'bypass') throw new Error('read failed');
+            return undefined;
+          }
+          return backing.get<T>(key);
+        },
+        del: (key) => backing.del(key),
+        reset: () => backing.reset(),
+        set: (key, value, ttl) => backing.set(key, value, ttl),
+      };
+      const cache = new CacheService(store, { ...cacheOptions, rememberCacheErrors });
+      const old = cache.remember('key', async () => {
+        oldEntered.resolve();
+        await oldRelease.promise;
+        return 'old';
+      });
+      const oldSettlement = Promise.allSettled([old]);
+      let replacementSettlement: Promise<PromiseSettledResult<string>[]> | undefined;
 
-    try {
-      await awaitSignal(oldEntered.promise, 'the old loader to start');
-      await cache.reset();
-      const replacement = cache.remember('key', async () => 'replacement');
-      replacementSettlement = Promise.allSettled([replacement]);
-      await awaitSignal(newEntered.promise, 'the new-generation read to start');
-      await cache.del('key');
-      oldRelease.resolve();
-      await expect(old).resolves.toBe('old');
-      newRelease.resolve();
+      try {
+        await awaitSignal(oldEntered.promise, 'the old loader to start');
+        await cache.reset();
+        const replacement = cache.remember('key', async () => 'replacement');
+        replacementSettlement = Promise.allSettled([replacement]);
+        await awaitSignal(newEntered.promise, 'the new-generation read to start');
+        await cache.del('key');
+        oldRelease.resolve();
+        await expect(old).resolves.toBe('old');
+        newRelease.resolve();
 
-      await expect(replacement).resolves.toBe('replacement');
-      await expect(cache.get('key')).resolves.toBeUndefined();
-      await expect(cache.remember('key', async () => 'fresh')).resolves.toBe('fresh');
-      await expect(cache.get('key')).resolves.toBe('fresh');
-    } finally {
-      oldRelease.resolve();
-      newRelease.resolve();
-      await Promise.all([oldSettlement, replacementSettlement]);
-      await cache.close();
-    }
-  });
+        await expect(replacement).resolves.toBe('replacement');
+        await expect(cache.get('key')).resolves.toBeUndefined();
+        await expect(cache.remember('key', async () => 'fresh')).resolves.toBe('fresh');
+        await expect(cache.get('key')).resolves.toBe('fresh');
+      } finally {
+        oldRelease.resolve();
+        newRelease.resolve();
+        await Promise.all([oldSettlement, replacementSettlement]);
+        await cache.close();
+      }
+    },
+  );
 
   it('starts an unrelated key read while another key read is still pending', async () => {
     // Given
@@ -628,7 +650,10 @@ describe('CacheService store operation concurrency', () => {
       expect(events).toEqual(['get:start:slow']);
       const pendingFastGet = cache.get('fast');
       fastSettlement = Promise.allSettled([pendingFastGet]);
-      await awaitSignal(pendingFastGet.then(() => undefined), 'the unrelated read to finish');
+      await awaitSignal(
+        pendingFastGet.then(() => undefined),
+        'the unrelated read to finish',
+      );
       await expect(pendingFastGet).resolves.toBeUndefined();
       expect(events).toEqual(['get:start:slow', 'get:start:fast', 'get:end:fast']);
     } finally {
@@ -674,7 +699,10 @@ describe('CacheService store operation concurrency', () => {
       const pendingFastSet = cache.set('fast', 'value');
       const pendingDelete = cache.del('other');
       fastSettlement = Promise.allSettled([pendingFastSet, pendingDelete]);
-      await awaitSignal(Promise.all([pendingFastSet, pendingDelete]).then(() => undefined), 'unrelated write and delete to finish');
+      await awaitSignal(
+        Promise.all([pendingFastSet, pendingDelete]).then(() => undefined),
+        'unrelated write and delete to finish',
+      );
       expect(events).toEqual(['set:start:slow', 'set:start:fast', 'set:end:fast', 'del:other']);
     } finally {
       slowSet.resolve();
@@ -682,13 +710,7 @@ describe('CacheService store operation concurrency', () => {
       await cache.close();
     }
     await pendingSlowSet;
-    expect(events).toEqual([
-      'set:start:slow',
-      'set:start:fast',
-      'set:end:fast',
-      'del:other',
-      'set:end:slow',
-    ]);
+    expect(events).toEqual(['set:start:slow', 'set:start:fast', 'set:end:fast', 'del:other', 'set:end:slow']);
   });
 
   it('keeps a failed store operation from blocking later unrelated operations', async () => {

@@ -1,7 +1,4 @@
-export {
-  AfterCommitCapabilityError,
-  AfterCommitError,
-} from '@fluojs/persistence';
+export { AfterCommitCapabilityError, AfterCommitError } from '@fluojs/persistence';
 
 /**
  * Reports manual session cleanup failure after commit, once all registered hooks have settled.
@@ -16,9 +13,12 @@ export {
 export class AfterCommitCleanupError extends AggregateError {
   readonly committed = true;
 
-  constructor(cause: unknown, readonly results: readonly PromiseSettledResult<void>[]) {
+  constructor(
+    cause: unknown,
+    readonly results: readonly PromiseSettledResult<void>[],
+  ) {
     super(
-      [cause, ...results.flatMap((result) => result.status === 'rejected' ? [result.reason] : [])],
+      [cause, ...results.flatMap((result) => (result.status === 'rejected' ? [result.reason] : []))],
       'Mongoose transaction committed, but session cleanup failed.',
       { cause },
     );

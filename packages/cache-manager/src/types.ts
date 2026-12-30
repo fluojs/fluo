@@ -268,10 +268,7 @@ export type CacheKeyDecoratorValue = string | CacheKeyFactory;
 /**
  * Computes one or more cache keys to evict after a successful handler write.
  */
-export type CacheEvictFactory = (
-  context: InterceptorContext,
-  value: unknown,
-) => Awaitable<string | readonly string[]>;
+export type CacheEvictFactory = (context: InterceptorContext, value: unknown) => Awaitable<string | readonly string[]>;
 
 /**
  * Accepted input for `@CacheEvict(...)`.

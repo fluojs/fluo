@@ -26,10 +26,7 @@ export type {
   CacheManagerStoreKind,
   CacheManagerStoreOwnershipMode,
 } from './status.js';
-export {
-  createCacheManagerPlatformDiagnosticIssues,
-  createCacheManagerPlatformStatusSnapshot,
-} from './status.js';
+export { createCacheManagerPlatformDiagnosticIssues, createCacheManagerPlatformStatusSnapshot } from './status.js';
 export { MemoryStore } from './stores/memory-store.js';
 export { RedisStore, type RedisStoreOptions } from './stores/redis-store.js';
 export { CACHE_OPTIONS, CACHE_STORE } from './tokens.js';

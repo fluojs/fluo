@@ -129,5 +129,9 @@ export interface MongooseHandleProvider<TConnection extends MongooseConnectionLi
    * @param boundary Optional package-owned capability requirements, checked before invoking `fn`.
    * @returns The callback result after the request transaction finishes or the direct-execution fallback completes.
    */
-  requestTransaction<T>(fn: () => Promise<T>, signal?: AbortSignal, boundary?: TransactionBoundaryOptions<T>): Promise<T>;
+  requestTransaction<T>(
+    fn: () => Promise<T>,
+    signal?: AbortSignal,
+    boundary?: TransactionBoundaryOptions<T>,
+  ): Promise<T>;
 }
