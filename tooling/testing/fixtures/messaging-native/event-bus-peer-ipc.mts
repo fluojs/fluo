@@ -1,10 +1,9 @@
 import assert from 'node:assert/strict';
 import type { ChildProcess } from 'node:child_process';
-import { within } from './scenario-resources.mjs';
+import { within, type Defer } from './scenario-resources.mjs';
 
 type Command = 'release' | 'close';
 type Signal = 'ready' | 'entered' | 'finished' | 'failed' | 'closed';
-type Defer = (name: string, close: () => unknown) => void;
 
 function createDeferred<T>() {
   let resolve: ((value: T | PromiseLike<T>) => void) | undefined;
@@ -87,31 +86,23 @@ export function ownEventBusPeer(peer: ChildProcess, defer: Defer) {
     }
   }
 
-  defer('independent subscriber process', async () => {
-    if (peer.connected && !received.has('closed')) {
-      sendOnce('release');
-      sendOnce('close');
+  async function reap() {
+    if (exit) {
+      return;
     }
     try {
-      // Send errors are recorded independently; even a failed write must not stop the exit wait.
-      // Leave time for forced reaping inside resources()'s 8-second cleanup bound.
-      await within(Promise.all([exited.promise, Promise.allSettled(writes.values())]),
-        'independent subscriber graceful exit', 4_000);
+      peer.kill('SIGKILL');
     } catch (error) {
       errors.add(error);
-      if (!exit) {
-        try {
-          peer.kill('SIGKILL');
-        } catch (error) {
-          errors.add(error);
-        }
-        try {
-          await within(exited.promise, 'independent subscriber exit after SIGKILL', 2_000);
-        } catch (error) {
-          errors.add(error);
-        }
-      }
     }
+    try {
+      await within(exited.promise, 'independent subscriber exit after SIGKILL', 2_000);
+    } catch (error) {
+      errors.add(error);
+    }
+  }
+
+  function verifyCleanup() {
     if (exit) {
       try {
         assert.equal(exit.code, 0, `Independent package subscriber must close cleanly (signal: ${exit.signal})`);
@@ -125,6 +116,36 @@ export function ownEventBusPeer(peer: ChildProcess, defer: Defer) {
     if (errors.size) {
       throw new AggregateError(errors, 'Independent package subscriber cleanup failed');
     }
+  }
+
+  let forcedReap: Promise<void> | undefined;
+  let recoveringAfterDeadline = false;
+  defer('independent subscriber process', async () => {
+    const acknowledged = received.has('closed');
+    if (peer.connected && !acknowledged) {
+      sendOnce('release');
+      sendOnce('close');
+    }
+    // Failed writes are recorded independently of the exit wait.
+    const completion = Promise.all([exited.promise, Promise.allSettled(writes.values())]);
+    if (acknowledged) {
+      // resources() owns the full 8-second graceful deadline on this path.
+      await completion;
+    } else {
+      try {
+        await within(completion, 'independent subscriber graceful exit', 4_000);
+      } catch (error) {
+        errors.add(error);
+        await (forcedReap ??= reap());
+      }
+    }
+    if (!recoveringAfterDeadline) {
+      verifyCleanup();
+    }
+  }, async () => {
+    recoveringAfterDeadline = true;
+    await (forcedReap ??= reap());
+    verifyCleanup();
   });
 
   return {

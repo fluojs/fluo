@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { ChildProcess, spawn, type SendHandle } from 'node:child_process';
-import { test } from 'vitest';
+import { test, vi } from 'vitest';
 import { ownEventBusPeer } from './event-bus-peer-ipc.mjs';
 import { resources } from './scenario-resources.mjs';
 
@@ -11,6 +11,10 @@ class ControlledPeer extends ChildProcess {
   readonly sendErrors = new Map<string, Error>();
   exited = false;
   private closing = false;
+
+  constructor(private readonly exitDelay?: number | null) {
+    super();
+  }
 
   override send(command: unknown, callback?: SendHandle | ((error: Error | null) => void)): boolean {
     assert.ok(command === 'release' || command === 'close');
@@ -23,18 +27,23 @@ class ControlledPeer extends ChildProcess {
         this.closing = true;
         this.emit('message', { kind: 'closed', borrowed: 'open' });
         // Let work and deferred cleanup run after `closed` but before the IPC disconnect.
-        setImmediate(() => this.exit());
+        if (this.exitDelay === undefined) {
+          setImmediate(() => this.exit());
+        } else if (this.exitDelay !== null) {
+          setTimeout(() => this.exit(), this.exitDelay);
+        }
       }
     });
     return false;
   }
 
-  exit() {
+  exit(signal: NodeJS.Signals | null = null) {
+    const code = signal === null ? this.exitCode : null;
     this.connected = false;
     this.emit('disconnect');
     this.exited = true;
-    this.emit('exit', this.exitCode, null);
-    this.emit('close', this.exitCode, null);
+    this.emit('exit', code, signal);
+    this.emit('close', code, signal);
   }
 }
 
@@ -56,6 +65,86 @@ test('Event Bus IPC: closed while still connected -> sends release and close exa
 
   assert.deepEqual(peer.sent, ['release', 'close']);
   assert.equal(peer.exited, true);
+});
+
+test.each([4_500, 7_999])('Event Bus IPC: acknowledged peer exits at %i ms -> preserves the normal cleanup deadline', async (exitDelay) => {
+  vi.useFakeTimers();
+  try {
+    const peer = new ControlledPeer(exitDelay);
+    const kill = vi.spyOn(peer, 'kill').mockImplementation(() => {
+      peer.exit('SIGKILL');
+      return true;
+    });
+
+    const outcome = resources(async defer => {
+      const ipc = ownEventBusPeer(peer, defer);
+      await ipc.send('release');
+      await ipc.send('close');
+      await ipc.signal('closed');
+    }).then(() => 'closed', (error: unknown) => error);
+    await vi.advanceTimersByTimeAsync(exitDelay - 1);
+    assert.deepEqual(kill.mock.calls, [], 'An acknowledged peer still has time to exit normally');
+    assert.equal(peer.exited, false);
+    await vi.advanceTimersByTimeAsync(1);
+
+    assert.equal(await outcome, 'closed');
+    assert.equal(peer.exited, true);
+    assert.deepEqual(peer.sent, ['release', 'close']);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test.each([false, true])('Event Bus IPC: acknowledged peer stalls (SIGKILL throws: %s) -> preserves the timeout and bounds reaping', async (killFails) => {
+  vi.useFakeTimers();
+  try {
+    const peer = new ControlledPeer(null);
+    const killError = new Error('injected SIGKILL failure');
+    const kill = vi.spyOn(peer, 'kill').mockImplementation(() => {
+      if (killFails) {
+        throw killError;
+      }
+      setTimeout(() => peer.exit('SIGKILL'), 500);
+      return true;
+    });
+    let publisherClosed = false;
+
+    const outcome = resources(async defer => {
+      defer('publisher', () => { publisherClosed = true; });
+      const ipc = ownEventBusPeer(peer, defer);
+      await ipc.send('release');
+      await ipc.send('close');
+      await ipc.signal('closed');
+    }).then(() => 'closed', (error: unknown) => error);
+    await vi.advanceTimersByTimeAsync(7_999);
+    assert.deepEqual(kill.mock.calls, []);
+    await vi.advanceTimersByTimeAsync(1);
+    assert.deepEqual(kill.mock.calls, [['SIGKILL']]);
+    await vi.advanceTimersByTimeAsync(killFails ? 1_999 : 499);
+    assert.equal(publisherClosed, false, 'The next resource must wait for bounded reaping');
+    await vi.advanceTimersByTimeAsync(1);
+
+    const [cleanup] = aggregateErrors(await outcome);
+    const [timeout, recovery] = aggregateErrors(cleanup);
+    assert.ok(timeout instanceof Error);
+    assert.equal(timeout.message, 'Missing native completion: cleanup independent subscriber process');
+    if (killFails) {
+      const [killFailure, reapTimeout] = aggregateErrors(recovery);
+      assert.equal(killFailure, killError);
+      assert.ok(reapTimeout instanceof Error);
+      assert.match(reapTimeout.message, /independent subscriber exit after SIGKILL/);
+    } else {
+      assert.ok(recovery instanceof assert.AssertionError);
+      assert.equal(recovery.actual, null);
+      assert.equal(recovery.expected, 0);
+    }
+    assert.equal(peer.exited, !killFails);
+    assert.equal(publisherClosed, true);
+    assert.deepEqual(peer.sent, ['release', 'close']);
+    assert.deepEqual(kill.mock.calls, [['SIGKILL']]);
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 for (const releaseSent of [false, true]) {
