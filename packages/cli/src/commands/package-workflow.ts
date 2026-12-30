@@ -9,7 +9,11 @@ type PackageWorkflowRuntimeOptions = {
   cwd?: string;
   env?: NodeJS.ProcessEnv;
   fetchDistTags?: (packageName: string) => Promise<Record<string, string> | undefined>;
-  spawnCommand?: (command: string, args: string[], options: { cwd: string; env: NodeJS.ProcessEnv; stdio: 'inherit' }) => Promise<number>;
+  spawnCommand?: (
+    command: string,
+    args: string[],
+    options: { cwd: string; env: NodeJS.ProcessEnv; stdio: 'inherit' },
+  ) => Promise<number>;
   stdout?: CliStream;
 };
 
@@ -37,7 +41,11 @@ function buildAddArgs(packageManager: string, packages: string[], dev: boolean):
   return ['add', ...(dev ? ['-D'] : []), ...packages];
 }
 
-function defaultSpawnCommand(command: string, args: string[], options: { cwd: string; env: NodeJS.ProcessEnv; stdio: 'inherit' }): Promise<number> {
+function defaultSpawnCommand(
+  command: string,
+  args: string[],
+  options: { cwd: string; env: NodeJS.ProcessEnv; stdio: 'inherit' },
+): Promise<number> {
   return new Promise((resolveExitCode, reject) => {
     const child = spawn(command, args, options);
     child.on('error', reject);

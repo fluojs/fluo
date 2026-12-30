@@ -239,8 +239,10 @@ export async function runTypegenWatch(options: TypegenWatchOptions): Promise<num
     }
     for (const [parent, input] of inputWatchers) {
       const paths = directories.get(parent);
-      if (paths === undefined) { input.watcher.close(); inputWatchers.delete(parent); }
-      else input.inputs = paths;
+      if (paths === undefined) {
+        input.watcher.close();
+        inputWatchers.delete(parent);
+      } else input.inputs = paths;
     }
     for (const [parent, inputs] of directories) {
       if (inputWatchers.has(parent)) continue;
@@ -249,19 +251,18 @@ export async function runTypegenWatch(options: TypegenWatchOptions): Promise<num
         if (path === undefined || inputWatchers.get(parent)?.inputs.has(path)) scheduleRegeneration(path ?? parent);
       });
       inputWatchers.set(parent, { inputs, watcher: input });
-      input.on('error', (error) => { onError(error); stop(1); });
+      input.on('error', (error) => {
+        onError(error);
+        stop(1);
+      });
     }
   };
 
   try {
-    watcher = watchTarget(
-      watchRoot,
-      { persistent: true, recursive: true },
-      (_event, filename) => {
-        const changedPath = filename === null ? watchRoot : resolve(watchRoot, String(filename));
-        scheduleRegeneration(changedPath);
-      },
-    );
+    watcher = watchTarget(watchRoot, { persistent: true, recursive: true }, (_event, filename) => {
+      const changedPath = filename === null ? watchRoot : resolve(watchRoot, String(filename));
+      scheduleRegeneration(changedPath);
+    });
     watcher.on('error', (error) => {
       onError(error);
       stop(1);

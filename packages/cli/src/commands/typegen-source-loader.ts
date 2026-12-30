@@ -69,12 +69,18 @@ export async function consumeTypegenSource<Result>(
   });
   const hooks = registerHooks({
     resolve(specifier, context, nextResolve) {
-      if (context.parentURL?.startsWith('file:')
-        && new URL(context.parentURL).searchParams.get('fluo-typegen') === key) {
+      if (
+        context.parentURL?.startsWith('file:') &&
+        new URL(context.parentURL).searchParams.get('fluo-typegen') === key
+      ) {
         const parent = fileURLToPath(context.parentURL);
-        const resolved = ts.resolveModuleName(specifier, parent, snapshot.options, ts.sys).resolvedModule?.resolvedFileName;
-        if (resolved !== undefined && snapshot.sources.has(resolve(resolved))
-          && snapshot.sources.get(resolve(resolved))?.isDeclarationFile === false) {
+        const resolved = ts.resolveModuleName(specifier, parent, snapshot.options, ts.sys).resolvedModule
+          ?.resolvedFileName;
+        if (
+          resolved !== undefined &&
+          snapshot.sources.has(resolve(resolved)) &&
+          snapshot.sources.get(resolve(resolved))?.isDeclarationFile === false
+        ) {
           return { shortCircuit: true, url: `${pathToFileURL(resolved).href}?${marker}` };
         }
       }

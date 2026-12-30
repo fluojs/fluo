@@ -1,10 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import {
-  runTypegenWatch,
-  type TypegenWatcher,
-  type TypegenWatchSignalTarget,
-} from './typegen-watch.js';
+import { runTypegenWatch, type TypegenWatcher, type TypegenWatchSignalTarget } from './typegen-watch.js';
 
 function createSignalTarget(): TypegenWatchSignalTarget & { emit(signal: 'SIGINT' | 'SIGTERM'): void } {
   const listeners = new Map<'SIGINT' | 'SIGTERM', () => void>();

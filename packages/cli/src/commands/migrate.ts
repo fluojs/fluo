@@ -72,7 +72,8 @@ const MIGRATE_OPTION_HELP: MigrateOptionHelpEntry[] = [
   },
   {
     aliases: [],
-    description: 'Select the HTTP platform for bootstrap rewrites. Required for automatic bootstrap migration; supported: express.',
+    description:
+      'Select the HTTP platform for bootstrap rewrites. Required for automatic bootstrap migration; supported: express.',
     option: '--platform <name>',
   },
   {

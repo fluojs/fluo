@@ -130,7 +130,10 @@ describe('Node restart runner watcher failures', () => {
         return child;
       },
       watchTarget: (target, optionsOrListener, listener) => {
-        listeners.set(target, typeof optionsOrListener === 'function' ? optionsOrListener : listener ?? (() => undefined));
+        listeners.set(
+          target,
+          typeof optionsOrListener === 'function' ? optionsOrListener : (listener ?? (() => undefined)),
+        );
         return new TestWatcher();
       },
     });
@@ -168,7 +171,10 @@ describe('Node restart runner watcher failures', () => {
     const scheduler = createManualRestartScheduler();
     const signalTarget = new EventEmitter();
     const child = createMockChild(signals);
-    child.send = (message) => { messages.push(message); return true; };
+    child.send = (message) => {
+      messages.push(message);
+      return true;
+    };
     const running = runNodeRestartRunner({
       env: {},
       projectDirectory,
@@ -177,7 +183,10 @@ describe('Node restart runner watcher failures', () => {
       signalTarget,
       spawnChild: () => child,
       watchTarget: (target, optionsOrListener, listener) => {
-        listeners.set(target, typeof optionsOrListener === 'function' ? optionsOrListener : listener ?? (() => undefined));
+        listeners.set(
+          target,
+          typeof optionsOrListener === 'function' ? optionsOrListener : (listener ?? (() => undefined)),
+        );
         return new TestWatcher();
       },
     });
@@ -228,12 +237,18 @@ describe('Node restart runner watcher failures', () => {
       signalTarget,
       spawnChild: () => {
         const child = createMockChild(signals);
-        child.send = (message) => { messages.push(message); return true; };
+        child.send = (message) => {
+          messages.push(message);
+          return true;
+        };
         children.push(child);
         return child;
       },
       watchTarget: (target, optionsOrListener, listener) => {
-        listeners.set(target, typeof optionsOrListener === 'function' ? optionsOrListener : listener ?? (() => undefined));
+        listeners.set(
+          target,
+          typeof optionsOrListener === 'function' ? optionsOrListener : (listener ?? (() => undefined)),
+        );
         return new TestWatcher();
       },
     });
@@ -284,7 +299,10 @@ describe('Node restart runner watcher failures', () => {
       watchTarget: (target, optionsOrListener, listener) => {
         const watcher = new TestWatcher();
         watchers.set(target, watcher);
-        listeners.set(target, typeof optionsOrListener === 'function' ? optionsOrListener : listener ?? (() => undefined));
+        listeners.set(
+          target,
+          typeof optionsOrListener === 'function' ? optionsOrListener : (listener ?? (() => undefined)),
+        );
         return watcher;
       },
     });
@@ -694,7 +712,10 @@ describe('React Vite development restart', () => {
       expect(children).toHaveLength(2);
       const replacement = children[1];
       if (!replacement) throw new Error('Expected a replacement child.');
-      replacement.send = (message) => { messages.push(message); return true; };
+      replacement.send = (message) => {
+        messages.push(message);
+        return true;
+      };
       replacement.emit('message', { type: 'fluo:react-vite-host-ready' });
       replacement.emit('message', { type: 'fluo:react-vite-hmr-file', file: page });
       writeFileSync(page, 'export const label = "updated";\n');
@@ -769,7 +790,10 @@ describe('React Vite development restart', () => {
     const scheduler = createManualRestartScheduler();
     const messages: unknown[] = [];
     const child = createMockChild([]);
-    child.send = (message) => { messages.push(message); return true; };
+    child.send = (message) => {
+      messages.push(message);
+      return true;
+    };
     const signalTarget = new EventEmitter();
     const listeners = new Map<string, (event: string, filename: string | Buffer | null) => void>();
     const running = runNodeRestartRunner({
@@ -780,7 +804,10 @@ describe('React Vite development restart', () => {
       signalTarget,
       spawnChild: () => child,
       watchTarget: (target, optionsOrListener, listener) => {
-        listeners.set(target, typeof optionsOrListener === 'function' ? optionsOrListener : listener ?? (() => undefined));
+        listeners.set(
+          target,
+          typeof optionsOrListener === 'function' ? optionsOrListener : (listener ?? (() => undefined)),
+        );
         return new TestWatcher();
       },
     });
@@ -789,12 +816,14 @@ describe('React Vite development restart', () => {
     writeFileSync(server, 'export const value = 2;\n');
     listeners.get(source)?.('change', 'main.ts');
     scheduler.flush();
-    expect(messages).toEqual([{
-      type: 'fluo:react-vite-server-restart',
-      files: [server],
-      reload: false,
-      epoch: env.FLUO_STUDIO_EPOCH,
-    }]);
+    expect(messages).toEqual([
+      {
+        type: 'fluo:react-vite-server-restart',
+        files: [server],
+        reload: false,
+        epoch: env.FLUO_STUDIO_EPOCH,
+      },
+    ]);
     expect(env.FLUO_STUDIO_EPOCH).not.toBe(initialEpoch);
     signalTarget.emit('SIGTERM');
     closeMockChild(child, 0);
@@ -822,7 +851,10 @@ describe('React Vite development restart', () => {
       signalTarget,
       spawnChild: () => {
         const child = createMockChild(signals);
-        child.send = (message) => { messages.push(message); return true; };
+        child.send = (message) => {
+          messages.push(message);
+          return true;
+        };
         children.push(child);
         return child;
       },
@@ -868,7 +900,10 @@ describe('React Vite development restart', () => {
     const child = createMockChild([]);
     let onChange: ((event: string, filename: string | Buffer | null) => void) | undefined;
     const running = runNodeRestartRunner({
-      env, projectDirectory, restartScheduler: scheduler, signalTarget: signals,
+      env,
+      projectDirectory,
+      restartScheduler: scheduler,
+      signalTarget: signals,
       spawnChild: () => child,
       watchTarget: (target, optionsOrListener, listener) => {
         if (target === source) onChange = typeof optionsOrListener === 'function' ? optionsOrListener : listener;
@@ -923,7 +958,10 @@ describe('React Vite development restart', () => {
     const signals: Array<NodeJS.Signals | undefined> = [];
     const messages: unknown[] = [];
     const child = createMockChild(signals);
-    child.send = (message) => { messages.push(message); return true; };
+    child.send = (message) => {
+      messages.push(message);
+      return true;
+    };
     const signalTarget = new EventEmitter();
     const listeners = new Map<string, (event: string, filename: string | Buffer | null) => void>();
     const running = runNodeRestartRunner({
@@ -934,7 +972,10 @@ describe('React Vite development restart', () => {
       signalTarget,
       spawnChild: () => child,
       watchTarget: (target, optionsOrListener, listener) => {
-        listeners.set(target, typeof optionsOrListener === 'function' ? optionsOrListener : listener ?? (() => undefined));
+        listeners.set(
+          target,
+          typeof optionsOrListener === 'function' ? optionsOrListener : (listener ?? (() => undefined)),
+        );
         return new TestWatcher();
       },
     });
@@ -975,7 +1016,10 @@ describe('React Vite development restart', () => {
       signalTarget,
       spawnChild: () => {
         const child = createMockChild(signals);
-        child.send = (message) => { messages.push(message); return true; };
+        child.send = (message) => {
+          messages.push(message);
+          return true;
+        };
         children.push(child);
         return child;
       },
@@ -1016,7 +1060,10 @@ describe('React Vite development restart', () => {
     const signals: Array<NodeJS.Signals | undefined> = [];
     const messages: unknown[] = [];
     const child = createMockChild(signals);
-    child.send = (message) => { messages.push(message); return true; };
+    child.send = (message) => {
+      messages.push(message);
+      return true;
+    };
     const signalTarget = new EventEmitter();
     const listeners = new Map<string, (event: string, filename: string | Buffer | null) => void>();
     const running = runNodeRestartRunner({
@@ -1027,7 +1074,10 @@ describe('React Vite development restart', () => {
       signalTarget,
       spawnChild: () => child,
       watchTarget: (target, optionsOrListener, listener) => {
-        listeners.set(target, typeof optionsOrListener === 'function' ? optionsOrListener : listener ?? (() => undefined));
+        listeners.set(
+          target,
+          typeof optionsOrListener === 'function' ? optionsOrListener : (listener ?? (() => undefined)),
+        );
         return new TestWatcher();
       },
     });
@@ -1083,21 +1133,39 @@ describe('React Vite development restart', () => {
 });
 
 describe('terminal process-group shutdown', () => {
-  it.skipIf(process.platform === 'win32')('stops the app and watcher with a clean exit after foreground Ctrl+C', async () => {
-    const projectDirectory = mkdtempSync(join(tmpdir(), 'fluo-cli-terminal-signal-'));
-    createdDirectories.push(projectDirectory);
-    mkdirSync(join(projectDirectory, 'src'));
-    mkdirSync(join(projectDirectory, 'node_modules', 'vite'), { recursive: true });
-    symlinkSync(join(import.meta.dirname, '..', '..', 'node_modules', 'tsx'), join(projectDirectory, 'node_modules', 'tsx'), 'dir');
-    writeFileSync(join(projectDirectory, 'package.json'), JSON.stringify({
-      name: 'signal-fixture', dependencies: { '@fluojs/react': '0.1.0' }, scripts: { dev: 'fluo dev' },
-    }));
-    writeFileSync(join(projectDirectory, 'vite.client.config.ts'), '');
-    writeFileSync(join(projectDirectory, 'vite.server.config.ts'), '');
-    writeFileSync(join(projectDirectory, 'node_modules', 'vite', 'package.json'), JSON.stringify({
-      name: 'vite', type: 'module', exports: './index.mjs',
-    }));
-    writeFileSync(join(projectDirectory, 'node_modules', 'vite', 'index.mjs'), `
+  it.skipIf(process.platform === 'win32')(
+    'stops the app and watcher with a clean exit after foreground Ctrl+C',
+    async () => {
+      const projectDirectory = mkdtempSync(join(tmpdir(), 'fluo-cli-terminal-signal-'));
+      createdDirectories.push(projectDirectory);
+      mkdirSync(join(projectDirectory, 'src'));
+      mkdirSync(join(projectDirectory, 'node_modules', 'vite'), { recursive: true });
+      symlinkSync(
+        join(import.meta.dirname, '..', '..', 'node_modules', 'tsx'),
+        join(projectDirectory, 'node_modules', 'tsx'),
+        'dir',
+      );
+      writeFileSync(
+        join(projectDirectory, 'package.json'),
+        JSON.stringify({
+          name: 'signal-fixture',
+          dependencies: { '@fluojs/react': '0.1.0' },
+          scripts: { dev: 'fluo dev' },
+        }),
+      );
+      writeFileSync(join(projectDirectory, 'vite.client.config.ts'), '');
+      writeFileSync(join(projectDirectory, 'vite.server.config.ts'), '');
+      writeFileSync(
+        join(projectDirectory, 'node_modules', 'vite', 'package.json'),
+        JSON.stringify({
+          name: 'vite',
+          type: 'module',
+          exports: './index.mjs',
+        }),
+      );
+      writeFileSync(
+        join(projectDirectory, 'node_modules', 'vite', 'index.mjs'),
+        `
       import { EventEmitter } from 'node:events';
       import { createServer as createHttpServer } from 'node:http';
       export async function createServer() {
@@ -1126,66 +1194,75 @@ describe('terminal process-group shutdown', () => {
           async close() {},
         };
       }
-    `);
-    writeFileSync(join(projectDirectory, '.env'), '');
-    writeFileSync(join(projectDirectory, 'src', 'main.ts'), '');
-    const runner = spawn(process.execPath, [
-      join(import.meta.dirname, '..', '..', 'bin', 'fluo.mjs'), 'dev', '--reporter', 'pretty',
-    ], {
-      cwd: projectDirectory,
-      detached: true,
-      env: { ...process.env, CI: '1', FLUO_NO_UPDATE_CHECK: '1' },
-      stdio: ['ignore', 'pipe', 'pipe'],
-    });
-    let output = '';
-    let errors = '';
-    let closed = false;
-    let readyTimeout: ReturnType<typeof setTimeout> | undefined;
-    let closeTimeout: ReturnType<typeof setTimeout> | undefined;
-    const ready = new Promise<{ appPid: number; port: number }>((resolve, reject) => {
-      readyTimeout = setTimeout(() => reject(new Error(`App did not start: ${output}\n${errors}`)), 15_000);
-      runner.stdout.on('data', (chunk) => {
-        output += String(chunk);
-        const match = /APP_READY:(\d+):(\d+)/u.exec(output);
-        if (match && output.includes('React dev app ready')) {
-          resolve({ port: Number(match[1]), appPid: Number(match[2]) });
+    `,
+      );
+      writeFileSync(join(projectDirectory, '.env'), '');
+      writeFileSync(join(projectDirectory, 'src', 'main.ts'), '');
+      const runner = spawn(
+        process.execPath,
+        [join(import.meta.dirname, '..', '..', 'bin', 'fluo.mjs'), 'dev', '--reporter', 'pretty'],
+        {
+          cwd: projectDirectory,
+          detached: true,
+          env: { ...process.env, CI: '1', FLUO_NO_UPDATE_CHECK: '1' },
+          stdio: ['ignore', 'pipe', 'pipe'],
+        },
+      );
+      let output = '';
+      let errors = '';
+      let closed = false;
+      let readyTimeout: ReturnType<typeof setTimeout> | undefined;
+      let closeTimeout: ReturnType<typeof setTimeout> | undefined;
+      const ready = new Promise<{ appPid: number; port: number }>((resolve, reject) => {
+        readyTimeout = setTimeout(() => reject(new Error(`App did not start: ${output}\n${errors}`)), 15_000);
+        runner.stdout.on('data', (chunk) => {
+          output += String(chunk);
+          const match = /APP_READY:(\d+):(\d+)/u.exec(output);
+          if (match && output.includes('React dev app ready')) {
+            resolve({ port: Number(match[1]), appPid: Number(match[2]) });
+          }
+        });
+        runner.stderr.on('data', (chunk) => {
+          errors += String(chunk);
+        });
+        runner.once('error', reject);
+        runner.once('close', (code, signal) =>
+          reject(new Error(`Runner closed before ready: ${code ?? signal}\n${output}\n${errors}`)),
+        );
+      });
+      const exit = new Promise<{ code: number | null; signal: NodeJS.Signals | null }>((resolve) => {
+        runner.once('close', (code, signal) => {
+          closed = true;
+          resolve({ code, signal });
+        });
+      });
+
+      try {
+        const { appPid, port } = await ready;
+        const response = await fetch(`http://127.0.0.1:${port}/`);
+        expect(await response.text()).toBe('ready');
+        if (!runner.pid) {
+          throw new Error('Expected a process-group leader');
         }
-      });
-      runner.stderr.on('data', (chunk) => { errors += String(chunk); });
-      runner.once('error', reject);
-      runner.once('close', (code, signal) => reject(new Error(`Runner closed before ready: ${code ?? signal}\n${output}\n${errors}`)));
-    });
-    const exit = new Promise<{ code: number | null; signal: NodeJS.Signals | null }>((resolve) => {
-      runner.once('close', (code, signal) => {
-        closed = true;
-        resolve({ code, signal });
-      });
-    });
+        process.kill(-runner.pid, 'SIGINT');
+        const stopped = await Promise.race([
+          exit,
+          new Promise<never>((_resolve, reject) => {
+            closeTimeout = setTimeout(() => reject(new Error(`Runner did not stop: ${output}\n${errors}`)), 10_000);
+          }),
+        ]);
 
-    try {
-      const { appPid, port } = await ready;
-      const response = await fetch(`http://127.0.0.1:${port}/`);
-      expect(await response.text()).toBe('ready');
-      if (!runner.pid) {
-        throw new Error('Expected a process-group leader');
+        expect(stopped, `${output}\n${errors}`).toEqual({ code: 0, signal: null });
+        expect(errors).not.toContain('lifecycle failed');
+        expect(output).toContain('dev lifecycle completed');
+        expect(() => process.kill(appPid, 0)).toThrow();
+        await expect(fetch(`http://127.0.0.1:${port}/`)).rejects.toThrow();
+      } finally {
+        if (readyTimeout) clearTimeout(readyTimeout);
+        if (closeTimeout) clearTimeout(closeTimeout);
+        if (!closed && runner.pid) process.kill(-runner.pid, 'SIGKILL');
       }
-      process.kill(-runner.pid, 'SIGINT');
-      const stopped = await Promise.race([
-        exit,
-        new Promise<never>((_resolve, reject) => {
-          closeTimeout = setTimeout(() => reject(new Error(`Runner did not stop: ${output}\n${errors}`)), 10_000);
-        }),
-      ]);
-
-      expect(stopped, `${output}\n${errors}`).toEqual({ code: 0, signal: null });
-      expect(errors).not.toContain('lifecycle failed');
-      expect(output).toContain('dev lifecycle completed');
-      expect(() => process.kill(appPid, 0)).toThrow();
-      await expect(fetch(`http://127.0.0.1:${port}/`)).rejects.toThrow();
-    } finally {
-      if (readyTimeout) clearTimeout(readyTimeout);
-      if (closeTimeout) clearTimeout(closeTimeout);
-      if (!closed && runner.pid) process.kill(-runner.pid, 'SIGKILL');
-    }
-  }, 30_000);
+    },
+    30_000,
+  );
 });

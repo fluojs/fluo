@@ -21,45 +21,48 @@ describe('canonical command vocabulary', () => {
     const stdout: string[] = [];
     let updateChecks = 0;
 
-    const exitCode = await runCli([
-      'new',
-      'preview-app',
-      '--dry-run',
-      '--no-install',
-      '--no-git',
-      '--starter',
-      'standard',
-      '--shape',
-      'application',
-      '--runtime',
-      'node',
-      '--platform',
-      'fastify',
-      '--transport',
-      'http',
-      '--tooling',
-      'standard',
-      '--topology',
-      'single-package',
-      '--package-manager',
-      'pnpm',
-    ], {
-      cwd: workspaceDirectory,
-      env: {},
-      interactive: true,
-      stderr: { write: () => undefined },
-      stdin: { isTTY: true },
-      stdout: { write: (message) => stdout.push(message) },
-      updateCheck: {
-        cacheFile: join(workspaceDirectory, 'update-cache.json'),
-        currentVersion: '1.0.0',
-        fetchLatestVersion: async () => {
-          updateChecks += 1;
-          return '1.0.1';
-        },
+    const exitCode = await runCli(
+      [
+        'new',
+        'preview-app',
+        '--dry-run',
+        '--no-install',
+        '--no-git',
+        '--starter',
+        'standard',
+        '--shape',
+        'application',
+        '--runtime',
+        'node',
+        '--platform',
+        'fastify',
+        '--transport',
+        'http',
+        '--tooling',
+        'standard',
+        '--topology',
+        'single-package',
+        '--package-manager',
+        'pnpm',
+      ],
+      {
+        cwd: workspaceDirectory,
+        env: {},
         interactive: true,
+        stderr: { write: () => undefined },
+        stdin: { isTTY: true },
+        stdout: { write: (message) => stdout.push(message) },
+        updateCheck: {
+          cacheFile: join(workspaceDirectory, 'update-cache.json'),
+          currentVersion: '1.0.0',
+          fetchLatestVersion: async () => {
+            updateChecks += 1;
+            return '1.0.1';
+          },
+          interactive: true,
+        },
       },
-    });
+    );
 
     expect(exitCode).toBe(0);
     expect(updateChecks).toBe(0);
@@ -163,27 +166,30 @@ describe('canonical command vocabulary', () => {
     expect(reruns).toBe(0);
   });
 
-  it.each([['--help'], ['--version'], ['analyze']] as const)('does not run an update check for %s', async (argument) => {
-    let updateChecks = 0;
+  it.each([['--help'], ['--version'], ['analyze']] as const)(
+    'does not run an update check for %s',
+    async (argument) => {
+      let updateChecks = 0;
 
-    const exitCode = await runCli([argument], {
-      env: {},
-      stderr: { write: () => undefined },
-      stdout: { write: () => undefined },
-      updateCheck: {
-        cacheFile: join(tmpdir(), `fluo-cli-vocabulary-${argument.slice(2)}.json`),
-        currentVersion: '1.0.0',
-        fetchLatestVersion: async () => {
-          updateChecks += 1;
-          return '1.0.1';
+      const exitCode = await runCli([argument], {
+        env: {},
+        stderr: { write: () => undefined },
+        stdout: { write: () => undefined },
+        updateCheck: {
+          cacheFile: join(tmpdir(), `fluo-cli-vocabulary-${argument.slice(2)}.json`),
+          currentVersion: '1.0.0',
+          fetchLatestVersion: async () => {
+            updateChecks += 1;
+            return '1.0.1';
+          },
+          interactive: true,
         },
-        interactive: true,
-      },
-    });
+      });
 
-    expect(exitCode).toBe(0);
-    expect(updateChecks).toBe(0);
-  });
+      expect(exitCode).toBe(0);
+      expect(updateChecks).toBe(0);
+    },
+  );
 
   it.each([
     ['help', ['--help']],
@@ -280,7 +286,8 @@ describe('canonical command vocabulary', () => {
     expect(explicitExitCode).toBe(0);
     expect(JSON.parse(explicitOutput.join(''))).toEqual(JSON.parse(defaultOutput.join('')));
     expect(JSON.parse(defaultOutput.join(''))).toMatchObject({
-      schemaVersion: 1, transforms: ['imports', 'injectable', 'scope', 'bootstrap', 'testing', 'tsconfig'],
+      schemaVersion: 1,
+      transforms: ['imports', 'injectable', 'scope', 'bootstrap', 'testing', 'tsconfig'],
     });
     expect(readFileSync(sourcePath)).toEqual(Buffer.from(source));
     expect(readdirSync(workspaceDirectory)).toEqual(['main.ts']);

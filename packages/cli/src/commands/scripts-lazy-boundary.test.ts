@@ -7,9 +7,15 @@ import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
 
-function evaluate(command: 'dev' | 'build' | 'start', options: {
-  studio?: boolean; dryRun?: boolean; outcome?: 'success' | 'exit' | 'throw'; mutation?: 'static' | 'dynamic';
-} = {}) {
+function evaluate(
+  command: 'dev' | 'build' | 'start',
+  options: {
+    studio?: boolean;
+    dryRun?: boolean;
+    outcome?: 'success' | 'exit' | 'throw';
+    mutation?: 'static' | 'dynamic';
+  } = {},
+) {
   const root = mkdtempSync(join(tmpdir(), 'fluo-studio-evaluation-'));
   const sourceRoot = dirname(fileURLToPath(import.meta.url));
   try {
@@ -21,15 +27,22 @@ function evaluate(command: 'dev' | 'build' | 'start', options: {
       if (path === 'commands/scripts') {
         if (options.mutation === 'static') source = `import '../studio/sidecar.js';\n${source}`;
         if (options.mutation === 'dynamic') {
-          source = source.replace('const parsed = parseScriptArgs(argv);',
-            'await loadDefaultStudioSidecarFactory();\nconst parsed = parseScriptArgs(argv);');
+          source = source.replace(
+            'const parsed = parseScriptArgs(argv);',
+            'await loadDefaultStudioSidecarFactory();\nconst parsed = parseScriptArgs(argv);',
+          );
         }
       }
-      writeFileSync(join(root, `${path}.js`), ts.transpileModule(source, {
-        compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
-      }).outputText);
+      writeFileSync(
+        join(root, `${path}.js`),
+        ts.transpileModule(source, {
+          compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
+        }).outputText,
+      );
     }
-    writeFileSync(join(root, 'studio/sidecar.js'), `
+    writeFileSync(
+      join(root, 'studio/sidecar.js'),
+      `
 import { appendFileSync } from 'node:fs';
 const event = (value) => appendFileSync('events.jsonl', JSON.stringify(value) + '\\n');
 event('evaluated');
@@ -38,8 +51,11 @@ export async function startStudioSidecar() {
   event('started');
   return { env: {}, token: 'controlled', url: 'http://127.0.0.1:51234', async close() { event('closed'); } };
 }
-`);
-    writeFileSync(join(root, 'run.mjs'), `
+`,
+    );
+    writeFileSync(
+      join(root, 'run.mjs'),
+      `
 import { appendFileSync } from 'node:fs';
 import { runScriptCommand } from './commands/scripts.js';
 const event = (value) => appendFileSync('events.jsonl', JSON.stringify(value) + '\\n');
@@ -57,13 +73,20 @@ try {
   process.stderr.write(error.message);
   process.exitCode = 1;
 }
-`);
+`,
+    );
     const child = spawnSync(process.execPath, [join(root, 'run.mjs')], {
-      cwd: root, encoding: 'utf8', timeout: 10_000,
+      cwd: root,
+      encoding: 'utf8',
+      timeout: 10_000,
     });
     const events = (() => {
-      try { return readFileSync(join(root, 'events.jsonl'), 'utf8').trim().split('\n').map((line) => JSON.parse(line)); }
-      catch (error) {
+      try {
+        return readFileSync(join(root, 'events.jsonl'), 'utf8')
+          .trim()
+          .split('\n')
+          .map((line) => JSON.parse(line));
+      } catch (error) {
         if (error instanceof Error && 'code' in error && error.code === 'ENOENT') return [];
         throw error;
       }
@@ -76,7 +99,9 @@ try {
 
 describe('script command lazy boundaries', () => {
   it.each([
-    { command: 'dev' }, { command: 'build' }, { command: 'start' },
+    { command: 'dev' },
+    { command: 'build' },
+    { command: 'start' },
     { command: 'dev', studio: true, dryRun: true },
   ] as const)('does not evaluate Studio for $command (Studio dry-run: $dryRun)', ({ command, ...options }) => {
     const result = evaluate(command, options);
@@ -87,15 +112,18 @@ describe('script command lazy boundaries', () => {
     expect(result.events).toEqual('dryRun' in options ? [] : command === 'build' ? ['runner', 'runner'] : ['runner']);
   });
 
-  it.each(['success', 'exit', 'throw'] as const)('loads the default Studio factory and closes after runner %s', (outcome) => {
-    const result = evaluate('dev', { studio: true, outcome });
+  it.each(['success', 'exit', 'throw'] as const)(
+    'loads the default Studio factory and closes after runner %s',
+    (outcome) => {
+      const result = evaluate('dev', { studio: true, outcome });
 
-    expect(result.child.error).toBeUndefined();
-    expect(result.events).toEqual(['evaluated', 'started', 'runner', 'closed']);
-    expect(result.child.status).toBe(outcome === 'throw' ? 1 : 0);
-    if (outcome === 'throw') expect(result.child.stderr).toContain('runner failure');
-    else expect(JSON.parse(result.child.stdout)).toEqual({ code: outcome === 'exit' ? 7 : 0 });
-  });
+      expect(result.child.error).toBeUndefined();
+      expect(result.events).toEqual(['evaluated', 'started', 'runner', 'closed']);
+      expect(result.child.status).toBe(outcome === 'throw' ? 1 : 0);
+      if (outcome === 'throw') expect(result.child.stderr).toContain('runner failure');
+      else expect(JSON.parse(result.child.stdout)).toEqual({ code: outcome === 'exit' ? 7 : 0 });
+    },
+  );
 
   it.each(['static', 'dynamic'] as const)('detects %s loading in every forbidden module graph', (mutation) => {
     for (const command of ['dev', 'build', 'start'] as const) {
@@ -114,8 +142,8 @@ describe('script command lazy boundaries', () => {
     const sourceRoot = dirname(fileURLToPath(import.meta.url));
     const scriptsSource = readFileSync(join(sourceRoot, 'scripts.ts'), 'utf8');
 
-    expect(scriptsSource).not.toContain("import { startStudioSidecar");
-    expect(scriptsSource).toContain("import type { startStudioSidecar");
+    expect(scriptsSource).not.toContain('import { startStudioSidecar');
+    expect(scriptsSource).toContain('import type { startStudioSidecar');
     expect(scriptsSource).toContain("await import('../studio/sidecar.js')");
   });
 });

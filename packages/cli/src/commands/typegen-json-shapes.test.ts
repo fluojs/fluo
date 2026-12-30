@@ -18,8 +18,9 @@ const snapshot = TypegenCompiler.create({
 function project(name: string) {
   const source = snapshot.sources.get(modulePath);
   if (source === undefined) throw new TypeError('The fixture must belong to the frozen compiler graph.');
-  const declaration = source.statements.find((node) =>
-    (ts.isTypeAliasDeclaration(node) || ts.isClassDeclaration(node)) && node.name?.text === name);
+  const declaration = source.statements.find(
+    (node) => (ts.isTypeAliasDeclaration(node) || ts.isClassDeclaration(node)) && node.name?.text === name,
+  );
   if (declaration === undefined) throw new TypeError(`Missing fixture declaration ${name}.`);
   return projectJsonType({
     snapshot,
@@ -37,19 +38,32 @@ describe('compiler limited JSON shape contract', () => {
       for (const name of ['first', 'second', 'nested/third']) {
         const cwd = `${parent}/${name}`;
         await mkdir(cwd, { recursive: true });
-        await writeFile(`${cwd}/app.ts`, 'import type { Local } from "@local"; export class AppModule { readonly name: Local = "same"; }\n');
+        await writeFile(
+          `${cwd}/app.ts`,
+          'import type { Local } from "@local"; export class AppModule { readonly name: Local = "same"; }\n',
+        );
         await writeFile(`${cwd}/local.ts`, 'export type Local = string;\n');
-        await writeFile(`${cwd}/tsconfig.json`, JSON.stringify({
-          compilerOptions: {
-            target: 'ES2022', module: 'NodeNext', moduleResolution: 'NodeNext', strict: true,
-            paths: { '@local': ['./local.ts'] },
-          },
-          include: ['app.ts'],
-        }));
+        await writeFile(
+          `${cwd}/tsconfig.json`,
+          JSON.stringify({
+            compilerOptions: {
+              target: 'ES2022',
+              module: 'NodeNext',
+              moduleResolution: 'NodeNext',
+              strict: true,
+              paths: { '@local': ['./local.ts'] },
+            },
+            include: ['app.ts'],
+          }),
+        );
         // When: the actual compiler freezes the same graph at each root.
-        fingerprints.push(TypegenCompiler.create({
-          cwd, modulePath: `${cwd}/app.ts`, tsconfigPath: `${cwd}/tsconfig.json`,
-        }).fingerprint);
+        fingerprints.push(
+          TypegenCompiler.create({
+            cwd,
+            modulePath: `${cwd}/app.ts`,
+            tsconfigPath: `${cwd}/tsconfig.json`,
+          }).fingerprint,
+        );
       }
       // Then: local absolute paths cannot make unchanged source stale after relocation.
       expect(new Set(fingerprints).size).toBe(1);
@@ -71,9 +85,15 @@ describe('compiler limited JSON shape contract', () => {
         active: { optional: false, shape: { kind: 'boolean' } },
         note: { optional: true, shape: { kind: 'string' } },
         tags: { optional: false, shape: { kind: 'array', item: { kind: 'string' } } },
-        nested: { optional: false, shape: { kind: 'object', fields: {
-          value: { optional: false, shape: { kind: 'null' } },
-        } } },
+        nested: {
+          optional: false,
+          shape: {
+            kind: 'object',
+            fields: {
+              value: { optional: false, shape: { kind: 'null' } },
+            },
+          },
+        },
       },
     });
   });
@@ -85,16 +105,24 @@ describe('compiler limited JSON shape contract', () => {
     expect(shape).toMatchObject({ kind: 'union' });
     if (shape.kind !== 'union') throw new TypeError('Expected a projected union.');
     expect(shape.members).toHaveLength(2);
-    expect(shape.members).toEqual(expect.arrayContaining([
-      { kind: 'object', fields: {
-        kind: { optional: false, shape: { kind: 'literal', value: 'ready' } },
-        value: { optional: false, shape: { kind: 'string' } },
-      } },
-      { kind: 'object', fields: {
-        kind: { optional: false, shape: { kind: 'literal', value: 'missing' } },
-        value: { optional: false, shape: { kind: 'null' } },
-      } },
-    ]));
+    expect(shape.members).toEqual(
+      expect.arrayContaining([
+        {
+          kind: 'object',
+          fields: {
+            kind: { optional: false, shape: { kind: 'literal', value: 'ready' } },
+            value: { optional: false, shape: { kind: 'string' } },
+          },
+        },
+        {
+          kind: 'object',
+          fields: {
+            kind: { optional: false, shape: { kind: 'literal', value: 'missing' } },
+            value: { optional: false, shape: { kind: 'null' } },
+          },
+        },
+      ]),
+    );
   });
 
   it('keeps unknown as validated JSON rather than an unchecked domain type', () => {
@@ -105,9 +133,18 @@ describe('compiler limited JSON shape contract', () => {
   });
 
   it.each([
-    'UntrustedAny', 'UnresolvedShape', 'TupleShape', 'OpenShape', 'FunctionShape',
-    'MethodShape', 'SymbolShape', 'BigintShape', 'DateShape', 'CustomJsonShape',
-    'RecursiveShape', 'InstanceShape',
+    'UntrustedAny',
+    'UnresolvedShape',
+    'TupleShape',
+    'OpenShape',
+    'FunctionShape',
+    'MethodShape',
+    'SymbolShape',
+    'BigintShape',
+    'DateShape',
+    'CustomJsonShape',
+    'RecursiveShape',
+    'InstanceShape',
   ])('rejects unsupported %s with a source-located diagnostic', (name) => {
     // Given: a real source declaration is outside the supported serialization contract.
     // When/Then: no schema or any downgrade is emitted, and correction has a source location.

@@ -175,17 +175,21 @@ describe('runNestJsMigration', () => {
     expect(mainContent).toContain('await app.listen(3000);');
     expect(mainContent).not.toContain('FluoFactory.create');
     expect(mainContent).not.toContain('@fluojs/platform-express');
-    expect(firstReport.fileResults.flatMap((result) => result.warnings).some((warning) =>
-      warning.category === 'bootstrap-unsupported' &&
-      warning.message.includes('Select a Fluo platform adapter'),
-    )).toBe(true);
+    expect(
+      firstReport.fileResults
+        .flatMap((result) => result.warnings)
+        .some(
+          (warning) =>
+            warning.category === 'bootstrap-unsupported' && warning.message.includes('Select a Fluo platform adapter'),
+        ),
+    ).toBe(true);
     expect(serviceContent).toMatch(/@Scope\(("|')request\1\)/);
     expect(serviceContent).not.toContain('@Injectable');
-    expect(serviceContent).toContain("from \"@fluojs/core\"");
+    expect(serviceContent).toContain('from "@fluojs/core"');
     expect(serviceContent).toMatch(/import type \{ OnModuleInit \} from ['"]@nestjs\/common['"];/);
     expect(typeOnlyControllerContent).toMatch(/import type \{ Controller \} from ['"]@fluojs\/http['"];/);
     expect(typeOnlyProviderContent).toMatch(/import type \{ OnModuleInit \} from ['"]@nestjs\/common['"];/);
-    expect(testContent).toContain("from \"@fluojs/testing\"");
+    expect(testContent).toContain('from "@fluojs/testing"');
     expect(testContent).toMatch(/Test\.createTestingModule\(\{[\s\S]*rootModule:\s*UsersModule[\s\S]*\}\)/);
     expect(testContent).toMatch(/import \{ Test \} from ['"]@fluojs\/testing['"];/);
     expect(testContent).toMatch(/import type \{ TestingModule \} from ['"]@nestjs\/testing['"];/);
@@ -233,11 +237,15 @@ describe('runNestJsMigration', () => {
     const mainContent = readFileSync(join(workspaceDirectory, 'src', 'main.ts'), 'utf8');
 
     expect(mainContent).toContain('FluoFactory.create(AppModule, {');
-    expect(mainContent).toContain("import { ExpressHttpApplicationAdapter } from \"@fluojs/platform-express\";");
+    expect(mainContent).toContain('import { ExpressHttpApplicationAdapter } from "@fluojs/platform-express";');
     expect(mainContent).toContain('adapter: ExpressHttpApplicationAdapter.create({');
     expect(mainContent).toMatch(/port:\s*3000/);
     expect(mainContent).toContain('await app.listen();');
-    expect(report.fileResults.flatMap((result) => result.warnings).some((warning) => warning.category === 'bootstrap-unsupported')).toBe(false);
+    expect(
+      report.fileResults
+        .flatMap((result) => result.warnings)
+        .some((warning) => warning.category === 'bootstrap-unsupported'),
+    ).toBe(false);
   });
 
   it('retains multi-argument Nest listen bootstraps and reports a port warning', () => {
@@ -288,11 +296,19 @@ void bootstrap();
     expect(mainContent).toContain("await app.listen(3000, '127.0.0.1');");
     expect(mainContent).not.toContain('@fluojs/runtime');
     expect(mainContent).not.toContain('@fluojs/platform-express');
-    expect(report.fileResults.flatMap((result) => result.warnings).some((warning) =>
-      warning.category === 'bootstrap-port' &&
-      warning.message.includes('exactly one numeric port argument'),
-    )).toBe(true);
-    expect(ts.getPreEmitDiagnostics(program).map((diagnostic) => ts.flattenDiagnosticMessageText(diagnostic.messageText, '\n'))).toEqual([]);
+    expect(
+      report.fileResults
+        .flatMap((result) => result.warnings)
+        .some(
+          (warning) =>
+            warning.category === 'bootstrap-port' && warning.message.includes('exactly one numeric port argument'),
+        ),
+    ).toBe(true);
+    expect(
+      ts
+        .getPreEmitDiagnostics(program)
+        .map((diagnostic) => ts.flattenDiagnosticMessageText(diagnostic.messageText, '\n')),
+    ).toEqual([]);
   });
 
   it('retains unsafe single-argument Nest listen bootstraps and reports port warnings', () => {
@@ -355,15 +371,27 @@ void bootstrap();
     expect(mainContent).toContain('await mixedApp.listen(process.env.PORT);');
     expect(mainContent).not.toContain('@fluojs/runtime');
     expect(mainContent).not.toContain('@fluojs/platform-express');
-    expect(report.fileResults.flatMap((result) => result.warnings).filter((warning) =>
-      warning.category === 'bootstrap-port' &&
-      warning.message.includes('exactly one numeric port argument'),
-    )).toHaveLength(2);
-    expect(report.fileResults.flatMap((result) => result.warnings).some((warning) =>
-      warning.category === 'bootstrap-unsupported' &&
-      warning.message.includes('Multiple app.listen(...) calls'),
-    )).toBe(true);
-    expect(ts.getPreEmitDiagnostics(program).map((diagnostic) => ts.flattenDiagnosticMessageText(diagnostic.messageText, '\n'))).toEqual([]);
+    expect(
+      report.fileResults
+        .flatMap((result) => result.warnings)
+        .filter(
+          (warning) =>
+            warning.category === 'bootstrap-port' && warning.message.includes('exactly one numeric port argument'),
+        ),
+    ).toHaveLength(2);
+    expect(
+      report.fileResults
+        .flatMap((result) => result.warnings)
+        .some(
+          (warning) =>
+            warning.category === 'bootstrap-unsupported' && warning.message.includes('Multiple app.listen(...) calls'),
+        ),
+    ).toBe(true);
+    expect(
+      ts
+        .getPreEmitDiagnostics(program)
+        .map((diagnostic) => ts.flattenDiagnosticMessageText(diagnostic.messageText, '\n')),
+    ).toEqual([]);
   });
 
   it('keeps a clause-level type-only import type-only after migration', () => {
@@ -500,7 +528,11 @@ export class Provider {}
     expect(mainContent).toContain('NestFactory.create(AppModule)');
     expect(mainContent).not.toContain('FluoFactory.create');
     expect(serviceContent).not.toContain('@Injectable');
-    expect(report.fileResults.flatMap((result) => result.warnings).some((warning) => warning.category === 'bootstrap-unsupported')).toBe(false);
+    expect(
+      report.fileResults
+        .flatMap((result) => result.warnings)
+        .some((warning) => warning.category === 'bootstrap-unsupported'),
+    ).toBe(false);
   });
 
   it('keeps Nest bootstrap options and imports unchanged when they cannot be mapped safely', () => {
@@ -537,11 +569,15 @@ void bootstrap();
     expect(mainContent).toContain('NestFactory.create(AppModule, { bufferLogs: true })');
     expect(mainContent).toContain('await app.listen(3000);');
     expect(report.changedFiles).toBe(0);
-    expect(report.fileResults.flatMap((result) => result.warnings).some((warning) =>
-      warning.category === 'bootstrap-unsupported' &&
-      warning.message.includes('NestFactory.create options object'),
-    )).toBe(true);
-
+    expect(
+      report.fileResults
+        .flatMap((result) => result.warnings)
+        .some(
+          (warning) =>
+            warning.category === 'bootstrap-unsupported' &&
+            warning.message.includes('NestFactory.create options object'),
+        ),
+    ).toBe(true);
   });
 
   it('retains NestFactory imports for unsupported bootstrap calls in mixed files', () => {
@@ -593,14 +629,21 @@ void bootstrap();
 
     expect(mainContent).toMatch(/import\s*\{\s*NestFactory\s*\}\s*from\s*["']@nestjs\/core["'];/u);
     expect(mainContent).toMatch(/import\s*\{\s*FluoFactory\s*\}\s*from\s*["']@fluojs\/runtime["'];/u);
-    expect(mainContent).toMatch(/import\s*\{\s*ExpressHttpApplicationAdapter\s*\}\s*from\s*["']@fluojs\/platform-express["'];/u);
+    expect(mainContent).toMatch(
+      /import\s*\{\s*ExpressHttpApplicationAdapter\s*\}\s*from\s*["']@fluojs\/platform-express["'];/u,
+    );
     expect(mainContent).toContain('FluoFactory.create(AppModule');
     expect(mainContent).toContain('NestFactory.create(AppModule, { bufferLogs: true })');
     expect(mainContent).toContain('await bufferedApp.listen(4000);');
-    expect(report.fileResults.flatMap((result) => result.warnings).some((warning) =>
-      warning.category === 'bootstrap-unsupported' &&
-      warning.message.includes('NestFactory.create options object'),
-    )).toBe(true);
+    expect(
+      report.fileResults
+        .flatMap((result) => result.warnings)
+        .some(
+          (warning) =>
+            warning.category === 'bootstrap-unsupported' &&
+            warning.message.includes('NestFactory.create options object'),
+        ),
+    ).toBe(true);
 
     const program = ts.createProgram([join(workspaceDirectory, 'src', 'main.ts')], {
       module: ts.ModuleKind.NodeNext,
@@ -645,7 +688,11 @@ void bootstrap();
     expect(mainContent).toContain('await app.listen(3000);');
     expect(mainContent).not.toContain('FluoFactory.create');
     expect(report.warningCount).toBeGreaterThan(0);
-    expect(report.fileResults.flatMap((result) => result.warnings).some((warning) => warning.message.includes('Unsupported NestFactory.create type-argument usage'))).toBe(true);
+    expect(
+      report.fileResults
+        .flatMap((result) => result.warnings)
+        .some((warning) => warning.message.includes('Unsupported NestFactory.create type-argument usage')),
+    ).toBe(true);
   });
 
   it('keeps unsupported Nest testing metadata unchanged and reports manual follow-up warning', () => {
@@ -681,7 +728,11 @@ describe('users', () => {
     expect(specContent).toContain('providers: []');
     expect(specContent).not.toContain('from "@fluojs/testing"');
     expect(report.warningCount).toBeGreaterThan(0);
-    expect(report.fileResults.flatMap((result) => result.warnings).some((warning) => warning.message.includes('Unsupported Test.createTestingModule metadata shape'))).toBe(true);
+    expect(
+      report.fileResults
+        .flatMap((result) => result.warnings)
+        .some((warning) => warning.message.includes('Unsupported Test.createTestingModule metadata shape')),
+    ).toBe(true);
   });
 
   it('retains spread imports metadata with one fail-closed warning', () => {
@@ -754,7 +805,11 @@ describe('users', () => {
     expect(specContent).not.toContain('createTestingModule({ rootModule: UsersModule })');
     expect(specContent).not.toContain('from "@fluojs/testing"');
     expect(report.warningCount).toBeGreaterThan(0);
-    expect(report.fileResults.flatMap((result) => result.warnings).some((warning) => warning.message.includes('Unsupported testing builder method "useMocker"'))).toBe(true);
+    expect(
+      report.fileResults
+        .flatMap((result) => result.warnings)
+        .some((warning) => warning.message.includes('Unsupported testing builder method "useMocker"')),
+    ).toBe(true);
   });
 
   it.each([
@@ -978,13 +1033,16 @@ void createModule();
   it('keeps mixed Nest testing calls separate from canonical Fluo calls without import collisions', () => {
     const workspaceDirectory = createMigrationFixture();
     const specPath = join(workspaceDirectory, 'src', 'users.spec.ts');
-    writeFileSync(specPath, `import { Test, type TestingModule } from '@nestjs/testing';
+    writeFileSync(
+      specPath,
+      `import { Test, type TestingModule } from '@nestjs/testing';
 import { UsersModule } from './users.module';
 const FluoTest = 'occupied';
 const supported: TestingModule = await Test.createTestingModule({ imports: [UsersModule] }).compile();
 const unsupported = await Test.createTestingModule({ providers: [] }).compile();
 void [FluoTest, supported, unsupported];
-`);
+`,
+    );
 
     const report = runNestJsMigration({
       apply: true,
@@ -1000,7 +1058,10 @@ void [FluoTest, supported, unsupported];
     expect(report.fileResults.flatMap((result) => result.warnings)).toEqual([
       expect.objectContaining({ category: 'testing-unsupported' }),
     ]);
-    expect(runNestJsMigration({ apply: true, enabledTransforms: new Set(['testing']), targetPath: workspaceDirectory }).changedFiles).toBe(0);
+    expect(
+      runNestJsMigration({ apply: true, enabledTransforms: new Set(['testing']), targetPath: workspaceDirectory })
+        .changedFiles,
+    ).toBe(0);
   });
 
   it('does not rewrite an existing canonical Fluo Test import', () => {
@@ -1033,7 +1094,7 @@ const moduleRef: TestingModuleRef = await Test.createTestingModule({ rootModule:
     expect(report.changedFiles).toBeGreaterThan(0);
     expect(serviceContent).toContain('@Injectable({ scope: Scope.REQUEST })');
     expect(serviceContent).toMatch(/@FluoScope\(("|')request\1\)/);
-    expect(serviceContent).toContain("import { Injectable");
+    expect(serviceContent).toContain('import { Injectable');
     expect(serviceContent).toContain('import { Scope as FluoScope } from "@fluojs/core";');
 
     const secondReport = runNestJsMigration({
@@ -1081,7 +1142,9 @@ export class ThreeDependenciesService {
     // Then
     expect(serviceContent).toContain('@Inject(PRIMARY_TOKEN, SecondaryDependency, TERTIARY_TOKEN)');
     expect(serviceContent).not.toContain('constructor(@Inject');
-    expect(report.fileResults.flatMap((result) => result.warnings).some((warning) => warning.category === 'inject-token')).toBe(false);
+    expect(
+      report.fileResults.flatMap((result) => result.warnings).some((warning) => warning.category === 'inject-token'),
+    ).toBe(false);
   });
 
   it('migrates Nest Inject from an overloaded constructor implementation', () => {
@@ -1115,7 +1178,9 @@ export class OverloadedConstructorService {
     expect(serviceContent).toContain('import { Inject as NestInject } from "@fluojs/core";');
     expect(serviceContent).toContain('@NestInject(TOKEN)');
     expect(serviceContent).not.toContain('constructor(@NestInject');
-    expect(report.fileResults.flatMap((result) => result.warnings).some((warning) => warning.category === 'inject-token')).toBe(false);
+    expect(
+      report.fileResults.flatMap((result) => result.warnings).some((warning) => warning.category === 'inject-token'),
+    ).toBe(false);
   });
 
   it('merges existing Fluo Inject tokens with migrated Nest Inject tokens', () => {
@@ -1154,7 +1219,9 @@ export class PartiallyMigratedService {
     expect(serviceContent).toContain('@FluoInject(A_TOKEN, B_TOKEN)');
     expect(serviceContent.match(/@FluoInject\(/g)).toHaveLength(1);
     expect(serviceContent).not.toContain('@NestInject(');
-    expect(report.fileResults.flatMap((result) => result.warnings).some((warning) => warning.category === 'inject-token')).toBe(false);
+    expect(
+      report.fileResults.flatMap((result) => result.warnings).some((warning) => warning.category === 'inject-token'),
+    ).toBe(false);
   });
 
   it('merges Nest Inject tokens into an existing namespace Fluo Inject decorator', () => {
@@ -1301,7 +1368,11 @@ export class CollidingDependencyService {
     // Then
     expect(serviceContent).toContain('@Inject(TOKEN)');
     expect(serviceContent).not.toContain('@Inject(TOKEN, Dependency)');
-    expect(report.fileResults.flatMap((result) => result.warnings).some((warning) => warning.category === 'inject-token-unsupported')).toBe(true);
+    expect(
+      report.fileResults
+        .flatMap((result) => result.warnings)
+        .some((warning) => warning.category === 'inject-token-unsupported'),
+    ).toBe(true);
   });
 
   it('retains constructor injection when an imported type collides with a runtime value', () => {
@@ -1338,7 +1409,11 @@ export class ImportedTypeCollisionService {
     // Then
     expect(serviceContent).toContain('@Inject(TOKEN)');
     expect(serviceContent).not.toContain('@Inject(TOKEN, Dependency)');
-    expect(report.fileResults.flatMap((result) => result.warnings).some((warning) => warning.category === 'inject-token-unsupported')).toBe(true);
+    expect(
+      report.fileResults
+        .flatMap((result) => result.warnings)
+        .some((warning) => warning.category === 'inject-token-unsupported'),
+    ).toBe(true);
   });
 
   it('retains constructor injection when a class type parameter collides with a runtime value', () => {
@@ -1369,12 +1444,19 @@ class Consumer<Dependency> {
       enabledTransforms: new Set(MIGRATION_TRANSFORMS),
       targetPath: workspaceDirectory,
     });
-    const serviceContent = readFileSync(join(workspaceDirectory, 'src', 'generic-type-parameter-collision.service.ts'), 'utf8');
+    const serviceContent = readFileSync(
+      join(workspaceDirectory, 'src', 'generic-type-parameter-collision.service.ts'),
+      'utf8',
+    );
 
     // Then
     expect(serviceContent).toContain('@Inject(TOKEN)');
     expect(serviceContent).not.toContain('@Inject(TOKEN, Dependency)');
-    expect(report.fileResults.flatMap((result) => result.warnings).some((warning) => warning.category === 'inject-token-unsupported')).toBe(true);
+    expect(
+      report.fileResults
+        .flatMap((result) => result.warnings)
+        .some((warning) => warning.category === 'inject-token-unsupported'),
+    ).toBe(true);
   });
 
   it('rewrites generated Inject imports when only injectable is enabled', () => {
@@ -1407,7 +1489,9 @@ export class InjectableOnlyService {
     expect(serviceContent).toContain('import { Inject } from "@fluojs/core";');
     expect(serviceContent).toContain('@Inject(TOKEN)');
     expect(serviceContent).not.toContain('@nestjs/common');
-    expect(report.fileResults.flatMap((result) => result.warnings).some((warning) => warning.category === 'inject-token')).toBe(false);
+    expect(
+      report.fileResults.flatMap((result) => result.warnings).some((warning) => warning.category === 'inject-token'),
+    ).toBe(false);
   });
 
   it('adds a named Fluo Inject import alongside a namespace core import', () => {
@@ -1440,7 +1524,7 @@ void Core;
     const serviceContent = readFileSync(join(workspaceDirectory, 'src', 'namespace-core-import.service.ts'), 'utf8');
 
     // Then
-    expect(serviceContent).toContain('import * as Core from \'@fluojs/core\';');
+    expect(serviceContent).toContain("import * as Core from '@fluojs/core';");
     expect(serviceContent).toContain('import { Inject } from "@fluojs/core";');
     expect(serviceContent).toContain('@Inject(TOKEN)');
   });
@@ -1485,7 +1569,11 @@ export class UnsafeConstructorService {
     expect(serviceContent).toContain('@FluoInject(SAFE_TOKEN)');
     expect(serviceContent).toContain('@Inject(UNSAFE_TOKEN)');
     expect(serviceContent).toContain('...remaining: readonly unknown[]');
-    expect(report.fileResults.flatMap((result) => result.warnings).some((warning) => warning.category === 'inject-token-unsupported')).toBe(true);
+    expect(
+      report.fileResults
+        .flatMap((result) => result.warnings)
+        .some((warning) => warning.category === 'inject-token-unsupported'),
+    ).toBe(true);
   });
 
   it('retains unsafe constructor dependencies and reports an unsupported inject-token diagnostic', () => {
@@ -1522,7 +1610,11 @@ export class UnsafeDependenciesService {
     // Then
     expect(serviceContent).toContain('@Inject(PRIMARY_TOKEN)');
     expect(serviceContent).toContain('...remaining: readonly RemainingDependency[]');
-    expect(report.fileResults.flatMap((result) => result.warnings).some((warning) => warning.category === 'inject-token-unsupported')).toBe(true);
+    expect(
+      report.fileResults
+        .flatMap((result) => result.warnings)
+        .some((warning) => warning.category === 'inject-token-unsupported'),
+    ).toBe(true);
   });
 
   it('retains constructors that infer a token from an unresolved value import', () => {
@@ -1559,7 +1651,11 @@ export class UnresolvedImportService {
     // Then
     expect(serviceContent).toContain("import { Inject } from '@nestjs/common';");
     expect(serviceContent).toContain('@Inject(TOKEN)');
-    expect(report.fileResults.flatMap((result) => result.warnings).some((warning) => warning.category === 'inject-token-unsupported')).toBe(true);
+    expect(
+      report.fileResults
+        .flatMap((result) => result.warnings)
+        .some((warning) => warning.category === 'inject-token-unsupported'),
+    ).toBe(true);
   });
 
   it('retains constructors that infer a token from an import type', () => {
@@ -1596,7 +1692,11 @@ export class ImportTypeService {
     // Then
     expect(serviceContent).toContain("import { Inject } from '@nestjs/common';");
     expect(serviceContent).toContain('@Inject(TOKEN)');
-    expect(report.fileResults.flatMap((result) => result.warnings).some((warning) => warning.category === 'inject-token-unsupported')).toBe(true);
+    expect(
+      report.fileResults
+        .flatMap((result) => result.warnings)
+        .some((warning) => warning.category === 'inject-token-unsupported'),
+    ).toBe(true);
   });
 
   it('retains constructors that infer a token from an interface', () => {
@@ -1633,7 +1733,11 @@ export class InterfaceService {
     // Then
     expect(serviceContent).toContain('@Inject(TOKEN)');
     expect(serviceContent).toContain('dependency: InterfaceDependency');
-    expect(report.fileResults.flatMap((result) => result.warnings).some((warning) => warning.category === 'inject-token-unsupported')).toBe(true);
+    expect(
+      report.fileResults
+        .flatMap((result) => result.warnings)
+        .some((warning) => warning.category === 'inject-token-unsupported'),
+    ).toBe(true);
   });
 
   it('retains constructors that infer a token from a type alias', () => {
@@ -1670,7 +1774,11 @@ export class TypeAliasService {
     // Then
     expect(serviceContent).toContain('@Inject(TOKEN)');
     expect(serviceContent).toContain('dependency: AliasDependency');
-    expect(report.fileResults.flatMap((result) => result.warnings).some((warning) => warning.category === 'inject-token-unsupported')).toBe(true);
+    expect(
+      report.fileResults
+        .flatMap((result) => result.warnings)
+        .some((warning) => warning.category === 'inject-token-unsupported'),
+    ).toBe(true);
   });
 
   it('converts a safe aliased Nest Inject decorator', () => {
@@ -1743,7 +1851,11 @@ export class UnsafeAliasedInjectService {
     // Then
     expect(serviceContent).toContain("import { Inject as NestInject } from '@nestjs/common';");
     expect(serviceContent).toContain('@NestInject(TOKEN)');
-    expect(report.fileResults.flatMap((result) => result.warnings).some((warning) => warning.category === 'inject-token-unsupported')).toBe(true);
+    expect(
+      report.fileResults
+        .flatMap((result) => result.warnings)
+        .some((warning) => warning.category === 'inject-token-unsupported'),
+    ).toBe(true);
   });
 
   it('emits a runtime Inject binding from a mixed type/value core import', () => {
@@ -1956,7 +2068,7 @@ void createModule();
     expect(migratedSource).not.toContain('@nestjs/testing');
     expect(migratedSource).toContain('NestTest.createTestingModule({');
     expect(migratedSource).toContain('rootModule: UsersModule');
-    expect(migratedSource).toContain('const Test = { createTestingModule: () => \'local test helper\' };');
+    expect(migratedSource).toContain("const Test = { createTestingModule: () => 'local test helper' };");
     expect(migratedSource).toContain('Test.createTestingModule({ imports: [UsersModule] }).compile()');
     expect(firstReport.warningCount).toBe(0);
     expect(secondReport.changedFiles).toBe(0);
@@ -2037,7 +2149,10 @@ void createModules();
     expect(migratedSource).not.toContain('overrideGuard');
     expect(migratedSource).not.toContain('overrideInterceptor');
     expect(migratedSource).not.toContain('overrideFilter');
-    expect(runNestJsMigration({ apply: true, enabledTransforms: new Set(['testing']), targetPath: sourceFilePath }).changedFiles).toBe(0);
+    expect(
+      runNestJsMigration({ apply: true, enabledTransforms: new Set(['testing']), targetPath: sourceFilePath })
+        .changedFiles,
+    ).toBe(0);
   });
 
   it('retains unsupported builder methods behind transparent wrappers without partial migration', () => {
@@ -2122,7 +2237,10 @@ void [withInject, withoutInject, canonical];
     expect(migratedSource).toContain('.useFactory(createValue, [DEPENDENCY])');
     expect(migratedSource).toMatch(/\.useFactory\(createValue\)\s*\.compile\(\)/);
     expect(migratedSource).not.toContain('.useFactory({');
-    expect(runNestJsMigration({ apply: true, enabledTransforms: new Set(['testing']), targetPath: sourceFilePath }).changedFiles).toBe(0);
+    expect(
+      runNestJsMigration({ apply: true, enabledTransforms: new Set(['testing']), targetPath: sourceFilePath })
+        .changedFiles,
+    ).toBe(0);
   });
 
   it('retains every unsafe Nest useFactory options shape without partial migration', () => {

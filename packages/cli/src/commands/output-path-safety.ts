@@ -17,10 +17,7 @@ function isMissingPathError(error: unknown): boolean {
  * @returns Resolves when the output path does not identify the input application module.
  * @throws {OutputPathAliasesModuleError} When the paths identify the same file.
  */
-export async function assertOutputDoesNotAliasModule(
-  modulePath: string,
-  outputPath: string,
-): Promise<void> {
+export async function assertOutputDoesNotAliasModule(modulePath: string, outputPath: string): Promise<void> {
   if (modulePath === outputPath) {
     throw new OutputPathAliasesModuleError('Output path must not identify the input application module.');
   }

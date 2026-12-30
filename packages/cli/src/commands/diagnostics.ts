@@ -76,7 +76,12 @@ function resolveCacheFile(env: NodeJS.ProcessEnv): string {
   return join(cacheRoot, 'fluo', 'cli-update-check.json');
 }
 
-function readUpdateCache(env: NodeJS.ProcessEnv): { ageMs?: number; checkedAt?: string; latestVersion?: string; path: string } {
+function readUpdateCache(env: NodeJS.ProcessEnv): {
+  ageMs?: number;
+  checkedAt?: string;
+  latestVersion?: string;
+  path: string;
+} {
   const cacheFile = resolveCacheFile(env);
   const cache = readJsonFile(cacheFile);
   const checkedAt = typeof cache?.checkedAt === 'number' ? cache.checkedAt : undefined;
@@ -273,7 +278,9 @@ export async function runAnalyzeCommand(argv: string[], runtime: DiagnosticRunti
   stdout.write('fluo analyze\n');
   stdout.write(`  Project manifest: ${project.path ?? 'not found'}\n`);
   stdout.write(`  Available scripts: ${scripts.length > 0 ? scripts.join(', ') : 'none'}\n`);
-  stdout.write('  Deep inspection: run `fluo inspect <module-path> --report --output <file>` for runtime graph diagnostics.\n');
+  stdout.write(
+    '  Deep inspection: run `fluo inspect <module-path> --report --output <file>` for runtime graph diagnostics.\n',
+  );
   stdout.write('  Migration preview: run `fluo migrate <path> --json` for codemod diagnostics.\n');
 
   return 0;

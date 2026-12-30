@@ -74,7 +74,9 @@ function readJsonFile(filePath: string): JsonRecord | undefined {
   }
 }
 
-function findProjectManifest(startDirectory: string): { directory: string; manifest: JsonRecord; path: string } | undefined {
+function findProjectManifest(
+  startDirectory: string,
+): { directory: string; manifest: JsonRecord; path: string } | undefined {
   let current = resolve(startDirectory);
 
   while (true) {
@@ -108,7 +110,9 @@ function hasManifestDependency(manifest: JsonRecord, packageName: string): boole
 
 function detectProjectRuntime(manifest: JsonRecord): ProjectRuntime {
   if (hasManifestDependency(manifest, RETIRED_DENO_PLATFORM_PACKAGE)) {
-    throw new Error(denoSupportEndedMessage(`this project declares the retired ${RETIRED_DENO_PLATFORM_PACKAGE} dependency`));
+    throw new Error(
+      denoSupportEndedMessage(`this project declares the retired ${RETIRED_DENO_PLATFORM_PACKAGE} dependency`),
+    );
   }
 
   if (hasManifestDependency(manifest, '@fluojs/platform-bun')) {
@@ -145,7 +149,12 @@ function withProjectLocalBin(env: NodeJS.ProcessEnv, projectDirectory: string): 
   };
 }
 
-function withPipedReporterColorEnv(env: NodeJS.ProcessEnv, mode: EffectiveLifecycleReporterMode, stdout: CliStream, stderr: CliStream): NodeJS.ProcessEnv {
+function withPipedReporterColorEnv(
+  env: NodeJS.ProcessEnv,
+  mode: EffectiveLifecycleReporterMode,
+  stdout: CliStream,
+  stderr: CliStream,
+): NodeJS.ProcessEnv {
   if (!(mode === 'app' || mode === 'pretty') || env.NO_COLOR !== undefined) {
     return env;
   }
@@ -197,18 +206,43 @@ function buildNativeNodeWatchStep(passThrough: string[], reactVite = false): Pro
 
   return {
     command: 'node',
-    args: ['--env-file=.env', '--watch', '--watch-preserve-output',
+    args: [
+      '--env-file=.env',
+      '--watch',
+      '--watch-preserve-output',
       ...(reactVite
-        ? ['--watch-path=src', '--watch-path=.env', '--watch-path=vite.client.config.ts', '--watch-path=vite.server.config.ts']
+        ? [
+            '--watch-path=src',
+            '--watch-path=.env',
+            '--watch-path=vite.client.config.ts',
+            '--watch-path=vite.server.config.ts',
+          ]
         : []),
-      '--import', 'tsx',
-      ...(reactVite ? [getCliEntryPoint(), '__react-vite-app'] : ['src/main.ts']), ...passThrough],
+      '--import',
+      'tsx',
+      ...(reactVite ? [getCliEntryPoint(), '__react-vite-app'] : ['src/main.ts']),
+      ...passThrough,
+    ],
     mode: 'native-watch',
   };
 }
 
 function buildFluoDevRunnerStep(runtime: ProjectRuntime, passThrough: string[], reactVite = false): ProjectRunnerStep {
-  return { command: 'node', args: ['--import', 'tsx', getCliEntryPoint(), '__dev-runner', '--runtime', runtime, ...(reactVite ? ['--react-vite'] : []), '--', ...passThrough], mode: 'fluo-restart' };
+  return {
+    command: 'node',
+    args: [
+      '--import',
+      'tsx',
+      getCliEntryPoint(),
+      '__dev-runner',
+      '--runtime',
+      runtime,
+      ...(reactVite ? ['--react-vite'] : []),
+      '--',
+      ...passThrough,
+    ],
+    mode: 'fluo-restart',
+  };
 }
 
 function buildNativeRuntimeDevStep(runtime: ProjectRuntime, passThrough: string[]): ProjectRunnerStep | undefined {
@@ -218,17 +252,28 @@ function buildNativeRuntimeDevStep(runtime: ProjectRuntime, passThrough: string[
     case 'bun':
       return { command: 'bun', args: ['--watch', 'src/main.ts', ...passThrough], mode: 'runtime-native-watch' };
     case 'cloudflare-workers':
-      return { command: 'wrangler', args: ['dev', '--show-interactive-dev-session=false', ...passThrough], mode: 'runtime-native-watch' };
+      return {
+        command: 'wrangler',
+        args: ['dev', '--show-interactive-dev-session=false', ...passThrough],
+        mode: 'runtime-native-watch',
+      };
     default:
       return undefined;
   }
 }
 
-function buildProjectRunner(command: ScriptCommand, runtime: ProjectRuntime, passThrough: string[], options: { devRunner: DevRunnerPreference; rawWatch: boolean; reactVite: boolean }): ProjectRunnerStep[] {
+function buildProjectRunner(
+  command: ScriptCommand,
+  runtime: ProjectRuntime,
+  passThrough: string[],
+  options: { devRunner: DevRunnerPreference; rawWatch: boolean; reactVite: boolean },
+): ProjectRunnerStep[] {
   if (command === 'build') {
     switch (runtime) {
       case 'bun':
-        return [{ command: 'bun', args: ['build', './src/main.ts', '--outdir', './dist', '--target', 'bun', ...passThrough] }];
+        return [
+          { command: 'bun', args: ['build', './src/main.ts', '--outdir', './dist', '--target', 'bun', ...passThrough] },
+        ];
       case 'cloudflare-workers':
         return [{ command: 'wrangler', args: ['deploy', '--dry-run', ...passThrough] }];
       default:
@@ -241,9 +286,10 @@ function buildProjectRunner(command: ScriptCommand, runtime: ProjectRuntime, pas
 
   if (command === 'dev') {
     if (options.devRunner === 'native') {
-      const nativeStep = runtime === 'node' && options.reactVite
-        ? buildNativeNodeWatchStep(passThrough, true)
-        : buildNativeRuntimeDevStep(runtime, passThrough);
+      const nativeStep =
+        runtime === 'node' && options.reactVite
+          ? buildNativeNodeWatchStep(passThrough, true)
+          : buildNativeRuntimeDevStep(runtime, passThrough);
       if (nativeStep) {
         return [nativeStep];
       }
@@ -266,7 +312,9 @@ function buildProjectRunner(command: ScriptCommand, runtime: ProjectRuntime, pas
     case 'bun':
       return [{ command: 'bun', args: ['dist/main.js', ...passThrough] }];
     case 'cloudflare-workers':
-      return [{ command: 'wrangler', args: ['dev', '--remote', '--show-interactive-dev-session=false', ...passThrough] }];
+      return [
+        { command: 'wrangler', args: ['dev', '--remote', '--show-interactive-dev-session=false', ...passThrough] },
+      ];
     default:
       return [{ command: 'node', args: ['dist/main.js', ...passThrough], mode: 'single-run' }];
   }
@@ -297,7 +345,11 @@ function withPipedAppBootstrapImports(steps: ProjectRunnerStep[], env: NodeJS.Pr
       return { ...step, args: [...colorImport, ...studioDevtoolsImport, ...step.args] };
     }
 
-    if (env[PRETTY_TTY_COLOR_ENV] === '1' && step.command === 'bun' && (step.mode === 'runtime-native-watch' || step.args[0] === 'dist/main.js')) {
+    if (
+      env[PRETTY_TTY_COLOR_ENV] === '1' &&
+      step.command === 'bun' &&
+      (step.mode === 'runtime-native-watch' || step.args[0] === 'dist/main.js')
+    ) {
       return { ...step, args: ['--preload', preserveColorTtyImport, ...step.args] };
     }
 
@@ -305,7 +357,17 @@ function withPipedAppBootstrapImports(steps: ProjectRunnerStep[], env: NodeJS.Pr
   });
 }
 
-function parseScriptArgs(argv: string[]): { devRunner?: DevRunnerPreference; dryRun: boolean; packageManager?: string; passThrough: string[]; rawWatch: boolean; reporter: LifecycleReporterMode; studio: boolean; studioPort?: number; verbose: boolean } {
+function parseScriptArgs(argv: string[]): {
+  devRunner?: DevRunnerPreference;
+  dryRun: boolean;
+  packageManager?: string;
+  passThrough: string[];
+  rawWatch: boolean;
+  reporter: LifecycleReporterMode;
+  studio: boolean;
+  studioPort?: number;
+  verbose: boolean;
+} {
   let devRunner: DevRunnerPreference | undefined;
   let dryRun = false;
   let packageManager: string | undefined;
@@ -408,7 +470,10 @@ function isEnabledEnvironmentFlag(value: string | undefined): boolean {
   return value === '1' || value === 'true' || value === 'yes' || value === 'on';
 }
 
-function resolveReporterMode(parsed: { reporter: LifecycleReporterMode; verbose: boolean }, runtime: ScriptRuntimeOptions): EffectiveLifecycleReporterMode {
+function resolveReporterMode(
+  parsed: { reporter: LifecycleReporterMode; verbose: boolean },
+  runtime: ScriptRuntimeOptions,
+): EffectiveLifecycleReporterMode {
   if (parsed.reporter !== 'auto') {
     return parsed.reporter;
   }
@@ -420,7 +485,11 @@ function resolveReporterMode(parsed: { reporter: LifecycleReporterMode; verbose:
   return 'app';
 }
 
-function resolveDevRunnerPreference(parsed: { devRunner?: DevRunnerPreference }, env: NodeJS.ProcessEnv, runtime: ProjectRuntime): DevRunnerPreference {
+function resolveDevRunnerPreference(
+  parsed: { devRunner?: DevRunnerPreference },
+  env: NodeJS.ProcessEnv,
+  runtime: ProjectRuntime,
+): DevRunnerPreference {
   const configured = parsed.devRunner ?? env.FLUO_DEV_RUNNER;
   if (configured === undefined || configured === '') {
     return runtime === 'node' ? 'fluo' : 'native';
@@ -444,10 +513,16 @@ function projectRuntimeToStudioRuntime(runtime: ProjectRuntime): StudioSidecarRu
 function projectDisplayName(project: { directory: string; manifest: JsonRecord }): string {
   return typeof project.manifest.name === 'string' && project.manifest.name.length > 0
     ? project.manifest.name
-    : project.directory.split(/[\\/]/).filter(Boolean).at(-1) ?? 'fluo-app';
+    : (project.directory.split(/[\\/]/).filter(Boolean).at(-1) ?? 'fluo-app');
 }
 
-function assertStudioSupport(command: ScriptCommand, studio: boolean, projectRuntime: ProjectRuntime, devRunner: DevRunnerPreference, rawWatch: boolean): void {
+function assertStudioSupport(
+  command: ScriptCommand,
+  studio: boolean,
+  projectRuntime: ProjectRuntime,
+  devRunner: DevRunnerPreference,
+  rawWatch: boolean,
+): void {
   if (!studio) {
     return;
   }
@@ -457,15 +532,24 @@ function assertStudioSupport(command: ScriptCommand, studio: boolean, projectRun
   }
 
   if (projectRuntime !== 'node') {
-    throw new Error(`fluo dev --studio supports Node dev runner projects only. ${projectRuntime} projects can generate Studio-compatible artifacts with fluo inspect <module-path> --json --output <path> or fluo inspect <module-path> --report --output <path>.`);
+    throw new Error(
+      `fluo dev --studio supports Node dev runner projects only. ${projectRuntime} projects can generate Studio-compatible artifacts with fluo inspect <module-path> --json --output <path> or fluo inspect <module-path> --report --output <path>.`,
+    );
   }
 
   if (devRunner !== 'fluo' || rawWatch) {
-    throw new Error('fluo dev --studio requires the fluo-owned Node restart runner. Remove --raw-watch and use --runner fluo so Studio lifecycle events stay attached to the CLI restart boundary.');
+    throw new Error(
+      'fluo dev --studio requires the fluo-owned Node restart runner. Remove --raw-watch and use --runner fluo so Studio lifecycle events stay attached to the CLI restart boundary.',
+    );
   }
 }
 
-function withStudioDryRunEnv(env: NodeJS.ProcessEnv, project: { directory: string; manifest: JsonRecord }, projectRuntime: ProjectRuntime, studioPort: number | undefined): NodeJS.ProcessEnv {
+function withStudioDryRunEnv(
+  env: NodeJS.ProcessEnv,
+  project: { directory: string; manifest: JsonRecord },
+  projectRuntime: ProjectRuntime,
+  studioPort: number | undefined,
+): NodeJS.ProcessEnv {
   const portLabel = studioPort === undefined ? '<auto>' : String(studioPort);
 
   return {
@@ -483,7 +567,9 @@ function renderStep(step: ProjectRunnerStep): string {
   return `${step.command} ${step.args.join(' ')}`.trim();
 }
 
-function createBoundedBufferStream(limit: number): CliStream & { flush(target: CliStream): void; hasContent(): boolean } {
+function createBoundedBufferStream(
+  limit: number,
+): CliStream & { flush(target: CliStream): void; hasContent(): boolean } {
   let buffer = '';
 
   return {
@@ -538,7 +624,13 @@ function createReporterStreams(
   verbose: boolean,
   stdout: CliStream,
   stderr: CliStream,
-): { finalizeChildOutputBeforeStatus(): void; flushBufferedStdoutOnFailure(): void; stderr?: CliStream; stdio: 'inherit' | 'pipe'; stdout?: CliStream } {
+): {
+  finalizeChildOutputBeforeStatus(): void;
+  flushBufferedStdoutOnFailure(): void;
+  stderr?: CliStream;
+  stdio: 'inherit' | 'pipe';
+  stdout?: CliStream;
+} {
   if (mode === 'stream') {
     return { finalizeChildOutputBeforeStatus() {}, flushBufferedStdoutOnFailure() {}, stdio: 'inherit' };
   }
@@ -618,12 +710,16 @@ async function executeRunnerStepsWithReporter(options: {
   }
 
   const reporterStreams = createReporterStreams(options.reporterMode, options.verbose, options.stdout, options.stderr);
-  const exitCode = await runProjectRunnerSteps(options.runnerSteps, { spawnCommand: options.runtime.spawnCommand ?? defaultSpawnCommand }, {
-    cwd: options.projectDirectory,
-    env: options.childEnv,
-    forwardSignals: options.command === 'dev',
-    ...reporterStreams,
-  });
+  const exitCode = await runProjectRunnerSteps(
+    options.runnerSteps,
+    { spawnCommand: options.runtime.spawnCommand ?? defaultSpawnCommand },
+    {
+      cwd: options.projectDirectory,
+      env: options.childEnv,
+      forwardSignals: options.command === 'dev',
+      ...reporterStreams,
+    },
+  );
 
   if (options.reporterMode === 'pretty') {
     reporterStreams.finalizeChildOutputBeforeStatus();
@@ -691,14 +787,24 @@ export function scriptUsage(command: ScriptCommand): string {
     '',
     'Options',
     '  --dry-run                              Print the command without running it.',
-    command === 'dev' ? '  --raw-watch                            Use the runtime-native Node watcher instead of the fluo restart runner.' : undefined,
-    command === 'dev' ? '  --runner <fluo|native>                 Select fluo restart supervision or runtime-native watch (default: fluo for Node, native for non-Node runtimes).' : undefined,
-    command === 'dev' ? '  --studio                              Start the local Fluo Studio sidecar for Node dev runner projects only.' : undefined,
-    command === 'dev' ? '  --studio-port <port>                  Bind the Studio sidecar to a specific local port (default: 0).' : undefined,
+    command === 'dev'
+      ? '  --raw-watch                            Use the runtime-native Node watcher instead of the fluo restart runner.'
+      : undefined,
+    command === 'dev'
+      ? '  --runner <fluo|native>                 Select fluo restart supervision or runtime-native watch (default: fluo for Node, native for non-Node runtimes).'
+      : undefined,
+    command === 'dev'
+      ? '  --studio                              Start the local Fluo Studio sidecar for Node dev runner projects only.'
+      : undefined,
+    command === 'dev'
+      ? '  --studio-port <port>                  Bind the Studio sidecar to a specific local port (default: 0).'
+      : undefined,
     '  --reporter <auto|pretty|stream|silent> Choose lifecycle reporter output mode (default: auto).',
     '  --verbose                             Expose raw child process output; also honored by FLUO_VERBOSE=1.',
     `  --help                                 Show help for the ${command} command.`,
-  ].filter((line): line is string => typeof line === 'string').join('\n');
+  ]
+    .filter((line): line is string => typeof line === 'string')
+    .join('\n');
 }
 
 /**
@@ -709,7 +815,11 @@ export function scriptUsage(command: ScriptCommand): string {
  * @param runtime Runtime dependencies used by tests, sandboxes, and embedders.
  * @returns Process-style exit code from the lifecycle command.
  */
-export async function runScriptCommand(command: ScriptCommand, argv: string[], runtime: ScriptRuntimeOptions = {}): Promise<number> {
+export async function runScriptCommand(
+  command: ScriptCommand,
+  argv: string[],
+  runtime: ScriptRuntimeOptions = {},
+): Promise<number> {
   const separatorIndex = argv.indexOf('--');
   const scriptArgv = separatorIndex === -1 ? argv : argv.slice(0, separatorIndex);
 
@@ -739,14 +849,24 @@ export async function runScriptCommand(command: ScriptCommand, argv: string[], r
   }
   const devRunner = command === 'dev' ? resolveDevRunnerPreference(parsed, env, projectRuntime) : 'fluo';
   assertStudioSupport(command, parsed.studio, projectRuntime, devRunner, rawWatch);
-  const reactVite = projectRuntime === 'node'
-    && hasManifestDependency(project.manifest, '@fluojs/react')
-    && existsSync(join(project.directory, 'vite.client.config.ts'))
-    && existsSync(join(project.directory, 'vite.server.config.ts'));
-  const runnerSteps = buildProjectRunner(command, projectRuntime, parsed.passThrough, { devRunner, rawWatch, reactVite });
+  const reactVite =
+    projectRuntime === 'node' &&
+    hasManifestDependency(project.manifest, '@fluojs/react') &&
+    existsSync(join(project.directory, 'vite.client.config.ts')) &&
+    existsSync(join(project.directory, 'vite.server.config.ts'));
+  const runnerSteps = buildProjectRunner(command, projectRuntime, parsed.passThrough, {
+    devRunner,
+    rawWatch,
+    reactVite,
+  });
   const reporterMode = resolveReporterMode(parsed, { ...runtime, env, stdout });
   const verbose = parsed.verbose || isEnabledEnvironmentFlag(env.FLUO_VERBOSE);
-  let childEnv = withPipedReporterColorEnv(withProjectLocalBin(withDefaultNodeEnv(env, defaultNodeEnv), project.directory), reporterMode, stdout, stderr);
+  let childEnv = withPipedReporterColorEnv(
+    withProjectLocalBin(withDefaultNodeEnv(env, defaultNodeEnv), project.directory),
+    reporterMode,
+    stdout,
+    stderr,
+  );
   if (command === 'dev' && reactVite) {
     childEnv.FLUO_REACT_VITE_DEV = '1';
   }
@@ -756,7 +876,7 @@ export async function runScriptCommand(command: ScriptCommand, argv: string[], r
   }
 
   if (command === 'dev' && parsed.studio && !parsed.dryRun) {
-    const studioSidecarFactory = runtime.startStudioSidecar ?? await loadDefaultStudioSidecarFactory();
+    const studioSidecarFactory = runtime.startStudioSidecar ?? (await loadDefaultStudioSidecarFactory());
     const studioSidecar = await studioSidecarFactory({
       appId: projectDisplayName(project),
       port: parsed.studioPort,
@@ -768,7 +888,19 @@ export async function runScriptCommand(command: ScriptCommand, argv: string[], r
     };
     const studioUrl = `${studioSidecar.url}/?token=${encodeURIComponent(studioSidecar.token)}`;
     stdout.write(`[fluo] Studio listening at ${studioUrl}\n`);
-    return await runScriptWithStudioSidecar(command, project.directory, projectRuntime, colorizeRunnerSteps(runnerSteps, childEnv), childEnv, runtime, reporterMode, verbose, stdout, stderr, studioSidecar);
+    return await runScriptWithStudioSidecar(
+      command,
+      project.directory,
+      projectRuntime,
+      colorizeRunnerSteps(runnerSteps, childEnv),
+      childEnv,
+      runtime,
+      reporterMode,
+      verbose,
+      stdout,
+      stderr,
+      studioSidecar,
+    );
   }
 
   const colorAwareRunnerSteps = colorizeRunnerSteps(runnerSteps, childEnv);

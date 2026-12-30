@@ -35,8 +35,9 @@ export function parseMigrationTransformList(
   const transforms: MigrationTransformKind[] = [];
   const invalid: string[] = [];
   for (const value of values) {
-    const transform = MIGRATION_TRANSFORMS.find((candidate) => candidate === value)
-      ?? (Object.hasOwn(LEGACY_MIGRATION_TRANSFORM_ALIASES, value)
+    const transform =
+      MIGRATION_TRANSFORMS.find((candidate) => candidate === value) ??
+      (Object.hasOwn(LEGACY_MIGRATION_TRANSFORM_ALIASES, value)
         ? LEGACY_MIGRATION_TRANSFORM_ALIASES[value]
         : undefined);
     if (transform) {
@@ -47,7 +48,9 @@ export function parseMigrationTransformList(
   }
 
   if (invalid.length > 0) {
-    throw new Error(`Unknown transform(s): ${invalid.join(', ')}. Available transforms: ${MIGRATION_TRANSFORM_CLI_TOKENS.join(', ')}.`);
+    throw new Error(
+      `Unknown transform(s): ${invalid.join(', ')}. Available transforms: ${MIGRATION_TRANSFORM_CLI_TOKENS.join(', ')}.`,
+    );
   }
 
   return transforms;

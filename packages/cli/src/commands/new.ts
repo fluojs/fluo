@@ -25,11 +25,13 @@ type CliStream = {
 type ClackSpinner = ReturnType<typeof import('@clack/prompts').spinner>;
 
 function shouldUseInteractiveShell(runtime: NewCommandRuntimeOptions): boolean {
-  return runtime.prompt === undefined
-    && runtime.stdout === undefined
-    && runtime.stderr === undefined
-    && (runtime.interactive ?? true)
-    && Boolean(runtime.stdin?.isTTY ?? process.stdin.isTTY);
+  return (
+    runtime.prompt === undefined &&
+    runtime.stdout === undefined &&
+    runtime.stderr === undefined &&
+    (runtime.interactive ?? true) &&
+    Boolean(runtime.stdin?.isTTY ?? process.stdin.isTTY)
+  );
 }
 
 function extractDependencyInstallationOutput(error: unknown): string | undefined {
@@ -58,12 +60,15 @@ function invocationVersion(manager: BootstrapAnswers['packageManager'], userAgen
 
   const version = product.slice(prefix.length);
   const parts = version.split('.');
-  return parts.length === 3 && parts.every(part => /^(?:0|[1-9]\d*)$/u.test(part) && Number.isSafeInteger(Number(part)))
+  return parts.length === 3 &&
+    parts.every((part) => /^(?:0|[1-9]\d*)$/u.test(part) && Number.isSafeInteger(Number(part)))
     ? version
     : undefined;
 }
 
-function readInternalScaffoldOverrides(runtime: NewCommandRuntimeOptions): Pick<BootstrapOptions, 'dependencySource' | 'repoRoot'> {
+function readInternalScaffoldOverrides(
+  runtime: NewCommandRuntimeOptions,
+): Pick<BootstrapOptions, 'dependencySource' | 'repoRoot'> {
   const dependencySource = 'dependencySource' in runtime ? runtime.dependencySource : undefined;
   const repoRoot = 'repoRoot' in runtime ? runtime.repoRoot : undefined;
 
@@ -191,8 +196,10 @@ function parseArgs(argv: string[]): Partial<BootstrapAnswers> & { dryRun?: boole
         parsed.transport = readOptionValue(argv, index, '--transport') as BootstrapAnswers['transport'];
         if (!SUPPORTED_TRANSPORTS.has(parsed.transport)) {
           throw new Error(
-            'Invalid --transport value "' + parsed.transport + '". Use one of: '
-            + 'http, tcp, redis-streams, nats, kafka, rabbitmq, mqtt, grpc.',
+            'Invalid --transport value "' +
+              parsed.transport +
+              '". Use one of: ' +
+              'http, tcp, redis-streams, nats, kafka, rabbitmq, mqtt, grpc.',
           );
         }
         index += 1;
@@ -223,7 +230,9 @@ function parseArgs(argv: string[]): Partial<BootstrapAnswers> & { dryRun?: boole
         }
 
         if (!SUPPORTED_PLATFORMS.has(parsed.platform)) {
-          throw new Error(`Invalid --platform value "${parsed.platform}". Use one of: bun, cloudflare-workers, fastify, express, nodejs, none.`);
+          throw new Error(
+            `Invalid --platform value "${parsed.platform}". Use one of: bun, cloudflare-workers, fastify, express, nodejs, none.`,
+          );
         }
         index += 1;
         break;
@@ -272,12 +281,7 @@ function parseArgs(argv: string[]): Partial<BootstrapAnswers> & { dryRun?: boole
         parsed.dryRun = true;
         break;
       case '--install':
-        parsed.installDependencies = setBooleanSelection(
-          parsed.installDependencies,
-          true,
-          '--install',
-          '--no-install',
-        );
+        parsed.installDependencies = setBooleanSelection(parsed.installDependencies, true, '--install', '--no-install');
         break;
       case '--no-install':
         parsed.installDependencies = setBooleanSelection(
@@ -385,10 +389,14 @@ export async function runNewCommand(
     const partialAnswers = {
       ...parsed,
       initializeGit: parsed.initializeGit ?? runtime.initializeGit,
-      installDependencies: parsed.installDependencies ?? runtime.installDependencies ?? (runtime.skipInstall === true ? false : undefined),
+      installDependencies:
+        parsed.installDependencies ?? runtime.installDependencies ?? (runtime.skipInstall === true ? false : undefined),
     };
 
-    if (!partialAnswers.projectName && !(runtime.interactive ?? runtime.prompt ?? runtime.stdin?.isTTY ?? process.stdin.isTTY)) {
+    if (
+      !partialAnswers.projectName &&
+      !(runtime.interactive ?? runtime.prompt ?? runtime.stdin?.isTTY ?? process.stdin.isTTY)
+    ) {
       throw new Error(newUsage());
     }
 
@@ -417,7 +425,10 @@ export async function runNewCommand(
       force: parsed.force ?? runtime.force,
       initializeGit: answers.initializeGit,
       installDependencies: false,
-      packageManagerVersion: invocationVersion(answers.packageManager, runtime.userAgent ?? runtime.env?.npm_config_user_agent),
+      packageManagerVersion: invocationVersion(
+        answers.packageManager,
+        runtime.userAgent ?? runtime.env?.npm_config_user_agent,
+      ),
       repoRoot: internalScaffoldOverrides.repoRoot,
       skipInstall: true,
       targetDirectory,
@@ -474,16 +485,15 @@ export async function runNewCommand(
       clack?.log.step('Dependency installation skipped');
     }
 
-    const devCommand = answers.packageManager === 'npm'
-      ? 'npm run dev'
-      : answers.packageManager === 'bun'
-        ? 'bun run dev'
-        : `${answers.packageManager} dev`;
+    const devCommand =
+      answers.packageManager === 'npm'
+        ? 'npm run dev'
+        : answers.packageManager === 'bun'
+          ? 'bun run dev'
+          : `${answers.packageManager} dev`;
     const devDescription = 'runs fluo dev';
     stdout.write('Done.\n');
-    stdout.write(
-      `Next steps:\n  cd ${answers.targetDirectory}\n  ${devCommand}  # ${devDescription}\n`,
-    );
+    stdout.write(`Next steps:\n  cd ${answers.targetDirectory}\n  ${devCommand}  # ${devDescription}\n`);
     return 0;
   } catch (error: unknown) {
     if (isCliPromptCancelledError(error)) {

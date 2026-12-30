@@ -121,12 +121,10 @@ describe('fluo typegen caller-process cancellation', () => {
         }),
         stderr: { write: (message) => stderr.push(message) },
       };
-      const action = runTypegenCommand([
-        fixtureModulePath,
-        '--output',
-        '/project/generated/react-pages.ts',
-        '--watch',
-      ], runtime);
+      const action = runTypegenCommand(
+        [fixtureModulePath, '--output', '/project/generated/react-pages.ts', '--watch'],
+        runtime,
+      );
       await waitForSignal(generationStarted.promise, 'caller-process generation startup');
       if (callerGeneration === undefined || runTypegenWatchResult === undefined) {
         throw new Error('Caller-process generation did not start.');

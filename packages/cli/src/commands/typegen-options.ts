@@ -33,7 +33,8 @@ export function parseTypegenArgs(argv: readonly string[]): ParsedTypegenArgs {
     const option = argv[index];
     if (option === '--tsconfig' || option === '--options') {
       const next = argv[index + 1];
-      if (next === undefined || next.startsWith('-')) throw new TypegenCommandError(`Expected ${option} to have a value.`);
+      if (next === undefined || next.startsWith('-'))
+        throw new TypegenCommandError(`Expected ${option} to have a value.`);
       if (option === '--tsconfig') tsconfigPath = next;
       else optionsExport = next;
       index += 1;
@@ -77,13 +78,20 @@ export function parseTypegenArgs(argv: readonly string[]): ParsedTypegenArgs {
   }
 
   if (modulePath === undefined || outputPath === undefined) {
-    throw new TypegenCommandError('Usage: fluo typegen <module-path> --output <path> [--export <name>] [--check|--watch]');
+    throw new TypegenCommandError(
+      'Usage: fluo typegen <module-path> --output <path> [--export <name>] [--check|--watch]',
+    );
   }
   if (check && watch) {
     throw new TypegenCommandError('fluo typegen accepts only one of --check or --watch.');
   }
 
-  return { check, exportName, modulePath, outputPath, watch,
+  return {
+    check,
+    exportName,
+    modulePath,
+    outputPath,
+    watch,
     ...(tsconfigPath === undefined ? {} : { tsconfigPath }),
     ...(optionsExport === undefined ? {} : { optionsExport }),
   };

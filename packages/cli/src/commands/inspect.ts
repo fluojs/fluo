@@ -4,7 +4,12 @@ import { createRequire } from 'node:module';
 import { dirname, extname, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-import type { BootstrapTimingDiagnostics, PlatformDiagnosticIssue, PlatformShellSnapshot, StudioReportArtifact } from '@fluojs/diagnostics';
+import type {
+  BootstrapTimingDiagnostics,
+  PlatformDiagnosticIssue,
+  PlatformShellSnapshot,
+  StudioReportArtifact,
+} from '@fluojs/diagnostics';
 import type { ModuleType, PlatformShell, RuntimeInspectionSnapshot } from '@fluojs/runtime';
 import { tsImport } from 'tsx/esm/api';
 
@@ -194,7 +199,9 @@ function parseInspectArgs(argv: string[]): ParsedInspectArgs {
   }
 
   if (mermaid && timing) {
-    throw new Error('Use --timing only with JSON inspect output or --report. Mermaid rendering remains delegated to @fluojs/studio.');
+    throw new Error(
+      'Use --timing only with JSON inspect output or --report. Mermaid rendering remains delegated to @fluojs/studio.',
+    );
   }
 
   return {
@@ -243,10 +250,17 @@ function createEmptyTimingDiagnostics(): BootstrapTimingDiagnostics {
   };
 }
 
-function createInspectReport(snapshot: RuntimeInspectionSnapshot, timing: BootstrapTimingDiagnostics | undefined): InspectReport {
+function createInspectReport(
+  snapshot: RuntimeInspectionSnapshot,
+  timing: BootstrapTimingDiagnostics | undefined,
+): InspectReport {
   const resolvedTiming = timing ?? createEmptyTimingDiagnostics();
-  const errorCount = snapshot.diagnostics.filter((diagnostic: PlatformDiagnosticIssue) => diagnostic.severity === 'error').length;
-  const warningCount = snapshot.diagnostics.filter((diagnostic: PlatformDiagnosticIssue) => diagnostic.severity === 'warning').length;
+  const errorCount = snapshot.diagnostics.filter(
+    (diagnostic: PlatformDiagnosticIssue) => diagnostic.severity === 'error',
+  ).length;
+  const warningCount = snapshot.diagnostics.filter(
+    (diagnostic: PlatformDiagnosticIssue) => diagnostic.severity === 'warning',
+  ).length;
 
   return {
     generatedAt: snapshot.generatedAt,
@@ -265,11 +279,18 @@ function createInspectReport(snapshot: RuntimeInspectionSnapshot, timing: Bootst
   };
 }
 
-function stringifySnapshotWithTiming(snapshot: RuntimeInspectionSnapshot, timing: BootstrapTimingDiagnostics | undefined): string {
-  return JSON.stringify({
-    snapshot,
-    timing: timing ?? createEmptyTimingDiagnostics(),
-  }, null, 2);
+function stringifySnapshotWithTiming(
+  snapshot: RuntimeInspectionSnapshot,
+  timing: BootstrapTimingDiagnostics | undefined,
+): string {
+  return JSON.stringify(
+    {
+      snapshot,
+      timing: timing ?? createEmptyTimingDiagnostics(),
+    },
+    null,
+    2,
+  );
 }
 
 async function emitInspectPayload(payload: string, outputPath: string | undefined, stdout: CliStream): Promise<void> {
@@ -320,10 +341,12 @@ function shouldPromptForStudio(runtime: InspectCommandRuntimeOptions): boolean {
     return false;
   }
 
-  return runtime.stdout === undefined
-    && runtime.stderr === undefined
-    && (runtime.interactive ?? true)
-    && Boolean(runtime.stdin?.isTTY ?? process.stdin.isTTY);
+  return (
+    runtime.stdout === undefined &&
+    runtime.stderr === undefined &&
+    (runtime.interactive ?? true) &&
+    Boolean(runtime.stdin?.isTTY ?? process.stdin.isTTY)
+  );
 }
 
 function isModuleNotFoundError(error: unknown): boolean {
@@ -336,7 +359,7 @@ async function loadRuntimeInspectionModule(cwd: string): Promise<RuntimeInspecti
 
   try {
     const resolvedEntrypoint = resolver.resolve(RUNTIME_ENTRYPOINT);
-    return await import(pathToFileURL(resolvedEntrypoint).href) as RuntimeInspectionModule;
+    return (await import(pathToFileURL(resolvedEntrypoint).href)) as RuntimeInspectionModule;
   } catch (error: unknown) {
     if (isModuleNotFoundError(error)) {
       return undefined;
@@ -360,17 +383,13 @@ async function resolveRuntimeInspectionModule(
 }
 
 async function loadStudioMermaidRenderer(cwd: string): Promise<StudioMermaidRenderer | undefined> {
-  const parentUrls = [
-    pathToFileURL(resolve(cwd, 'package.json')).href,
-    import.meta.url,
-  ];
+  const parentUrls = [pathToFileURL(resolve(cwd, 'package.json')).href, import.meta.url];
 
   for (const parentURL of parentUrls) {
     try {
-      const importedContract = await tsImport(
-        STUDIO_CONTRACT_ENTRYPOINT,
-        { parentURL },
-      ) as { renderMermaid?: unknown };
+      const importedContract = (await tsImport(STUDIO_CONTRACT_ENTRYPOINT, { parentURL })) as {
+        renderMermaid?: unknown;
+      };
 
       if (typeof importedContract.renderMermaid !== 'function') {
         throw new Error(`${STUDIO_CONTRACT_ENTRYPOINT} does not export renderMermaid(snapshot).`);
@@ -387,7 +406,10 @@ async function loadStudioMermaidRenderer(cwd: string): Promise<StudioMermaidRend
   return undefined;
 }
 
-async function resolveStudioMermaidRenderer(cwd: string, runtime: InspectCommandRuntimeOptions): Promise<StudioMermaidRenderer> {
+async function resolveStudioMermaidRenderer(
+  cwd: string,
+  runtime: InspectCommandRuntimeOptions,
+): Promise<StudioMermaidRenderer> {
   const renderer = await (runtime.loadStudioMermaidRenderer ?? loadStudioMermaidRenderer)(cwd);
 
   if (renderer) {
@@ -398,7 +420,7 @@ async function resolveStudioMermaidRenderer(cwd: string, runtime: InspectCommand
     throw new Error(STUDIO_MISSING_MESSAGE);
   }
 
-  const prompt = runtime.prompt ?? await createInspectPrompter();
+  const prompt = runtime.prompt ?? (await createInspectPrompter());
   try {
     const approvedInstall = await prompt.confirm('Install @fluojs/studio before rendering Mermaid output?', false);
 
@@ -406,7 +428,9 @@ async function resolveStudioMermaidRenderer(cwd: string, runtime: InspectCommand
       throw new Error(`${STUDIO_MISSING_MESSAGE}\nInstallation declined; no package-manager command was run.`);
     }
 
-    throw new Error(`${STUDIO_MISSING_MESSAGE}\nAutomatic installation is not run by fluo inspect. Install @fluojs/studio explicitly, then rerun the command.`);
+    throw new Error(
+      `${STUDIO_MISSING_MESSAGE}\nAutomatic installation is not run by fluo inspect. Install @fluojs/studio explicitly, then rerun the command.`,
+    );
   } finally {
     prompt.close?.();
   }
@@ -436,7 +460,10 @@ export async function runInspectCommand(argv: string[], runtime: InspectCommandR
     if (outputPath !== undefined) {
       await assertOutputDoesNotAliasModule(modulePath, outputPath);
     }
-    const { createRuntimeInspectionSnapshot, FluoFactory, PLATFORM_SHELL } = await resolveRuntimeInspectionModule(cwd, runtime);
+    const { createRuntimeInspectionSnapshot, FluoFactory, PLATFORM_SHELL } = await resolveRuntimeInspectionModule(
+      cwd,
+      runtime,
+    );
     const importedModule = await importInspectModule(modulePath);
     const rootModule = resolveRootModule(importedModule[parsed.exportName], parsed.exportName);
 
@@ -452,11 +479,21 @@ export async function runInspectCommand(argv: string[], runtime: InspectCommandR
       const snapshot = createRuntimeInspectionSnapshot(platformSnapshot, routes);
 
       if (parsed.json) {
-        await emitInspectPayload(parsed.timing ? stringifySnapshotWithTiming(snapshot, application.bootstrapTiming) : stringifySnapshot(snapshot), outputPath, stdout);
+        await emitInspectPayload(
+          parsed.timing
+            ? stringifySnapshotWithTiming(snapshot, application.bootstrapTiming)
+            : stringifySnapshot(snapshot),
+          outputPath,
+          stdout,
+        );
       }
 
       if (parsed.report) {
-        await emitInspectPayload(JSON.stringify(createInspectReport(snapshot, application.bootstrapTiming), null, 2), outputPath, stdout);
+        await emitInspectPayload(
+          JSON.stringify(createInspectReport(snapshot, application.bootstrapTiming), null, 2),
+          outputPath,
+          stdout,
+        );
       }
 
       if (parsed.mermaid) {
