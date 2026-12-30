@@ -12,6 +12,12 @@ const outputPaths = [
 ];
 const reactTypegenPath = 'src/generated/react-pages.ts';
 
+/**
+ * Select Oxlint and Oxfmt for the starter, enabling each tool unless explicitly disabled.
+ *
+ * @param options The starter variant and independent lint and format selections.
+ * @returns The enabled tools with pinned versions, configuration files, and package scripts.
+ */
 export function selectStarterQualityTools(options: Pick<BootstrapOptions, 'lint' | 'format' | 'starter'>) {
   const ignorePatterns = options.starter === 'react-vite-ssr' ? [...outputPaths, reactTypegenPath] : outputPaths;
   const tools = [];
