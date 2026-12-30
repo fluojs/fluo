@@ -35,17 +35,34 @@ export type VerificationManifest = {
   readonly separateTests: Readonly<Record<string, string>>;
   readonly testOwners: Readonly<Record<string, readonly string[]>>;
   readonly version: 2;
-  readonly testProjects: Readonly<Record<string, {
-    readonly include: readonly string[];
-    readonly exclude: readonly string[];
-  }>>;
+  readonly testProjects: Readonly<
+    Record<
+      string,
+      {
+        readonly include: readonly string[];
+        readonly exclude: readonly string[];
+      }
+    >
+  >;
   readonly hostChecks: readonly (VerificationCommand & { readonly id: string })[];
   readonly tasks: readonly VerificationTask[];
-  readonly companions: readonly { readonly commands: readonly VerificationCommand[]; readonly id: string; readonly when: string }[];
+  readonly companions: readonly {
+    readonly commands: readonly VerificationCommand[];
+    readonly id: string;
+    readonly when: string;
+  }[];
   readonly rules: readonly { readonly commands: readonly VerificationCommand[]; readonly prefix: string }[];
-  readonly scope: { readonly fullPrefixes: readonly string[]; readonly fullPaths: readonly string[];
-    readonly companionEdges?: readonly { readonly owners: readonly string[]; readonly consumers?: readonly string[];
-      readonly tasks?: readonly string[]; readonly buildPackages?: readonly string[]; readonly toolingPaths?: readonly string[] }[] };
+  readonly scope: {
+    readonly fullPrefixes: readonly string[];
+    readonly fullPaths: readonly string[];
+    readonly companionEdges?: readonly {
+      readonly owners: readonly string[];
+      readonly consumers?: readonly string[];
+      readonly tasks?: readonly string[];
+      readonly buildPackages?: readonly string[];
+      readonly toolingPaths?: readonly string[];
+    }[];
+  };
 };
 
 export type VerificationPlan = {
@@ -98,7 +115,11 @@ export type LaneReview = {
 };
 
 export function laneReviewKey(review: LaneReview): string;
-export function matchesLaneReview(review: unknown, source: VerificationPlan['source'], startedAt: string): review is LaneReview;
+export function matchesLaneReview(
+  review: unknown,
+  source: VerificationPlan['source'],
+  startedAt: string,
+): review is LaneReview;
 
 export type VerificationReceiptEvidence = {
   readonly receiptPath: string;
@@ -108,7 +129,10 @@ export type VerificationReceiptEvidence = {
 
 export function digest(value: string | Buffer): string;
 export function semanticPlanDigest(plan: VerificationPlan): string;
-export function taskToolPolicy(lock: VerificationPlan['environment']['lock'], task: VerificationTask): {
+export function taskToolPolicy(
+  lock: VerificationPlan['environment']['lock'],
+  task: VerificationTask,
+): {
   readonly node: string;
   readonly pnpm: string | undefined;
   readonly requiresNpm: boolean;
@@ -127,9 +151,27 @@ export function buildVerificationPlan(input: {
   readonly root?: string;
   readonly forceFull?: boolean;
 }): VerificationPlan;
-export function verificationModeForChanges(changedFiles: readonly string[], manifest?: VerificationManifest): 'full' | 'scoped' | 'docs';
+export function verificationModeForChanges(
+  changedFiles: readonly string[],
+  manifest?: VerificationManifest,
+): 'full' | 'scoped' | 'docs';
 export function receiptIsCurrent(receipt: unknown, identity: VerificationIdentity, recipe?: ImageRecipe): boolean;
-export function receiptMatchesPlan(receipt: unknown, identity: VerificationIdentity, plan: VerificationPlan, recipe?: ImageRecipe): boolean;
-export function validateReceiptEvidence(receipt: unknown, evidence: VerificationReceiptEvidence, recipe?: ImageRecipe): { readonly valid: boolean; readonly reason?: string };
-export function validateReceiptOriginals(receipt: unknown, root: string): { readonly valid: boolean; readonly reason?: string };
-export function validateReceipt(receipt: unknown, recipe?: ImageRecipe): { readonly valid: boolean; readonly reason?: string };
+export function receiptMatchesPlan(
+  receipt: unknown,
+  identity: VerificationIdentity,
+  plan: VerificationPlan,
+  recipe?: ImageRecipe,
+): boolean;
+export function validateReceiptEvidence(
+  receipt: unknown,
+  evidence: VerificationReceiptEvidence,
+  recipe?: ImageRecipe,
+): { readonly valid: boolean; readonly reason?: string };
+export function validateReceiptOriginals(
+  receipt: unknown,
+  root: string,
+): { readonly valid: boolean; readonly reason?: string };
+export function validateReceipt(
+  receipt: unknown,
+  recipe?: ImageRecipe,
+): { readonly valid: boolean; readonly reason?: string };
