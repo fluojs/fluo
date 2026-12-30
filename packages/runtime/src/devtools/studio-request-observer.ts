@@ -77,9 +77,10 @@ export class StudioRequestObserver implements RequestObserver {
 
   onRequestStart(context: RequestObservationContext): void {
     const request = context.requestContext.request;
-    const requestId = request.requestId
-      ?? (typeof request.headers['x-request-id'] === 'string' ? request.headers['x-request-id'] : undefined)
-      ?? createRequestId();
+    const requestId =
+      request.requestId ??
+      (typeof request.headers['x-request-id'] === 'string' ? request.headers['x-request-id'] : undefined) ??
+      createRequestId();
     const trace: MutableTrace = {
       method: request.method,
       path: request.path,

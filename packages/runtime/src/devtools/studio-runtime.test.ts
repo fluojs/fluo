@@ -21,7 +21,11 @@ import type {
   StudioLiveEvent,
 } from './contracts.js';
 import { createStudioLiveSnapshot } from './snapshot.js';
-import { createStudioDevtoolsRuntimeFromConfig, createStudioDevtoolsRuntimeFromEnv, StudioDevtoolsRuntime } from './studio-runtime.js';
+import {
+  createStudioDevtoolsRuntimeFromConfig,
+  createStudioDevtoolsRuntimeFromEnv,
+  StudioDevtoolsRuntime,
+} from './studio-runtime.js';
 
 const logger: ApplicationLogger = {
   debug() {},
@@ -58,7 +62,13 @@ describe('Studio devtools runtime bridge', () => {
         { provide: 'inherited-class', useClass: InheritedRequest },
         { provide: 'explicit-class', useClass: InheritedRequest, scope: 'singleton' },
         { provide: 'inherited-factory', useFactory: () => ({}), resolverClass: InheritedResolver },
-        { provide: 'explicit-factory', useFactory: () => ({}), resolverClass: InheritedResolver, scope: 'singleton', inject: [] },
+        {
+          provide: 'explicit-factory',
+          useFactory: () => ({}),
+          resolverClass: InheritedResolver,
+          scope: 'singleton',
+          inject: [],
+        },
         { provide: 'value', useValue: {}, scope: 'transient' },
         { provide: 'alias', useExisting: InheritedRequest },
       ],
@@ -72,11 +82,15 @@ describe('Studio devtools runtime bridge', () => {
         rootModule: RootModule,
       });
 
-      expect(snapshot.graph.nodes.filter((node) => node.kind === 'provider').map((node) => ({
-        token: node.label,
-        type: node.metadata?.providerType,
-        scope: node.metadata?.scope,
-      }))).toEqual([
+      expect(
+        snapshot.graph.nodes
+          .filter((node) => node.kind === 'provider')
+          .map((node) => ({
+            token: node.label,
+            type: node.metadata?.providerType,
+            scope: node.metadata?.scope,
+          })),
+      ).toEqual([
         { token: 'InheritedRequest', type: 'class', scope: 'request' },
         { token: 'inherited-class', type: 'class', scope: 'request' },
         { token: 'explicit-class', type: 'class', scope: 'singleton' },
@@ -135,7 +149,9 @@ describe('Studio devtools runtime bridge', () => {
   it('stays disabled unless Studio env injection includes a token-protected endpoint', () => {
     expect(createStudioDevtoolsRuntimeFromConfig()).toBeUndefined();
     expect(createStudioDevtoolsRuntimeFromEnv({})).toBeUndefined();
-    expect(createStudioDevtoolsRuntimeFromEnv({ FLUO_STUDIO: '1', FLUO_STUDIO_URL: 'http://127.0.0.1:49152' })).toBeUndefined();
+    expect(
+      createStudioDevtoolsRuntimeFromEnv({ FLUO_STUDIO: '1', FLUO_STUDIO_URL: 'http://127.0.0.1:49152' }),
+    ).toBeUndefined();
     expect(createStudioDevtoolsRuntimeFromEnv({ FLUO_STUDIO: '1', FLUO_STUDIO_TOKEN: 'secret' })).toBeUndefined();
   });
 
@@ -216,15 +232,35 @@ describe('Studio devtools runtime bridge', () => {
         expect.objectContaining({ id: 'module:AppModule', kind: 'module', label: 'AppModule' }),
         expect.objectContaining({ id: 'provider:AppModule:Repository', kind: 'provider', label: 'Repository' }),
         expect.objectContaining({ id: 'provider:AppModule:Service', kind: 'provider', label: 'Service' }),
-        expect.objectContaining({ id: 'controller:AppModule:HealthController', kind: 'controller', label: 'HealthController' }),
+        expect.objectContaining({
+          id: 'controller:AppModule:HealthController',
+          kind: 'controller',
+          label: 'HealthController',
+        }),
       ]),
     );
     expect(snapshot.graph.edges).toEqual(
       expect.arrayContaining([
-        expect.objectContaining({ from: 'module:AppModule', kind: 'owns_provider', to: 'provider:AppModule:Repository' }),
-        expect.objectContaining({ from: 'module:AppModule', kind: 'owns_controller', to: 'controller:AppModule:HealthController' }),
-        expect.objectContaining({ from: 'provider:AppModule:Service', kind: 'depends_on', to: 'provider:AppModule:Repository' }),
-        expect.objectContaining({ from: 'controller:AppModule:HealthController', kind: 'depends_on', to: 'provider:AppModule:Service' }),
+        expect.objectContaining({
+          from: 'module:AppModule',
+          kind: 'owns_provider',
+          to: 'provider:AppModule:Repository',
+        }),
+        expect.objectContaining({
+          from: 'module:AppModule',
+          kind: 'owns_controller',
+          to: 'controller:AppModule:HealthController',
+        }),
+        expect.objectContaining({
+          from: 'provider:AppModule:Service',
+          kind: 'depends_on',
+          to: 'provider:AppModule:Repository',
+        }),
+        expect.objectContaining({
+          from: 'controller:AppModule:HealthController',
+          kind: 'depends_on',
+          to: 'provider:AppModule:Service',
+        }),
         expect.objectContaining({ from: 'module:AppModule', kind: 'exports', to: 'provider:AppModule:Service' }),
       ]),
     );
@@ -240,7 +276,16 @@ describe('Studio devtools runtime bridge', () => {
       urlFragment: 'studio-url-fragment-secret',
       urlQuery: 'studio-url-query-secret',
     } as const;
-    const forbiddenTraceFields = ['body', 'cookie', 'cookies', 'headers', 'payload', 'rawBody', 'requestBody', 'responseBody'] as const;
+    const forbiddenTraceFields = [
+      'body',
+      'cookie',
+      'cookies',
+      'headers',
+      'payload',
+      'rawBody',
+      'requestBody',
+      'responseBody',
+    ] as const;
     const events: StudioLiveEvent[] = [];
     const runtime = new StudioDevtoolsRuntime({
       appId: 'app-test',
@@ -289,7 +334,10 @@ describe('Studio devtools runtime bridge', () => {
     // Then
     expect(events.map((event) => event.sequence)).toEqual([1, 2]);
     expect(events[0]).toMatchObject({ type: 'request', payload: { requestId: 'req-1', status: 'started' } });
-    expect(events[1]).toMatchObject({ type: 'request', payload: { requestId: 'req-1', status: 'succeeded', statusCode: 201 } });
+    expect(events[1]).toMatchObject({
+      type: 'request',
+      payload: { requestId: 'req-1', status: 'succeeded', statusCode: 201 },
+    });
     expect(events[0]?.payload).toMatchObject({ url: '/login' });
     const serializedEvents = JSON.stringify(events);
     const serializedTracePayloads = JSON.stringify(events.map((event) => event.payload));
@@ -364,7 +412,8 @@ describe('Studio devtools runtime bridge', () => {
 
     // Then
     const failedEvents = events.filter(
-      (event): event is Extract<StudioLiveEvent, { type: 'request' }> => event.type === 'request' && event.payload.status === 'failed',
+      (event): event is Extract<StudioLiveEvent, { type: 'request' }> =>
+        event.type === 'request' && event.payload.status === 'failed',
     );
     expect(failedEvents).toHaveLength(2);
     expect(failedEvents).toEqual(
@@ -639,10 +688,12 @@ describe('Studio devtools runtime bridge', () => {
     });
     await app.close();
 
-    expect(events).toEqual(expect.arrayContaining([
-      expect.objectContaining({ source: { appId: 'explicit-host', runtime: 'bun' }, type: 'snapshot' }),
-      expect.objectContaining({ source: { appId: 'explicit-host', runtime: 'bun' }, type: 'heartbeat' }),
-    ]));
+    expect(events).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ source: { appId: 'explicit-host', runtime: 'bun' }, type: 'snapshot' }),
+        expect.objectContaining({ source: { appId: 'explicit-host', runtime: 'bun' }, type: 'heartbeat' }),
+      ]),
+    );
     expect(fetchMock).not.toHaveBeenCalled();
   });
 });

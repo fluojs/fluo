@@ -20,19 +20,21 @@ export type ConfigProcessEnv = Record<string, string | undefined>;
  * @typeParam Input Raw merged config shape consumed by the schema validator.
  * @typeParam Output Normalized config shape produced by the schema validator.
  */
-export type ConfigSchema<Input = unknown, Output extends ConfigDictionary = ConfigDictionary> = StandardSchemaV1<Input, Output>;
+export type ConfigSchema<Input = unknown, Output extends ConfigDictionary = ConfigDictionary> = StandardSchemaV1<
+  Input,
+  Output
+>;
 
 /**
  * Nested dot-path key helper.
  * Produces "a" | "a.b" | "a.b.c" keys from a Record type.
  */
-export type DotPaths<T, Prefix extends string = ''> = T extends Record<string, unknown>
-  ? {
-      [K in keyof T & string]:
-        | `${Prefix}${K}`
-        | DotPaths<T[K], `${Prefix}${K}.`>;
-    }[keyof T & string]
-  : never;
+export type DotPaths<T, Prefix extends string = ''> =
+  T extends Record<string, unknown>
+    ? {
+        [K in keyof T & string]: `${Prefix}${K}` | DotPaths<T[K], `${Prefix}${K}.`>;
+      }[keyof T & string]
+    : never;
 
 /**
  * Resolves a dot-path key to its leaf value type.

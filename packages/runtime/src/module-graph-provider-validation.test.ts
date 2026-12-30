@@ -14,10 +14,7 @@ const malformedModuleProviders = [
     'object inject value',
     { provide: Symbol('object-inject'), useFactory: () => undefined, inject: { token: 'dependency' } },
   ],
-  [
-    'string inject value',
-    { provide: Symbol('string-inject'), useClass: class Service {}, inject: 'dependency' },
-  ],
+  ['string inject value', { provide: Symbol('string-inject'), useClass: class Service {}, inject: 'dependency' }],
   [
     'forwardRef wrapper',
     {
@@ -26,14 +23,8 @@ const malformedModuleProviders = [
       inject: [{ __forwardRef__: true, forwardRef: 'dependency' }],
     },
   ],
-  [
-    'plain object inject token',
-    { provide: Symbol('plain-object-token'), useFactory: () => undefined, inject: [{}] },
-  ],
-  [
-    'scope value',
-    { provide: Symbol('invalid-scope'), useFactory: () => undefined, scope: 'session' },
-  ],
+  ['plain object inject token', { provide: Symbol('plain-object-token'), useFactory: () => undefined, inject: [{}] }],
+  ['scope value', { provide: Symbol('invalid-scope'), useFactory: () => undefined, scope: 'session' }],
 ] as const;
 
 describe('module graph provider input validation', () => {
@@ -53,9 +44,7 @@ describe('module graph provider input validation', () => {
     defineRuntimeModuleMetadata(AppModule, {});
     const options = {
       moduleGraphCache: true,
-      providers: [
-        { provide: Symbol('runtime-provider'), useFactory: () => undefined, inject: 'dependency' },
-      ],
+      providers: [{ provide: Symbol('runtime-provider'), useFactory: () => undefined, inject: 'dependency' }],
     };
 
     expect(() => Reflect.apply(compileModuleGraph, undefined, [AppModule, options])).toThrow(InvalidProviderError);

@@ -31,7 +31,10 @@ function spyOnGetBuiltinModule(implementation: typeof process.getBuiltinModule):
     });
   }
 
-  vi.spyOn(processWithGetBuiltinModule as typeof process & { getBuiltinModule: typeof process.getBuiltinModule }, 'getBuiltinModule').mockImplementation(implementation);
+  vi.spyOn(
+    processWithGetBuiltinModule as typeof process & { getBuiltinModule: typeof process.getBuiltinModule },
+    'getBuiltinModule',
+  ).mockImplementation(implementation);
 }
 
 function installNodeBuiltinMock(): void {
@@ -103,7 +106,11 @@ function emitWatchChange(): void {
   }
 }
 
-async function expectWatchReload(reloader: ConfigReloader, trigger: () => void, predicate: (snapshot: ConfigDictionary, reason: string) => boolean): Promise<void> {
+async function expectWatchReload(
+  reloader: ConfigReloader,
+  trigger: () => void,
+  predicate: (snapshot: ConfigDictionary, reason: string) => boolean,
+): Promise<void> {
   let matched = false;
   const subscription = reloader.subscribe((snapshot, reason) => {
     if (predicate(snapshot, reason)) matched = true;
@@ -116,7 +123,6 @@ async function expectWatchReload(reloader: ConfigReloader, trigger: () => void, 
     subscription.unsubscribe();
   }
 }
-
 
 type ConfigProvider = { provide?: unknown; useFactory?: () => unknown; useValue?: unknown };
 type WatchManagerConstructor = new (
@@ -254,7 +260,8 @@ describe('ConfigModule watch mode', () => {
     });
     const providers = moduleProviders(moduleRef) as Array<ConfigProvider | WatchManagerConstructor>;
     const watchManagerProvider = providers?.find(
-      (provider): provider is WatchManagerConstructor => typeof provider === 'function' && provider.name === 'ConfigReloadManager',
+      (provider): provider is WatchManagerConstructor =>
+        typeof provider === 'function' && provider.name === 'ConfigReloadManager',
     );
     const container = new Container();
     resources.defer(() => container.dispose());
@@ -270,7 +277,9 @@ describe('ConfigModule watch mode', () => {
     }
 
     let destroyed = false;
-    resources.defer(() => { if (!destroyed) manager.onModuleDestroy(); });
+    resources.defer(() => {
+      if (!destroyed) manager.onModuleDestroy();
+    });
     try {
       expect(service.get('PORT')).toBe('4000');
       expect(await container.resolve(CONFIG_RELOADER)).toBe(manager);
@@ -280,7 +289,11 @@ describe('ConfigModule watch mode', () => {
       expect(watchCallbacks.size).toBe(1);
 
       writeFileSync(envPath, 'PORT=4100\n');
-      await expectWatchReload(manager, emitWatchChange, (snapshot, reason) => reason === 'watch' && snapshot['PORT'] === '4100');
+      await expectWatchReload(
+        manager,
+        emitWatchChange,
+        (snapshot, reason) => reason === 'watch' && snapshot['PORT'] === '4100',
+      );
 
       expect(service.get('PORT')).toBe('4100');
       expect(watchCallbacks.size).toBe(1);

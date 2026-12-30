@@ -54,9 +54,9 @@ function compile(source: string, experimentalDecorators = false): readonly ts.Di
       ? ts.createSourceFile(path, source, languageVersion, true)
       : getSourceFile(path, languageVersion, onError, shouldCreateNewSourceFile);
   const program = ts.createProgram([fixture], options, host);
-  const declarations = program.getSourceFiles().filter((file) =>
-    file.fileName.includes('/packages/') && file.fileName !== fixture,
-  );
+  const declarations = program
+    .getSourceFiles()
+    .filter((file) => file.fileName.includes('/packages/') && file.fileName !== fixture);
   expect(declarations.length).toBeGreaterThan(0);
   for (const declaration of declarations) {
     expect(declaration.fileName.startsWith(join(root, 'packages/'))).toBe(true);
@@ -80,9 +80,14 @@ describe('cold public input materialization declarations', () => {
     const packages = resolveWorkspaceBuildOrder('@fluojs/runtime', repositoryRoot);
     const script = 'tooling/scripts/run-workspace-build-closure.mjs';
     for (const entry of [
-      'package.json', 'pnpm-workspace.yaml', 'tsconfig.base.json',
-      'tooling/babel', 'tooling/tsconfig', 'tooling/vite',
-      'tooling/scripts/clean-dist.mjs', script,
+      'package.json',
+      'pnpm-workspace.yaml',
+      'tsconfig.base.json',
+      'tooling/babel',
+      'tooling/tsconfig',
+      'tooling/vite',
+      'tooling/scripts/clean-dist.mjs',
+      script,
       'packages/vite',
       ...packages.map((name) => `packages/${name.slice('@fluojs/'.length)}`),
     ]) {
@@ -166,7 +171,8 @@ class Posts {
   });
 
   it('compiles actual legacy class/method decoration and three-argument composition', () => {
-    const diagnostics = compile(`${imports}
+    const diagnostics = compile(
+      `${imports}
 const classDecorator: ClassDecorator = InputPolicy({ unknownFields: 'strip' });
 const methodDecorator: MethodDecorator = InputPolicy({ nonObjects: 'empty' });
 function Projected(): ClassDecorator & MethodDecorator {
@@ -194,7 +200,9 @@ InputPolicy({ unknownFields: 'reject' })(
   'create',
   Object.getOwnPropertyDescriptor(LegacyPosts.prototype, 'create'),
 );
-`, true);
+`,
+      true,
+    );
     expect(messages(diagnostics)).toEqual([]);
   });
 
@@ -205,16 +213,15 @@ InputPolicy({ unknownFields: 'reject' })(
       "InputPolicy({ nonObjects: 'ignore' });",
       "createSchemaDto(schema, { fields: { title: { source: 'cookie' } } });",
       "createSchemaDto(schema, { fields: { title: { source: 'query', repeatedQuery: 'join' } } });",
-      "const app: BootstrapApplicationOptions = { rootModule: class App {}, binder: async (fallback) => fallback };",
+      'const app: BootstrapApplicationOptions = { rootModule: class App {}, binder: async (fallback) => fallback };',
     ];
     const diagnostics = compile(`${imports}${invalid.join('\n')}`);
     expect(diagnostics).toHaveLength(invalid.length);
-    expect(diagnostics.every((entry) => entry.file?.fileName === fixture && entry.code === 2322))
-      .toBe(true);
-    expect(diagnostics.map((entry) =>
-      entry.file && entry.start !== undefined
-        ? entry.file.getLineAndCharacterOfPosition(entry.start).line
-        : -1,
-    )).toEqual(invalid.map((_, index) => imports.split('\n').length - 1 + index));
+    expect(diagnostics.every((entry) => entry.file?.fileName === fixture && entry.code === 2322)).toBe(true);
+    expect(
+      diagnostics.map((entry) =>
+        entry.file && entry.start !== undefined ? entry.file.getLineAndCharacterOfPosition(entry.start).line : -1,
+      ),
+    ).toEqual(invalid.map((_, index) => imports.split('\n').length - 1 + index));
   });
 });

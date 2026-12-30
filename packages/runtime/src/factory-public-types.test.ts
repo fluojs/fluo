@@ -38,9 +38,9 @@ function compile(source: string): readonly ts.Diagnostic[] {
       ? ts.createSourceFile(path, source, languageVersion, true)
       : getSourceFile(path, languageVersion, onError, shouldCreateNewSourceFile);
   const program = ts.createProgram([fixture], options, host);
-  const packageFiles = program.getSourceFiles().filter((file) =>
-    file.fileName.includes('/packages/') && file.fileName !== fixture,
-  );
+  const packageFiles = program
+    .getSourceFiles()
+    .filter((file) => file.fileName.includes('/packages/') && file.fileName !== fixture);
   expect(packageFiles.length).toBeGreaterThan(0);
   expect(packageFiles.every((file) => file.isDeclarationFile)).toBe(true);
   expect(packageFiles.every((file) => file.fileName.startsWith(join(fixtureRoot, 'packages/')))).toBe(true);
@@ -59,9 +59,14 @@ describe('published canonical HTTP factory surface', () => {
     const packages = resolveWorkspaceBuildOrder('@fluojs/runtime', repositoryRoot);
     const script = 'tooling/scripts/run-workspace-build-closure.mjs';
     for (const entry of [
-      'package.json', 'pnpm-workspace.yaml', 'tsconfig.base.json',
-      'tooling/babel', 'tooling/tsconfig', 'tooling/vite',
-      'tooling/scripts/clean-dist.mjs', script,
+      'package.json',
+      'pnpm-workspace.yaml',
+      'tsconfig.base.json',
+      'tooling/babel',
+      'tooling/tsconfig',
+      'tooling/vite',
+      'tooling/scripts/clean-dist.mjs',
+      script,
       'packages/vite',
       ...packages.map((name) => `packages/${name.slice('@fluojs/'.length)}`),
     ]) {
@@ -119,19 +124,30 @@ await app.close();
 
   it('rejects both removed names on every exported declaration subpath', () => {
     // Given / When
-    const diagnostics = compile(subpaths.map((path, index) =>
-      `import { bootstrapApplication as bootstrap${index}, fluoFactory as alias${index} } from '${path}';`,
-    ).join('\n'));
+    const diagnostics = compile(
+      subpaths
+        .map(
+          (path, index) =>
+            `import { bootstrapApplication as bootstrap${index}, fluoFactory as alias${index} } from '${path}';`,
+        )
+        .join('\n'),
+    );
     // Then
-    expect(diagnostics, diagnostics.map((entry) =>
-      ts.flattenDiagnosticMessageText(entry.messageText, '\n'),
-    ).join('\n')).toHaveLength(subpaths.length * 2);
+    expect(
+      diagnostics,
+      diagnostics.map((entry) => ts.flattenDiagnosticMessageText(entry.messageText, '\n')).join('\n'),
+    ).toHaveLength(subpaths.length * 2);
     expect(diagnostics.every((entry) => entry.code === 2305 || entry.code === 2724)).toBe(true);
   });
 
   it('exposes neither removed name in deployed JavaScript imports', async () => {
     // Given / When: use Node package resolution, not Vitest workspace aliases.
-    const result = await execFileAsync(process.execPath, ['--input-type=module', '--eval', `
+    const result = await execFileAsync(
+      process.execPath,
+      [
+        '--input-type=module',
+        '--eval',
+        `
 import assert from 'node:assert/strict';
 for (const path of ${JSON.stringify(subpaths)}) {
   const api = await import(path);
@@ -146,7 +162,10 @@ assert.equal(app.state, 'bootstrapped');
 await app.close();
 assert.equal(app.state, 'closed');
 console.log('FACTORY_PUBLIC_SURFACE_OK');
-`], { cwd: packageRoot, timeout: 30_000 });
+`,
+      ],
+      { cwd: packageRoot, timeout: 30_000 },
+    );
     // Then
     expect(result.stdout.trim()).toBe('FACTORY_PUBLIC_SURFACE_OK');
   });

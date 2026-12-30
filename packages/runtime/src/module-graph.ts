@@ -2,11 +2,7 @@ import type { ForwardRefToken, InjectionToken, OptionalInjectToken, Token } from
 import { type Provider, validateProviderInputs } from '@fluojs/di/internal';
 import type { MiddlewareLike } from '@fluojs/http/portable';
 
-import {
-  ModuleGraphError,
-  ModuleInjectionMetadataError,
-  ModuleVisibilityError,
-} from './errors.js';
+import { ModuleGraphError, ModuleInjectionMetadataError, ModuleVisibilityError } from './errors.js';
 import {
   getOwnRuntimeClassDiMetadata,
   getRuntimeClassDiMetadata,
@@ -64,11 +60,13 @@ function isCompatibleModuleGraphCompileCache(value: unknown): value is ModuleGra
     return false;
   }
 
-  return Reflect.get(value, MODULE_GRAPH_COMPILE_CACHE_OWNER) === MODULE_GRAPH_COMPILE_CACHE_OWNER_VERSION
-    && typeof Reflect.get(value, 'get') === 'function'
-    && typeof Reflect.get(value, 'set') === 'function'
-    && typeof Reflect.get(value, 'dispose') === 'function'
-    && typeof Reflect.get(value, 'size') === 'number';
+  return (
+    Reflect.get(value, MODULE_GRAPH_COMPILE_CACHE_OWNER) === MODULE_GRAPH_COMPILE_CACHE_OWNER_VERSION &&
+    typeof Reflect.get(value, 'get') === 'function' &&
+    typeof Reflect.get(value, 'set') === 'function' &&
+    typeof Reflect.get(value, 'dispose') === 'function' &&
+    typeof Reflect.get(value, 'size') === 'number'
+  );
 }
 
 /**
@@ -262,7 +260,9 @@ function describeModuleReplacementsForCacheKey(moduleReplacements: ModuleReplace
   }
 
   return [...moduleReplacements]
-    .map(([moduleType, replacement]) => `${describeTokenForCacheKey(moduleType)}>${describeTokenForCacheKey(replacement)}`)
+    .map(
+      ([moduleType, replacement]) => `${describeTokenForCacheKey(moduleType)}>${describeTokenForCacheKey(replacement)}`,
+    )
     .sort()
     .join('|');
 }
@@ -275,7 +275,9 @@ function describeModuleReplacementsForCacheKey(moduleReplacements: ModuleReplace
  * @returns Process-local key that changes when metadata or runtime validation inputs change.
  */
 export function createModuleGraphCacheKey(rootModule: ModuleType, options: BootstrapModuleOptions = {}): string {
-  const runtimeProviders = validateProviderInputs(options.providers ?? []).map(describeProviderForCacheKey).join('|');
+  const runtimeProviders = validateProviderInputs(options.providers ?? [])
+    .map(describeProviderForCacheKey)
+    .join('|');
   const validationTokens = (options.validationTokens ?? []).map(describeTokenForCacheKey).join('|');
   const moduleReplacements = describeModuleReplacementsForCacheKey(options.moduleReplacements);
 
@@ -298,7 +300,9 @@ function cloneModuleDefinition(definition: ModuleDefinition): ModuleDefinition {
     providers: definition.providers ? definition.providers.map((provider) => cloneProvider(provider)) : undefined,
     controllers: definition.controllers ? [...definition.controllers] : undefined,
     exports: definition.exports ? [...definition.exports] : undefined,
-    middleware: definition.middleware ? definition.middleware.map((middleware) => cloneMutableValue(middleware)) : undefined,
+    middleware: definition.middleware
+      ? definition.middleware.map((middleware) => cloneMutableValue(middleware))
+      : undefined,
   };
 }
 
@@ -524,16 +528,26 @@ function getEffectiveClassDiMetadata(target: Function): ClassDiMetadataView | un
   }
 
   return {
-    inject: metadata.inject ? [...metadata.inject] as readonly InjectionToken[] : undefined,
+    inject: metadata.inject ? ([...metadata.inject] as readonly InjectionToken[]) : undefined,
   };
 }
 
 function isForwardRef(value: unknown): value is ForwardRefToken {
-  return typeof value === 'object' && value !== null && '__forwardRef__' in value && (value as ForwardRefToken).__forwardRef__ === true;
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    '__forwardRef__' in value &&
+    (value as ForwardRefToken).__forwardRef__ === true
+  );
 }
 
 function isOptionalToken(value: unknown): value is OptionalInjectToken {
-  return typeof value === 'object' && value !== null && '__optional__' in value && (value as OptionalInjectToken).__optional__ === true;
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    '__optional__' in value &&
+    (value as OptionalInjectToken).__optional__ === true
+  );
 }
 
 function resolveInjectionToken(t: InjectionToken): Token {
@@ -621,30 +635,31 @@ function validateClassInjectionMetadata(
 
 function validateProviderInjectionMetadata(provider: Provider, scope: string): void {
   if (typeof provider === 'function') {
-       validateClassInjectionMetadata(
-         `Provider ${provider.name || '<anonymous>'}`,
-         provider,
-         getEffectiveClassDiMetadata(provider)?.inject ?? [],
-         scope,
-         '@Inject(...) metadata',
-       );
+    validateClassInjectionMetadata(
+      `Provider ${provider.name || '<anonymous>'}`,
+      provider,
+      getEffectiveClassDiMetadata(provider)?.inject ?? [],
+      scope,
+      '@Inject(...) metadata',
+    );
     return;
   }
 
   if ('useClass' in provider) {
     const providedName = String(provider.provide);
     const implementationName = provider.useClass.name || '<anonymous>';
-    const subject = provider.provide === provider.useClass
-      ? `Provider ${implementationName}`
-      : `Provider ${providedName} (${implementationName})`;
+    const subject =
+      provider.provide === provider.useClass
+        ? `Provider ${implementationName}`
+        : `Provider ${providedName} (${implementationName})`;
 
-      validateClassInjectionMetadata(
-        subject,
-        provider.useClass,
-        provider.inject ?? getEffectiveClassDiMetadata(provider.useClass)?.inject ?? [],
-        scope,
-        provider.inject ? 'provider.inject entries' : '@Inject(...) metadata or provider.inject entries',
-      );
+    validateClassInjectionMetadata(
+      subject,
+      provider.useClass,
+      provider.inject ?? getEffectiveClassDiMetadata(provider.useClass)?.inject ?? [],
+      scope,
+      provider.inject ? 'provider.inject entries' : '@Inject(...) metadata or provider.inject entries',
+    );
   }
 }
 
@@ -693,14 +708,11 @@ function resolveReplacementMetadataSource(
   if (cycleStart !== -1) {
     const cycle = [...path.slice(cycleStart), moduleType];
 
-    throw new ModuleGraphError(
-      `Circular module replacement detected: ${formatModulePath(cycle)}.`,
-      {
-        module: moduleType.name,
-        phase: 'module replacement validation',
-        hint: 'Remove the replacement cycle so each logical module resolves to one concrete module metadata source.',
-      },
-    );
+    throw new ModuleGraphError(`Circular module replacement detected: ${formatModulePath(cycle)}.`, {
+      module: moduleType.name,
+      phase: 'module replacement validation',
+      hint: 'Remove the replacement cycle so each logical module resolves to one concrete module metadata source.',
+    });
   }
 
   return resolveReplacementMetadataSource(replacement, moduleReplacements, [...path, moduleType]);
@@ -723,14 +735,11 @@ function compileModule(
   }
 
   if (visiting.has(moduleType)) {
-    throw new ModuleGraphError(
-      `Circular module import detected for ${moduleType.name}.`,
-      {
-        module: moduleType.name,
-        phase: 'module graph compilation',
-        hint: 'Break the import cycle by extracting shared providers into a separate module that both sides can import independently.',
-      },
-    );
+    throw new ModuleGraphError(`Circular module import detected for ${moduleType.name}.`, {
+      module: moduleType.name,
+      phase: 'module graph compilation',
+      hint: 'Break the import cycle by extracting shared providers into a separate module that both sides can import independently.',
+    });
   }
 
   visiting.add(moduleType);
@@ -768,14 +777,11 @@ function resolveImportedModules(
     const importedModule = compiledByType.get(imported);
 
     if (!importedModule) {
-      throw new ModuleGraphError(
-        `Imported module ${imported.name} was not compiled.`,
-        {
-          module: imported.name,
-          phase: 'module graph validation',
-          hint: `Ensure ${imported.name} is decorated with @Module() and included in the imports array of a compiled module.`,
-        },
-      );
+      throw new ModuleGraphError(`Imported module ${imported.name} was not compiled.`, {
+        module: imported.name,
+        phase: 'module graph validation',
+        hint: `Ensure ${imported.name} is decorated with @Module() and included in the imports array of a compiled module.`,
+      });
     }
 
     return importedModule;
@@ -889,10 +895,7 @@ function validateControllerVisibility(
   }
 }
 
-function createExportedTokenSet(
-  compiledModule: CompiledModule,
-  importedExportedTokens: Set<Token>,
-): Set<Token> {
+function createExportedTokenSet(compiledModule: CompiledModule, importedExportedTokens: Set<Token>): Set<Token> {
   const exportedTokens = new Set<Token>();
 
   for (const token of compiledModule.definition.exports ?? []) {
@@ -966,14 +969,13 @@ function validateCompiledModules(
  * @returns Compiled modules in dependency order after visibility and injection validation succeed.
  */
 export function compileModuleGraph(rootModule: ModuleType, options: BootstrapModuleOptions = {}): CompiledModule[] {
-  const cache = options.moduleGraphCache === true
-    ? moduleGraphCompileCache
-    : isCompatibleModuleGraphCompileCache(options.moduleGraphCache)
-      ? options.moduleGraphCache
-      : undefined;
-  const cacheKey = cache !== undefined
-    ? createModuleGraphCacheKey(rootModule, options)
-    : undefined;
+  const cache =
+    options.moduleGraphCache === true
+      ? moduleGraphCompileCache
+      : isCompatibleModuleGraphCompileCache(options.moduleGraphCache)
+        ? options.moduleGraphCache
+        : undefined;
+  const cacheKey = cache !== undefined ? createModuleGraphCacheKey(rootModule, options) : undefined;
 
   if (cache !== undefined && cacheKey !== undefined) {
     const cachedModules = cache.get(cacheKey);

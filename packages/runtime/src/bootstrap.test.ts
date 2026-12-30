@@ -1,10 +1,26 @@
 import { Inject, Module, Scope as ScopeDecorator } from '@fluojs/core';
 import { Optional } from '@fluojs/di';
-import { Controller, Convert, type FrameworkRequest, type FrameworkResponse, FromQuery, Get, type MiddlewareContext, type Next, Produces, RequestDto } from '@fluojs/http';
+import {
+  Controller,
+  Convert,
+  type FrameworkRequest,
+  type FrameworkResponse,
+  FromQuery,
+  Get,
+  type MiddlewareContext,
+  type Next,
+  Produces,
+  RequestDto,
+} from '@fluojs/http';
 import { describe, expect, it, vi } from 'vitest';
 
 import { FluoFactory, bootstrapModule } from './bootstrap.js';
-import { DuplicateProviderError, ModuleGraphError, ModuleInjectionMetadataError, ModuleVisibilityError } from './errors.js';
+import {
+  DuplicateProviderError,
+  ModuleGraphError,
+  ModuleInjectionMetadataError,
+  ModuleVisibilityError,
+} from './errors.js';
 import { defineRuntimeClassDiMetadata, defineRuntimeModuleMetadata } from './internal/core-metadata.js';
 import { clearModuleGraphCompileCacheForTesting, getModuleGraphCompileCacheSizeForTesting } from './module-graph.js';
 import type { PlatformComponent, PlatformState } from './platform-contract.js';
@@ -22,10 +38,7 @@ function createDeferred<T = void>() {
   return { promise, reject, resolve };
 }
 
-function createBootstrapFailureComponent(
-  id: string,
-  events: string[],
-): PlatformComponent {
+function createBootstrapFailureComponent(id: string, events: string[]): PlatformComponent {
   let currentState: PlatformState = 'created';
 
   return {
@@ -136,10 +149,7 @@ describe('bootstrapModule', () => {
 
     const result = bootstrapModule(AppModule);
 
-    expect(result.modules.map((compiledModule) => compiledModule.type.name)).toEqual([
-      'SharedModule',
-      'AppModule',
-    ]);
+    expect(result.modules.map((compiledModule) => compiledModule.type.name)).toEqual(['SharedModule', 'AppModule']);
   });
 
   it('memoizes imported and accessible token sets while preserving re-export visibility', () => {
@@ -330,7 +340,6 @@ describe('bootstrapModule', () => {
     class Logger {}
 
     @Module({
-
       global: true,
       exports: [Logger],
       providers: [Logger],
@@ -922,8 +931,7 @@ describe('FluoFactory.createApplicationContext', () => {
       providers: [AppService],
     });
 
-    const context = await FluoFactory.createApplicationContext(AppModule, {
-    });
+    const context = await FluoFactory.createApplicationContext(AppModule, {});
 
     await expect(context.get(AppService)).resolves.toBeInstanceOf(AppService);
     await expect(context.get(HTTP_APPLICATION_ADAPTER)).rejects.toThrow('No provider registered');
@@ -941,20 +949,31 @@ describe('FluoFactory.createApplicationContext', () => {
       const events: string[] = [];
       const transientFactory = vi.fn(() => ({ id: Symbol('transient') }));
       const singletonFactory = vi.fn(() => ({
-        onModuleInit() { events.push('init'); },
-        onModuleDestroy() { events.push('destroy'); },
+        onModuleInit() {
+          events.push('init');
+        },
+        onModuleDestroy() {
+          events.push('destroy');
+        },
       }));
       class RootModule {}
       defineRuntimeModuleMetadata(RootModule, {
         providers: [
           { provide: 'transient', useFactory: transientFactory, resolverClass: InheritedResolver },
           { provide: 'alias', useExisting: 'transient' },
-          { provide: 'singleton', useFactory: singletonFactory, resolverClass: InheritedResolver, scope: 'singleton', inject: [] },
+          {
+            provide: 'singleton',
+            useFactory: singletonFactory,
+            resolverClass: InheritedResolver,
+            scope: 'singleton',
+            inject: [],
+          },
         ],
       });
-      const shell = kind === 'application'
-        ? await FluoFactory.create(RootModule)
-        : await FluoFactory.createApplicationContext(RootModule);
+      const shell =
+        kind === 'application'
+          ? await FluoFactory.create(RootModule)
+          : await FluoFactory.createApplicationContext(RootModule);
 
       try {
         const first = await shell.get('alias');
@@ -981,8 +1000,7 @@ describe('FluoFactory.createApplicationContext', () => {
       providers: [AppService],
     });
 
-    const context = await FluoFactory.createApplicationContext(AppModule, {
-    });
+    const context = await FluoFactory.createApplicationContext(AppModule, {});
     const resolve = vi.spyOn(context.container, 'resolve');
 
     const first = await context.get(AppService);
@@ -1002,8 +1020,7 @@ describe('FluoFactory.createApplicationContext', () => {
       providers: [AppService],
     });
 
-    const context = await FluoFactory.createApplicationContext(AppModule, {
-    });
+    const context = await FluoFactory.createApplicationContext(AppModule, {});
 
     const singleton = await context.get(AppService);
     expect(await context.get(AppService)).toBe(singleton);
@@ -1116,8 +1133,7 @@ describe('FluoFactory.createApplicationContext', () => {
       ],
     });
 
-    const context = await FluoFactory.createApplicationContext(AppModule, {
-    });
+    const context = await FluoFactory.createApplicationContext(AppModule, {});
     const resolve = vi.spyOn(context.container, 'resolve');
 
     const first = await context.get<Array<{ id: string }>>(MULTI_TOKEN);
@@ -1210,16 +1226,9 @@ describe('FluoFactory.createApplicationContext', () => {
       ],
     });
 
-    const context = await FluoFactory.createApplicationContext(AppModule, {
-    });
+    const context = await FluoFactory.createApplicationContext(AppModule, {});
 
-    expect(events).toEqual([
-      'first:resolve:start',
-      'second:resolve',
-      'first:resolve:end',
-      'first:init',
-      'second:init',
-    ]);
+    expect(events).toEqual(['first:resolve:start', 'second:resolve', 'first:resolve:end', 'first:init', 'second:init']);
 
     await context.close();
   });
@@ -1257,8 +1266,7 @@ describe('FluoFactory.createApplicationContext', () => {
       ],
     });
 
-    await expect(FluoFactory.createApplicationContext(AppModule, {
-    })).rejects.toThrow('lifecycle provider failed');
+    await expect(FluoFactory.createApplicationContext(AppModule, {})).rejects.toThrow('lifecycle provider failed');
 
     expect(events).toEqual([
       'success:resolve',
@@ -1294,13 +1302,9 @@ describe('FluoFactory.createApplicationContext', () => {
       providers: [CleanupRegistrant, FailingBootstrapHook],
     });
 
-    await expect(FluoFactory.createApplicationContext(AppModule, {
-    })).rejects.toThrow('bootstrap hook failed');
+    await expect(FluoFactory.createApplicationContext(AppModule, {})).rejects.toThrow('bootstrap hook failed');
 
-    expect(events).toEqual([
-      'bootstrap:fail',
-      'runtime:cleanup',
-    ]);
+    expect(events).toEqual(['bootstrap:fail', 'runtime:cleanup']);
   });
 
   it('awaits runtime cleanup failure before preserving the original application bootstrap error', async () => {
@@ -1536,19 +1540,13 @@ describe('FluoFactory.createApplicationContext', () => {
       providers: [AppService],
     });
 
-    const context = await FluoFactory.createApplicationContext(AppModule, {
-    });
+    const context = await FluoFactory.createApplicationContext(AppModule, {});
 
     expect(events).toEqual(['module:init', 'app:bootstrap']);
     await context.close('SIGTERM');
     await context.close('SIGTERM');
 
-    expect(events).toEqual([
-      'module:init',
-      'app:bootstrap',
-      'module:destroy',
-      'app:shutdown:SIGTERM',
-    ]);
+    expect(events).toEqual(['module:init', 'app:bootstrap', 'module:destroy', 'app:shutdown:SIGTERM']);
   });
 
   it('runs lifecycle hooks exposed by singleton useValue providers', async () => {
@@ -1578,19 +1576,13 @@ describe('FluoFactory.createApplicationContext', () => {
       ],
     });
 
-    const context = await FluoFactory.createApplicationContext(AppModule, {
-    });
+    const context = await FluoFactory.createApplicationContext(AppModule, {});
 
     expect(events).toEqual(['value:init', 'value:bootstrap']);
 
     await context.close('SIGTERM');
 
-    expect(events).toEqual([
-      'value:init',
-      'value:bootstrap',
-      'value:destroy',
-      'value:shutdown:SIGTERM',
-    ]);
+    expect(events).toEqual(['value:init', 'value:bootstrap', 'value:destroy', 'value:shutdown:SIGTERM']);
   });
 
   it('runs lifecycle hooks for every hook-bearing multi useValue contribution in provider order', async () => {
@@ -1876,10 +1868,7 @@ describe('FluoFactory.createApplicationContext', () => {
     ).rejects.toBe(bootstrapFailure);
 
     // Then
-    expect(events).toEqual([
-      'first:destroy',
-      'first:shutdown:bootstrap-failed',
-    ]);
+    expect(events).toEqual(['first:destroy', 'first:shutdown:bootstrap-failed']);
   });
 
   it.each(['warn', 'ignore'] as const)(
@@ -1936,12 +1925,7 @@ describe('FluoFactory.createApplicationContext', () => {
 
       await context.close('SIGTERM');
 
-      expect(events).toEqual([
-        'winning:init',
-        'winning:bootstrap',
-        'winning:destroy',
-        'winning:shutdown:SIGTERM',
-      ]);
+      expect(events).toEqual(['winning:init', 'winning:bootstrap', 'winning:destroy', 'winning:shutdown:SIGTERM']);
     },
   );
 
@@ -1998,12 +1982,7 @@ describe('FluoFactory.createApplicationContext', () => {
 
       await context.close('SIGTERM');
 
-      expect(events).toEqual([
-        'winning:init',
-        'winning:bootstrap',
-        'winning:destroy',
-        'winning:shutdown:SIGTERM',
-      ]);
+      expect(events).toEqual(['winning:init', 'winning:bootstrap', 'winning:destroy', 'winning:shutdown:SIGTERM']);
     },
   );
 
@@ -2160,12 +2139,7 @@ describe('FluoFactory.createApplicationContext', () => {
       'Application context cannot resolve providers after shutdown has started.',
     );
     await expect(context.close('SIGTERM')).resolves.toBeUndefined();
-    expect(events).toEqual([
-      'module:destroy',
-      'app:shutdown',
-      'module:destroy',
-      'app:shutdown',
-    ]);
+    expect(events).toEqual(['module:destroy', 'app:shutdown', 'module:destroy', 'app:shutdown']);
   });
 
   it('retries only failed container-managed onDestroy hooks on a second application context close', async () => {
@@ -2591,8 +2565,7 @@ describe('FluoFactory.createMicroservice', () => {
       ],
     });
 
-    const microservice = await FluoFactory.createMicroservice(AppModule, {
-    });
+    const microservice = await FluoFactory.createMicroservice(AppModule, {});
 
     await microservice.listen();
     expect(events).toEqual(['listen']);
@@ -2640,17 +2613,10 @@ describe('FluoFactory.createMicroservice', () => {
 
     await expect(Promise.all([firstListen, secondListen])).resolves.toEqual([undefined, undefined]);
     expect(microservice.state).toBe('ready');
-    expect(events).toEqual([
-      'runtime:listen:start',
-      'runtime:listen:end',
-    ]);
+    expect(events).toEqual(['runtime:listen:start', 'runtime:listen:end']);
 
     await microservice.close();
-    expect(events).toEqual([
-      'runtime:listen:start',
-      'runtime:listen:end',
-      'runtime:close',
-    ]);
+    expect(events).toEqual(['runtime:listen:start', 'runtime:listen:end', 'runtime:close']);
   });
 
   it('attempts standalone runtime and context close before surfacing close failures', async () => {
@@ -2700,10 +2666,7 @@ describe('FluoFactory.createMicroservice', () => {
       }
     }
 
-    expect(events).toEqual([
-      'runtime:close:SIGTERM',
-      'context:destroy',
-    ]);
+    expect(events).toEqual(['runtime:close:SIGTERM', 'context:destroy']);
   });
 
   it('throws if resolved token does not implement listen()', async () => {
@@ -2751,7 +2714,11 @@ describe('FluoFactory.createMicroservice', () => {
     await expect(FluoFactory.createMicroservice(AppModule)).rejects.toThrow(
       'Resolved microservice token does not implement listen().',
     );
-    expect(errorLog.mock.calls.some(([message]) => String(message).includes('Failed to clean up after microservice bootstrap failure.'))).toBe(true);
+    expect(
+      errorLog.mock.calls.some(([message]) =>
+        String(message).includes('Failed to clean up after microservice bootstrap failure.'),
+      ),
+    ).toBe(true);
     expect(errorLog.mock.calls.some(([message]) => message === cleanupFailure)).toBe(true);
     errorLog.mockRestore();
   });
@@ -2958,12 +2925,7 @@ describe('FluoFactory.createMicroservice', () => {
     await app.startAllMicroservices();
     await app.close('SIGTERM');
 
-    expect(events).toEqual([
-      'micro:listen',
-      'micro:close:SIGTERM',
-      'app:destroy',
-      'adapter:close:SIGTERM',
-    ]);
+    expect(events).toEqual(['micro:listen', 'micro:close:SIGTERM', 'app:destroy', 'adapter:close:SIGTERM']);
   });
 
   it('rolls back previously started microservices when startAllMicroservices() fails', async () => {
@@ -3015,11 +2977,7 @@ describe('FluoFactory.createMicroservice', () => {
 
     expect(first.state).toBe('closed');
     expect(second.state).toBe('bootstrapped');
-    expect(events).toEqual([
-      'first:listen',
-      'second:listen',
-      'first:close:bootstrap-failed',
-    ]);
+    expect(events).toEqual(['first:listen', 'second:listen', 'first:close:bootstrap-failed']);
 
     await app.close();
   });
@@ -3061,11 +3019,7 @@ describe('FluoFactory.createMicroservice', () => {
     await expect(closePromise).resolves.toBeUndefined();
 
     expect(microservice.state).toBe('closed');
-    expect(events).toEqual([
-      'runtime:listen:start',
-      'runtime:listen:end',
-      'runtime:close:SIGTERM',
-    ]);
+    expect(events).toEqual(['runtime:listen:start', 'runtime:listen:end', 'runtime:close:SIGTERM']);
   });
 });
 

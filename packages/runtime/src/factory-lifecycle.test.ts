@@ -11,7 +11,9 @@ function logger(): ApplicationLogger {
 
 function deferred() {
   let resolve = () => {};
-  const promise = new Promise<void>((complete) => { resolve = complete; });
+  const promise = new Promise<void>((complete) => {
+    resolve = complete;
+  });
   return { promise, resolve };
 }
 
@@ -30,12 +32,14 @@ describe('canonical HTTP factory lifecycle', () => {
     class AppModule {}
     defineModule(AppModule, {
       controllers: [HelloController],
-      middleware: [{
-        async handle(_context, next) {
-          events.push('module');
-          await next();
+      middleware: [
+        {
+          async handle(_context, next) {
+            events.push('module');
+            await next();
+          },
         },
-      }],
+      ],
     });
     const adapter = NodeHttpApplicationAdapter.create({ host: '127.0.0.1', port: 0 });
     const applicationLogger = logger();
@@ -44,12 +48,14 @@ describe('canonical HTTP factory lifecycle', () => {
       cors: ['https://client.test'],
       globalPrefix: '/api',
       logger: applicationLogger,
-      middleware: [{
-        async handle(context, next) {
-          events.push(`app:${context.request.path}`);
-          await next();
+      middleware: [
+        {
+          async handle(context, next) {
+            events.push(`app:${context.request.path}`);
+            await next();
+          },
         },
-      }],
+      ],
     });
 
     try {
@@ -78,12 +84,21 @@ describe('canonical HTTP factory lifecycle', () => {
     const dispose = vi.fn();
     defineModule(AppModule, { providers: [{ provide: 'resource', useValue: { onDestroy: dispose } }] });
     const adapter: HttpApplicationAdapter = {
-      close: vi.fn(() => { throw cleanupFailure; }),
-      listen: vi.fn(() => { throw failure; }),
+      close: vi.fn(() => {
+        throw cleanupFailure;
+      }),
+      listen: vi.fn(() => {
+        throw failure;
+      }),
     };
     const app = await FluoFactory.create(AppModule, {
       adapter,
-      logger: { ...logger(), error() { throw new Error('logger failed'); } },
+      logger: {
+        ...logger(),
+        error() {
+          throw new Error('logger failed');
+        },
+      },
     });
     await app.get('resource');
     // When / Then
@@ -101,11 +116,15 @@ describe('canonical HTTP factory lifecycle', () => {
     class AppModule {}
     defineModule(AppModule, {});
     // When / Then
-    await expect(FluoFactory.create(AppModule, {
-      adapter,
-      binder() { throw failure; },
-      logger: logger(),
-    })).rejects.toBe(failure);
+    await expect(
+      FluoFactory.create(AppModule, {
+        adapter,
+        binder() {
+          throw failure;
+        },
+        logger: logger(),
+      }),
+    ).rejects.toBe(failure);
     expect(adapter.close).toHaveBeenCalledExactlyOnceWith('bootstrap-failed');
     expect(adapter.listen).not.toHaveBeenCalled();
   });
@@ -116,7 +135,9 @@ describe('canonical HTTP factory lifecycle', () => {
     let listening = false;
     const adapter: HttpApplicationAdapter = {
       close: vi.fn(),
-      listen() { listening = true; },
+      listen() {
+        listening = true;
+      },
     };
     const registration = vi.fn();
     class AppModule {}
@@ -125,7 +146,9 @@ describe('canonical HTTP factory lifecycle', () => {
       adapter,
       logger: {
         ...logger(),
-        log() { if (listening) throw failure; },
+        log() {
+          if (listening) throw failure;
+        },
       },
       shutdownRegistration: registration,
     });
@@ -140,14 +163,19 @@ describe('canonical HTTP factory lifecycle', () => {
     // Given
     class AppModule {}
     defineModule(AppModule, {});
-    const middleware = [{
-      async handle({ response }: { response: { send(body: unknown): unknown } }) {
-        await response.send({ ok: true });
+    const middleware = [
+      {
+        async handle({ response }: { response: { send(body: unknown): unknown } }) {
+          await response.send({ ok: true });
+        },
       },
-    }];
+    ];
     const adapter = NodeHttpApplicationAdapter.create({ host: '127.0.0.1', port: 0 });
     const app = await FluoFactory.create(AppModule, {
-      adapter, logger: logger(), middleware, securityHeaders: false,
+      adapter,
+      logger: logger(),
+      middleware,
+      securityHeaders: false,
     });
     try {
       // When
@@ -171,7 +199,9 @@ describe('canonical HTTP factory lifecycle', () => {
     const app = await FluoFactory.create(AppModule, {
       adapter,
       logger: logger(),
-      shutdownRegistration() { throw failure; },
+      shutdownRegistration() {
+        throw failure;
+      },
     });
     // When / Then
     await expect(app.listen()).rejects.toBe(failure);
@@ -184,15 +214,22 @@ describe('canonical HTTP factory lifecycle', () => {
     const failure = new Error('unregister failed');
     const entered = deferred();
     const release = deferred();
-    const unregister = vi.fn(() => { throw failure; });
+    const unregister = vi.fn(() => {
+      throw failure;
+    });
     const adapter: HttpApplicationAdapter = {
-      async close() { entered.resolve(); await release.promise; },
+      async close() {
+        entered.resolve();
+        await release.promise;
+      },
       listen() {},
     };
     class AppModule {}
     defineModule(AppModule, {});
     const app = await FluoFactory.create(AppModule, {
-      adapter, logger: logger(), shutdownRegistration: () => unregister,
+      adapter,
+      logger: logger(),
+      shutdownRegistration: () => unregister,
     });
     await app.listen();
     // When
@@ -220,12 +257,18 @@ describe('canonical HTTP factory lifecycle', () => {
     const registration = vi.fn(() => unregister);
     const adapter: HttpApplicationAdapter = {
       close: vi.fn(),
-      async listen() { entered.resolve(); await release.promise; throw failure; },
+      async listen() {
+        entered.resolve();
+        await release.promise;
+        throw failure;
+      },
     };
     class AppModule {}
     defineModule(AppModule, {});
     const app = await FluoFactory.create(AppModule, {
-      adapter, logger: logger(), shutdownRegistration: registration,
+      adapter,
+      logger: logger(),
+      shutdownRegistration: registration,
     });
     // When
     const listening = app.listen();
@@ -289,14 +332,18 @@ describe('canonical HTTP factory lifecycle', () => {
   it('infers PublicToken values and preserves class identity before closing an unstarted host-owned app', async () => {
     // Given
     const token = publicToken<{ value: number }>('factory.test.value');
-    class Service { readonly value = 17; }
+    class Service {
+      readonly value = 17;
+    }
     class AppModule {}
     const service = new Service();
     defineModule(AppModule, { providers: [Service, { provide: token, useValue: service }] });
     const registration = vi.fn();
     const adapter: HttpApplicationAdapter = { close: vi.fn(), listen: vi.fn() };
     const app = await FluoFactory.create(AppModule, {
-      adapter, logger: logger(), shutdownRegistration: registration,
+      adapter,
+      logger: logger(),
+      shutdownRegistration: registration,
     });
     const value = await app.get(token);
     expectTypeOf(value).toEqualTypeOf<{ value: number }>();

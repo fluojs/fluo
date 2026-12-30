@@ -5,7 +5,10 @@ import { createWebFrameworkRequest, createWebRequestResponseFactory, dispatchWeb
 
 function request(body?: BodyInit, headers: Record<string, string> = {}) {
   return new Request('https://parser.test/posts?draft=1', {
-    method: 'POST', body, headers: { 'content-type': 'application/json', ...headers }, duplex: 'half',
+    method: 'POST',
+    body,
+    headers: { 'content-type': 'application/json', ...headers },
+    duplex: 'half',
   } as RequestInit & { duplex: 'half' });
 }
 
@@ -30,24 +33,33 @@ describe('bounded Web body parser policy', () => {
     const bodyParser = (text: string, context: BodyParserContext) =>
       context.path === '/posts' ? text : context.parseDefault();
     for (const [path, body, expected] of [
-      ['/posts', '{', '{'], ['/other', '{"ok":true}', { ok: true }],
+      ['/posts', '{', '{'],
+      ['/other', '{"ok":true}', { ok: true }],
     ] as const) {
       const raw = new Request(`https://parser.test${path}`, {
-        method: 'POST', body, headers: { 'content-type': 'application/json' },
+        method: 'POST',
+        body,
+        headers: { 'content-type': 'application/json' },
       });
       const normalized = await createWebFrameworkRequest(raw, raw.signal, undefined, 100, false, bodyParser);
       expect(normalized.body).toEqual(expected);
     }
     const malformed = new Request('https://parser.test/other', {
-      method: 'POST', body: '{', headers: { 'content-type': 'application/json' },
+      method: 'POST',
+      body: '{',
+      headers: { 'content-type': 'application/json' },
     });
-    await expect(createWebFrameworkRequest(malformed, malformed.signal, undefined, 100, false, bodyParser))
-      .rejects.toMatchObject({ status: 400 });
+    await expect(
+      createWebFrameworkRequest(malformed, malformed.signal, undefined, 100, false, bodyParser),
+    ).rejects.toMatchObject({ status: 400 });
   });
 
-  it.each([false, 'json-or-null', {}, 1, null])('rejects invalid JavaScript parser option %j during setup', (bodyParser) => {
-    expect(() => Reflect.apply(createWebRequestResponseFactory, undefined, [{ bodyParser }])).toThrow(TypeError);
-  });
+  it.each([false, 'json-or-null', {}, 1, null])(
+    'rejects invalid JavaScript parser option %j during setup',
+    (bodyParser) => {
+      expect(() => Reflect.apply(createWebRequestResponseFactory, undefined, [{ bodyParser }])).toThrow(TypeError);
+    },
+  );
 
   it('keeps absent bodies undefined and does not call a custom parser', async () => {
     const bodyParser = vi.fn(() => 'unexpected');
@@ -70,22 +82,37 @@ describe('bounded Web body parser policy', () => {
     await Promise.all([factory.materializeRequest?.(normalized), factory.materializeRequest?.(normalized)]);
     await factory.materializeRequest?.(normalized);
     expect(bodyParser).toHaveBeenCalledTimes(1);
-    expect(bodyParser).toHaveBeenCalledWith('abc', expect.objectContaining({
-      contentType: 'application/json', path: '/posts', method: 'POST', signal: raw.signal,
-      headers: expect.objectContaining({ 'content-length': '3' }),
-    }));
+    expect(bodyParser).toHaveBeenCalledWith(
+      'abc',
+      expect.objectContaining({
+        contentType: 'application/json',
+        path: '/posts',
+        method: 'POST',
+        signal: raw.signal,
+        headers: expect.objectContaining({ 'content-length': '3' }),
+      }),
+    );
     expect(normalized.body).toEqual({ text: 'abc', path: '/posts' });
     expect(normalized.rawBody).toEqual(new TextEncoder().encode('abc'));
   });
 
-  it.each(['text', vi.fn(() => 'unreachable')] as const)('enforces UTF-8 bytes before %s parsing', async (bodyParser) => {
-    const response = await dispatchWebRequest({
-      bodyParser, maxBodySize: 2, request: request('한'),
-      dispatcher: { dispatch: vi.fn(() => { throw new Error('must not dispatch'); }) },
-    });
-    expect(response.status).toBe(413);
-    if (typeof bodyParser === 'function') expect(bodyParser).not.toHaveBeenCalled();
-  });
+  it.each(['text', vi.fn(() => 'unreachable')] as const)(
+    'enforces UTF-8 bytes before %s parsing',
+    async (bodyParser) => {
+      const response = await dispatchWebRequest({
+        bodyParser,
+        maxBodySize: 2,
+        request: request('한'),
+        dispatcher: {
+          dispatch: vi.fn(() => {
+            throw new Error('must not dispatch');
+          }),
+        },
+      });
+      expect(response.status).toBe(413);
+      if (typeof bodyParser === 'function') expect(bodyParser).not.toHaveBeenCalled();
+    },
+  );
 
   it('rejects an oversized snapshotted content length before consuming bytes', async () => {
     const raw = request('a', { 'content-length': '4' });
@@ -98,13 +125,27 @@ describe('bounded Web body parser policy', () => {
 
   it('cancels a pending opt-in read on the framework signal without invoking the parser', async () => {
     let resolveReading!: () => void;
-    const reading = new Promise<void>((resolve) => { resolveReading = resolve; });
+    const reading = new Promise<void>((resolve) => {
+      resolveReading = resolve;
+    });
     let resolveCancelled!: (reason: unknown) => void;
-    const cancelled = new Promise<unknown>((resolve) => { resolveCancelled = resolve; });
+    const cancelled = new Promise<unknown>((resolve) => {
+      resolveCancelled = resolve;
+    });
     const abort = new AbortController();
-    const raw = request(new ReadableStream<Uint8Array>({
-      pull() { resolveReading(); }, cancel(reason) { resolveCancelled(reason); },
-    }, { highWaterMark: 0 }));
+    const raw = request(
+      new ReadableStream<Uint8Array>(
+        {
+          pull() {
+            resolveReading();
+          },
+          cancel(reason) {
+            resolveCancelled(reason);
+          },
+        },
+        { highWaterMark: 0 },
+      ),
+    );
     const bodyParser = vi.fn(() => 'unexpected');
     const factory = createWebRequestResponseFactory({ bodyParser, consumeOriginalBody: true });
     const normalized = await factory.createRequest(raw, abort.signal);
@@ -132,15 +173,23 @@ describe('bounded Web body parser policy', () => {
 
   it('does not assign a custom async result after cancellation', async () => {
     let started!: () => void;
-    const entered = new Promise<void>((resolve) => { started = resolve; });
+    const entered = new Promise<void>((resolve) => {
+      started = resolve;
+    });
     let release!: () => void;
-    const gate = new Promise<void>((resolve) => { release = resolve; });
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
     const abort = new AbortController();
     const bodyParser = async (_text: string, { signal }: BodyParserContext) => {
       signal.addEventListener('abort', release, { once: true });
       started();
-      try { await gate; return 'must not assign'; }
-      finally { signal.removeEventListener('abort', release); }
+      try {
+        await gate;
+        return 'must not assign';
+      } finally {
+        signal.removeEventListener('abort', release);
+      }
     };
     const factory = createWebRequestResponseFactory({ bodyParser, consumeOriginalBody: true });
     const raw = request('abc');
@@ -155,7 +204,9 @@ describe('bounded Web body parser policy', () => {
 
   it('memoizes parser failures instead of consuming again', async () => {
     const failure = new Error('custom parser failure');
-    const bodyParser = vi.fn(() => { throw failure; });
+    const bodyParser = vi.fn(() => {
+      throw failure;
+    });
     const factory = createWebRequestResponseFactory({ bodyParser, consumeOriginalBody: true });
     const raw = request('value');
     const normalized = await factory.createRequest(raw, raw.signal);

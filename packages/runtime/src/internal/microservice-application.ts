@@ -2,7 +2,15 @@ import { InvariantError, type Token } from '@fluojs/core';
 import type { Container } from '@fluojs/di';
 
 import { createLifecycleCloseError } from '../retryable-shutdown.js';
-import type { ApplicationContext, ApplicationLogger, ApplicationState, CompiledModule, MicroserviceApplication, MicroserviceRuntime, ModuleType } from '../types.js';
+import type {
+  ApplicationContext,
+  ApplicationLogger,
+  ApplicationState,
+  CompiledModule,
+  MicroserviceApplication,
+  MicroserviceRuntime,
+  ModuleType,
+} from '../types.js';
 import { hasMethod } from './lifecycle.js';
 
 /**
@@ -23,7 +31,9 @@ export function isMicroserviceRuntime(value: unknown): value is MicroserviceRunt
   return hasMethod(value, 'listen');
 }
 
-function hasMicroserviceRuntimeClose(value: MicroserviceRuntime): value is MicroserviceRuntime & { close(signal?: string): void | Promise<void> } {
+function hasMicroserviceRuntimeClose(
+  value: MicroserviceRuntime,
+): value is MicroserviceRuntime & { close(signal?: string): void | Promise<void> } {
   return typeof value.close === 'function';
 }
 

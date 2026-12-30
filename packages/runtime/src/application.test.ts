@@ -32,8 +32,21 @@ import { FluoFactory, defineModule } from './bootstrap.js';
 import { ModuleInjectionMetadataError } from './errors.js';
 import { HealthModule } from './health/health.js';
 import { NodeHttpApplicationAdapter } from '@fluojs/platform-nodejs';
-import { COMPILED_MODULES, HTTP_APPLICATION_ADAPTER, RUNTIME_CLEANUP_REGISTRATION, RUNTIME_CONTAINER } from './tokens.js';
-import type { ApplicationLogger, CompiledModule, ExceptionFilterContext, ExceptionFilterHandler, OnApplicationBootstrap, OnModuleInit, RuntimeCleanupRegistration } from './types.js';
+import {
+  COMPILED_MODULES,
+  HTTP_APPLICATION_ADAPTER,
+  RUNTIME_CLEANUP_REGISTRATION,
+  RUNTIME_CONTAINER,
+} from './tokens.js';
+import type {
+  ApplicationLogger,
+  CompiledModule,
+  ExceptionFilterContext,
+  ExceptionFilterHandler,
+  OnApplicationBootstrap,
+  OnModuleInit,
+  RuntimeCleanupRegistration,
+} from './types.js';
 
 function createDeferred<T = void>() {
   let resolve!: (value: T | PromiseLike<T>) => void;
@@ -211,9 +224,11 @@ describe('bootstrapApplication', () => {
       providers: [AppService],
     });
 
-    const app = registerAppForCleanup(await FluoFactory.create(AppModule, {
-      adapter,
-    }));
+    const app = registerAppForCleanup(
+      await FluoFactory.create(AppModule, {
+        adapter,
+      }),
+    );
 
     expect(events).toEqual(['module:init', 'app:bootstrap']);
     expect(app.state).toBe('bootstrapped');
@@ -270,9 +285,11 @@ describe('bootstrapApplication', () => {
       providers: [AppService],
     });
 
-    const app = registerAppForCleanup(await FluoFactory.create(AppModule, {
-      adapter,
-    }));
+    const app = registerAppForCleanup(
+      await FluoFactory.create(AppModule, {
+        adapter,
+      }),
+    );
 
     // Given: a ready application whose adapter fails its first shutdown attempt.
     await app.listen();
@@ -313,9 +330,11 @@ describe('bootstrapApplication', () => {
       providers: [AppService],
     });
 
-    const app = registerAppForCleanup(await FluoFactory.create(AppModule, {
-      adapter,
-    }));
+    const app = registerAppForCleanup(
+      await FluoFactory.create(AppModule, {
+        adapter,
+      }),
+    );
     await app.get(AppService);
 
     // Given: application teardown is blocked after close has started.
@@ -350,9 +369,11 @@ describe('bootstrapApplication', () => {
     class AppModule {}
     defineModule(AppModule, {});
 
-    const app = registerAppForCleanup(await FluoFactory.create(AppModule, {
-      adapter,
-    }));
+    const app = registerAppForCleanup(
+      await FluoFactory.create(AppModule, {
+        adapter,
+      }),
+    );
     const dispatch = vi.spyOn(app.dispatcher, 'dispatch').mockImplementation(async () => {
       if (dispatch.mock.calls.length === 1) {
         dispatchStarted.resolve();
@@ -398,9 +419,11 @@ describe('bootstrapApplication', () => {
     class AppModule {}
     defineModule(AppModule, {});
 
-    const app = registerAppForCleanup(await FluoFactory.create(AppModule, {
-      adapter,
-    }));
+    const app = registerAppForCleanup(
+      await FluoFactory.create(AppModule, {
+        adapter,
+      }),
+    );
     const dispatch = vi.spyOn(app.dispatcher, 'dispatch');
 
     await expect(app.close('SIGTERM')).rejects.toThrow('close failed');
@@ -421,9 +444,11 @@ describe('bootstrapApplication', () => {
     class AppModule {}
     defineModule(AppModule, {});
 
-    const app = registerAppForCleanup(await FluoFactory.create(AppModule, {
-      adapter,
-    }));
+    const app = registerAppForCleanup(
+      await FluoFactory.create(AppModule, {
+        adapter,
+      }),
+    );
     const dispatch = vi.spyOn(app.dispatcher, 'dispatch');
 
     await app.close('SIGTERM');
@@ -462,9 +487,11 @@ describe('bootstrapApplication', () => {
       ],
     });
 
-    const app = registerAppForCleanup(await FluoFactory.create(AppModule, {
-      adapter,
-    }));
+    const app = registerAppForCleanup(
+      await FluoFactory.create(AppModule, {
+        adapter,
+      }),
+    );
 
     // Given: provider resolution was admitted before application shutdown.
     const resolution = app.get(SERVICE_TOKEN);
@@ -500,9 +527,11 @@ describe('bootstrapApplication', () => {
     class AppModule {}
     defineModule(AppModule, {});
 
-    const app = registerAppForCleanup(await FluoFactory.create(AppModule, {
-      adapter,
-    }));
+    const app = registerAppForCleanup(
+      await FluoFactory.create(AppModule, {
+        adapter,
+      }),
+    );
 
     const firstListen = app.listen();
     const secondListen = app.listen();
@@ -516,10 +545,7 @@ describe('bootstrapApplication', () => {
 
     await expect(Promise.all([firstListen, secondListen])).resolves.toEqual([undefined, undefined]);
     expect(app.state).toBe('ready');
-    expect(events).toEqual([
-      'adapter:listen:start',
-      'adapter:listen:end',
-    ]);
+    expect(events).toEqual(['adapter:listen:start', 'adapter:listen:end']);
   });
 
   it('does not let a delayed listen transition back to ready after close starts', async () => {
@@ -539,9 +565,11 @@ describe('bootstrapApplication', () => {
     class AppModule {}
     defineModule(AppModule, {});
 
-    const app = registerAppForCleanup(await FluoFactory.create(AppModule, {
-      adapter,
-    }));
+    const app = registerAppForCleanup(
+      await FluoFactory.create(AppModule, {
+        adapter,
+      }),
+    );
 
     const listenPromise = app.listen();
     const closePromise = app.close('SIGTERM');
@@ -552,11 +580,7 @@ describe('bootstrapApplication', () => {
     await expect(closePromise).resolves.toBeUndefined();
 
     expect(app.state).toBe('closed');
-    expect(events).toEqual([
-      'adapter:listen:start',
-      'adapter:listen:end',
-      'adapter:close:SIGTERM',
-    ]);
+    expect(events).toEqual(['adapter:listen:start', 'adapter:listen:end', 'adapter:close:SIGTERM']);
   });
 
   it('awaits runtime cleanup callbacks before later shutdown phases and retries failed cleanup', async () => {
@@ -614,9 +638,11 @@ describe('bootstrapApplication', () => {
       providers: [RuntimeCleanupProbe, AppService],
     });
 
-    const app = registerAppForCleanup(await FluoFactory.create(AppModule, {
-      adapter,
-    }));
+    const app = registerAppForCleanup(
+      await FluoFactory.create(AppModule, {
+        adapter,
+      }),
+    );
 
     const closePromise = app.close('SIGTERM');
 
@@ -654,93 +680,104 @@ describe('bootstrapApplication', () => {
     }
   });
 
-  it.each(['application', 'context'] as const)('close: %s repeated cleanup failures retry only unfinished registrations in order', async (shell) => {
-    const events: string[] = [];
-    const firstFailure = new Error('first registration failed');
-    const secondFailure = new Error('second registration failed');
-    let firstAttempts = 0;
-    let secondAttempts = 0;
+  it.each(['application', 'context'] as const)(
+    'close: %s repeated cleanup failures retry only unfinished registrations in order',
+    async (shell) => {
+      const events: string[] = [];
+      const firstFailure = new Error('first registration failed');
+      const secondFailure = new Error('second registration failed');
+      let firstAttempts = 0;
+      let secondAttempts = 0;
 
-    @Inject(RUNTIME_CLEANUP_REGISTRATION)
-    class RuntimeCleanupProbe implements OnModuleInit {
-      constructor(private readonly registerCleanup: RuntimeCleanupRegistration) {}
+      @Inject(RUNTIME_CLEANUP_REGISTRATION)
+      class RuntimeCleanupProbe implements OnModuleInit {
+        constructor(private readonly registerCleanup: RuntimeCleanupRegistration) {}
 
-      onModuleInit() {
-        this.registerCleanup(() => {
-          events.push('first');
-          if (++firstAttempts === 1) {
-            throw firstFailure;
-          }
-        });
-        this.registerCleanup(async () => {
-          events.push('fulfilled');
-        });
-        this.registerCleanup(async () => {
-          events.push('second');
-          if (++secondAttempts <= 2) {
-            throw secondFailure;
-          }
-        });
-        this.registerCleanup(() => {
-          events.push('void');
-        });
+        onModuleInit() {
+          this.registerCleanup(() => {
+            events.push('first');
+            if (++firstAttempts === 1) {
+              throw firstFailure;
+            }
+          });
+          this.registerCleanup(async () => {
+            events.push('fulfilled');
+          });
+          this.registerCleanup(async () => {
+            events.push('second');
+            if (++secondAttempts <= 2) {
+              throw secondFailure;
+            }
+          });
+          this.registerCleanup(() => {
+            events.push('void');
+          });
+        }
       }
-    }
-    class AppModule {}
-    defineModule(AppModule, { providers: [RuntimeCleanupProbe] });
-    const app = registerAppForCleanup(shell === 'application'
-      ? await FluoFactory.create(AppModule, { adapter: { async listen() {}, async close() {} } })
-      : await FluoFactory.createApplicationContext(AppModule));
+      class AppModule {}
+      defineModule(AppModule, { providers: [RuntimeCleanupProbe] });
+      const app = registerAppForCleanup(
+        shell === 'application'
+          ? await FluoFactory.create(AppModule, { adapter: { async listen() {}, async close() {} } })
+          : await FluoFactory.createApplicationContext(AppModule),
+      );
 
-    const initial = await app.close().catch((error: unknown) => error);
+      const initial = await app.close().catch((error: unknown) => error);
 
-    expect(initial).toBeInstanceOf(AggregateError);
-    expect((initial as AggregateError).errors).toEqual([firstFailure, secondFailure]);
-    expect(events).toEqual(['first', 'fulfilled', 'second', 'void']);
-    await expect(app.close()).rejects.toBe(secondFailure);
-    expect(events).toEqual(['first', 'fulfilled', 'second', 'void', 'first', 'second']);
-    await expect(app.close()).resolves.toBeUndefined();
-    await expect(app.close()).resolves.toBeUndefined();
-    expect(events).toEqual(['first', 'fulfilled', 'second', 'void', 'first', 'second', 'second']);
-  });
+      expect(initial).toBeInstanceOf(AggregateError);
+      expect((initial as AggregateError).errors).toEqual([firstFailure, secondFailure]);
+      expect(events).toEqual(['first', 'fulfilled', 'second', 'void']);
+      await expect(app.close()).rejects.toBe(secondFailure);
+      expect(events).toEqual(['first', 'fulfilled', 'second', 'void', 'first', 'second']);
+      await expect(app.close()).resolves.toBeUndefined();
+      await expect(app.close()).resolves.toBeUndefined();
+      expect(events).toEqual(['first', 'fulfilled', 'second', 'void', 'first', 'second', 'second']);
+    },
+  );
 
-  it.each(['application', 'context'] as const)('close: %s duplicate callback registrations preserve independent completion and removal', async (shell) => {
-    const failure = new Error('duplicate registration failed');
-    let calls = 0;
-    const cleanup = () => {
-      if (++calls === 2) {
-        throw failure;
+  it.each(['application', 'context'] as const)(
+    'close: %s duplicate callback registrations preserve independent completion and removal',
+    async (shell) => {
+      const failure = new Error('duplicate registration failed');
+      let calls = 0;
+      const cleanup = () => {
+        if (++calls === 2) {
+          throw failure;
+        }
+      };
+
+      @Inject(RUNTIME_CLEANUP_REGISTRATION)
+      class RuntimeCleanupProbe implements OnModuleInit {
+        constructor(private readonly registerCleanup: RuntimeCleanupRegistration) {}
+
+        onModuleInit() {
+          const remove = this.registerCleanup(cleanup);
+          this.registerCleanup(cleanup);
+          this.registerCleanup(cleanup);
+          remove();
+          remove();
+        }
       }
-    };
+      class AppModule {}
+      defineModule(AppModule, { providers: [RuntimeCleanupProbe] });
+      const create = async () =>
+        registerAppForCleanup(
+          shell === 'application'
+            ? await FluoFactory.create(AppModule, { adapter: { async listen() {}, async close() {} } })
+            : await FluoFactory.createApplicationContext(AppModule),
+        );
+      const first = await create();
+      const second = await create();
 
-    @Inject(RUNTIME_CLEANUP_REGISTRATION)
-    class RuntimeCleanupProbe implements OnModuleInit {
-      constructor(private readonly registerCleanup: RuntimeCleanupRegistration) {}
+      await expect(first.close()).rejects.toBe(failure);
 
-      onModuleInit() {
-        const remove = this.registerCleanup(cleanup);
-        this.registerCleanup(cleanup);
-        this.registerCleanup(cleanup);
-        remove();
-        remove();
-      }
-    }
-    class AppModule {}
-    defineModule(AppModule, { providers: [RuntimeCleanupProbe] });
-    const create = async () => registerAppForCleanup(shell === 'application'
-      ? await FluoFactory.create(AppModule, { adapter: { async listen() {}, async close() {} } })
-      : await FluoFactory.createApplicationContext(AppModule));
-    const first = await create();
-    const second = await create();
-
-    await expect(first.close()).rejects.toBe(failure);
-
-    expect(calls).toBe(2);
-    await expect(first.close()).resolves.toBeUndefined();
-    expect(calls).toBe(3);
-    await expect(second.close()).resolves.toBeUndefined();
-    expect(calls).toBe(5);
-  });
+      expect(calls).toBe(2);
+      await expect(first.close()).resolves.toBeUndefined();
+      expect(calls).toBe(3);
+      await expect(second.close()).resolves.toBeUndefined();
+      expect(calls).toBe(5);
+    },
+  );
 
   it('aggregates runtime cleanup failures while continuing later callbacks', async () => {
     const events: string[] = [];
@@ -789,9 +826,11 @@ describe('bootstrapApplication', () => {
       providers: [RuntimeCleanupProbe, AppService],
     });
 
-    const app = registerAppForCleanup(await FluoFactory.create(AppModule, {
-      adapter,
-    }));
+    const app = registerAppForCleanup(
+      await FluoFactory.create(AppModule, {
+        adapter,
+      }),
+    );
     const closeError = await app.close('SIGTERM').then(
       () => undefined,
       (error: unknown) => error,
@@ -842,9 +881,11 @@ describe('bootstrapApplication', () => {
       providers: [AppService],
     });
 
-    const app = registerAppForCleanup(await FluoFactory.create(AppModule, {
-      adapter,
-    }));
+    const app = registerAppForCleanup(
+      await FluoFactory.create(AppModule, {
+        adapter,
+      }),
+    );
 
     // Given: a shutdown hook that fails before later teardown phases complete.
     // When: the first close attempt reports the hook failure.
@@ -854,13 +895,7 @@ describe('bootstrapApplication', () => {
     expect(app.state).toBe('bootstrapped');
     await expect(app.listen()).rejects.toThrow('Application cannot listen after it has been closed.');
     await expect(app.close('SIGTERM')).resolves.toBeUndefined();
-    expect(events).toEqual([
-      'module:destroy',
-      'app:shutdown',
-      'adapter:close',
-      'module:destroy',
-      'app:shutdown',
-    ]);
+    expect(events).toEqual(['module:destroy', 'app:shutdown', 'adapter:close', 'module:destroy', 'app:shutdown']);
   });
 
   it('preserves the original startup failure when adapter close also fails during bootstrap cleanup', async () => {
@@ -886,10 +921,12 @@ describe('bootstrapApplication', () => {
     class AppModule {}
     defineModule(AppModule, {});
 
-    const app = registerAppForCleanup(await FluoFactory.create(AppModule, {
-      adapter,
-      logger,
-    }));
+    const app = registerAppForCleanup(
+      await FluoFactory.create(AppModule, {
+        adapter,
+        logger,
+      }),
+    );
 
     await expect(app.listen()).rejects.toThrow('listen failed');
     expect(loggerEvents).toContain('error:FluoApplication:Failed to start the HTTP adapter.:listen failed');
@@ -943,7 +980,9 @@ describe('bootstrapApplication', () => {
       }
 
       async onApplicationBootstrap(): Promise<void> {
-        this.sawRootModule = this.compiledModules.some((compiledModule: CompiledModule) => compiledModule.type === AppModule);
+        this.sawRootModule = this.compiledModules.some(
+          (compiledModule: CompiledModule) => compiledModule.type === AppModule,
+        );
       }
     }
 
@@ -952,14 +991,18 @@ describe('bootstrapApplication', () => {
       providers: [RuntimeTokenProbe],
     });
 
-    const app = registerAppForCleanup(await FluoFactory.create(AppModule, {
-      adapter,
-    }));
+    const app = registerAppForCleanup(
+      await FluoFactory.create(AppModule, {
+        adapter,
+      }),
+    );
     const probe = await app.container.resolve(RuntimeTokenProbe);
 
     expect(probe.seenContainer).toBe(app.container);
     expect(probe.seenCompiledModules.length).toBeGreaterThan(0);
-    expect(probe.seenCompiledModules.some((compiledModule: CompiledModule) => compiledModule.type === AppModule)).toBe(true);
+    expect(probe.seenCompiledModules.some((compiledModule: CompiledModule) => compiledModule.type === AppModule)).toBe(
+      true,
+    );
     expect(probe.seenAdapter).toBe(adapter);
     expect(probe.sawRootModule).toBe(true);
   });
@@ -968,8 +1011,7 @@ describe('bootstrapApplication', () => {
     class AppModule {}
     defineModule(AppModule, {});
 
-    const app = await FluoFactory.create(AppModule, {
-    });
+    const app = await FluoFactory.create(AppModule, {});
 
     expect(app.rootModule).toBe(AppModule);
   });
@@ -1088,10 +1130,12 @@ describe('bootstrapApplication', () => {
       controllers: [UsersController],
     });
 
-    const app = registerAppForCleanup(await createNodeTestApplication(AppModule, {
-      cors: false,
-      port: 0,
-    }));
+    const app = registerAppForCleanup(
+      await createNodeTestApplication(AppModule, {
+        cors: false,
+        port: 0,
+      }),
+    );
 
     await app.listen();
 
@@ -1121,10 +1165,12 @@ describe('bootstrapApplication', () => {
       controllers: [SearchController],
     });
 
-    const app = registerAppForCleanup(await createNodeTestApplication(AppModule, {
-      cors: false,
-      port: 0,
-    }));
+    const app = registerAppForCleanup(
+      await createNodeTestApplication(AppModule, {
+        cors: false,
+        port: 0,
+      }),
+    );
 
     await app.listen();
 
@@ -1280,11 +1326,13 @@ describe('bootstrapApplication', () => {
       controllers: [WebhookController],
     });
 
-    const app = registerAppForCleanup(await createNodeTestApplication(AppModule, {
-      cors: false,
-      port: 0,
-      rawBody: true,
-    }));
+    const app = registerAppForCleanup(
+      await createNodeTestApplication(AppModule, {
+        cors: false,
+        port: 0,
+        rawBody: true,
+      }),
+    );
 
     await app.listen();
 
@@ -1333,10 +1381,12 @@ describe('bootstrapApplication', () => {
       controllers: [WebhookController],
     });
 
-    const app = registerAppForCleanup(await createNodeTestApplication(AppModule, {
-      cors: false,
-      port: 0,
-    }));
+    const app = registerAppForCleanup(
+      await createNodeTestApplication(AppModule, {
+        cors: false,
+        port: 0,
+      }),
+    );
 
     await app.listen();
 
@@ -1373,11 +1423,13 @@ describe('bootstrapApplication', () => {
       controllers: [UploadController],
     });
 
-    const app = registerAppForCleanup(await createNodeTestApplication(AppModule, {
-      cors: false,
-      port: 0,
-      rawBody: true,
-    }));
+    const app = registerAppForCleanup(
+      await createNodeTestApplication(AppModule, {
+        cors: false,
+        port: 0,
+        rawBody: true,
+      }),
+    );
 
     await app.listen();
 
@@ -1417,11 +1469,13 @@ describe('bootstrapApplication', () => {
       controllers: [UploadController],
     });
 
-    const app = registerAppForCleanup(await createNodeTestApplication(AppModule, {
-      cors: false,
-      maxBodySize: 10,
-      port: 0,
-    }));
+    const app = registerAppForCleanup(
+      await createNodeTestApplication(AppModule, {
+        cors: false,
+        maxBodySize: 10,
+        port: 0,
+      }),
+    );
 
     await app.listen();
 
@@ -1474,10 +1528,12 @@ describe('bootstrapApplication', () => {
       controllers: [RuntimeController],
     });
 
-    const app = registerAppForCleanup(await createNodeTestApplication(AppModule, {
-      cors: false,
-      port: 0,
-    }));
+    const app = registerAppForCleanup(
+      await createNodeTestApplication(AppModule, {
+        cors: false,
+        port: 0,
+      }),
+    );
 
     await app.listen();
 
@@ -1511,11 +1567,13 @@ describe('bootstrapApplication', () => {
       controllers: [HealthController],
     });
 
-    const app = registerAppForCleanup(await createNodeTestApplication(AppModule, {
-      cors: false,
-      middleware: [createSecurityHeadersMiddleware()],
-      port: 0,
-    }));
+    const app = registerAppForCleanup(
+      await createNodeTestApplication(AppModule, {
+        cors: false,
+        middleware: [createSecurityHeadersMiddleware()],
+        port: 0,
+      }),
+    );
 
     await app.listen();
 
@@ -1557,10 +1615,12 @@ describe('bootstrapApplication', () => {
       controllers: [RuntimeController],
     });
 
-    const app = registerAppForCleanup(await createNodeTestApplication(AppModule, {
-      observers: [new StatusObserver()],
-      port: 0,
-    }));
+    const app = registerAppForCleanup(
+      await createNodeTestApplication(AppModule, {
+        observers: [new StatusObserver()],
+        port: 0,
+      }),
+    );
 
     await app.listen();
 
@@ -1593,11 +1653,13 @@ describe('bootstrapApplication', () => {
       controllers: [UsersController],
     });
 
-    const app = registerAppForCleanup(await createNodeTestApplication(AppModule, {
-      cors: false,
-      maxBodySize: 8,
-      port: 0,
-    }));
+    const app = registerAppForCleanup(
+      await createNodeTestApplication(AppModule, {
+        cors: false,
+        maxBodySize: 8,
+        port: 0,
+      }),
+    );
 
     await app.listen();
 
@@ -1637,10 +1699,12 @@ describe('bootstrapApplication', () => {
       controllers: [UsersController],
     });
 
-    const app = registerAppForCleanup(await createNodeTestApplication(AppModule, {
-      cors: false,
-      port: 0,
-    }));
+    const app = registerAppForCleanup(
+      await createNodeTestApplication(AppModule, {
+        cors: false,
+        port: 0,
+      }),
+    );
 
     await app.listen();
 
@@ -1677,14 +1741,16 @@ describe('bootstrapApplication', () => {
       controllers: [UsersController],
     });
 
-    const app = registerAppForCleanup(await createNodeTestApplication(AppModule, {
-      cors: false,
-      port: 0,
-      versioning: {
-        header: 'X-API-Version',
-        type: VersioningType.HEADER,
-      },
-    }));
+    const app = registerAppForCleanup(
+      await createNodeTestApplication(AppModule, {
+        cors: false,
+        port: 0,
+        versioning: {
+          header: 'X-API-Version',
+          type: VersioningType.HEADER,
+        },
+      }),
+    );
 
     await app.listen();
 
@@ -1728,14 +1794,16 @@ describe('bootstrapApplication', () => {
       controllers: [UsersController],
     });
 
-    const app = registerAppForCleanup(await createNodeTestApplication(AppModule, {
-      cors: false,
-      port: 0,
-      versioning: {
-        key: 'v=',
-        type: VersioningType.MEDIA_TYPE,
-      },
-    }));
+    const app = registerAppForCleanup(
+      await createNodeTestApplication(AppModule, {
+        cors: false,
+        port: 0,
+        versioning: {
+          key: 'v=',
+          type: VersioningType.MEDIA_TYPE,
+        },
+      }),
+    );
 
     await app.listen();
 
@@ -1772,17 +1840,19 @@ describe('bootstrapApplication', () => {
       controllers: [UsersController],
     });
 
-    const app = registerAppForCleanup(await createNodeTestApplication(AppModule, {
-      cors: false,
-      port: 0,
-      versioning: {
-        extractor: (request) => {
-          const raw = request.headers['x-custom-version'];
-          return Array.isArray(raw) ? raw[0] : raw;
+    const app = registerAppForCleanup(
+      await createNodeTestApplication(AppModule, {
+        cors: false,
+        port: 0,
+        versioning: {
+          extractor: (request) => {
+            const raw = request.headers['x-custom-version'];
+            return Array.isArray(raw) ? raw[0] : raw;
+          },
+          type: VersioningType.CUSTOM,
         },
-        type: VersioningType.CUSTOM,
-      },
-    }));
+      }),
+    );
 
     await app.listen();
 
@@ -1932,7 +2002,11 @@ describe('bootstrapApplication', () => {
       await vi.advanceTimersByTimeAsync(26);
 
       expect(process.exitCode).toBe(1);
-      expect(errorLog.mock.calls.some(([message]) => String(message).includes('Shutdown timeout exceeded after 25ms; leaving process termination to the host.'))).toBe(true);
+      expect(
+        errorLog.mock.calls.some(([message]) =>
+          String(message).includes('Shutdown timeout exceeded after 25ms; leaving process termination to the host.'),
+        ),
+      ).toBe(true);
     } finally {
       app.close = originalClose;
       await app.close();
@@ -1946,10 +2020,10 @@ describe('bootstrapApplication', () => {
     const shutdownLogged = createDeferred<void>();
     const shutdownError = new Error('close failed');
     const errorLog = vi.spyOn(console, 'error').mockImplementation((message: unknown) => {
-        if (String(message).includes('Failed to shut down the application cleanly.')) {
-          shutdownLogged.resolve();
-        }
-      });
+      if (String(message).includes('Failed to shut down the application cleanly.')) {
+        shutdownLogged.resolve();
+      }
+    });
 
     @Controller('/health')
     class HealthController {
@@ -1983,7 +2057,11 @@ describe('bootstrapApplication', () => {
 
       expect(observedSignal).toBe('SIGTERM');
       expect(process.exitCode).toBe(1);
-      expect(errorLog.mock.calls.some(([message]) => String(message).includes('Failed to shut down the application cleanly.'))).toBe(true);
+      expect(
+        errorLog.mock.calls.some(([message]) =>
+          String(message).includes('Failed to shut down the application cleanly.'),
+        ),
+      ).toBe(true);
     } finally {
       app.close = originalClose;
       await app.close();
@@ -2024,7 +2102,9 @@ describe('bootstrapApplication', () => {
 
     expect(response.statusCode).toBe(200);
     expect(JSON.parse(response.body)).toEqual({ ok: true });
-    expect(log.mock.calls.some(([message]) => String(message).includes(`Listening on https://127.0.0.1:${String(port)}`))).toBe(true);
+    expect(
+      log.mock.calls.some(([message]) => String(message).includes(`Listening on https://127.0.0.1:${String(port)}`)),
+    ).toBe(true);
 
     await app.close();
     log.mockRestore();
@@ -2101,15 +2181,27 @@ describe('bootstrapApplication', () => {
       imports: [healthModule],
     });
 
-    const app = registerAppForCleanup(await createNodeTestApplication(AppModule, {
-      cors: false,
-      globalPrefix: '/api',
-      port: 0,
-    }));
+    const app = registerAppForCleanup(
+      await createNodeTestApplication(AppModule, {
+        cors: false,
+        globalPrefix: '/api',
+        port: 0,
+      }),
+    );
 
     await app.listen();
 
-    const [prefixedApp, unprefixedApp, prefixedHealth, prefixedReady, prefixedDocs, prefixedMetrics, prefixedOpenapi, health, docs] = await Promise.all([
+    const [
+      prefixedApp,
+      unprefixedApp,
+      prefixedHealth,
+      prefixedReady,
+      prefixedDocs,
+      prefixedMetrics,
+      prefixedOpenapi,
+      health,
+      docs,
+    ] = await Promise.all([
       fetchForTest(`${await resolveNodeApplicationUrl(app)}/api/app/info`),
       fetchForTest(`${await resolveNodeApplicationUrl(app)}/app/info`),
       fetchForTest(`${await resolveNodeApplicationUrl(app)}/api/health`),
@@ -2166,12 +2258,14 @@ describe('bootstrapApplication', () => {
       imports: [healthModule],
     });
 
-    const app = registerAppForCleanup(await createNodeTestApplication(AppModule, {
-      cors: false,
-      globalPrefix: '/api',
-      globalPrefixExclude: ['/health', '/ready'],
-      port: 0,
-    }));
+    const app = registerAppForCleanup(
+      await createNodeTestApplication(AppModule, {
+        cors: false,
+        globalPrefix: '/api',
+        globalPrefixExclude: ['/health', '/ready'],
+        port: 0,
+      }),
+    );
 
     await app.listen();
 
@@ -2217,12 +2311,14 @@ describe('bootstrapApplication', () => {
       controllers: [AppController],
     });
 
-    const app = registerAppForCleanup(await createNodeTestApplication(AppModule, {
-      cors: false,
-      globalPrefix: '/api',
-      observers: [new PathObserver()],
-      port: 0,
-    }));
+    const app = registerAppForCleanup(
+      await createNodeTestApplication(AppModule, {
+        cors: false,
+        globalPrefix: '/api',
+        observers: [new PathObserver()],
+        port: 0,
+      }),
+    );
 
     await app.listen();
 
@@ -2257,12 +2353,14 @@ describe('bootstrapApplication', () => {
       controllers: [AppController, InternalController],
     });
 
-    const app = registerAppForCleanup(await createNodeTestApplication(AppModule, {
-      cors: false,
-      globalPrefix: '/api',
-      globalPrefixExclude: ['/internal/*'],
-      port: 0,
-    }));
+    const app = registerAppForCleanup(
+      await createNodeTestApplication(AppModule, {
+        cors: false,
+        globalPrefix: '/api',
+        globalPrefixExclude: ['/internal/*'],
+        port: 0,
+      }),
+    );
 
     await app.listen();
 
@@ -2305,12 +2403,14 @@ describe('bootstrapApplication', () => {
       controllers: [AppController, InternalController],
     });
 
-    const app = registerAppForCleanup(await createNodeTestApplication(AppModule, {
-      cors: false,
-      globalPrefix: '///api//',
-      globalPrefixExclude: ['//internal//*'],
-      port: 0,
-    }));
+    const app = registerAppForCleanup(
+      await createNodeTestApplication(AppModule, {
+        cors: false,
+        globalPrefix: '///api//',
+        globalPrefixExclude: ['//internal//*'],
+        port: 0,
+      }),
+    );
 
     await app.listen();
 
@@ -2348,13 +2448,15 @@ describe('bootstrapApplication', () => {
       controllers: [AppController],
     });
 
-    const app = registerAppForCleanup(await createNodeTestApplication(AppModule, {
-      cors: false,
-      globalPrefix: '///api//',
-      globalPrefixExclude: [pattern],
-      host: '127.0.0.1',
-      port: 0,
-    }));
+    const app = registerAppForCleanup(
+      await createNodeTestApplication(AppModule, {
+        cors: false,
+        globalPrefix: '///api//',
+        globalPrefixExclude: [pattern],
+        host: '127.0.0.1',
+        port: 0,
+      }),
+    );
     const adapter = await resolveNodeApplicationAdapter(app);
     const listenerId = randomUUID();
     adapter.getServer().prependListener('request', (_request, response) => {
@@ -2368,7 +2470,10 @@ describe('bootstrapApplication', () => {
 
     async function fetchFromListener(path: string) {
       const response = await fetchForTest(`${url}${path}`, { redirect: 'manual' });
-      expect(response.headers.get('x-test-listener'), `GET ${url}${path} returned ${response.status} (${bindTarget})`).toBe(listenerId);
+      expect(
+        response.headers.get('x-test-listener'),
+        `GET ${url}${path} returned ${response.status} (${bindTarget})`,
+      ).toBe(listenerId);
       return response;
     }
 
@@ -2401,11 +2506,13 @@ describe('bootstrapApplication', () => {
       controllers: [AppController],
     });
 
-    const app = registerAppForCleanup(await createNodeTestApplication(AppModule, {
-      cors: false,
-      globalPrefix: '/',
-      port: 0,
-    }));
+    const app = registerAppForCleanup(
+      await createNodeTestApplication(AppModule, {
+        cors: false,
+        globalPrefix: '/',
+        port: 0,
+      }),
+    );
 
     await app.listen();
 
@@ -2531,11 +2638,13 @@ describe('bootstrapApplication', () => {
       controllers: [HangingController],
     });
 
-    const app = registerAppForCleanup(await createNodeTestApplication(AppModule, {
-      cors: false,
-      port: 0,
-      shutdownTimeoutMs: 50,
-    }));
+    const app = registerAppForCleanup(
+      await createNodeTestApplication(AppModule, {
+        cors: false,
+        port: 0,
+        shutdownTimeoutMs: 50,
+      }),
+    );
 
     await app.listen();
 
@@ -2558,9 +2667,7 @@ describe('bootstrapApplication', () => {
       providers: [Logger, AppService],
     });
 
-    await expect(
-      FluoFactory.create(AppModule),
-    ).rejects.toThrow(ModuleInjectionMetadataError);
+    await expect(FluoFactory.create(AppModule)).rejects.toThrow(ModuleInjectionMetadataError);
   });
 
   it('exposes the dispatcher through the application shell', async () => {
@@ -2585,9 +2692,11 @@ describe('bootstrapApplication', () => {
       },
     };
 
-    const app = registerAppForCleanup(await FluoFactory.create(AppModule, {
-      adapter,
-    }));
+    const app = registerAppForCleanup(
+      await FluoFactory.create(AppModule, {
+        adapter,
+      }),
+    );
     const request: FrameworkRequest = {
       body: undefined,
       cookies: {},
@@ -2661,9 +2770,11 @@ describe('bootstrapApplication', () => {
       providers: [SerializerInterceptor],
     });
 
-    const app = registerAppForCleanup(await FluoFactory.create(AppModule, {
-      interceptors: [SerializerInterceptor],
-    }));
+    const app = registerAppForCleanup(
+      await FluoFactory.create(AppModule, {
+        interceptors: [SerializerInterceptor],
+      }),
+    );
 
     const requestOne: FrameworkRequest = {
       body: undefined,
@@ -2772,11 +2883,13 @@ describe('bootstrapApplication', () => {
         controllers: [EventsController],
         providers: [SerializerInterceptor],
       });
-      const app = registerAppForCleanup(await createNodeTestApplication(AppModule, {
-        cors: false,
-        interceptors: registration === 'global' ? [SerializerInterceptor] : [],
-        port: 0,
-      }));
+      const app = registerAppForCleanup(
+        await createNodeTestApplication(AppModule, {
+          cors: false,
+          interceptors: registration === 'global' ? [SerializerInterceptor] : [],
+          port: 0,
+        }),
+      );
       await app.listen();
 
       const response = await fetchForTest(`${await resolveNodeApplicationUrl(app)}/events`, {
@@ -2786,9 +2899,9 @@ describe('bootstrapApplication', () => {
       expect(response.status).toBe(200);
       expect(response.headers.get('content-type')).toContain('text/event-stream');
       await expect(response.text()).resolves.toBe(
-        'event: ready\nid: event-1\nretry: 1500\n'
-        + 'data: {"status":"connected","internalState":"application-owned"}\n\n'
-        + 'data: {"status":"complete"}\n\n',
+        'event: ready\nid: event-1\nretry: 1500\n' +
+          'data: {"status":"connected","internalState":"application-owned"}\n\n' +
+          'data: {"status":"complete"}\n\n',
       );
       await app.close();
     },
@@ -2893,9 +3006,11 @@ describe('bootstrapApplication', () => {
       providers: [SerializerInterceptor],
     });
 
-    const app = registerAppForCleanup(await FluoFactory.create(AppModule, {
-      observers: [observer],
-    }));
+    const app = registerAppForCleanup(
+      await FluoFactory.create(AppModule, {
+        observers: [observer],
+      }),
+    );
     const request: FrameworkRequest = {
       body: undefined,
       cookies: {},
@@ -2982,12 +3097,7 @@ describe('bootstrapApplication', () => {
       }),
     ).rejects.toThrow('boom');
 
-    expect(events).toEqual([
-      'module:init',
-      'app:bootstrap',
-      'module:destroy',
-      'app:shutdown:bootstrap-failed',
-    ]);
+    expect(events).toEqual(['module:init', 'app:bootstrap', 'module:destroy', 'app:shutdown:bootstrap-failed']);
     expect(loggerEvents).toContain(
       'error:FluoFactory:Failed to bootstrap the fluo application. Check the error below for what failed and how to fix it.:boom',
     );
@@ -3026,10 +3136,12 @@ describe('bootstrapApplication', () => {
       controllers: [HealthController],
     });
 
-    const app = registerAppForCleanup(await FluoFactory.create(AppModule, {
-      adapter,
-      logger,
-    }));
+    const app = registerAppForCleanup(
+      await FluoFactory.create(AppModule, {
+        adapter,
+        logger,
+      }),
+    );
 
     expect(loggerEvents).toEqual([
       'log:FluoFactory:Starting fluo application...',
@@ -3071,10 +3183,12 @@ describe('bootstrapApplication', () => {
       controllers: [HealthController],
     });
 
-    const app = registerAppForCleanup(await FluoFactory.create(AppModule, {
-      logger,
-      observers: [observer],
-    }));
+    const app = registerAppForCleanup(
+      await FluoFactory.create(AppModule, {
+        logger,
+        observers: [observer],
+      }),
+    );
     const createRequestScope = app.container.createRequestScope.bind(app.container);
 
     vi.spyOn(app.container, 'createRequestScope').mockImplementation(() => {
@@ -3124,8 +3238,12 @@ describe('bootstrapApplication', () => {
 
     expect(response.statusCode).toBe(200);
     expect(response.body).toEqual({ ok: true });
-    expect(loggerEvents).toContain('error:HttpDispatcher:Request observer threw an unhandled error.:observer seam failed');
-    expect(loggerEvents).toContain('error:HttpDispatcher:Request-scoped container dispose threw an error.:scope dispose failed');
+    expect(loggerEvents).toContain(
+      'error:HttpDispatcher:Request observer threw an unhandled error.:observer seam failed',
+    );
+    expect(loggerEvents).toContain(
+      'error:HttpDispatcher:Request-scoped container dispose threw an error.:scope dispose failed',
+    );
   });
 
   it('isolates request-scoped providers during concurrent dispatch', async () => {
@@ -3153,17 +3271,17 @@ describe('bootstrapApplication', () => {
       providers: [RequestScopedCounter],
     });
 
-    const app = registerAppForCleanup(await createNodeTestApplication(AppModule, {
-      cors: false,
-      port: 0,
-    }));
+    const app = registerAppForCleanup(
+      await createNodeTestApplication(AppModule, {
+        cors: false,
+        port: 0,
+      }),
+    );
 
     await app.listen();
 
     const url = await resolveNodeApplicationUrl(app);
-    const responses = await Promise.all(
-      Array.from({ length: 20 }, () => fetchForTest(`${url}/concurrent-scope`)),
-    );
+    const responses = await Promise.all(Array.from({ length: 20 }, () => fetchForTest(`${url}/concurrent-scope`)));
     const bodies = await Promise.all(responses.map(async (response) => response.json() as Promise<{ id: number }>));
 
     expect(responses.every((response) => response.status === 200)).toBe(true);
@@ -3193,10 +3311,12 @@ describe('bootstrapApplication', () => {
       controllers: [CookieController],
     });
 
-    const app = registerAppForCleanup(await createNodeTestApplication(AppModule, {
-      cors: false,
-      port: 0,
-    }));
+    const app = registerAppForCleanup(
+      await createNodeTestApplication(AppModule, {
+        cors: false,
+        port: 0,
+      }),
+    );
 
     await app.listen();
 
@@ -3221,10 +3341,12 @@ describe('bootstrapApplication', () => {
     class AppModule {}
     defineModule(AppModule, { controllers: [PingController] });
 
-    const app = registerAppForCleanup(await createNodeTestApplication(AppModule, {
-      cors: 'https://my-frontend.com',
-      port: 0,
-    }));
+    const app = registerAppForCleanup(
+      await createNodeTestApplication(AppModule, {
+        cors: 'https://my-frontend.com',
+        port: 0,
+      }),
+    );
 
     await app.listen();
 
@@ -3251,10 +3373,12 @@ describe('bootstrapApplication', () => {
     class AppModule {}
     defineModule(AppModule, { controllers: [PingController] });
 
-    const app = registerAppForCleanup(await createNodeTestApplication(AppModule, {
-      cors: ['https://a.com', 'https://b.com'],
-      port: 0,
-    }));
+    const app = registerAppForCleanup(
+      await createNodeTestApplication(AppModule, {
+        cors: ['https://a.com', 'https://b.com'],
+        port: 0,
+      }),
+    );
 
     await app.listen();
 
@@ -3286,16 +3410,20 @@ describe('bootstrapApplication', () => {
       class AppModule {}
       defineModule(AppModule, { controllers: [CacheableController] });
 
-      const app = registerAppForCleanup(await createNodeTestApplication(AppModule, {
-        cors: ['https://trusted.example.com'],
-        middleware: [{
-          async handle(context, next) {
-            context.response.setHeader('Cache-Control', 'public, max-age=60');
-            await next();
-          },
-        }],
-        port: 0,
-      }));
+      const app = registerAppForCleanup(
+        await createNodeTestApplication(AppModule, {
+          cors: ['https://trusted.example.com'],
+          middleware: [
+            {
+              async handle(context, next) {
+                context.response.setHeader('Cache-Control', 'public, max-age=60');
+                await next();
+              },
+            },
+          ],
+          port: 0,
+        }),
+      );
       await app.listen();
 
       const response = await fetchForTest(`${await resolveNodeApplicationUrl(app)}/cacheable`, {
@@ -3323,10 +3451,12 @@ describe('bootstrapApplication', () => {
     class AppModule {}
     defineModule(AppModule, { controllers: [PingController] });
 
-    const app = registerAppForCleanup(await createNodeTestApplication(AppModule, {
-      cors: { allowOrigin: 'https://my-frontend.com', maxAge: 600 },
-      port: 0,
-    }));
+    const app = registerAppForCleanup(
+      await createNodeTestApplication(AppModule, {
+        cors: { allowOrigin: 'https://my-frontend.com', maxAge: 600 },
+        port: 0,
+      }),
+    );
 
     await app.listen();
 
@@ -3359,10 +3489,12 @@ describe('bootstrapApplication', () => {
     class AppModule {}
     defineModule(AppModule, { controllers: [SlowController] });
 
-    const app = registerAppForCleanup(await createNodeTestApplication(AppModule, {
-      cors: false,
-      port: 0,
-    }));
+    const app = registerAppForCleanup(
+      await createNodeTestApplication(AppModule, {
+        cors: false,
+        port: 0,
+      }),
+    );
 
     await app.listen();
 
@@ -3431,10 +3563,12 @@ describe('bootstrapApplication', () => {
       controllers: [EventsController],
     });
 
-    const app = registerAppForCleanup(await createNodeTestApplication(AppModule, {
-      cors: false,
-      port: 0,
-    }));
+    const app = registerAppForCleanup(
+      await createNodeTestApplication(AppModule, {
+        cors: false,
+        port: 0,
+      }),
+    );
 
     await app.listen();
 
@@ -3487,10 +3621,7 @@ describe('FluoFactory facade', () => {
 
     class AppModule {}
     defineModule(AppModule, {
-      providers: [
-        TransientService,
-        { provide: TRANSIENT_ALIAS, useExisting: TransientService },
-      ],
+      providers: [TransientService, { provide: TRANSIENT_ALIAS, useExisting: TransientService }],
     });
 
     const context = registerAppForCleanup(await FluoFactory.createApplicationContext(AppModule));
@@ -3514,10 +3645,7 @@ describe('FluoFactory facade', () => {
 
     class AppModule {}
     defineModule(AppModule, {
-      providers: [
-        RequestScopedService,
-        { provide: REQUEST_ALIAS, useExisting: RequestScopedService },
-      ],
+      providers: [RequestScopedService, { provide: REQUEST_ALIAS, useExisting: RequestScopedService }],
     });
 
     const context = registerAppForCleanup(await FluoFactory.createApplicationContext(AppModule));
@@ -3542,9 +3670,7 @@ describe('FluoFactory facade', () => {
 
     class AppModule {}
     defineModule(AppModule, {
-      providers: [
-        { provide: SERVICE_TOKEN, useClass: InitialService },
-      ],
+      providers: [{ provide: SERVICE_TOKEN, useClass: InitialService }],
     });
 
     const context = registerAppForCleanup(await FluoFactory.createApplicationContext(AppModule));
@@ -3621,12 +3747,14 @@ describe('exception filter pipeline', () => {
       },
     };
 
-    const app = registerAppForCleanup(await createNodeTestApplication(AppModule, {
-      cors: false,
-      host: '127.0.0.1',
-      filters: [filter],
-      port: 0,
-    }));
+    const app = registerAppForCleanup(
+      await createNodeTestApplication(AppModule, {
+        cors: false,
+        host: '127.0.0.1',
+        filters: [filter],
+        port: 0,
+      }),
+    );
 
     await app.listen();
 
@@ -3659,12 +3787,14 @@ describe('exception filter pipeline', () => {
       },
     };
 
-    const app = registerAppForCleanup(await createNodeTestApplication(AppModule, {
-      cors: false,
-      host: '127.0.0.1',
-      filters: [filter],
-      port: 0,
-    }));
+    const app = registerAppForCleanup(
+      await createNodeTestApplication(AppModule, {
+        cors: false,
+        host: '127.0.0.1',
+        filters: [filter],
+        port: 0,
+      }),
+    );
 
     await app.listen();
 
@@ -3708,12 +3838,14 @@ describe('exception filter pipeline', () => {
       },
     };
 
-    const app = registerAppForCleanup(await createNodeTestApplication(AppModule, {
-      cors: false,
-      host: '127.0.0.1',
-      filters: [firstFilter, secondFilter],
-      port: 0,
-    }));
+    const app = registerAppForCleanup(
+      await createNodeTestApplication(AppModule, {
+        cors: false,
+        host: '127.0.0.1',
+        filters: [firstFilter, secondFilter],
+        port: 0,
+      }),
+    );
 
     await app.listen();
 

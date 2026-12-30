@@ -12,12 +12,14 @@ describe('probe budget', () => {
     },
   );
 
-  it.each([[0.1, 1], [1.9, 1], [12.9, 12], [3_000_000_000, 3_000_000_000]])(
-    'normalizeProbeTimeout: positive %s -> uses %s ms',
-    (value, expected) => {
-      expect(normalizeProbeTimeout(value)).toBe(expected);
-    },
-  );
+  it.each([
+    [0.1, 1],
+    [1.9, 1],
+    [12.9, 12],
+    [3_000_000_000, 3_000_000_000],
+  ])('normalizeProbeTimeout: positive %s -> uses %s ms', (value, expected) => {
+    expect(normalizeProbeTimeout(value)).toBe(expected);
+  });
 
   it('runProbeWithTimeout: early completion -> releases its timer', async () => {
     vi.useFakeTimers();
@@ -27,24 +29,35 @@ describe('probe budget', () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 
-  it.each(['throw', 'reject'])('runProbeWithTimeout: ordinary %s -> preserves the error and releases timer', async (mode) => {
-    vi.useFakeTimers();
-    const error = new Error('probe failure');
+  it.each(['throw', 'reject'])(
+    'runProbeWithTimeout: ordinary %s -> preserves the error and releases timer',
+    async (mode) => {
+      vi.useFakeTimers();
+      const error = new Error('probe failure');
 
-    await expect(runProbeWithTimeout(() => {
-      if (mode === 'throw') {
-        throw error;
-      }
-      return Promise.reject(error);
-    }, 10)).rejects.toBe(error);
+      await expect(
+        runProbeWithTimeout(() => {
+          if (mode === 'throw') {
+            throw error;
+          }
+          return Promise.reject(error);
+        }, 10),
+      ).rejects.toBe(error);
 
-    expect(vi.getTimerCount()).toBe(0);
-  });
+      expect(vi.getTimerCount()).toBe(0);
+    },
+  );
 
   it('runProbeWithTimeout: late rejection -> keeps timeout outcome and handles rejection', async () => {
     vi.useFakeTimers();
     let reject!: (error: Error) => void;
-    const pending = runProbeWithTimeout(() => new Promise((_, fail) => { reject = fail; }), 10);
+    const pending = runProbeWithTimeout(
+      () =>
+        new Promise((_, fail) => {
+          reject = fail;
+        }),
+      10,
+    );
     await vi.advanceTimersByTimeAsync(10);
     const outcome = await pending;
 
@@ -58,7 +71,9 @@ describe('probe budget', () => {
   it('runProbeWithTimeout: budget above host timer range -> waits for the whole budget', async () => {
     vi.useFakeTimers();
     let outcome: unknown;
-    void runProbeWithTimeout(() => new Promise(() => {}), 3_000_000_000).then((value) => { outcome = value; });
+    void runProbeWithTimeout(() => new Promise(() => {}), 3_000_000_000).then((value) => {
+      outcome = value;
+    });
 
     await vi.advanceTimersByTimeAsync(2_147_483_647);
     expect(outcome).toBeUndefined();

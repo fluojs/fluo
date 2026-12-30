@@ -3,10 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { FrameworkRequest, FrameworkResponse } from '@fluojs/http';
 
 import { parseMultipartStream } from '../multipart.js';
-import {
-  dispatchWithRequestResponseFactory,
-  type RequestResponseFactory,
-} from './request-response-factory.js';
+import { dispatchWithRequestResponseFactory, type RequestResponseFactory } from './request-response-factory.js';
 
 describe('dispatchWithRequestResponseFactory', () => {
   it('dispatches through the extracted factory seam and finalizes uncommitted responses', async () => {
@@ -76,14 +73,7 @@ describe('dispatchWithRequestResponseFactory', () => {
 
     expect(frameworkResponse).toBe(response);
 
-    expect(events).toEqual([
-      'response:res-1',
-      'signal',
-      'request:req-1:false',
-      'materialize',
-      'dispatch:true',
-      'send',
-    ]);
+    expect(events).toEqual(['response:res-1', 'signal', 'request:req-1:false', 'materialize', 'dispatch:true', 'send']);
     expect(response.send).toHaveBeenCalledOnce();
   });
 
@@ -334,9 +324,7 @@ function createRouteOwnedMultipartParser(chunk?: string): {
   return { multipart, source };
 }
 
-function createFactoryWithMultipart(
-  multipart: AsyncIterable<unknown>,
-): RequestResponseFactory<undefined, undefined> {
+function createFactoryWithMultipart(multipart: AsyncIterable<unknown>): RequestResponseFactory<undefined, undefined> {
   const request = { body: multipart } as FrameworkRequest;
   const response: FrameworkResponse = {
     committed: false,
@@ -368,10 +356,12 @@ function createFactoryWithMultipart(
 }
 
 function isMultipartFilePart(value: unknown): value is { stream: ReadableStream<Uint8Array> } {
-  return value !== null
-    && typeof value === 'object'
-    && 'kind' in value
-    && value.kind === 'file'
-    && 'stream' in value
-    && value.stream instanceof ReadableStream;
+  return (
+    value !== null &&
+    typeof value === 'object' &&
+    'kind' in value &&
+    value.kind === 'file' &&
+    'stream' in value &&
+    value.stream instanceof ReadableStream
+  );
 }

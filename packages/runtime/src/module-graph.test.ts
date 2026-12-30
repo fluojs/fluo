@@ -247,7 +247,12 @@ describe('module graph cache-key prerequisites', () => {
 
     const firstCompile = compileModuleGraph(AppModule, { moduleGraphCache: true });
     const factoryProvider = firstCompile[0]?.definition.providers?.[2];
-    if (typeof factoryProvider === 'function' || factoryProvider === undefined || !('useFactory' in factoryProvider) || factoryProvider.inject === undefined) {
+    if (
+      typeof factoryProvider === 'function' ||
+      factoryProvider === undefined ||
+      !('useFactory' in factoryProvider) ||
+      factoryProvider.inject === undefined
+    ) {
       expect.unreachable('expected a factory provider with explicit inject metadata');
     }
 
@@ -267,7 +272,12 @@ describe('module graph cache-key prerequisites', () => {
 
     const secondCompile = compileModuleGraph(AppModule, { moduleGraphCache: true });
     const cachedFactoryProvider = secondCompile[0]?.definition.providers?.[2];
-    if (typeof cachedFactoryProvider === 'function' || cachedFactoryProvider === undefined || !('useFactory' in cachedFactoryProvider) || cachedFactoryProvider.inject === undefined) {
+    if (
+      typeof cachedFactoryProvider === 'function' ||
+      cachedFactoryProvider === undefined ||
+      !('useFactory' in cachedFactoryProvider) ||
+      cachedFactoryProvider.inject === undefined
+    ) {
       expect.unreachable('expected a cached factory provider with explicit inject metadata');
     }
 
@@ -314,7 +324,11 @@ describe('module graph cache-key prerequisites', () => {
 
     const secondCompile = compileModuleGraph(AppModule, { moduleGraphCache: true });
     const cachedConfigProvider = secondCompile[0]?.definition.providers?.[0];
-    if (typeof cachedConfigProvider === 'function' || cachedConfigProvider === undefined || !('useValue' in cachedConfigProvider)) {
+    if (
+      typeof cachedConfigProvider === 'function' ||
+      cachedConfigProvider === undefined ||
+      !('useValue' in cachedConfigProvider)
+    ) {
       expect.unreachable('expected a cached value provider with nested configuration');
     }
 

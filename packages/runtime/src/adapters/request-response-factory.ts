@@ -49,7 +49,11 @@ export function startDispatchWithRequestResponseFactory<
   factory,
   rawRequest,
   rawResponse,
-}: DispatchWithRequestResponseFactoryOptions<RawRequest, RawResponse, Response>): StartedRequestResponseFactoryDispatch<Response> {
+}: DispatchWithRequestResponseFactoryOptions<
+  RawRequest,
+  RawResponse,
+  Response
+>): StartedRequestResponseFactoryDispatch<Response> {
   const response = factory.createResponse(rawResponse, rawRequest);
   const signal = factory.createRequestSignal(rawResponse);
   let frameworkRequest: FrameworkRequest | undefined;
@@ -136,9 +140,9 @@ export async function finalizeRouteOwnedMultipartBody(request: FrameworkRequest 
 
 function isAsyncIterable(value: unknown): value is AsyncIterable<unknown> {
   return (
-    value !== null
-    && (typeof value === 'object' || typeof value === 'function')
-    && Symbol.asyncIterator in value
-    && typeof value[Symbol.asyncIterator] === 'function'
+    value !== null &&
+    (typeof value === 'object' || typeof value === 'function') &&
+    Symbol.asyncIterator in value &&
+    typeof value[Symbol.asyncIterator] === 'function'
   );
 }

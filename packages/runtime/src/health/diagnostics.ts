@@ -4,8 +4,22 @@ import type { Provider } from '@fluojs/di';
 import { providerScope, providerShape } from '../internal/provider-policy.js';
 import type { CompiledModule, ModuleType } from '../types.js';
 
-import type { BootstrapTimingDiagnostics, BootstrapTimingPhase, RuntimeDiagnosticsGraph, RuntimeDiagnosticsModule, RuntimeDiagnosticsProvider, RuntimeDiagnosticsRelationships } from '@fluojs/diagnostics';
-export type { BootstrapTimingDiagnostics, BootstrapTimingPhase, RuntimeDiagnosticsGraph, RuntimeDiagnosticsModule, RuntimeDiagnosticsProvider, RuntimeDiagnosticsRelationships } from '@fluojs/diagnostics';
+import type {
+  BootstrapTimingDiagnostics,
+  BootstrapTimingPhase,
+  RuntimeDiagnosticsGraph,
+  RuntimeDiagnosticsModule,
+  RuntimeDiagnosticsProvider,
+  RuntimeDiagnosticsRelationships,
+} from '@fluojs/diagnostics';
+export type {
+  BootstrapTimingDiagnostics,
+  BootstrapTimingPhase,
+  RuntimeDiagnosticsGraph,
+  RuntimeDiagnosticsModule,
+  RuntimeDiagnosticsProvider,
+  RuntimeDiagnosticsRelationships,
+} from '@fluojs/diagnostics';
 
 function roundMs(value: number): number {
   return Number(value.toFixed(3));
@@ -26,7 +40,6 @@ function labelToken(token: Token): string {
 
   return String(token);
 }
-
 
 function providerToken(provider: Provider): Token {
   if (typeof provider === 'function') {
@@ -54,7 +67,10 @@ function normalizeProvider(provider: Provider): RuntimeDiagnosticsProvider {
  * @param rootModule The root module.
  * @returns The create runtime diagnostics graph result.
  */
-export function createRuntimeDiagnosticsGraph(modules: readonly CompiledModule[], rootModule: ModuleType): RuntimeDiagnosticsGraph {
+export function createRuntimeDiagnosticsGraph(
+  modules: readonly CompiledModule[],
+  rootModule: ModuleType,
+): RuntimeDiagnosticsGraph {
   const moduleDiagnostics: RuntimeDiagnosticsModule[] = [];
   const moduleImports: RuntimeDiagnosticsRelationships['moduleImports'] = [];
   const moduleExports: RuntimeDiagnosticsRelationships['moduleExports'] = [];
@@ -64,7 +80,9 @@ export function createRuntimeDiagnosticsGraph(modules: readonly CompiledModule[]
   for (const compiledModule of modules) {
     const moduleName = labelModule(compiledModule.type);
     const imports = (compiledModule.definition.imports ?? []).map((moduleType) => labelModule(moduleType));
-    const controllers = (compiledModule.definition.controllers ?? []).map((controller) => controller.name || '<anonymous-controller>');
+    const controllers = (compiledModule.definition.controllers ?? []).map(
+      (controller) => controller.name || '<anonymous-controller>',
+    );
     const providers = (compiledModule.definition.providers ?? []).map((provider) => normalizeProvider(provider));
     const exports = Array.from(compiledModule.exportedTokens).map((token) => labelToken(token));
 

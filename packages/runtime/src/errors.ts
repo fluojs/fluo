@@ -27,13 +27,10 @@ export class PlatformLifecycleConflictError extends FluoError {
    * @param requestedOperation Overlapping lifecycle operation that was rejected.
    */
   constructor(activeOperation: PlatformLifecycleOperation, requestedOperation: PlatformLifecycleOperation) {
-    super(
-      `Cannot ${requestedOperation} the platform shell while ${activeOperation} is active.`,
-      {
-        code: 'PLATFORM_LIFECYCLE_CONFLICT',
-        meta: { activeOperation, requestedOperation },
-      },
-    );
+    super(`Cannot ${requestedOperation} the platform shell while ${activeOperation} is active.`, {
+      code: 'PLATFORM_LIFECYCLE_CONFLICT',
+      meta: { activeOperation, requestedOperation },
+    });
     this.activeOperation = activeOperation;
     this.requestedOperation = requestedOperation;
     setFluoErrorContract(this, '@fluojs/runtime');
@@ -48,10 +45,12 @@ export class PlatformLifecycleConflictError extends FluoError {
 export function isPlatformLifecycleConflictError(value: unknown): value is PlatformLifecycleConflictError {
   if (!isFluoError(value, '@fluojs/runtime') || value.code !== 'PLATFORM_LIFECYCLE_CONFLICT') return false;
   const error = value as PlatformLifecycleConflictError;
-  return (error.activeOperation === 'start' || error.activeOperation === 'stop')
-    && (error.requestedOperation === 'start' || error.requestedOperation === 'stop')
-    && error.meta?.activeOperation === error.activeOperation
-    && error.meta?.requestedOperation === error.requestedOperation;
+  return (
+    (error.activeOperation === 'start' || error.activeOperation === 'stop') &&
+    (error.requestedOperation === 'start' || error.requestedOperation === 'stop') &&
+    error.meta?.activeOperation === error.activeOperation &&
+    error.meta?.requestedOperation === error.requestedOperation
+  );
 }
 
 /** Structured context for runtime-level errors. */
@@ -108,13 +107,10 @@ function buildRuntimeMeta(context: RuntimeErrorContext): Record<string, unknown>
  */
 export class ModuleGraphError extends FluoError {
   constructor(message: string, context?: RuntimeErrorContext) {
-    super(
-      message + formatRuntimeContext(context),
-      {
-        code: 'MODULE_GRAPH_ERROR',
-        ...(context ? { meta: buildRuntimeMeta(context) } : undefined),
-      },
-    );
+    super(message + formatRuntimeContext(context), {
+      code: 'MODULE_GRAPH_ERROR',
+      ...(context ? { meta: buildRuntimeMeta(context) } : undefined),
+    });
   }
 }
 
@@ -123,13 +119,10 @@ export class ModuleGraphError extends FluoError {
  */
 export class ModuleVisibilityError extends FluoError {
   constructor(message: string, context?: RuntimeErrorContext) {
-    super(
-      message + formatRuntimeContext(context),
-      {
-        code: 'MODULE_VISIBILITY_ERROR',
-        ...(context ? { meta: buildRuntimeMeta(context) } : undefined),
-      },
-    );
+    super(message + formatRuntimeContext(context), {
+      code: 'MODULE_VISIBILITY_ERROR',
+      ...(context ? { meta: buildRuntimeMeta(context) } : undefined),
+    });
   }
 }
 
@@ -138,13 +131,10 @@ export class ModuleVisibilityError extends FluoError {
  */
 export class ModuleInjectionMetadataError extends FluoError {
   constructor(message: string, context?: RuntimeErrorContext) {
-    super(
-      message + formatRuntimeContext(context),
-      {
-        code: 'MODULE_INJECTION_METADATA_ERROR',
-        ...(context ? { meta: buildRuntimeMeta(context) } : undefined),
-      },
-    );
+    super(message + formatRuntimeContext(context), {
+      code: 'MODULE_INJECTION_METADATA_ERROR',
+      ...(context ? { meta: buildRuntimeMeta(context) } : undefined),
+    });
   }
 }
 
@@ -153,12 +143,9 @@ export class ModuleInjectionMetadataError extends FluoError {
  */
 export class DuplicateProviderError extends FluoError {
   constructor(message: string, context?: RuntimeErrorContext) {
-    super(
-      message + formatRuntimeContext(context),
-      {
-        code: 'DUPLICATE_PROVIDER_ERROR',
-        ...(context ? { meta: buildRuntimeMeta(context) } : undefined),
-      },
-    );
+    super(message + formatRuntimeContext(context), {
+      code: 'DUPLICATE_PROVIDER_ERROR',
+      ...(context ? { meta: buildRuntimeMeta(context) } : undefined),
+    });
   }
 }

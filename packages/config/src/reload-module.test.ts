@@ -54,7 +54,10 @@ function spyOnGetBuiltinModule(implementation: typeof process.getBuiltinModule):
     });
   }
 
-  vi.spyOn(processWithGetBuiltinModule as typeof process & { getBuiltinModule: typeof process.getBuiltinModule }, 'getBuiltinModule').mockImplementation(implementation);
+  vi.spyOn(
+    processWithGetBuiltinModule as typeof process & { getBuiltinModule: typeof process.getBuiltinModule },
+    'getBuiltinModule',
+  ).mockImplementation(implementation);
 }
 
 function installNodeBuiltinMock(): void {
@@ -84,7 +87,11 @@ function installNodeBuiltinMock(): void {
   }) as typeof process.getBuiltinModule);
 }
 
-async function expectWatchReload(reloader: ConfigReloader, trigger: () => void, predicate: (snapshot: ConfigDictionary, reason: string) => boolean): Promise<void> {
+async function expectWatchReload(
+  reloader: ConfigReloader,
+  trigger: () => void,
+  predicate: (snapshot: ConfigDictionary, reason: string) => boolean,
+): Promise<void> {
   let matched = false;
   const subscription = reloader.subscribe((snapshot, reason) => {
     if (predicate(snapshot, reason)) matched = true;
@@ -97,7 +104,6 @@ async function expectWatchReload(reloader: ConfigReloader, trigger: () => void, 
     subscription.unsubscribe();
   }
 }
-
 
 let resources: AsyncDisposableStack;
 
@@ -129,7 +135,9 @@ describe('ConfigReloadManager', () => {
     writeFileSync(envPath, 'PORT=4000\n');
     const container = new Container();
     resources.defer(() => container.dispose());
-    container.register(...extractProviders(ConfigModule.forRoot({ envFilePaths: [envPath], processEnv: {}, watch: true })));
+    container.register(
+      ...extractProviders(ConfigModule.forRoot({ envFilePaths: [envPath], processEnv: {}, watch: true })),
+    );
     const manager = await container.resolve(ConfigReloadManager);
     resources.defer(() => manager.onModuleDestroy());
     const subscription = manager.subscribe(() => {});
@@ -162,9 +170,7 @@ describe('ConfigReloadManager', () => {
 
     const container = new Container();
     resources.defer(() => container.dispose());
-    container.register(
-      ...extractProviders(ConfigModule.forRoot({ envFilePaths: [envPath], processEnv: {} })),
-    );
+    container.register(...extractProviders(ConfigModule.forRoot({ envFilePaths: [envPath], processEnv: {} })));
 
     const reloader = await container.resolve<ConfigReloader>(CONFIG_RELOADER);
     resources.defer(() => reloader.close());
@@ -388,7 +394,11 @@ describe('ConfigReloadManager', () => {
       expect(watchCallbacks.size).toBe(1);
 
       writeFileSync(envPath, 'PORT=4100\n');
-      await expectWatchReload(manager, emitWatchChange, (snapshot, reason) => reason === 'watch' && snapshot['PORT'] === '4100');
+      await expectWatchReload(
+        manager,
+        emitWatchChange,
+        (snapshot, reason) => reason === 'watch' && snapshot['PORT'] === '4100',
+      );
 
       expect(service.get('PORT')).toBe('4100');
 
@@ -421,7 +431,9 @@ describe('ConfigReloadManager', () => {
     });
 
     let destroyed = false;
-    resources.defer(() => { if (!destroyed) manager.close(); });
+    resources.defer(() => {
+      if (!destroyed) manager.close();
+    });
     manager.onApplicationBootstrap();
     expect(watchCallbacks.size).toBe(1);
 
@@ -432,8 +444,12 @@ describe('ConfigReloadManager', () => {
     writeFileSync(envPath, 'PORT=4100\n');
 
     expect(() => manager.reload()).toThrow('Config reload manager cannot reload after shutdown has started.');
-    expect(() => manager.subscribe(() => {})).toThrow('Config reload manager cannot subscribe after shutdown has started.');
-    expect(() => manager.subscribeError(() => {})).toThrow('Config reload manager cannot subscribeError after shutdown has started.');
+    expect(() => manager.subscribe(() => {})).toThrow(
+      'Config reload manager cannot subscribe after shutdown has started.',
+    );
+    expect(() => manager.subscribeError(() => {})).toThrow(
+      'Config reload manager cannot subscribeError after shutdown has started.',
+    );
 
     manager.onApplicationBootstrap();
 

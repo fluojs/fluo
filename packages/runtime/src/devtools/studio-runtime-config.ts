@@ -59,7 +59,9 @@ function resolveEndpoint(endpoint: string | undefined, studioUrl: string | undef
   }
 }
 
-export function captureStudioDevtoolsConfig(config: StudioDevtoolsConfig | undefined): StudioDevtoolsConfigSnapshot | undefined {
+export function captureStudioDevtoolsConfig(
+  config: StudioDevtoolsConfig | undefined,
+): StudioDevtoolsConfigSnapshot | undefined {
   const value: unknown = config ?? globalThis.__FLUO_STUDIO_DEVTOOLS_CONFIG__;
   if (!isRecord(value)) {
     return undefined;
@@ -75,13 +77,13 @@ export function captureStudioDevtoolsConfig(config: StudioDevtoolsConfig | undef
     FLUO_STUDIO_URL,
   } = value;
   if (
-    !isOptionalString(FLUO_STUDIO)
-    || !isOptionalString(FLUO_STUDIO_APP_ID)
-    || !isOptionalString(FLUO_STUDIO_ENDPOINT)
-    || !isOptionalString(FLUO_STUDIO_EPOCH)
-    || !isOptionalString(FLUO_STUDIO_RUNTIME)
-    || !isOptionalString(FLUO_STUDIO_TOKEN)
-    || !isOptionalString(FLUO_STUDIO_URL)
+    !isOptionalString(FLUO_STUDIO) ||
+    !isOptionalString(FLUO_STUDIO_APP_ID) ||
+    !isOptionalString(FLUO_STUDIO_ENDPOINT) ||
+    !isOptionalString(FLUO_STUDIO_EPOCH) ||
+    !isOptionalString(FLUO_STUDIO_RUNTIME) ||
+    !isOptionalString(FLUO_STUDIO_TOKEN) ||
+    !isOptionalString(FLUO_STUDIO_URL)
   ) {
     return undefined;
   }

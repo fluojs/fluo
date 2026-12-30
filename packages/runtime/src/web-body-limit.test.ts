@@ -144,11 +144,7 @@ describe('Web JSON body limits', () => {
 
   it('keeps streaming enforcement when preferNativeJsonBodyReader is enabled', async () => {
     // Given
-    const chunks = [
-      TEXT_ENCODER.encode('{"value":"'),
-      TEXT_ENCODER.encode('0123456789'),
-      TEXT_ENCODER.encode('"}'),
-    ];
+    const chunks = [TEXT_ENCODER.encode('{"value":"'), TEXT_ENCODER.encode('0123456789'), TEXT_ENCODER.encode('"}')];
     let chunkIndex = 0;
     let cancelled = false;
     const body = new ReadableStream<Uint8Array>({
@@ -197,11 +193,7 @@ describe('Web JSON body limits', () => {
 
   it('cancels oversized streamed JSON when Content-Length is missing', async () => {
     // Given
-    const chunks = [
-      TEXT_ENCODER.encode('{"value":"'),
-      TEXT_ENCODER.encode('0123456789'),
-      TEXT_ENCODER.encode('"}'),
-    ];
+    const chunks = [TEXT_ENCODER.encode('{"value":"'), TEXT_ENCODER.encode('0123456789'), TEXT_ENCODER.encode('"}')];
     let chunkIndex = 0;
     let cancelled = false;
     const body = new ReadableStream<Uint8Array>({
@@ -277,61 +269,74 @@ describe('Web JSON body limits', () => {
     await expect(response.json()).resolves.toEqual({ accepted: true });
   });
 
-  it.each(INVALID_MAX_BODY_SIZES)('rejects %s as maxBodySize when creating the Web request factory', (_label, maxBodySize) => {
-    // Given / When / Then
-    expect(() => createWebRequestResponseFactory({ maxBodySize })).toThrow(/maxBodySize/i);
-  });
+  it.each(INVALID_MAX_BODY_SIZES)(
+    'rejects %s as maxBodySize when creating the Web request factory',
+    (_label, maxBodySize) => {
+      // Given / When / Then
+      expect(() => createWebRequestResponseFactory({ maxBodySize })).toThrow(/maxBodySize/i);
+    },
+  );
 
-  it.each(INVALID_MAX_BODY_SIZES)('rejects %s as maxBodySize when creating a Web framework request', async (_label, maxBodySize) => {
-    // Given
-    const request = new Request('https://runtime.test/json', {
-      body: '{"ok":true}',
-      headers: { 'content-type': 'application/json' },
-      method: 'POST',
-    });
-
-    // When / Then
-    await expect(createWebFrameworkRequest(
-      request,
-      new AbortController().signal,
-      undefined,
-      maxBodySize,
-    )).rejects.toThrow(/maxBodySize/i);
-  });
-
-  it.each(INVALID_MAX_BODY_SIZES)('fails an invalid %s maxBodySize dispatch before reaching the dispatcher', async (_label, maxBodySize) => {
-    // Given
-    const dispatch = vi.fn();
-
-    // When / Then
-    await expect(dispatchWebRequest({
-      dispatcher: { dispatch },
-      maxBodySize,
-      request: new Request('https://runtime.test/json', {
+  it.each(INVALID_MAX_BODY_SIZES)(
+    'rejects %s as maxBodySize when creating a Web framework request',
+    async (_label, maxBodySize) => {
+      // Given
+      const request = new Request('https://runtime.test/json', {
         body: '{"ok":true}',
         headers: { 'content-type': 'application/json' },
         method: 'POST',
-      }),
-    })).rejects.toThrow(/maxBodySize/i);
-    expect(dispatch).not.toHaveBeenCalled();
-  });
+      });
 
-  it.each(INVALID_MAX_BODY_SIZES)('fails fast synchronously when starting a dispatch with %s as maxBodySize', (_label, maxBodySize) => {
-    // Given
-    const dispatch = vi.fn();
+      // When / Then
+      await expect(
+        createWebFrameworkRequest(request, new AbortController().signal, undefined, maxBodySize),
+      ).rejects.toThrow(/maxBodySize/i);
+    },
+  );
 
-    // When / Then
-    expect(() => startWebRequestDispatch({
-      dispatcher: { dispatch },
-      maxBodySize,
-      request: new Request('https://runtime.test/json', {
-        body: '{"ok":true}',
-        headers: { 'content-type': 'application/json' },
-        method: 'POST',
-      }),
-    })).toThrow(/maxBodySize/i);
-    expect(dispatch).not.toHaveBeenCalled();
-  });
+  it.each(INVALID_MAX_BODY_SIZES)(
+    'fails an invalid %s maxBodySize dispatch before reaching the dispatcher',
+    async (_label, maxBodySize) => {
+      // Given
+      const dispatch = vi.fn();
+
+      // When / Then
+      await expect(
+        dispatchWebRequest({
+          dispatcher: { dispatch },
+          maxBodySize,
+          request: new Request('https://runtime.test/json', {
+            body: '{"ok":true}',
+            headers: { 'content-type': 'application/json' },
+            method: 'POST',
+          }),
+        }),
+      ).rejects.toThrow(/maxBodySize/i);
+      expect(dispatch).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(INVALID_MAX_BODY_SIZES)(
+    'fails fast synchronously when starting a dispatch with %s as maxBodySize',
+    (_label, maxBodySize) => {
+      // Given
+      const dispatch = vi.fn();
+
+      // When / Then
+      expect(() =>
+        startWebRequestDispatch({
+          dispatcher: { dispatch },
+          maxBodySize,
+          request: new Request('https://runtime.test/json', {
+            body: '{"ok":true}',
+            headers: { 'content-type': 'application/json' },
+            method: 'POST',
+          }),
+        }),
+      ).toThrow(/maxBodySize/i);
+      expect(dispatch).not.toHaveBeenCalled();
+    },
+  );
 
   it('accepts zero as an explicit maxBodySize at both Web request factory boundaries', async () => {
     // Given / When

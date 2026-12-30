@@ -12,7 +12,10 @@ type ErrorWithCause = Error & {
 };
 
 const processWithGetBuiltinModule = process as ProcessWithGetBuiltinModule;
-const originalGetBuiltinModuleDescriptor = Object.getOwnPropertyDescriptor(processWithGetBuiltinModule, 'getBuiltinModule');
+const originalGetBuiltinModuleDescriptor = Object.getOwnPropertyDescriptor(
+  processWithGetBuiltinModule,
+  'getBuiltinModule',
+);
 
 function spyOnGetBuiltinModule(implementation: typeof process.getBuiltinModule) {
   if (!processWithGetBuiltinModule.getBuiltinModule) {
@@ -23,7 +26,12 @@ function spyOnGetBuiltinModule(implementation: typeof process.getBuiltinModule) 
     });
   }
 
-  return vi.spyOn(processWithGetBuiltinModule as typeof process & { getBuiltinModule: typeof process.getBuiltinModule }, 'getBuiltinModule').mockImplementation(implementation);
+  return vi
+    .spyOn(
+      processWithGetBuiltinModule as typeof process & { getBuiltinModule: typeof process.getBuiltinModule },
+      'getBuiltinModule',
+    )
+    .mockImplementation(implementation);
 }
 
 function getErrorCause(error: unknown): unknown {
@@ -54,9 +62,9 @@ describe('@fluojs/config root runtime boundary', () => {
   });
 
   it('publishes the portable root without a package-wide Node engine', () => {
-    const manifest = JSON.parse(
-      readFileSync(new URL('../package.json', import.meta.url), 'utf8'),
-    ) as { engines?: { node?: string } };
+    const manifest = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as {
+      engines?: { node?: string };
+    };
 
     expect(manifest.engines?.node).toBeUndefined();
   });
@@ -96,7 +104,9 @@ describe('@fluojs/config root runtime boundary', () => {
 
     const { ConfigModule } = await import('./index.js');
 
-    expect(ConfigModule.load({ defaults: { PORT: '3000' }, processEnv: {}, runtimeOverrides: { FEATURE: 'enabled' } })).toEqual({
+    expect(
+      ConfigModule.load({ defaults: { PORT: '3000' }, processEnv: {}, runtimeOverrides: { FEATURE: 'enabled' } }),
+    ).toEqual({
       FEATURE: 'enabled',
       PORT: '3000',
     });
@@ -114,7 +124,8 @@ describe('@fluojs/config root runtime boundary', () => {
     vi.stubGlobal('require', () => {
       throw new Error('Node ESM fallback must not depend on global require.');
     });
-    spyOnGetBuiltinModule(((id: string) => (id === 'node:module' ? getBuiltinModule?.('node:module') : undefined)) as typeof process.getBuiltinModule);
+    spyOnGetBuiltinModule(((id: string) =>
+      id === 'node:module' ? getBuiltinModule?.('node:module') : undefined) as typeof process.getBuiltinModule);
 
     const { ConfigModule } = await import('./index.js');
 

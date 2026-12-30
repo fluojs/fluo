@@ -4,11 +4,7 @@ import { defineFrameworkServiceIdentity, defineModuleMetadata, type ModuleMetada
 import { cloneConfigDictionary } from './clone.js';
 import { ConfigReloadCore, normalizeConfigLoadOptions, readReloadCommit, resolveConfigSnapshot } from './load.js';
 import { snapshotConfigModuleOptions } from './options.js';
-import {
-  ConfigService,
-  createConfigServiceFromSnapshot,
-  replaceConfigServiceSnapshotUnchecked,
-} from './service.js';
+import { ConfigService, createConfigServiceFromSnapshot, replaceConfigServiceSnapshotUnchecked } from './service.js';
 import type {
   ConfigDictionary,
   ConfigLoadOptions,
@@ -67,10 +63,7 @@ export class ConfigReloadManager implements ConfigReloader {
   static create(options: ConfigLoadOptions): ConfigReloadManager {
     const loadOptions = snapshotConfigModuleOptions(options);
     const reloader = ConfigReloadCore.create(loadOptions);
-    const manager = new ConfigReloadManager(
-      createConfigServiceFromSnapshot(reloader.current()),
-      loadOptions,
-    );
+    const manager = new ConfigReloadManager(createConfigServiceFromSnapshot(reloader.current()), loadOptions);
 
     manager.connectReloader(reloader);
     reloader.activateWatch();
@@ -132,13 +125,20 @@ export class ConfigReloadManager implements ConfigReloader {
   }
 
   private ensureReloader(): ReturnType<typeof ConfigReloadCore.create> {
-    return this.reloader ?? this.connectReloader(ConfigReloadCore.create(this.options, {
-      snapshot: this.config.snapshot(),
-      hash: initialWatchHashes.get(this.config),
-    }));
+    return (
+      this.reloader ??
+      this.connectReloader(
+        ConfigReloadCore.create(this.options, {
+          snapshot: this.config.snapshot(),
+          hash: initialWatchHashes.get(this.config),
+        }),
+      )
+    );
   }
 
-  private connectReloader(reloader: ReturnType<typeof ConfigReloadCore.create>): ReturnType<typeof ConfigReloadCore.create> {
+  private connectReloader(
+    reloader: ReturnType<typeof ConfigReloadCore.create>,
+  ): ReturnType<typeof ConfigReloadCore.create> {
     reloader.subscribe((snapshot, reason) => {
       const previousConfig = this.config.snapshot();
       this.previousDuringNotification = previousConfig;
@@ -198,7 +198,7 @@ export class ConfigModule {
    * @Module({
    *   imports: [
    *     ConfigModule.forRoot({
-     *       envFilePaths: ['.env'],
+   *       envFilePaths: ['.env'],
    *       defaults: { PORT: '3000' },
    *     }),
    *   ],

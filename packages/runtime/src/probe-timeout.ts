@@ -3,9 +3,7 @@
  * @returns Positive integral milliseconds, or the 5000 ms default.
  */
 export function normalizeProbeTimeout(value: unknown): number {
-  return typeof value === 'number' && Number.isFinite(value) && value > 0
-    ? Math.max(1, Math.floor(value))
-    : 5000;
+  return typeof value === 'number' && Number.isFinite(value) && value > 0 ? Math.max(1, Math.floor(value)) : 5000;
 }
 
 /** Bound asynchronous settlement without cancelling the underlying operation.
@@ -37,7 +35,9 @@ export async function runProbeWithTimeout<T>(
 
   try {
     return await Promise.race([
-      Promise.resolve().then(run).then((value) => ({ timedOut: false as const, value })),
+      Promise.resolve()
+        .then(run)
+        .then((value) => ({ timedOut: false as const, value })),
       timeout,
     ]);
   } finally {

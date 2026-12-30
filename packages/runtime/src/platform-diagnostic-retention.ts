@@ -26,7 +26,8 @@ export function createPlatformFailureIssue(
     cause: error instanceof Error ? error.message : String(error),
     code: 'RUNTIME_PLATFORM_COMPONENT_FAILURE',
     componentId,
-    fixHint: 'Inspect component implementation and ensure validate/start/ready/health/snapshot contracts are deterministic.',
+    fixHint:
+      'Inspect component implementation and ensure validate/start/ready/health/snapshot contracts are deterministic.',
     message: `Platform component failed during ${phase}.`,
     severity: 'error',
   };

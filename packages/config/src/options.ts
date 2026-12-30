@@ -1,5 +1,11 @@
 import { cloneConfigDictionary } from './clone.js';
-import type { ConfigDictionary, ConfigLoadOptions, ConfigModuleOptions, ConfigProcessEnv, ConfigSchema } from './types.js';
+import type {
+  ConfigDictionary,
+  ConfigLoadOptions,
+  ConfigModuleOptions,
+  ConfigProcessEnv,
+  ConfigSchema,
+} from './types.js';
 
 function snapshotConfigDictionary(value: ConfigDictionary | undefined): ConfigDictionary | undefined {
   return value === undefined ? undefined : cloneConfigDictionary(value);

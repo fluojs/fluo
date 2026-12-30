@@ -1,5 +1,25 @@
-import type { PlatformState, PlatformCheckResult, PlatformReadinessReport, PlatformHealthReport, PersistencePlatformStatusSnapshot, PlatformDiagnosticIssue, PlatformValidationResult, PlatformSnapshot, PlatformShellSnapshot } from '@fluojs/diagnostics';
-export type { PlatformState, PlatformCheckResult, PlatformReadinessReport, PlatformHealthReport, PersistencePlatformStatusSnapshot, PlatformDiagnosticIssue, PlatformValidationResult, PlatformSnapshot, PlatformShellSnapshot } from '@fluojs/diagnostics';
+import type {
+  PlatformState,
+  PlatformCheckResult,
+  PlatformReadinessReport,
+  PlatformHealthReport,
+  PersistencePlatformStatusSnapshot,
+  PlatformDiagnosticIssue,
+  PlatformValidationResult,
+  PlatformSnapshot,
+  PlatformShellSnapshot,
+} from '@fluojs/diagnostics';
+export type {
+  PlatformState,
+  PlatformCheckResult,
+  PlatformReadinessReport,
+  PlatformHealthReport,
+  PersistencePlatformStatusSnapshot,
+  PlatformDiagnosticIssue,
+  PlatformValidationResult,
+  PlatformSnapshot,
+  PlatformShellSnapshot,
+} from '@fluojs/diagnostics';
 
 /**
  * Shared configuration knobs understood by runtime platform components.

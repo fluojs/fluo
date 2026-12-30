@@ -94,7 +94,10 @@ describe('runtime diagnostics graph export', () => {
     expect(graph.rootModule).toBe('AppModule');
     expect(graph.modules.map((module) => module.name)).toEqual(['SharedModule', 'AppModule']);
     expect(graph.relationships.moduleImports).toContainEqual({ from: 'AppModule', to: 'SharedModule' });
-    expect(graph.relationships.moduleControllers).toContainEqual({ controller: 'UsersController', module: 'AppModule' });
+    expect(graph.relationships.moduleControllers).toContainEqual({
+      controller: 'UsersController',
+      module: 'AppModule',
+    });
     expect(graph.relationships.moduleExports).toContainEqual({ module: 'SharedModule', token: 'LoggerService' });
 
     expect(graph.relationships.moduleProviders).toContainEqual({
