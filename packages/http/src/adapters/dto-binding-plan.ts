@@ -29,6 +29,7 @@ function toPortableRequestFile(file: FrameworkRequestFile): FrameworkRequestFile
   };
 }
 
+/** Describes how to read and bind one DTO property from an HTTP request. */
 export interface CompiledDtoBindingPlanEntry {
   readonly converter?: DtoFieldBindingMetadata['converter'];
   readonly fieldName: string;
@@ -39,6 +40,7 @@ export interface CompiledDtoBindingPlanEntry {
   readonly sourceKey: string;
 }
 
+/** Holds a DTO's compiled request bindings and validation projection. */
 export interface CompiledDtoBindingPlan {
   readonly bodyKeys: ReadonlySet<string>;
   readonly entries: readonly CompiledDtoBindingPlanEntry[];
@@ -99,6 +101,12 @@ function isDtoAwareValidationRule(rule: DtoFieldValidationRule): boolean {
   return rule.kind === 'custom' || rule.kind === 'validateIf';
 }
 
+/**
+ * Gets or compiles a request binding plan from the DTO's binding and validation metadata.
+ *
+ * @param dto - The DTO constructor used to read metadata and cache the plan.
+ * @returns The compiled plan for that constructor, reused on subsequent calls.
+ */
 export function getCompiledDtoBindingPlan(dto: Constructor): CompiledDtoBindingPlan {
   const cached = dtoBindingPlanCache.get(dto);
 
