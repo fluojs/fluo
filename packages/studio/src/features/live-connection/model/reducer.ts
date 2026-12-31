@@ -183,14 +183,18 @@ export function studioReducer(state: StudioDashboardState, action: StudioAction)
 
       if (event.type === 'request') {
         const previousSnapshot = state.liveSnapshot;
+        if (!previousSnapshot) {
+          return { ...base, selectedRequestId: event.payload.requestId };
+        }
+
+        const requests = upsertRequest(previousSnapshot.requests, event.payload);
+        if (requests === previousSnapshot.requests) {
+          return base;
+        }
+
         return {
           ...base,
-          liveSnapshot: previousSnapshot
-            ? {
-                ...previousSnapshot,
-                requests: upsertRequest(previousSnapshot.requests, event.payload),
-              }
-            : previousSnapshot,
+          liveSnapshot: { ...previousSnapshot, requests },
           selectedRequestId: event.payload.requestId,
         };
       }

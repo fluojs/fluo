@@ -282,7 +282,7 @@ describe('Studio live contracts', () => {
   const requestAction = (payload: studio.StudioRequestTrace, sequence: number) => ({
     event: studio.validateStudioLiveEvent({
       ...snapshotEvent,
-      emittedAt: '2026-05-28T00:00:03.000Z',
+      emittedAt: payload.finishedAt ?? payload.startedAt,
       eventId: `epoch-1:${sequence}`,
       payload,
       sequence,
@@ -370,6 +370,71 @@ describe('Studio live contracts', () => {
     const secondState = studioReducer(firstState, requestAction(secondArrival, 3));
     expect(selectLiveRequests(secondState)).toEqual([secondArrival, firstArrival, ...snapshotRequests.slice(2)]);
     expect(selectSelectedRequest(secondState)).toEqual(secondArrival);
+  });
+
+  it.each([
+    { equalStartTimes: false, status: 'succeeded' },
+    { equalStartTimes: false, status: 'failed' },
+    { equalStartTimes: true, status: 'succeeded' },
+    { equalStartTimes: true, status: 'failed' },
+  ] as const)(
+    'keeps the retained rows and explicit selection on a late $status (equal start times: $equalStartTimes)',
+    ({ equalStartTimes, status }) => {
+      const starts = equalStartTimes
+        ? requestTraces
+        : requestTraces.map((request, index) => ({
+            ...request,
+            startedAt: new Date(Date.UTC(2026, 4, 28, 0, 0, 3 + index)).toISOString(),
+          }));
+      const emptyState = studioReducer(initialStudioState, {
+        event: studio.validateStudioLiveEvent({ ...snapshotEvent, payload: { ...liveSnapshot, requests: [] } }),
+        type: 'live-event',
+      });
+      const filled = starts.reduce(
+        (state, request, index) => studioReducer(state, requestAction(request, index + 2)),
+        emptyState,
+      );
+      const chosen = studioReducer(filled, { requestId: 'req-40', type: 'select-request' });
+      const retainedIds = starts
+        .slice(1)
+        .reverse()
+        .map((request) => request.requestId);
+      expect(selectLiveRequests(chosen).map((request) => request.requestId)).toEqual(retainedIds);
+      expect(selectSelectedRequest(chosen)?.requestId).toBe('req-40');
+
+      const late = {
+        ...starts[0],
+        finishedAt: '2026-05-28T00:02:00.000Z',
+        status,
+        statusCode: status === 'failed' ? 500 : 200,
+      };
+      const after = studioReducer(chosen, requestAction(late, 83));
+      expect(selectLiveRequests(after).map((request) => request.requestId)).toEqual(retainedIds);
+      expect(after.selectedRequestId).toBe('req-40');
+      expect(selectSelectedRequest(after)?.requestId).toBe('req-40');
+      expect(after.events.at(-1)).toMatchObject({ payload: late, type: 'request' });
+    },
+  );
+
+  it.each([0, 80])('shows a newer request first observed on completion with %i snapshot rows', (count) => {
+    const snapshotRequests = requestTraces.slice(0, count);
+    const state = studioReducer(initialStudioState, {
+      event: studio.validateStudioLiveEvent({
+        ...snapshotEvent,
+        payload: { ...liveSnapshot, requests: snapshotRequests },
+      }),
+      type: 'live-event',
+    });
+    const firstSeen: studio.StudioRequestTrace = {
+      ...requestTraces[80],
+      finishedAt: '2026-05-28T00:00:05.000Z',
+      startedAt: '2026-05-28T00:00:04.000Z',
+      status: 'succeeded',
+      statusCode: 200,
+    };
+    const after = studioReducer(state, requestAction(firstSeen, 2));
+    expect(selectLiveRequests(after)).toEqual([firstSeen, ...snapshotRequests.slice(0, 79)]);
+    expect(selectSelectedRequest(after)).toEqual(firstSeen);
   });
 
   it('preserves arbitrary string route kinds in live events', () => {

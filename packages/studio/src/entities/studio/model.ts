@@ -242,7 +242,7 @@ export function retainRecentRequests(
  *
  * @param requests requests value used by upsert Request.
  * @param next next value used by upsert Request.
- * @returns The upsert Request result.
+ * @returns The updated list, or the original list if the incoming trace is outside retention.
  */
 export function upsertRequest(requests: StudioRequestTrace[], next: StudioRequestTrace): StudioRequestTrace[] {
   const index = requests.findIndex((request) => request.requestId === next.requestId);
@@ -258,6 +258,15 @@ export function upsertRequest(requests: StudioRequestTrace[], next: StudioReques
           oldestIndex = row;
           oldestStartedAt = startedAt;
         }
+      }
+
+      const incomingStartedAt = Date.parse(next.startedAt);
+      // On a tie, a start can advance the window but a later lifecycle event cannot.
+      if (
+        Number.isFinite(oldestStartedAt) &&
+        (incomingStartedAt < oldestStartedAt || (incomingStartedAt === oldestStartedAt && next.status !== 'started'))
+      ) {
+        return requests;
       }
       retained.splice(oldestIndex, 1);
     }
