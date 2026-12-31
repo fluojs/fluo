@@ -3,7 +3,7 @@ import { createServer } from 'node:net';
 import { setImmediate as nextTurn } from 'node:timers/promises';
 import { Controller, type Dispatcher, Get, Post, type RequestContext } from '@fluojs/http';
 import { defineModule, FluoFactory } from '@fluojs/runtime';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { createNodeShutdownSignalRegistration, NodeHttpApplicationAdapter } from './index.js';
 
@@ -22,6 +22,104 @@ function createDeferred(): { readonly promise: Promise<void>; readonly resolve: 
 }
 
 describe('@fluojs/platform-nodejs lifecycle boundaries', () => {
+  describe('adapter timers', () => {
+    const maxDelay = 2_147_483_647;
+
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    });
+
+    afterEach(() => {
+      vi.restoreAllMocks();
+      vi.useRealTimers();
+    });
+
+    function startRetry(retryDelayMs: number) {
+      const adapter = NodeHttpApplicationAdapter.create({ port: 0, retryDelayMs, retryLimit: 1 });
+      const server = adapter.getServer();
+      const listen = vi.spyOn(server, 'listen').mockReturnValue(server);
+      vi.spyOn(server, 'close').mockImplementation((callback) => {
+        callback?.();
+        return server;
+      });
+      const startup = adapter.listen({ async dispatch() {} });
+      listen.mockClear();
+      server.emit('error', Object.assign(new Error('occupied'), { code: 'EADDRINUSE' }));
+      return { adapter, listen, server, startup };
+    }
+
+    async function startDrain(shutdownTimeoutMs: number) {
+      const adapter = NodeHttpApplicationAdapter.create({ port: 0, shutdownTimeoutMs });
+      const server = adapter.getServer();
+      vi.spyOn(server, 'listening', 'get').mockReturnValue(true);
+      const close = vi.spyOn(server, 'close').mockReturnValue(server);
+      const forceClose = vi.spyOn(server, 'closeAllConnections');
+      const closing = adapter.close();
+      await nextTurn();
+      const finish = close.mock.calls[0]?.[0];
+      if (!finish) throw new Error('Expected the adapter to start draining the server.');
+      return { closing, finish, forceClose };
+    }
+
+    describe.each([0, maxDelay, maxDelay + 1, 2 * maxDelay + 7])('delay %s ms', (delay) => {
+      it('retries listen once at expiry, not synchronously or at a segment boundary', async () => {
+        const { listen, server, startup } = startRetry(delay);
+        if (delay > 0) vi.advanceTimersByTime(delay - 1);
+        expect(listen).not.toHaveBeenCalled();
+        vi.advanceTimersByTime(delay === 0 ? 0 : 1);
+        expect(listen).toHaveBeenCalledOnce();
+        server.emit('listening');
+        await startup;
+        expect(vi.getTimerCount()).toBe(0);
+      });
+
+      it('force-closes once only when the full drain window expires', async () => {
+        const { closing, finish, forceClose } = await startDrain(delay);
+        if (delay > 0) vi.advanceTimersByTime(delay - 1);
+        expect(forceClose).not.toHaveBeenCalled();
+        vi.advanceTimersByTime(delay === 0 ? 0 : 1);
+        expect(forceClose).toHaveBeenCalledOnce();
+        finish();
+        await closing;
+        expect(vi.getTimerCount()).toBe(0);
+      });
+    });
+
+    describe.each([
+      [maxDelay + 1, 1],
+      [maxDelay + 1, maxDelay],
+      [Number.MAX_VALUE, maxDelay],
+    ])('delay %s ms, early settlement at %s ms', (delay, elapsed) => {
+      it('cancels the pending retry when the adapter closes', async () => {
+        const { adapter, listen, startup } = startRetry(delay);
+        vi.advanceTimersByTime(elapsed);
+        expect(listen).not.toHaveBeenCalled();
+        const cancelled = expect(startup).rejects.toThrow('cancelled during shutdown');
+        await adapter.close();
+        await cancelled;
+        expect(vi.getTimerCount()).toBe(0);
+        vi.advanceTimersByTime(maxDelay);
+        expect(listen).not.toHaveBeenCalled();
+      });
+
+      it.each(['success', 'failure'])('clears the force-close timer on drain %s', async (result) => {
+        const { closing, finish, forceClose } = await startDrain(delay);
+        vi.advanceTimersByTime(elapsed);
+        const error = new Error('close failed');
+        if (result === 'failure') {
+          finish(error);
+          await expect(closing).rejects.toBe(error);
+        } else {
+          finish();
+          await closing;
+        }
+        expect(vi.getTimerCount()).toBe(0);
+        vi.advanceTimersByTime(maxDelay);
+        expect(forceClose).not.toHaveBeenCalled();
+      });
+    });
+  });
+
   it('observes an address-in-use failure before a listen retry succeeds', async () => {
     const blocker = createServer();
     await new Promise<void>((resolve) => {
