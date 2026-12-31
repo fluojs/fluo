@@ -1,4 +1,4 @@
-const MAX_TIMER_DELAY_MS = 2_147_483_647n;
+const MAX_TIMER_DELAY_MS = 2_147_483_647;
 
 /**
  * Split long adapter delays into segments that fit Node's timer limit.
@@ -8,20 +8,26 @@ const MAX_TIMER_DELAY_MS = 2_147_483_647n;
  * @returns A function that cancels the pending delay by clearing the active segment's timer.
  */
 export function scheduleNodeTimeout(callback: () => void, delayMs: number): () => void {
-  // Accepted integers can be so large that subtracting a segment as a number makes no progress.
-  let remaining = BigInt(delayMs);
-  let timer: ReturnType<typeof setTimeout>;
+  if (delayMs <= MAX_TIMER_DELAY_MS) {
+    const timer = setTimeout(callback, delayMs);
+    return () => clearTimeout(timer);
+  }
 
-  function schedule(): void {
-    if (remaining <= MAX_TIMER_DELAY_MS) {
-      timer = setTimeout(callback, Number(remaining));
+  const startedNs = process.hrtime.bigint();
+  const durationMs = BigInt(delayMs);
+  let timer = setTimeout(checkDeadline, MAX_TIMER_DELAY_MS);
+
+  function checkDeadline(): void {
+    // Count only whole elapsed milliseconds so a late segment never rounds the remaining wait down.
+    const elapsedMs = (process.hrtime.bigint() - startedNs) / 1_000_000n;
+    const remainingMs = durationMs - elapsedMs;
+    if (remainingMs <= 0n) {
+      callback();
       return;
     }
 
-    remaining -= MAX_TIMER_DELAY_MS;
-    timer = setTimeout(schedule, Number(MAX_TIMER_DELAY_MS));
+    timer = setTimeout(checkDeadline, Math.min(Number(remainingMs), MAX_TIMER_DELAY_MS));
   }
 
-  schedule();
   return () => clearTimeout(timer);
 }

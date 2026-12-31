@@ -26,7 +26,7 @@ describe('@fluojs/platform-nodejs lifecycle boundaries', () => {
     const maxDelay = 2_147_483_647;
 
     beforeEach(() => {
-      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'hrtime'] });
     });
 
     afterEach(() => {
@@ -83,6 +83,40 @@ describe('@fluojs/platform-nodejs lifecycle boundaries', () => {
         await closing;
         expect(vi.getTimerCount()).toBe(0);
       });
+    });
+
+    it.each([
+      [1_000, 4_000],
+      [1_000.5, 4_000],
+      [5_000, 0],
+      [5_001, 0],
+    ])('keeps retry and drain deadlines when the first segment runs %s ms late', async (lateMs, remainingMs) => {
+      const delay = maxDelay + 5_000;
+      const { listen, server, startup } = startRetry(delay);
+      const { closing, finish, forceClose } = await startDrain(delay);
+
+      // Time passes while the event loop is blocked, before either timer gets to run.
+      const now = process.hrtime.bigint;
+      vi.spyOn(process.hrtime, 'bigint').mockImplementation(() => now() + BigInt(lateMs * 1_000_000));
+      vi.advanceTimersByTime(maxDelay);
+      if (remainingMs > 0) {
+        vi.advanceTimersByTime(remainingMs - 1);
+        expect(listen).not.toHaveBeenCalled();
+        expect(forceClose).not.toHaveBeenCalled();
+        vi.advanceTimersByTime(1);
+      }
+
+      expect({ retries: listen.mock.calls.length, forced: forceClose.mock.calls.length }).toEqual({
+        retries: 1,
+        forced: 1,
+      });
+      vi.advanceTimersByTime(5_000);
+      expect(listen).toHaveBeenCalledOnce();
+      expect(forceClose).toHaveBeenCalledOnce();
+      server.emit('listening');
+      finish();
+      await Promise.all([startup, closing]);
+      expect(vi.getTimerCount()).toBe(0);
     });
 
     describe.each([
