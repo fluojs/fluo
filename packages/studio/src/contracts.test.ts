@@ -509,20 +509,96 @@ describe('Studio live contracts', () => {
     expect(selectSelectedRequest(afterReplay)).toEqual(completed);
   });
 
-  it('keeps identity evidence for only the latest 80 evictions', () => {
-    const more = requestTraces.slice(1).map((request, index) => ({
+  it.each([
+    { count: 161, equalStartTimes: false, status: 'succeeded' },
+    { count: 161, equalStartTimes: true, status: 'failed' },
+    { count: 321, equalStartTimes: true, status: 'succeeded' },
+    { count: 321, equalStartTimes: false, status: 'failed' },
+  ] as const)(
+    'keeps rows, selection and event history on a delayed $status after $count starts (equal start times: $equalStartTimes)',
+    ({ count, equalStartTimes, status }) => {
+      const starts = Array.from({ length: count }, (_, index) => {
+        const requestId = `req-${index + 1}`;
+        return {
+          ...requestTraces[0],
+          path: `/${requestId}`,
+          requestId,
+          startedAt: equalStartTimes
+            ? requestTraces[0].startedAt
+            : new Date(Date.UTC(2026, 4, 28, 0, 0, 3 + index)).toISOString(),
+          url: `/${requestId}`,
+        };
+      });
+      const selected = starts[count - 17];
+      const chosen = studioReducer(observeRequests(starts), { requestId: selected.requestId, type: 'select-request' });
+      const retained = starts.slice(-80).reverse();
+      const applyDelayed = (state: typeof chosen, action: ReturnType<typeof requestAction>) => {
+        const after = studioReducer(state, action);
+        expect(selectLiveRequests(after)).toEqual(retained);
+        expect(after.selectedRequestId).toBe(selected.requestId);
+        expect(selectSelectedRequest(after)).toEqual(selected);
+        expect(after.events).toEqual([...state.events.slice(-119), action.event]);
+        return after;
+      };
+      expect(selectLiveRequests(chosen)).toEqual(retained);
+      expect(chosen.events).toHaveLength(120);
+
+      const terminal = {
+        ...starts[0],
+        finishedAt: '2026-05-28T00:10:00.000Z',
+        status,
+        statusCode: status === 'failed' ? 500 : 200,
+      };
+      const completed = applyDelayed(chosen, requestAction(terminal, count + 3));
+      const duplicate = applyDelayed(completed, requestAction(terminal, count + 4));
+      applyDelayed(duplicate, requestAction({ ...starts[0], status: 'matched' }, count + 5));
+      const matched = applyDelayed(chosen, requestAction({ ...starts[0], status: 'matched' }, count + 2));
+      applyDelayed(matched, requestAction(terminal, count + 3));
+    },
+  );
+
+  it('retires a completed eviction and remembers only the latest 80 retired identities', () => {
+    const settled = requestTraces.map((request) => ({ ...request, status: 'finished' as const }));
+    const filled = observeRequests([requestTraces[0], ...settled.slice(1)]);
+    const retired = studioReducer(filled, requestAction(settled[0], 83));
+    expect(selectLiveRequests(retired)).toEqual(settled.slice(1).reverse());
+    expect(selectSelectedRequest(retired)).toEqual(settled[80]);
+
+    const more = settled.slice(1).map((request, index) => ({
       ...request,
       requestId: `req-${index + 82}`,
     }));
-    const filled = observeRequests([...requestTraces, ...more]);
-    const recent = studioReducer(filled, requestAction({ ...requestTraces[1], status: 'failed' }, 163));
+    const churned = more.reduce(
+      (state, request, index) => studioReducer(state, requestAction(request, index + 84)),
+      retired,
+    );
+    const recent = studioReducer(churned, requestAction(settled[1], 164));
     expect(selectLiveRequests(recent)).toEqual([...more].reverse());
     expect(selectSelectedRequest(recent)).toEqual(more.at(-1));
 
-    const forgotten = { ...requestTraces[0], status: 'succeeded' } as const;
-    const after = studioReducer(recent, requestAction(forgotten, 164));
+    const forgotten = settled[0];
+    const after = studioReducer(recent, requestAction(forgotten, 165));
     expect(selectLiveRequests(after)).toEqual([forgotten, ...more.slice(1).reverse()]);
     expect(selectSelectedRequest(after)).toEqual(forgotten);
+  });
+
+  it('keeps delayed finishes out of the live rows after trimming an oversized request snapshot', () => {
+    const snapshotRequests = [
+      ...requestTraces,
+      ...requestTraces.slice(1).map((request, index) => ({ ...request, requestId: `req-${index + 82}` })),
+    ];
+    const state = studioReducer(initialStudioState, {
+      event: studio.validateStudioLiveEvent({
+        ...snapshotEvent,
+        payload: { ...liveSnapshot, requests: snapshotRequests },
+      }),
+      type: 'live-event',
+    });
+    const action = requestAction({ ...requestTraces[0], status: 'finished' }, 2);
+    const after = studioReducer(state, action);
+    expect(selectLiveRequests(after)).toEqual(snapshotRequests.slice(-80));
+    expect(after.selectedRequestId).toBeUndefined();
+    expect(after.events).toEqual([...state.events, action.event]);
   });
 
   it.each([
