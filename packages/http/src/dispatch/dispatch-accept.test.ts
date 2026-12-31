@@ -1,7 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { Container } from '@fluojs/di';
 
-import { Controller, createHandlerMapping, Get } from '../index.js';
+import { Controller, createHandlerMapping, Get, type HtmlErrorRepresentationProvider } from '../index.js';
 import { createRequest, createResponse, createTestDispatcher } from './error-representation.test-fixture.js';
 
 describe('shared Accept grammar through dispatch', () => {
@@ -13,9 +13,12 @@ describe('shared Accept grammar through dispatch', () => {
     }
   }
 
-  function createNegotiatingDispatcher(defaultMediaType = 'text/html') {
+  function createNegotiatingDispatcher(
+    defaultMediaType = 'text/html',
+    html: HtmlErrorRepresentationProvider = { render: () => '<main>NOT_FOUND</main>' },
+  ) {
     return createTestDispatcher(
-      { render: () => '<main>NOT_FOUND</main>' },
+      html,
       {
         contentNegotiation: {
           defaultMediaType,
@@ -43,8 +46,13 @@ describe('shared Accept grammar through dispatch', () => {
     'text/html;q=',
     'text/html;q=-0.1',
     'text/html;q=1.001',
+    'text/html;q=", application/json;p="x"',
+    'text/html;q="0.2, application/json;profile=";x=token";q=0.8',
+    'text/html;profile="prefix, application/json;p="tail"',
   ])('rejects malformed Accept=%s for success and errors with canonical 406', async (accept) => {
-    const dispatcher = createNegotiatingDispatcher();
+    const canRender = vi.fn(() => true);
+    const render = vi.fn(() => '<main>unused</main>');
+    const dispatcher = createNegotiatingDispatcher('text/html', { canRender, render });
 
     for (const path of ['/accept', '/missing']) {
       const response = createResponse();
@@ -54,10 +62,57 @@ describe('shared Accept grammar through dispatch', () => {
       expect(response.statusCode).toBe(406);
       expect(response.body).toMatchObject({ error: { status: 406, code: 'NOT_ACCEPTABLE' } });
       expect(response.headers.Vary).toBe('Accept');
+      expect(canRender).not.toHaveBeenCalled();
+      expect(render).not.toHaveBeenCalled();
     }
   });
 
   it.each([
+    'application/json;profile="prefix, text/html;p=", text/plain;q=0.2", application/json;q=0.8',
+    'application/json;q="bad, text/html;p=";x=",", application/json;q=0.8',
+    'application/json;q="bad, text/html;p=", ", application/json;q=0.8',
+    'application/json;profile="prefix, text/html;p="tail", application/json;q=0.8',
+    'text/html;q=0.2", application/json;q=0.8',
+    'text/html;profile="unfinished, application/json;q=0.8',
+    String.raw`application/json;profile="a\";q=0;, text/html;p=,b\\";q=0.8`,
+  ])('keeps JSON without consulting HTML across parameter boundaries for Accept=%s', async (accept) => {
+    const canRender = vi.fn(() => true);
+    const render = vi.fn(() => '<main>unused</main>');
+    const dispatcher = createNegotiatingDispatcher('text/html', { canRender, render });
+
+    for (const path of ['/accept', '/missing']) {
+      const response = createResponse();
+      await dispatcher.dispatch(createRequest(path, accept), response);
+
+      expect(response.statusCode).toBe(path === '/accept' ? 200 : 404);
+      expect(response.headers['Content-Type']).toBe(
+        path === '/accept' ? 'application/json' : 'application/json; charset=utf-8',
+      );
+      expect(canRender).not.toHaveBeenCalled();
+      expect(render).not.toHaveBeenCalled();
+    }
+  });
+
+  it.each([
+    { accept: ['text/html;q=0.2', 'application/json;q=0.8'] },
+    { accept: 'text/html;q=0.2, application/json;q=0.8' },
+    { Accept: 'text/html;q=0.2', aCcEpT: 'application/json;q=0.8' },
+  ])('weighs all Accept field values for success and errors: %j', async (headers) => {
+    const dispatcher = createNegotiatingDispatcher();
+    for (const path of ['/accept', '/missing']) {
+      const response = createResponse();
+      await dispatcher.dispatch({ ...createRequest(path), headers }, response);
+
+      expect(response.statusCode).toBe(path === '/accept' ? 200 : 404);
+      expect(response.headers['Content-Type']).toBe(
+        path === '/accept' ? 'application/json' : 'application/json; charset=utf-8',
+      );
+    }
+  });
+
+  it.each([
+    ['application/json;p="a, text/html;q=0,"bad", text/html;q=0.2', 'text/html'],
+    [String.raw`application/json;p="a\\";q=0.2, text/html;q=0.8`, 'text/html'],
     ['text/html;q=0x1, application/json;q=0.001', 'application/json'],
     ['text/html;q=0.5;q=0.5, application/json', 'application/json'],
     ['text/html;q=, text/html;q=1.', 'text/html'],

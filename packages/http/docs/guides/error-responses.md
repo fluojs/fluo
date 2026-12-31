@@ -49,7 +49,9 @@ every request-derived or error-derived value before interpolation, as the exampl
 `Accept` negotiation is deterministic: absent `Accept` and wildcard/tie cases select JSON; quality
 and specificity select between `application/json` and available `text/html`; unsupported ranges
 produce canonical JSON 406. `canRender(...)` may constrain HTML per application or matched handler.
-Success and error negotiation share strict media-range and quality parsing. Malformed ranges
+If the request aborts or another path commits the response while `canRender(...)` is pending,
+HTTP skips both `render(...)` and `send(...)` when the check completes.
+Success and error negotiation share [Accept field parsing](./content-negotiation.md). Malformed ranges
 (such as `text/html/garbage` or `*/html`) and malformed qualities (such as `q=0x1`,
 `q=0.1234`, `q=1.0000`, a missing value, or duplicate `q` even with equal values) are ignored
 individually; valid alternatives in the same field still participate. Quality values use RFC

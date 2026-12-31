@@ -201,6 +201,10 @@ export async function writeErrorResponse(
     return;
   }
 
+  if (requestContext.response.committed || isRequestAborted(requestContext.request)) {
+    return;
+  }
+
   const selected = selectErrorRepresentation(acceptHeader, htmlAvailable);
 
   if (selected === undefined) {
