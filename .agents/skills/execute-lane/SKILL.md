@@ -46,7 +46,9 @@ Without it the issue stays stopped. Elapsed retry time is for reporting only.
 - Select direct checks and [companions](scripts/focused-companions.mjs), prepare
   dependencies and verify tools in the assigned checkout. Give the [implementer](../issue-implement/SKILL.md)
   the original issue, its digest, pinned base, exact checkout, scope boundaries,
-  applicable contracts and checks. Only that worker edits and commits there.
+  applicable contracts and checks. Where rules interact, include the
+  [competing case](../issue-implement/SKILL.md#challenge-the-rule-before-editing)
+  in that assignment. Only that worker edits and commits there.
 - Use the registered targets in [dispatch-targets](scripts/dispatch-targets.mjs).
   Use one background task wave per independent group, `isolated:false`, no
   `apply` or `merge`. Pass absolute paths, role reference and original evidence.
@@ -56,16 +58,23 @@ Without it the issue stays stopped. Elapsed retry time is for reporting only.
 - Observe actual completion, changed paths and clean HEAD. Run
   [inspect](references/guard.md) before collecting the lead's publication
   evidence. Pass the returned `work_sha256` to each reviewer and record it
-  on each check when run. Run direct checks,
-  companion checks and the [selected concurrent Node suite once](references/guard.md#one-node-run). Check generated files,
-  EN/KO and Changeset obligations. **Do not** let the worker judge its own fix.
+  on each check when run. Run direct and companion checks. Check generated
+  files, EN/KO and Changeset obligations. Keep selected Node coverage in
+  the binding. **Do not** let the worker judge its own fix.
 - Use the inspected scope and required axes. Dispatch
   [selected reviewers](../review-head/SKILL.md) together on a clean detached
   checkout at that exact SHA. Verify their assigned identities and retain raw
-  responses. Combine overlapping findings, send only actionable blockers back
-  to the same implementer and preserve the original failing evidence. A changed
-  issue or commit needs fresh checks and review. Run [full local CI](../verify-local/SKILL.md)
-  only when explicitly requested, after review. Omission is not a pass.
+  responses. [Check the findings](../review-head/SKILL.md#lead-decision)
+  together. Send only substantiated, actionable blockers to the same
+  implementer, preserving the original evidence. If the same cause needs a
+  second correction, [reassess the design](../issue-implement/SKILL.md#corrections-and-handoff)
+  within the remaining budget, not another case-by-case patch.
+- After all selected axes pass, require the [selected concurrent Node
+  suite once](references/guard.md#one-node-run) on the same clean HEAD
+  and binding. A failed or missing required check blocks publication.
+  A changed issue or commit needs fresh checks and review. Only then use
+  `accept-local` and run [full local CI](../verify-local/SKILL.md) if
+  explicitly requested. Omission is not a pass.
 
 ## Publish and finish
 

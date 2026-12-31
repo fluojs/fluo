@@ -82,9 +82,15 @@ reopened review or lost ownership means stop before writing.
 ## One Node run
 
 `inspect` examines the assigned checkout using the trusted selector. A
-`pnpm test:node` requirement is about coverage, not two launches. After
-direct and companion checks, reserve the Node slot. Normally run just
-`pnpm test:node`. **Only if `pnpm verify` is already needed**, run it
+`pnpm test:node` requirement is about coverage, not two launches. Keep it
+in `inspect` even while pending. Run direct and companion checks first.
+Wait for independent review to pass before reserving the Node slot for
+the additional suite. Do not defer a check that is itself required to
+demonstrate the fix (for example, a concurrent failure reproducible only
+in the full suite). Reserve the slot for that run and retain its result
+for the same binding; do not launch it again just because review passed.
+
+Normally run just `pnpm test:node`. **Only if `pnpm verify` is already needed**, run it
 through this observer instead, from the clean assigned checkout:
 
 ```sh
@@ -96,7 +102,10 @@ Use a fresh path outside the checkout. The observer runs `pnpm verify`,
 retains its output and Node report, and prints one `checks` entry on
 success. Pass that entry unchanged; never relabel a log or remove the Node
 requirement from the binding. Keep the slot until the command closes.
-Inspect the results before review. A failed command still blocks publication.
+Inspect the results before `accept-local`, push, PR creation or merge.
+A failed command still blocks publication. If it contradicts the review,
+reopen the affected findings; a changed HEAD requires fresh checks and
+all selected reviews.
 
 Before launch and when accepting the result, compare the committed Node
 inventory to the actual files and their Git blob IDs, including `package.json`.

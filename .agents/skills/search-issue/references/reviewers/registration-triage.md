@@ -41,8 +41,10 @@ Return `register` only when all conditions hold:
 7. The issue preserves the documented contract or makes any required contract,
    migration, docs, tests, and release impact explicit.
 8. Problem, Expected change, Preserve and Verification describe a single
-   outcome with concrete evidence, a boundary and observable checks. Defer
-   if details are missing, contradictory or available only in private notes.
+   outcome with concrete evidence, a boundary and observable checks. Where
+   rules interact, apply the [issue preflight](../../../issue-preflight/SKILL.md):
+   defer an unresolved choice between observable outcomes, not a choice of
+   algorithm. Defer if details are missing, contradictory or private only.
 
 Return `defer` when the draft may be useful but one of these remains unresolved:
 
