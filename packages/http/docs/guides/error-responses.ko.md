@@ -47,7 +47,9 @@ text-node contract가 해당 escape를 수행하는 rendering framework를 사�
 `Accept` negotiation은 deterministic하다. `Accept`가 없거나 wildcard/tie이면 JSON을 선택하고 quality와
 specificity가 `application/json`과 available `text/html` 사이를 선택하며 unsupported range는 canonical JSON
 406을 만든다. `canRender(...)`로 application 또는 matched handler별 HTML availability를 제한할 수 있다.
-Success와 error negotiation은 엄격한 media-range 및 quality 파서를 공유한다. 잘못된 range
+`canRender(...)`를 기다리는 동안 요청이 취소되거나 다른 경로에서 응답을 커밋하면
+검사가 끝나도 HTTP는 `render(...)`와 `send(...)`를 호출하지 않는다.
+성공·오류 응답은 [Accept 헤더 파싱 규칙](./content-negotiation.ko.md)을 공유한다. 잘못된 range
 (`text/html/garbage`, `*/html` 등)와 quality (`q=0x1`, `q=0.1234`, `q=1.0000`,
 누락된 값, 같은 값이더라도 중복된 `q` 등)는 각각 무시하며 같은 field의 유효한 alternative는
 계속 참여한다. Quality는 `0`부터 `1`까지 소수점 이하 세 자리 이하의 RFC qvalue를 사용하고

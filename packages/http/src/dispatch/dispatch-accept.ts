@@ -52,6 +52,51 @@ function getMediaRangeSpecificity(mediaRange: string): number {
   return mediaRange.includes('/*+') ? 2 : 3;
 }
 
+function findClosingQuote(header: string, opening: number): number {
+  for (let i = opening + 1; i < header.length; i++) {
+    if (header[i] === '\\') {
+      i++;
+    } else if (header[i] === '"') {
+      return i;
+    }
+  }
+  return -1;
+}
+
+function splitAcceptRanges(header: string): string[][] {
+  const ranges: string[][] = [];
+  let parts: string[] = [];
+  let start = 0;
+  let malformed = false;
+  let quoteEnd: number | undefined;
+
+  for (let i = 0; i <= header.length; i++) {
+    const char = header[i];
+    if (char === '"' && quoteEnd === undefined) {
+      // Only the start of a parameter value can open a quoted string.
+      const opensValue = parts.length > 0 && /^\s*[^=\s"]+\s*=\s*$/.test(header.slice(start, i));
+      quoteEnd = opensValue ? findClosingQuote(header, i) : -1;
+      if (quoteEnd !== -1) i = quoteEnd;
+      continue;
+    }
+    if (char !== ',' && char !== ';' && char !== undefined) continue;
+
+    // A bad suffix invalidates the range, not the boundaries inside a matched pair.
+    if (quoteEnd !== undefined && (quoteEnd === -1 || header.slice(quoteEnd + 1, i).trim() !== '')) {
+      malformed = true;
+    }
+    parts.push(header.slice(start, i));
+    start = i + 1;
+    quoteEnd = undefined;
+    if (char !== ';') {
+      ranges.push(malformed ? [] : parts);
+      parts = [];
+      malformed = false;
+    }
+  }
+  return ranges;
+}
+
 /**
  * Parses strict media ranges, ignoring each malformed range or quality.
  *
@@ -61,8 +106,8 @@ function getMediaRangeSpecificity(mediaRange: string): number {
 export function parseAcceptHeader(acceptHeader: string): AcceptToken[] {
   const tokens: AcceptToken[] = [];
 
-  for (const [order, token] of acceptHeader.split(',').entries()) {
-    const [rawMediaRange, ...parameterParts] = token.trim().split(';');
+  for (const [order, parts] of splitAcceptRanges(acceptHeader).entries()) {
+    const [rawMediaRange, ...parameterParts] = parts;
     const mediaRange = rawMediaRange?.trim().toLowerCase() ?? '';
 
     if (!isValidMediaRange(mediaRange)) {
@@ -74,9 +119,9 @@ export function parseAcceptHeader(acceptHeader: string): AcceptToken[] {
     let malformed = false;
 
     for (const parameterPart of parameterParts) {
-      const [name, ...rawValues] = parameterPart.trim().split('=');
+      const [name, ...rawValues] = parameterPart.split('=');
 
-      if (name?.toLowerCase() === 'q') {
+      if (name?.trim().toLowerCase() === 'q') {
         if (qualityDefined || rawValues.length !== 1) {
           malformed = true;
           break;

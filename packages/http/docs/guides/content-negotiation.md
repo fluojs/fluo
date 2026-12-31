@@ -27,6 +27,12 @@ For a supplied header, exact ranges, `type/*`, `*/*`, and structured suffix rang
 then the configured default (or formatter declaration order). A more-specific `q=0` range excludes
 that representation even when a broader wildcard is positive.
 
+Success and error negotiation combine all nonblank `Accept` values in order, including arrays
+and field names that differ only in case. Commas and semicolons inside a quoted parameter value
+are data. A backslash escapes the next character. Even if an invalid suffix follows the closing
+quote, the dispatcher discards that range without treating its quoted text as another offer.
+An unmatched opening quote does not hide later comma-separated alternatives.
+
 Each `q` value must be between `0` and `1` with at most three fractional digits. Malformed media
 ranges or qualities are ignored; if no valid acceptable representation remains, or no formatter is
 allowed or matched, the dispatcher returns its canonical `406 Not Acceptable` response. Every

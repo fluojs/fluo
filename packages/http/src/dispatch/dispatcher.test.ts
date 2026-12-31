@@ -1958,6 +1958,49 @@ describe('dispatcher runtime', () => {
     expect(response.body).toEqual({ ok: true });
   });
 
+  it.each(['abort', 'commit', 'continue'])('rechecks writability after pending canRender: %s', async (action) => {
+    const entered = createDeferred();
+    const available = createDeferred<boolean>();
+    const render = vi.fn(() => '<main>missing</main>');
+    const dispatcher = createDispatcher({
+      errorRepresentation: {
+        html: {
+          canRender() {
+            entered.resolve();
+            return available.promise;
+          },
+          render,
+        },
+      },
+      handlerMapping: createHandlerMapping([]),
+      rootContainer: new Container(),
+    });
+    const controller = new AbortController();
+    const request = createRequest('/missing', 'GET', { accept: 'text/html' });
+    request.signal = controller.signal;
+    const response = createResponse();
+    const send = vi.spyOn(response, 'send');
+
+    const pending = dispatcher.dispatch(request, response);
+    await entered.promise;
+    if (action === 'abort') controller.abort();
+    if (action === 'commit') response.committed = true;
+    available.resolve(true);
+    await pending;
+
+    if (action === 'continue') {
+      expect(render).toHaveBeenCalledOnce();
+      expect(send).toHaveBeenCalledOnce();
+      expect(response.statusCode).toBe(404);
+      expect(response.body).toBe('<main>missing</main>');
+    } else {
+      expect(send).not.toHaveBeenCalled();
+      expect(render).not.toHaveBeenCalled();
+      expect(response.statusCode).toBeUndefined();
+      expect(response.committed).toBe(action === 'commit');
+    }
+  });
+
   it('selects formatter by Accept header when content negotiation is configured', async () => {
     @Controller('/negotiation')
     class NegotiationController {

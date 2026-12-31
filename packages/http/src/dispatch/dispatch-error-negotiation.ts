@@ -1,6 +1,6 @@
 import { parseAcceptHeader, selectMostSpecificAcceptToken } from './dispatch-accept.js';
 import type { RequestContext } from '../types.js';
-import { readFirstNonEmptyRequestHeaderValue } from '../header-helpers.js';
+import { readJoinedNonEmptyRequestHeaderValues } from '../header-helpers.js';
 
 const HTML_MEDIA_TYPE = 'text/html';
 const JSON_MEDIA_TYPE = 'application/json';
@@ -22,7 +22,7 @@ type RepresentationCandidate = {
  * @returns The normalized header value when present.
  */
 export function readAcceptHeader(context: RequestContext): string | undefined {
-  return readFirstNonEmptyRequestHeaderValue(context.request, 'accept');
+  return readJoinedNonEmptyRequestHeaderValues(context.request, 'accept');
 }
 
 /**
