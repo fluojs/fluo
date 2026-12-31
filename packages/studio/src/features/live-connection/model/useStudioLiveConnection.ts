@@ -19,6 +19,16 @@ const LIVE_EVENT_TYPES: StudioLiveEvent['type'][] = [
   'disconnect',
 ];
 
+function isStudioStateResponse(value: unknown): value is StudioStateResponse {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    !Array.isArray(value) &&
+    (!('events' in value) || Array.isArray(value.events)) &&
+    (!('sequence' in value) || typeof value.sequence === 'number')
+  );
+}
+
 function eventPayloadFromMessage(event: MessageEvent): unknown {
   if (typeof event.data !== 'string') {
     return event.data;
@@ -155,17 +165,19 @@ export function useStudioLiveConnection(dispatch: Dispatch<StudioAction>): void 
       void fetch(config.stateUrl, abortController ? { signal: abortController.signal } : undefined)
         .then(async (response) => {
           if (closed) {
-            return undefined;
+            return;
           }
 
           if (!response.ok) {
             throw new Error(`Studio state request failed with ${String(response.status)}.`);
           }
-          return (await response.json()) as StudioStateResponse;
-        })
-        .then((state) => {
-          if (closed || !state) {
+
+          const state: unknown = await response.json();
+          if (closed) {
             return;
+          }
+          if (!isStudioStateResponse(state)) {
+            throw new Error('Invalid Studio state response.');
           }
 
           for (const event of state.events ?? []) {
