@@ -236,6 +236,14 @@ export function retainRecentEvents(events: StudioParsedLiveEvent[], maxEvents = 
   return events.length > maxEvents ? events.slice(events.length - maxEvents) : events;
 }
 
+/**
+ * Load the last 80 snapshot requests without changing their supplied order.
+ *
+ * @param snapshotRequests Request rows supplied by the new snapshot.
+ * @param previousEvictions Recently evicted request IDs from the current live session, newest first.
+ * @returns The visible rows, their snapshot row count, and up to 80 distinct evicted IDs.
+ * IDs trimmed from this snapshot take precedence over previous evictions; visible IDs are excluded.
+ */
 export function loadSnapshotRequests(
   snapshotRequests: StudioRequestTrace[],
   previousEvictions: readonly string[],
@@ -254,7 +262,16 @@ export function loadSnapshotRequests(
 }
 
 /**
- * Updates a retained row in place or prepends a first observation, unless the ID was recently evicted.
+ * Update a retained row in its current position or prepend a first observation.
+ *
+ * At the 80-row limit, remove the snapshot row with the earliest start time, or the earliest
+ * observed live row when no snapshot rows remain. Remember at most 80 recently evicted IDs.
+ *
+ * @param requests Currently visible rows, with newest-observed live rows before the snapshot rows.
+ * @param next Incoming request trace, matched by request ID.
+ * @param retention The number of remaining snapshot rows and the recent eviction history for this session.
+ * @returns The resulting request window, with its rows and retention metadata unchanged if the incoming
+ * ID is no longer visible and is still in the eviction history.
  */
 export function upsertRequest(
   requests: StudioRequestTrace[],
