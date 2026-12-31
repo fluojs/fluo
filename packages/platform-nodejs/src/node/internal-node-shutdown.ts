@@ -103,12 +103,10 @@ async function closeFromSignal(app: Application, logger: ApplicationLogger, sign
   let timedOut = false;
   const forceExitTimer = setTimeout(() => {
     timedOut = true;
-    logger.error(
+    reportShutdownFailure(
+      logger,
       `Shutdown timeout exceeded after ${String(forceExitTimeoutMs)}ms; leaving process termination to the host.`,
-      undefined,
-      'FluoFactory',
     );
-    process.exitCode = 1;
   }, forceExitTimeoutMs);
 
   if (forceExitTimer.unref) {
@@ -124,7 +122,15 @@ async function closeFromSignal(app: Application, logger: ApplicationLogger, sign
     }
   } catch (error: unknown) {
     clearTimeout(forceExitTimer);
-    logger.error('Failed to shut down the application cleanly.', error, 'FluoFactory');
-    process.exitCode = 1;
+    reportShutdownFailure(logger, 'Failed to shut down the application cleanly.', error);
+  }
+}
+
+function reportShutdownFailure(logger: ApplicationLogger, message: string, error?: unknown): void {
+  process.exitCode = 1;
+  try {
+    logger.error(message, error, 'FluoFactory');
+  } catch {
+    // A diagnostic failure must not escape the timer or the unawaited signal handler.
   }
 }
