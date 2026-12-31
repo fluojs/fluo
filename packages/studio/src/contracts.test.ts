@@ -30,6 +30,7 @@ import {
 } from './contracts.js';
 import {
   initialStudioState,
+  selectLiveDiagnostics,
   selectLiveRequests,
   selectSelectedRequest,
   selectSelectedStaticComponent,
@@ -628,6 +629,98 @@ describe('Studio live contracts', () => {
     const next = studioReducer(replayed, requestAction(starts[count], stream.length + 2));
     expect(selectLiveRequests(next)).toEqual([starts[count], ...retained.slice(0, -1)]);
     expect(selectSelectedRequest(next)).toEqual(starts[count]);
+  });
+
+  it.each([
+    [40, 1],
+    [1, 81],
+    [79, 161],
+    [80, 161],
+  ])('restores %i streamed diagnostics on snapshot replay without replaying %i requests', (count, requestCount) => {
+    const diagnostic = (index: number) => ({
+      code: `diag-${index}`,
+      message: `d${index}`,
+      severity: 'warning' as const,
+    });
+    const snapshot = { ...liveSnapshot, diagnostics: [diagnostic(0)], requests: [] };
+    const requests = Array.from({ length: requestCount }, (_, index) => {
+      const requestId = `req-${index + 1}`;
+      return { ...requestTraces[0], requestId, path: `/${requestId}`, url: `/${requestId}` };
+    });
+    let state = initialStudioState;
+    const receive = (
+      sequence: number,
+      type: studio.StudioLiveEvent['type'],
+      payload: studio.StudioLiveEvent['payload'],
+    ) => {
+      state = studioReducer(state, {
+        event: studio.validateStudioLiveEvent({
+          ...snapshotEvent,
+          eventId: `${snapshotEvent.epoch}:${sequence}`,
+          payload,
+          sequence,
+          type,
+        }),
+        type: 'live-event',
+      });
+    };
+    const deliver = () => {
+      receive(2, 'snapshot', snapshot);
+      for (let i = 1; i <= count; i++) {
+        receive(i + 2, 'diagnostic', diagnostic(i));
+      }
+      requests.forEach((request, index) => receive(count + 3 + index, 'request', request));
+    };
+    receive(1, 'heartbeat', { uptimeMs: 1 });
+    deliver();
+    const diagnostics = Array.from({ length: count + 1 }, (_, index) => diagnostic(count - index)).slice(0, 80);
+    expect(selectLiveDiagnostics(state)).toEqual(diagnostics);
+    const retained = requests.slice(-80).reverse();
+    const selected = retained[retained.length - 1];
+    state = studioReducer(state, { requestId: selected.requestId, type: 'select-request' });
+    const before = state.requestRetention;
+
+    deliver();
+    expect(selectLiveDiagnostics(state)).toEqual(diagnostics);
+    expect(selectLiveRequests(state)).toEqual(retained);
+    expect(selectSelectedRequest(state)).toEqual(selected);
+    expect(state.requestRetention).toEqual(before);
+
+    const next = count + requestCount + 3;
+    receive(next, 'heartbeat', { uptimeMs: 2 });
+    receive(next + 1, 'diagnostic', diagnostic(count + 1));
+    expect(selectLiveDiagnostics(state)).toEqual([diagnostic(count + 1), ...diagnostics.slice(0, 79)]);
+    expect(selectSelectedRequest(state)).toEqual(selected);
+    const completion = { ...retained[0], status: 'succeeded' } as const;
+    receive(next + 2, 'request', completion);
+    expect(selectSelectedRequest(state)).toEqual(completion);
+    expect(selectLiveRequests(state)).toEqual([completion, ...retained.slice(1)]);
+  });
+
+  it('applies all non-request snapshot fields on replay and replaces requests only on a fresh snapshot', () => {
+    const original = { event: studio.validateStudioLiveEvent(snapshotEvent), type: 'live-event' } as const;
+    const newer = { ...liveSnapshot, diagnostics: [], graph: { edges: [], nodes: [] }, requests: [], routes: [] };
+    const update = (sequence: number) => ({
+      event: studio.validateStudioLiveEvent({
+        ...snapshotEvent,
+        eventId: `${snapshotEvent.epoch}:${sequence}`,
+        payload: { ...newer, timing: undefined },
+        sequence,
+      }),
+      type: 'live-event' as const,
+    });
+    const first = studioReducer(initialStudioState, original);
+    const second = studioReducer(first, update(2));
+    const live = studioReducer(second, requestAction(requestTraces[1], 3));
+    const replayed = studioReducer(live, original);
+    expect(replayed.liveSnapshot).toEqual({ ...liveSnapshot, requests: [requestTraces[1]] });
+    expect(selectSelectedRequest(replayed)).toEqual(requestTraces[1]);
+    const again = studioReducer(replayed, update(2));
+    expect(again.liveSnapshot).toEqual(live.liveSnapshot);
+    expect(again.requestRetention).toEqual(live.requestRetention);
+    const fresh = studioReducer(again, update(4));
+    expect(fresh.liveSnapshot).toEqual(second.liveSnapshot);
+    expect(selectSelectedRequest(fresh)).toBeUndefined();
   });
 
   it('preserves manual selection on repeated deliveries but applies a higher sequence to the same row', () => {

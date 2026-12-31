@@ -71,7 +71,7 @@ The sidecar binds to `127.0.0.1` by default. Runtime instrumentation requires ex
 
 The viewer keeps up to 80 requests. It loads the last 80 snapshot rows in the order supplied and places new live requests above them, newest observation first. On overflow, it removes the first remaining snapshot row regardless of `startedAt`. Once only live requests remain, it removes the last row.
 
-Within one sidecar epoch, reconnecting does not reset the last `sequence` applied to the request list. Replayed requests and snapshots at or below that sequence leave the rows and selection unchanged. A higher sequence can still update a request. This check relies on the sidecar's ordered stream and does not recover missing events.
+Within one sidecar epoch, reconnecting does not reset the last `sequence` applied to the request list. Replayed requests and snapshots at or below that sequence leave the request rows and selection unchanged. Studio still applies the rest of each snapshot, including its diagnostics, before processing subsequent events. A higher sequence can still update a request. This check relies on the sidecar's ordered stream and does not recover missing events.
 
 Studio identifies a request by `requestId`, start instant (`startedAt`), `method`, `path`, and the sanitized `url`. Equivalent timestamps such as `2026-05-28t00:00:03z` and `2026-05-28T00:00:03+00:00` match. Studio compares unsupported timestamps as written. Changes to status, handler, or route update the row in place. A new request reusing a visible ID replaces only that row, even if the start event was missed. If all five values match, Studio cannot distinguish a new request from an update or replay.
 

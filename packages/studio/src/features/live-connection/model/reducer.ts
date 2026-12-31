@@ -181,15 +181,18 @@ export function studioReducer(state: StudioDashboardState, action: StudioAction)
       };
 
       if (event.type === 'snapshot' || event.type === 'request') {
-        // Reconnect can replay an ordered sidecar stream long after individual
-        // eviction records have expired. Keep receipt history, not a second observation.
+        // Only the request window has a replay boundary. Every snapshot still
+        // supplies the baseline for diagnostics, timing, routes and the graph.
+        const previousSnapshot = state.liveSnapshot;
         const { lastAppliedSequence } = requestRetention;
-        if (lastAppliedSequence !== undefined && event.sequence <= lastAppliedSequence) {
-          return base;
-        }
+        const replayedWindow =
+          previousSnapshot && lastAppliedSequence !== undefined && event.sequence <= lastAppliedSequence
+            ? { requests: previousSnapshot.requests, retention: requestRetention }
+            : undefined;
         const applied = { ...requestRetention, lastAppliedSequence: event.sequence };
         if (event.type === 'snapshot') {
-          const { requests, retention } = loadSnapshotRequests(event.payload.requests, applied, event.sequence);
+          const { requests, retention } =
+            replayedWindow ?? loadSnapshotRequests(event.payload.requests, applied, event.sequence);
           return {
             ...base,
             liveSnapshot: { ...event.payload, requests },
@@ -199,7 +202,9 @@ export function studioReducer(state: StudioDashboardState, action: StudioAction)
           };
         }
 
-        const previousSnapshot = state.liveSnapshot;
+        if (replayedWindow) {
+          return base;
+        }
         if (!previousSnapshot) {
           // There is no request window to apply this delivery to yet.
           return { ...base, selectedRequestId: event.payload.requestId };
