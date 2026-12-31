@@ -9,4 +9,8 @@ For changed decisions derive an independent supported counterexample beyond
 fixtures, or explain complete coverage. Trace reachability, expected and
 actual outcome and coverage in `evidence`. Identify a specific missing test
 or inadequate assertion, not merely a low count. Never infer a pass from
-unrun checks. Optional full local CI comes after review.
+unrun checks. Match the same input, event sequence and observation point.
+Show which assertion would distinguish the two outcomes. A log from a
+different phase is not evidence of a product defect. Check the Node selection
+against the diff. Distinguish missing direct evidence from an additional
+suite scheduled after review. Do not attest to its result in advance.

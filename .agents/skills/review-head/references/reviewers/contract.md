@@ -8,4 +8,6 @@ lifecycle, EN/KO docs, examples, migration and release obligations as applicable
 Distinguish shipped package files from repository-only docs using actual
 package evidence. Check Changeset scope and SemVer; a major change needs
 maintainer approval and migration guidance. Flag conflicts rather than
-silently changing the issue.
+silently changing the issue. Identify the source that decides between
+competing outcomes. Do not turn a preferred implementation or an undefined
+policy into a required behavior.
