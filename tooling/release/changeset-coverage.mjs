@@ -111,23 +111,36 @@ function publicOwners(path, snapshots, { before, after, cliRangeUpdates }) {
   return owners;
 }
 
+function registeredPrivateManifest(path, revision, { declaration }) {
+  const { manifests, nonProduction } = declaration;
+  if (!Object.hasOwn(manifests, path)) return null;
+  if (path !== 'package.json' && !nonProduction.some(rule => rule.testsOnly === false &&
+      (rule.path === path || (rule.path.endsWith('/') && path.startsWith(rule.path))))) return null;
+  const manifest = JSON.parse(revision.read(path));
+  if (manifest.private !== true || productionManifestDigest(manifest) !== manifests[path]) return null;
+  return manifest;
+}
+
 function isNonshippingPrivateDescription(path, revisions, snapshots) {
-  const manifests = revisions.map((revision, index) => {
-    const { manifests, nonProduction } = snapshots[index].declaration;
-    if (path === 'package.json' || !Object.hasOwn(manifests, path) ||
-        !revision.files.get(path)?.startsWith('100644 blob ') ||
-        !nonProduction.some(rule => !rule.testsOnly && (rule.path === path ||
-          (rule.path.endsWith('/') && path.startsWith(rule.path))))) return null;
-    const manifest = JSON.parse(revision.read(path));
-    if (manifest.private !== true || productionManifestDigest(manifest) !== manifests[path]) return null;
-    return manifest;
-  });
-  const [previous, current] = manifests;
+  if (path === 'package.json' || !revisions.every(revision => revision.files.get(path)?.startsWith('100644 blob '))) return false;
+  const [previous, current] = revisions.map((revision, index) => registeredPrivateManifest(path, revision, snapshots[index]));
   if (!previous || !current) return false;
   const { description: oldDescription, ...before } = previous;
   const { description: newDescription, ...after } = current;
   return oldDescription !== newDescription && [oldDescription, newDescription].every(value =>
     value === undefined || typeof value === 'string') && isDeepStrictEqual(before, after);
+}
+
+function isNonshippingNodeTransition(path, revisions, snapshots) {
+  const root = path === 'package.json';
+  if (!root && !/^integration-apps\/[^/]+\/package\.json$/u.test(path)) return false;
+  const mode = revisions[0].files.get(path)?.split(' ')[0];
+  if ((mode !== '100644' && mode !== '100755') || !revisions[1].files.get(path)?.startsWith(`${mode} blob `)) return false;
+  const [previous, current] = revisions.map((revision, index) => registeredPrivateManifest(path, revision, snapshots[index]));
+  if (!previous || !current || (root && previous.name !== 'fluo')) return false;
+  const node = previous.engines?.node;
+  if ((node !== '>=24.0.0 <27' && node !== '>=24.11.0 <27') || current.engines?.node !== '^24.11.0 || ^26.0.0') return false;
+  return isDeepStrictEqual(current, { ...previous, engines: { ...previous.engines, node: current.engines.node } });
 }
 
 /** Compare committed blobs only. Existing pending notes do not approve a new change. */
@@ -159,6 +172,7 @@ export function verifyChangesetCoverage(root, { base, head }) {
     if (isChangesetPath(path)) continue;
     if (snapshots.every(snapshot => !snapshot.files.includes(path) || !consumerVisibleFromInputs(path, snapshot))) continue;
     if (isNonshippingPrivateDescription(path, [before, after], snapshots)) continue;
+    if (isNonshippingNodeTransition(path, [before, after], snapshots)) continue;
     if (internalFiles.has(path)) continue;
     if ((path === 'package.json' || path === 'pnpm-lock.yaml') && before.files.has(path) && after.files.has(path)) {
       dependencyPaths.add(path);

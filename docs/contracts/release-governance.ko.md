@@ -59,6 +59,10 @@ Changesets(`.changeset/*.md`)는 canonical release metadata 도구입니다. 기
 
 비공개 workspace manifest에서 `description`만 바꿀 때는 두 리비전 모두 해당 경로를 비배포로 선언하고 명령·런타임 정의가 그대로여야 내부 변경으로 봅니다. 명시적인 배포 입력은 여전히 우선합니다. 패키지 이름에 별도 선택 조건이 없고 정확한 버전을 지정하는 pnpm override는 두 리비전에서 각각 루트 manifest와 lockfile이 일치해야 합니다. 검사는 변경 전후 lockfile의 실제 해석을 따라 직접·전이 소비자를 찾습니다. 소유자를 확인할 수 없는 소비자, 지원하지 않는 선택자, 별개의 미분류 lockfile 설정이 있으면 여전히 실패합니다.
 
+**비공개 Node 범위 전환.** 공개 패키지와 명시적 생산 입력의 소유자를 먼저 확인한 뒤, `engines.node`를 `>=24.0.0 <27` 또는 `>=24.11.0 <27`에서 `^24.11.0 || ^26.0.0`으로 바꾸는 경우만 비배포 변경으로 인정합니다. 공백을 제거하거나 SemVer로 해석하지 않고 문자열을 그대로 비교합니다. 다른 `engines` 키를 포함해 나머지 manifest 필드는 모두 같아야 합니다.
+
+두 리비전에서 같은 경로가 동일한 Git 모드의 일반 파일로 등록돼 있고, `private: true`이며, 명령·런타임 정의의 다이제스트가 각 리비전의 실제 값과 일치해야 합니다. 대상은 이름이 `fluo`인 루트 `package.json`과 두 리비전 모두 `nonProduction`의 `testsOnly: false` 규칙에 해당하는 `integration-apps/*/package.json`뿐입니다. 그 밖의 변경은 별도의 lockfile 검사를 포함해 기존 판정 규칙을 따릅니다. 이 예외가 Node 지원 정책을 정하지는 않습니다. [Git 회귀 검사](../../.agents/skills/execute-lane/scripts/changeset-policy.test.mjs)를 참조하세요.
+
 비어 있지 않은 각 changeset은 다음을 포함해야 합니다.
 
 1. 영향받는 패키지 이름, published `@fluojs/*` package name을 사용합니다.
@@ -90,6 +94,8 @@ Prerelease workflow는 Changesets prerelease mode(`changeset pre enter <tag>`)�
 **선언 형식.** 닫힌 version `1` 자료형은 `packages`, `producers`, `manifests`, `nonProduction`을 가집니다. 패키지는 생산 입력과 비배포 범위를, producer는 소비 공개 패키지와 build/generation/runtime reader의 전이 입력 및 실행 코드·설정 정의를 기록합니다. root/tooling/sibling consumer도 포함합니다. 경로는 저장소 상대 exact file 또는 `/`로 끝나는 directory prefix이며 glob, 상위 경로 이동, 중복과 없는 경로는 거부합니다. directory 입력의 `excludeTests`는 `.test.*`, 선택적인 `excludeTestFixtures`는 `.test-fixture.*` module에만 적용되는 명시적 규칙이고, `excludeDirectories`는 해당 입력 아래 존재하는 literal directory prefix만 허용합니다. 비배포 규칙의 `testsOnly`가 `true`이면 같은 test module 범위로 제한됩니다.
 
 **판정 순서와 실패.** 공유 검증기 [`package-production-inputs.mjs`](../../tooling/governance/package-production-inputs.mjs)는 실제 issue head와 비교 base의 Git object를 읽습니다. 패키지 경계나 테스트·fixture·Markdown 이름보다 declared production 입력을 먼저 조회합니다. 개별 생산 입력이나 다른 producer의 입력 선언은 directory/test 제외와 `nonProduction`을 덮어씁니다. packed dist/bin/assets, manifest/runtime metadata, package-root README/LICENSE 및 starter/template의 소비자 영향도 유지합니다. 유효한 비배포 근거가 없는 변경은 보수적으로 consumer-visible입니다. 누락·잘못된 선언, public package inventory 불일치, 읽기 실패, 지원하지 않는 packaging 근거와 stale 정의는 면제 근거가 아니며 governance 검증도 nonzero로 실패합니다.
+
+Node 회귀 검사인 `tooling/babel/babel8-baseline.test.ts`와 `tooling/release/node-engine-range.test.ts`는 각각 정확한 파일 경로로 `testsOnly: true`를 선언합니다. 같은 디렉터리의 다른 파일이나 향후 개발용 런타임 버전 선택 파일에는 적용되지 않습니다. 새 선택 파일은 도입할 때 소유자를 선언합니다.
 
 **유지보수와 한계.** 구조 검사는 임의 프로그램의 입력 완전성이나 비의존성을 증명하지 않습니다. package/build 소유자는 새 reader, 복사, import, 동적 경로 계산 또는 directory discovery가 실제 읽는 exact path나 충분한 directory 범위를 선언하고 검토해야 합니다. 문자열 검색 무일치, 테스트 이름, 외부 파일 부재 또는 선언 자체를 그 증명으로 사용하지 않습니다. 실행·설정 파일은 실제 bytes의 SHA-256으로, root/workspace manifest는 명령과 runtime layout의 의미 있는 projection으로 freshness를 확인합니다. 새 manifest나 생산 명령·lifecycle 연결, producer/config 정의가 바뀌면 근거를 갱신하고 소유자가 재검토합니다. payload, package version, dependency version 값만 바뀌어도 모든 producer 정의를 다시 고정하도록 만들지는 않습니다.
 

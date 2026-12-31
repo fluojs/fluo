@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -112,6 +112,29 @@ function gitFixture(fixture: ReturnType<typeof declaredFixture>) {
 }
 
 describe('declared package production inputs', () => {
+  it('limits Node policy test exclusions to their declared files and preserves producer precedence', () => {
+    const snapshot = validatePackageProductionInputs({
+      files: execFileSync('git', ['ls-files', '-z'], { encoding: 'utf8' }).split('\0').filter(Boolean),
+      readText: (path) => readFileSync(path, 'utf8'),
+      readBytes: (path) => readFileSync(path),
+    });
+    const paths = ['tooling/babel/babel8-baseline.test.ts', 'tooling/release/node-engine-range.test.ts'];
+    const producer = {
+      id: 'node-reader',
+      owner: 'test',
+      consumers: ['@fluojs/core'],
+      inputs: paths.map((path) => ({ path, excludeTests: false })),
+      definitions: {},
+    };
+    const declaration = { ...snapshot.declaration, producers: [...snapshot.declaration.producers, producer] };
+    for (const path of paths) {
+      expect(consumerVisibleFromInputs(path, snapshot), path).toBe(false);
+      expect(snapshot.declaration.nonProduction).toContainEqual({ path, testsOnly: true });
+      expect(consumerVisibleFromInputs(`${dirname(path)}/other.test.ts`, snapshot)).toBe(true);
+      expect(consumerVisibleFromInputs(path, { ...snapshot, declaration })).toBe(true);
+    }
+  });
+
   it.each([
     'scripts/check.test.mjs',
     'scripts/check.test.cjs',

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { appendFileSync, chmodSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join, resolve } from 'node:path';
 import test from 'node:test';
@@ -351,6 +351,131 @@ for (const marker of [false, true]) {
     assert.throws(check, { message: 'missing changeset: @fluojs/core' });
   });
 }
+
+const appPath = 'integration-apps/graphql/package.json';
+const appRules = [{ path: 'integration-apps/', testsOnly: false }];
+const nodeTarget = '^24.11.0 || ^26.0.0';
+
+function nodeWorkspace(t, path, node, rules = appRules) {
+  const fixture = workspace(t);
+  const root = path === 'package.json';
+  if (!root) mkdirSync(join(fixture.root, path, '..'), { recursive: true });
+  const previous = { name: root ? 'fluo' : 'internal-graphql', private: true,
+    scripts: { test: 'node test.mjs' }, engines: { node, pnpm: '10.x' } };
+  const current = { ...previous, engines: { ...previous.engines, node: nodeTarget } };
+  fixture.manifest(path, previous);
+  fixture.declare(root ? [] : rules);
+  fixture.checkpoint();
+  return { ...fixture, previous, current };
+}
+
+for (const path of ['package.json', appPath]) {
+  for (const node of ['>=24.0.0 <27', '>=24.11.0 <27']) {
+    test(`coverage: private Node transition from ${node} in ${path} needs no bump`, t => {
+      const { write, current, check } = nodeWorkspace(t, path, node);
+      write(path, current);
+      assert.doesNotThrow(check);
+    });
+  }
+
+  test(`coverage: private Node transition requires the exact target and no other edits in ${path}`, t => {
+    const { current, manifest, declare, check, root } = nodeWorkspace(t, path, '>=24.0.0 <27');
+    const missing = { message: `missing changeset: ${path} (declare owners or nonshipping evidence for unclassified paths)` };
+    for (const node of ['>=24.11.0 <27', '^26.0.0', ` ${nodeTarget}`, `${nodeTarget} `, '', 'invalid', null, undefined]) {
+      manifest(path, { ...current, engines: { ...current.engines, node } });
+      assert.throws(check, missing, `node: ${String(node)}`);
+    }
+    for (const change of [
+      { engines: { ...current.engines, pnpm: '11.x' } },
+      { scripts: { test: 'node other.mjs' } },
+      { dependencies: { changed: '1.0.0' } },
+      { description: 'New description.' },
+    ]) {
+      manifest(path, { ...current, ...change });
+      declare(path === appPath ? appRules : []);
+      assert.throws(check, missing, JSON.stringify(change));
+    }
+    manifest(path, current);
+    chmodSync(join(root, path), 0o755);
+    assert.throws(check, missing);
+  });
+
+  test(`coverage: private Node transition needs fresh historical evidence in ${path}`, t => {
+    const { previous, current, write, manifest, declare, check, checkpoint } = nodeWorkspace(t, path, '>=24.0.0 <27');
+    write(path, { ...previous, scripts: {} });
+    checkpoint();
+    manifest(path, { ...current, scripts: {} });
+    declare(path === appPath ? appRules : []);
+    assert.throws(check, error => error.message.startsWith(`missing changeset: ${path} `));
+  });
+
+  test(`coverage: private Node transition cannot bypass a declared producer of ${path}`, t => {
+    const { current, write, declare, check, producers, note } = nodeWorkspace(t, path, '>=24.0.0 <27');
+    producers.push({ id: 'node-reader', owner: 'test', consumers: ['@fluojs/core'],
+      inputs: [{ path, excludeTests: false }], definitions: {} });
+    declare(path === appPath ? appRules : []);
+    write(path, current);
+    assert.throws(check, { message: 'missing changeset: @fluojs/core' });
+    write('.changeset/core.md', note('core'));
+    check();
+  });
+}
+
+for (const node of ['>=24.1.0 <27', '>=24.0.0 <27 ', '', 'invalid', undefined, nodeTarget]) {
+  test(`coverage: private Node transition rejects unsupported base ${String(node)}`, t => {
+    const { current, write, check } = nodeWorkspace(t, appPath, node);
+    write(appPath, node === nodeTarget ? { ...current, engines: { ...current.engines, node: '>=24.0.0 <27' } } : current);
+    assert.throws(check, /missing changeset: integration-apps\/graphql\/package\.json/u);
+  });
+}
+
+test('coverage: private Node transition needs the fluo root or a declared private integration app', t => {
+  const { manifest, declare, checkpoint, check, previous, current } = nodeWorkspace(t, 'package.json', '>=24.0.0 <27');
+  manifest('package.json', { ...previous, name: 'other' });
+  declare();
+  checkpoint();
+  manifest('package.json', { ...current, name: 'other' });
+  assert.throws(check, /missing changeset: package\.json/u);
+
+  const tooling = 'tooling/example/package.json';
+  const other = nodeWorkspace(t, tooling, '>=24.0.0 <27', [{ path: tooling, testsOnly: false }]);
+  other.write(tooling, other.current);
+  assert.throws(other.check, /missing changeset: tooling\/example\/package\.json/u);
+});
+
+test('coverage: private Node transition needs nonshipping evidence at both revisions and cannot go public', t => {
+  const { manifest, declare, checkpoint, check, previous, current } = nodeWorkspace(t, appPath, '>=24.0.0 <27', []);
+  const missing = /missing changeset: integration-apps\/graphql\/package\.json/u;
+  manifest(appPath, current);
+  declare(appRules);
+  assert.throws(check, missing);
+  manifest(appPath, previous);
+  checkpoint();
+  manifest(appPath, current);
+  declare([{ path: 'integration-apps/', testsOnly: true }]);
+  assert.throws(check, missing);
+  manifest(appPath, { ...current, private: false });
+  declare(appRules);
+  assert.throws(check, missing);
+});
+
+test('coverage: private Node transition leaves public engines, unknown inputs and lockfile checks intact', t => {
+  const { pkg, current, write, check, checkpoint } = nodeWorkspace(t, 'package.json', '>=24.11.0 <27');
+  const lock = { lockfileVersion: '9.0', importers: { '.': {} }, packages: {}, snapshots: {} };
+  write('pnpm-lock.yaml', lock);
+  write('packages/core/package.json', { ...pkg, engines: { node: '>=24.11.0 <27' } });
+  checkpoint();
+  write('package.json', current);
+  write('packages/core/package.json', { ...pkg, engines: { node: nodeTarget } });
+  assert.throws(check, { message: 'missing changeset: @fluojs/core' });
+  write('.changeset/core.md', '---\n"@fluojs/core": major\n---\n\nMigration: Replace Node.js 25 with Node.js 26.\n');
+  check();
+  write('pnpm-lock.yaml', { ...lock, settings: { autoInstallPeers: false } });
+  assert.throws(check, /missing changeset: pnpm-lock\.yaml/u);
+  write('pnpm-lock.yaml', lock);
+  write('unknown.mjs', 'export {};');
+  assert.throws(check, /missing changeset: unknown\.mjs/u);
+});
 
 test('coverage: matching manifest and lockfile pins require base and head override consumers', t => {
   const dependency = '@vendor/dependency';
