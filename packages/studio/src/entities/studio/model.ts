@@ -33,8 +33,13 @@ export interface StaticReportState {
   selectedComponentId?: string;
 }
 
+interface InFlightEviction {
+  requestId: string;
+  sequence: number;
+}
+
 interface StudioRequestRetention {
-  evictedInFlight: ReadonlyMap<string, number>;
+  evictedInFlight: ReadonlyMap<string, InFlightEviction>;
   forgotInFlight: boolean;
   retiredEvictions: ReadonlySet<string>;
   snapshotRequestCount: number;
@@ -245,40 +250,93 @@ export function retainRecentEvents(events: StudioParsedLiveEvent[], maxEvents = 
   return events.length > maxEvents ? events.slice(events.length - maxEvents) : events;
 }
 
+// Only compare explicit, zoned instants. Date.parse alone accepts ambiguous strings,
+// normalizes invalid calendar dates and truncates precision beyond milliseconds.
+function startInstant(startedAt: string) {
+  const match = /^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)(?:\.(\d+))?(Z|[+-]\d\d:\d\d)$/.exec(startedAt);
+  if (!match) {
+    return undefined;
+  }
+  const [, local, fraction = '', zone] = match;
+  const calendar = new Date(`${local}Z`);
+  const time = Date.parse(local + zone);
+  if (!Number.isFinite(time) || !Number.isFinite(calendar.getTime()) || calendar.toISOString().slice(0, 19) !== local) {
+    return undefined;
+  }
+  let precision = fraction.length;
+  while (precision > 0 && fraction[precision - 1] === '0') {
+    precision--;
+  }
+  return { time, fraction: fraction.slice(0, precision) };
+}
+
 function requestIdentity(request: StudioRequestTrace): string {
-  return JSON.stringify([request.requestId, request.startedAt]);
+  return JSON.stringify([request.requestId, startInstant(request.startedAt) ?? request.startedAt]);
+}
+
+function predatesWindow(next: StudioRequestTrace, requests: StudioRequestTrace[]): boolean {
+  const start = startInstant(next.startedAt);
+  if (!start) {
+    return false;
+  }
+  return requests.every((request) => {
+    const other = startInstant(request.startedAt);
+    return other && (other.time > start.time || (other.time === start.time && other.fraction > start.fraction));
+  });
 }
 
 function isInFlight(status: StudioRequestTrace['status']): boolean {
   return status === 'started' || status === 'matched';
 }
 
-function rememberInFlightEviction(evictedInFlight: Map<string, number>, identity: string, sequence: number): boolean {
-  if (evictedInFlight.has(identity)) {
-    return false;
+function copyRetention(retention: StudioRequestRetention) {
+  return {
+    ...retention,
+    evictedInFlight: new Map(retention.evictedInFlight),
+    retiredEvictions: new Set(retention.retiredEvictions),
+  };
+}
+
+function trimInFlight(
+  history: ReturnType<typeof copyRetention>,
+  requests: StudioRequestTrace[],
+  sequence: number,
+): void {
+  const { evictedInFlight, retiredEvictions } = history;
+  for (const [identity, tracked] of evictedInFlight) {
+    if (evictedInFlight.size <= IN_FLIGHT_REPLAY_WINDOW && tracked.sequence > sequence - IN_FLIGHT_REPLAY_WINDOW) {
+      break;
+    }
+    evictedInFlight.delete(identity);
+    // An earlier incarnation can still overwrite its visible successor. Keep its
+    // exact identity in the bounded retired set, not a time cutoff for the ID.
+    if (requests.some((request) => request.requestId === tracked.requestId)) {
+      rememberRetiredEviction(retiredEvictions, identity);
+    }
+    history.forgotInFlight = true;
   }
-  evictedInFlight.set(identity, sequence);
-  const oldest = evictedInFlight.keys().next();
-  return evictedInFlight.size > IN_FLIGHT_REPLAY_WINDOW && !oldest.done && evictedInFlight.delete(oldest.value);
 }
 
 /**
  * Expire in-flight eviction evidence once it is a replay window behind the current event.
  *
  * @param retention The session's request retention state.
+ * @param requests Visible rows whose predecessors may still send late updates.
  * @param sequence The current sidecar event sequence, increasing within the session.
- * @returns Retention with expired identities removed, or the original state when none have expired.
+ * @returns Retention with expired predecessors of visible IDs retired and other expired entries removed.
  */
-export function expireInFlightEvictions(retention: StudioRequestRetention, sequence: number): StudioRequestRetention {
-  let evictedInFlight: Map<string, number> | undefined;
-  for (const [identity, trackedAt] of retention.evictedInFlight) {
-    if (trackedAt > sequence - IN_FLIGHT_REPLAY_WINDOW) {
-      break;
-    }
-    evictedInFlight ??= new Map(retention.evictedInFlight);
-    evictedInFlight.delete(identity);
+export function expireInFlightEvictions(
+  retention: StudioRequestRetention,
+  requests: StudioRequestTrace[],
+  sequence: number,
+): StudioRequestRetention {
+  const oldest = retention.evictedInFlight.values().next();
+  if (oldest.done || oldest.value.sequence > sequence - IN_FLIGHT_REPLAY_WINDOW) {
+    return retention;
   }
-  return evictedInFlight ? { ...retention, evictedInFlight, forgotInFlight: true } : retention;
+  const history = copyRetention(retention);
+  trimInFlight(history, requests, sequence);
+  return history;
 }
 
 function rememberRetiredEviction(retiredEvictions: Set<string>, identity: string): void {
@@ -292,31 +350,23 @@ function rememberRetiredEviction(retiredEvictions: Set<string>, identity: string
   }
 }
 
-function retireEviction(retention: StudioRequestRetention, identity: string): StudioRequestRetention {
-  const retiredEvictions = new Set(retention.retiredEvictions);
-  rememberRetiredEviction(retiredEvictions, identity);
-  const evictedInFlight = retention.evictedInFlight.has(identity) ? new Map(retention.evictedInFlight) : undefined;
-  evictedInFlight?.delete(identity);
-  return { ...retention, evictedInFlight: evictedInFlight ?? retention.evictedInFlight, retiredEvictions };
-}
-
-function evictRequest(
-  retention: StudioRequestRetention,
+function rememberEviction(
+  history: ReturnType<typeof copyRetention>,
+  requests: StudioRequestTrace[],
   request: StudioRequestTrace,
   sequence: number,
-  fromSnapshot: boolean,
-): StudioRequestRetention {
-  const identity = requestIdentity(request);
-  const updated = {
-    ...retention,
-    snapshotRequestCount: retention.snapshotRequestCount - Number(fromSnapshot),
-  };
+  identity = requestIdentity(request),
+): void {
+  const { evictedInFlight, retiredEvictions } = history;
   if (!isInFlight(request.status)) {
-    return retireEviction(updated, identity);
+    evictedInFlight.delete(identity);
+    rememberRetiredEviction(retiredEvictions, identity);
+  } else if (!evictedInFlight.has(identity) && !retiredEvictions.has(identity)) {
+    evictedInFlight.set(identity, { requestId: request.requestId, sequence });
+    if (evictedInFlight.size > IN_FLIGHT_REPLAY_WINDOW) {
+      trimInFlight(history, requests, sequence);
+    }
   }
-  const evictedInFlight = new Map(retention.evictedInFlight);
-  const forgotInFlight = rememberInFlightEviction(evictedInFlight, identity, sequence) || retention.forgotInFlight;
-  return { ...updated, evictedInFlight, forgotInFlight };
 }
 
 /**
@@ -336,32 +386,20 @@ export function loadSnapshotRequests(
   const firstRetained = Math.max(0, snapshotRequests.length - MAX_RECENT_REQUESTS);
   const requests = snapshotRequests.slice(firstRetained);
   const visible = new Set(requests.map(requestIdentity));
-  const evictedInFlight = new Map(retention.evictedInFlight);
-  const retiredEvictions = new Set(retention.retiredEvictions);
-  let { forgotInFlight } = retention;
+  const history = copyRetention(retention);
+  history.snapshotRequestCount = requests.length;
   for (const identity of visible) {
-    evictedInFlight.delete(identity);
-    retiredEvictions.delete(identity);
+    history.evictedInFlight.delete(identity);
+    history.retiredEvictions.delete(identity);
   }
   for (let index = 0; index < firstRetained; index++) {
     const request = snapshotRequests[index];
     const identity = requestIdentity(request);
-    if (visible.has(identity)) {
-      continue;
-    }
-    if (isInFlight(request.status)) {
-      if (!retiredEvictions.has(identity)) {
-        forgotInFlight = rememberInFlightEviction(evictedInFlight, identity, sequence) || forgotInFlight;
-      }
-    } else {
-      evictedInFlight.delete(identity);
-      rememberRetiredEviction(retiredEvictions, identity);
+    if (!visible.has(identity)) {
+      rememberEviction(history, requests, request, sequence, identity);
     }
   }
-  return {
-    requests,
-    retention: { evictedInFlight, forgotInFlight, retiredEvictions, snapshotRequestCount: requests.length },
-  };
+  return { requests, retention: history };
 }
 
 /**
@@ -371,10 +409,10 @@ export function loadSnapshotRequests(
  * time. Once only live rows remain, remove the last row (the earliest live observation).
  *
  * Keep at most 1,000 evicted in-flight identities, each for up to 1,000 subsequent sidecar
- * sequence steps, and at most 80 retired identities. Once in-flight evidence is lost, an
- * unknown non-start trace strictly older than every row cannot displace a full window.
- * Otherwise an untracked incarnation is treated as first observed, even without a start event;
- * after eviction evidence is lost, a late event can be indistinguishable from that first observation.
+ * sequence steps, and at most 80 retired identities including expired predecessors of visible IDs.
+ * An untracked start for a visible ID replaces that row even without a start event. After in-flight
+ * evidence is lost, a non-start trace for an absent ID strictly older than every visible row cannot
+ * displace a full window. Late updates outside both histories may look like first observations.
  *
  * @param requests Currently visible rows, with newest-observed live rows before the snapshot rows.
  * @param next Incoming trace, matched to its incarnation by request ID and start time.
@@ -392,39 +430,38 @@ export function upsertRequest(
   const { evictedInFlight, retiredEvictions, snapshotRequestCount } = retention;
   const index = requests.findIndex((request) => request.requestId === next.requestId);
   const visible = requests[index];
-  if (visible?.startedAt === next.startedAt) {
+  const identity = requestIdentity(next);
+  if (visible && requestIdentity(visible) === identity) {
     const updated = [...requests];
     updated[index] = { ...visible, ...next };
     return { requests: updated, retention };
   }
 
-  const identity = requestIdentity(next);
   if (retiredEvictions.has(identity)) {
     return { requests, retention };
   }
   if (evictedInFlight.has(identity)) {
-    return { requests, retention: isInFlight(next.status) ? retention : retireEviction(retention, identity) };
-  }
-  if (retention.forgotInFlight && requests.length >= MAX_RECENT_REQUESTS && next.status !== 'started') {
-    const startedAt = Date.parse(next.startedAt);
-    if (requests.every((request) => Date.parse(request.startedAt) > startedAt)) {
+    if (isInFlight(next.status)) {
       return { requests, retention };
     }
-  }
-  if (visible) {
-    return {
-      requests: [next, ...requests.slice(0, index), ...requests.slice(index + 1)],
-      retention: evictRequest(retention, visible, sequence, index >= requests.length - snapshotRequestCount),
-    };
+    const history = copyRetention(retention);
+    rememberEviction(history, requests, next, sequence, identity);
+    return { requests, retention: history };
   }
 
   const retained = [next, ...requests];
-  if (retained.length <= MAX_RECENT_REQUESTS) {
+  if (!visible && retained.length <= MAX_RECENT_REQUESTS) {
     return { requests: retained, retention };
   }
+  if (!visible && retention.forgotInFlight && next.status !== 'started' && predatesWindow(next, requests)) {
+    return { requests, retention };
+  }
 
-  const fromSnapshot = snapshotRequestCount > 0;
-  const oldestIndex = fromSnapshot ? retained.length - snapshotRequestCount : retained.length - 1;
-  const [evicted] = retained.splice(oldestIndex, 1);
-  return { requests: retained, retention: evictRequest(retention, evicted, sequence, fromSnapshot) };
+  const snapshotStart = retained.length - snapshotRequestCount;
+  const removeAt = visible ? index + 1 : Math.min(snapshotStart, retained.length - 1);
+  const [evicted] = retained.splice(removeAt, 1);
+  const history = copyRetention(retention);
+  history.snapshotRequestCount -= Number(removeAt >= snapshotStart);
+  rememberEviction(history, retained, evicted, sequence);
+  return { requests: retained, retention: history };
 }

@@ -71,6 +71,10 @@ The sidecar binds to `127.0.0.1` by default. Runtime instrumentation requires ex
 
 The viewer keeps up to 80 requests. It loads the last 80 snapshot rows in the order supplied and places new live requests above them, newest observation first. On overflow, it removes the first remaining snapshot row regardless of `startedAt`. Once only live requests remain, it removes the last row.
 
+Updates with the same `requestId` and start instant stay in place, even when `startedAt` switches between `Z` and `+00:00`. A new request reusing a visible ID replaces only that row, even if the start event was missed.
+
+Studio ignores updates to known evictions. It tracks up to 1,000 in-flight evictions for up to 1,000 sidecar sequence steps and up to 80 retired requests, including expired predecessors of visible IDs. Beyond these limits, late updates can look new. After in-flight history expires or overflows, an event other than `started` for an absent ID cannot displace a full list if the request started strictly before every visible row.
+
 ## Release Policy
 
 - `@fluojs/studio` is part of the intended public publish surface for fluo.

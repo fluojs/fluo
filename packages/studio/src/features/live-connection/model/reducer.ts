@@ -161,7 +161,7 @@ export function studioReducer(state: StudioDashboardState, action: StudioAction)
       const event = action.event;
       const requestRetention =
         state.epoch === event.epoch
-          ? expireInFlightEvictions(state.requestRetention, event.sequence)
+          ? expireInFlightEvictions(state.requestRetention, state.liveSnapshot?.requests ?? [], event.sequence)
           : {
               ...initialStudioState.requestRetention,
               snapshotRequestCount: state.requestRetention.snapshotRequestCount,

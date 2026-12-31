@@ -351,6 +351,62 @@ describe('Studio live contracts', () => {
     expect(selectLiveRequests(state)).toEqual([...retained.slice(0, -2), failed, completed]);
   });
 
+  it.each(['2026-05-28T00:00:03.000+00:00', '2026-05-28T09:00:03+09:00'])(
+    'merges a completion at the same instant (%s) without moving the snapshot row or losing route details',
+    (startedAt) => {
+      const matched = { ...requestTraces[2], handler: 'existing', routeId: 'old-route', status: 'matched' } as const;
+      const state = studioReducer(initialStudioState, {
+        event: studio.validateStudioLiveEvent({
+          ...snapshotEvent,
+          payload: { ...liveSnapshot, requests: [requestTraces[1], matched] },
+        }),
+        type: 'live-event',
+      });
+      const completion = { ...requestTraces[2], startedAt, status: 'succeeded', statusCode: 200 } as const;
+      const after = studioReducer(state, requestAction(completion, 2));
+      expect(selectLiveRequests(after)).toEqual([requestTraces[1], { ...matched, ...completion }]);
+      expect(selectSelectedRequest(after)).toEqual({ ...matched, ...completion });
+      expect(after.requestRetention.snapshotRequestCount).toBe(2);
+    },
+  );
+
+  it.each([
+    ['2026-05-28T00:00:03.000Z', '2026-05-28T00:00:03.001+00:00'],
+    ['2026-05-28T00:00:03.0001Z', '2026-05-28T00:00:03.0002Z'],
+    ['not-a-time', 'another-time'],
+    ['2026-02-30T00:00:00Z', '2026-03-02T00:00:00Z'],
+  ])('keeps distinct starts %s and %s separate for a reused ID', (original, startedAt) => {
+    const old = { ...requestTraces[0], handler: 'previous', startedAt: original };
+    const state = observeRequests([old, requestTraces[1]]);
+    const next = { ...requestTraces[0], startedAt, status: 'succeeded' } as const;
+    const after = studioReducer(state, requestAction(next, 4));
+    expect(selectLiveRequests(after)).toEqual([next, requestTraces[1]]);
+    expect(selectSelectedRequest(after)).toEqual(next);
+    const late = studioReducer(after, requestAction({ ...old, status: 'failed' }, 5));
+    expect(selectSelectedRequest(late)).toEqual(next);
+  });
+
+  it.each(['started', 'finished'] as const)(
+    'recognizes an evicted %s request even if the completion uses an equivalent UTC offset',
+    (status) => {
+      const state = observeRequests([{ ...requestTraces[0], status }, ...requestTraces.slice(1)]);
+      const completion = {
+        ...requestTraces[0],
+        startedAt: '2026-05-28T00:00:03.000+00:00',
+        status: 'succeeded',
+      } as const;
+      const action = requestAction(completion, 83);
+      const after = studioReducer(state, action);
+      expect(selectLiveRequests(after).map((row) => row.requestId)).toEqual(
+        selectLiveRequests(state).map((row) => row.requestId),
+      );
+      expect(selectSelectedRequest(after)).toEqual(requestTraces[80]);
+      expect(after.events.at(-1)).toEqual(action.event);
+      expect(after.requestRetention.evictedInFlight.size).toBe(0);
+      expect(after.requestRetention.retiredEvictions.size).toBe(1);
+    },
+  );
+
   it('keeps the last 80 snapshot requests in their supplied order', () => {
     const state = studioReducer(initialStudioState, {
       event: studio.validateStudioLiveEvent({
@@ -806,6 +862,109 @@ describe('Studio live contracts', () => {
       expect(selectSelectedRequest(after)).toEqual(completed);
     },
   );
+
+  it('selects a first-seen completion for a visible ID after 1,000 unrelated heartbeats and clock rollback', () => {
+    let state = observeRequests(requestTraces);
+    for (let sequence = 83; sequence <= 1_082; sequence++) {
+      state = studioReducer(state, {
+        event: studio.validateStudioLiveEvent({
+          ...snapshotEvent,
+          eventId: `${snapshotEvent.epoch}:${sequence}`,
+          payload: { uptimeMs: sequence },
+          sequence,
+          type: 'heartbeat',
+        }),
+        type: 'live-event',
+      });
+    }
+    const completion = {
+      ...requestTraces[39],
+      path: '/new',
+      startedAt: '2026-05-28T00:00:00.000Z',
+      status: 'succeeded',
+      url: '/new',
+    } as const;
+    const after = studioReducer(state, requestAction(completion, 1_083));
+    expect(selectSelectedRequest(after)).toEqual(completion);
+    expect(selectLiveRequests(after)).toEqual([
+      completion,
+      ...requestTraces
+        .slice(1)
+        .reverse()
+        .filter((row) => row.requestId !== 'req-40'),
+    ]);
+    expect(after.events).toHaveLength(120);
+  });
+
+  it.each(['req-40', 'req-1'] as const)(
+    'distinguishes a delayed completion from first-seen reuse of req-40 after the eviction of %s expires',
+    (displacedId) => {
+      const past = { ...requestTraces[39], path: '/past', startedAt: '2026-05-28T00:00:00.000Z', url: '/past' };
+      const current = {
+        ...requestTraces[39],
+        path: '/current',
+        startedAt: '2026-05-28T00:01:41.000Z',
+        url: '/current',
+      };
+      const initial = requestTraces.slice(0, 80);
+      const state = observeRequests([
+        ...initial,
+        { ...past, requestId: displacedId },
+        { ...current, requestId: displacedId },
+      ]);
+      const expired = studioReducer(state, {
+        event: studio.validateStudioLiveEvent({
+          ...snapshotEvent,
+          eventId: `${snapshotEvent.epoch}:1083`,
+          payload: { uptimeMs: 10_000 },
+          sequence: 1_083,
+          type: 'heartbeat',
+        }),
+        type: 'live-event',
+      });
+      expect(expired.requestRetention.evictedInFlight.size).toBe(0);
+      const chosen = studioReducer(expired, { requestId: 'req-2', type: 'select-request' });
+      const completion = { ...past, startedAt: '2026-05-28T00:00:00.000+00:00', status: 'succeeded' } as const;
+      const action = requestAction(completion, 1_084);
+      const after = studioReducer(chosen, action);
+      expect(after.events.at(-1)).toEqual(action.event);
+      expect(selectLiveRequests(after)).toHaveLength(80);
+      if (displacedId === 'req-40') {
+        expect(selectLiveRequests(after)).toEqual(selectLiveRequests(chosen));
+        expect(selectSelectedRequest(after)).toEqual(initial[1]);
+      } else {
+        expect(selectSelectedRequest(after)).toEqual(completion);
+        expect(selectLiveRequests(after)).toEqual([
+          completion,
+          ...selectLiveRequests(chosen).filter((row) => row.requestId !== 'req-40'),
+        ]);
+      }
+
+      const unseen = { ...completion, startedAt: '2026-05-27T23:59:59.000Z', path: '/new', url: '/new' };
+      const reused = studioReducer(chosen, requestAction(unseen, 1_084));
+      expect(selectSelectedRequest(reused)).toEqual(unseen);
+    },
+  );
+
+  it('bounds retired predecessors of a visible ID when a snapshot overflows the in-flight history', () => {
+    const predecessors = Array.from({ length: 1_081 }, (_, index) => ({
+      ...requestTraces[39],
+      startedAt: new Date(Date.UTC(2026, 4, 27, 0, 0, index)).toISOString(),
+    }));
+    const visible = requestTraces.slice(0, 80);
+    const state = studioReducer(initialStudioState, {
+      event: studio.validateStudioLiveEvent({
+        ...snapshotEvent,
+        payload: { ...liveSnapshot, requests: [...predecessors, ...visible] },
+      }),
+      type: 'live-event',
+    });
+    expect(state.requestRetention.evictedInFlight.size).toBe(1_000);
+    expect(state.requestRetention.retiredEvictions.size).toBe(80);
+    const late = studioReducer(state, requestAction({ ...predecessors[80], status: 'failed' }, 2));
+    expect(selectLiveRequests(late)).toEqual(visible);
+    expect(late.selectedRequestId).toBeUndefined();
+  });
 
   it('preserves a reused row at capacity when its strictly older update is beyond in-flight evidence', () => {
     const original = { ...requestTraces[0], startedAt: '2026-05-28T00:00:02.500Z' };
