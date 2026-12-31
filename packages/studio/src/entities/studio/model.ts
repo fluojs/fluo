@@ -253,7 +253,7 @@ export function retainRecentEvents(events: StudioParsedLiveEvent[], maxEvents = 
 // Only compare explicit, zoned instants. Date.parse alone accepts ambiguous strings,
 // normalizes invalid calendar dates and truncates precision beyond milliseconds.
 function startInstant(startedAt: string) {
-  const match = /^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)(?:\.(\d+))?(Z|[+-]\d\d:\d\d)$/.exec(startedAt);
+  const match = /^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)(?:\.(\d+))?(Z|[+-]\d\d:\d\d)$/.exec(startedAt.toUpperCase());
   if (!match) {
     return undefined;
   }
@@ -270,8 +270,10 @@ function startInstant(startedAt: string) {
   return { time, fraction: fraction.slice(0, precision) };
 }
 
-function requestIdentity(request: StudioRequestTrace): string {
-  return JSON.stringify([request.requestId, startInstant(request.startedAt) ?? request.startedAt]);
+// Runtime captures these fields once. Route, handler and outcome can change
+// during a request, and a caller-supplied ID can recur within one millisecond.
+function requestIdentity({ requestId, startedAt, method, path, url }: StudioRequestTrace): string {
+  return JSON.stringify([requestId, startInstant(startedAt) ?? startedAt, method, path, url]);
 }
 
 function predatesWindow(next: StudioRequestTrace, requests: StudioRequestTrace[]): boolean {
@@ -375,8 +377,8 @@ function rememberEviction(
  * @param snapshotRequests Request rows supplied by the new snapshot.
  * @param retention Evicted request identities already tracked in this session.
  * @param sequence Sidecar sequence of the snapshot event.
- * @returns The visible rows and updated retention. Visible pairs are removed from eviction tracking;
- * trimmed pairs enter bounded in-flight or retired tracking according to their status.
+ * @returns The visible rows and updated retention. Visible identities are removed from eviction tracking;
+ * trimmed identities enter bounded in-flight or retired tracking according to their status.
  */
 export function loadSnapshotRequests(
   snapshotRequests: StudioRequestTrace[],
@@ -415,7 +417,7 @@ export function loadSnapshotRequests(
  * displace a full window. Late updates outside both histories may look like first observations.
  *
  * @param requests Currently visible rows, with newest-observed live rows before the snapshot rows.
- * @param next Incoming trace, matched to its incarnation by request ID and start time.
+ * @param next Incoming trace, matched by request ID, start instant, method, path and sanitized URL.
  * @param retention The number of remaining snapshot rows and the recent eviction history for this session.
  * @param sequence Sidecar sequence of the incoming request event.
  * @returns The resulting request window. Tracked evictions leave the rows unchanged, and a

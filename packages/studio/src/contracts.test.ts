@@ -351,7 +351,13 @@ describe('Studio live contracts', () => {
     expect(selectLiveRequests(state)).toEqual([...retained.slice(0, -2), failed, completed]);
   });
 
-  it.each(['2026-05-28T00:00:03.000+00:00', '2026-05-28T09:00:03+09:00'])(
+  it.each([
+    '2026-05-28T00:00:03.000+00:00',
+    '2026-05-28T09:00:03+09:00',
+    '2026-05-28T00:00:03.000z',
+    '2026-05-28t00:00:03.000z',
+    '2026-05-28t09:00:03+09:00',
+  ])(
     'merges a completion at the same instant (%s) without moving the snapshot row or losing route details',
     (startedAt) => {
       const matched = { ...requestTraces[2], handler: 'existing', routeId: 'old-route', status: 'matched' } as const;
@@ -373,8 +379,10 @@ describe('Studio live contracts', () => {
   it.each([
     ['2026-05-28T00:00:03.000Z', '2026-05-28T00:00:03.001+00:00'],
     ['2026-05-28T00:00:03.0001Z', '2026-05-28T00:00:03.0002Z'],
+    ['2026-05-28T00:00:03.0001Z', '2026-05-28t00:00:03.0002z'],
     ['not-a-time', 'another-time'],
     ['2026-02-30T00:00:00Z', '2026-03-02T00:00:00Z'],
+    ['2026-02-30T00:00:00Z', '2026-02-30t00:00:00z'],
   ])('keeps distinct starts %s and %s separate for a reused ID', (original, startedAt) => {
     const old = { ...requestTraces[0], handler: 'previous', startedAt: original };
     const state = observeRequests([old, requestTraces[1]]);
@@ -384,6 +392,52 @@ describe('Studio live contracts', () => {
     expect(selectSelectedRequest(after)).toEqual(next);
     const late = studioReducer(after, requestAction({ ...old, status: 'failed' }, 5));
     expect(selectSelectedRequest(late)).toEqual(next);
+  });
+
+  describe.each(['visible', 'in-flight', 'retired'] as const)('with a %s predecessor', (phase) => {
+    const variants = [
+      { path: '/third', url: '/third' },
+      { path: '/different' },
+      { method: 'POST' },
+      { url: '/another' },
+    ];
+    it.each(variants)('distinguishes same-millisecond reuse by %j and ignores the old replay', (changes) => {
+      const first = { ...requestTraces[6], path: '/first', url: '/first' };
+      const old = {
+        ...first,
+        handler: 'previous',
+        routeId: 'old-route',
+        status: phase === 'in-flight' ? 'started' : 'succeeded',
+      } satisfies studio.StudioRequestTrace;
+      const second = {
+        ...old,
+        path: '/second',
+        startedAt: '2026-05-28T00:00:04.000Z',
+        status: 'succeeded',
+        url: '/second',
+      } as const;
+      const state = observeRequests(phase === 'visible' ? [old, requestTraces[1]] : [old, second, requestTraces[1]]);
+      const next = { ...first, ...changes };
+      const started = studioReducer(state, requestAction(next, 5));
+      expect(selectSelectedRequest(started)).toEqual(next);
+      expect(selectLiveRequests(started)).toEqual([next, requestTraces[1]]);
+
+      const matched = { ...next, handler: 'current', routeId: 'new-route', status: 'matched' } as const;
+      const routed = studioReducer(started, requestAction(matched, 6));
+      const completed = { ...next, status: 'succeeded', statusCode: 200 } as const;
+      const finished = studioReducer(routed, requestAction(completed, 7));
+      expect(selectSelectedRequest(finished)).toEqual({ ...matched, ...completed });
+
+      const chosen = studioReducer(finished, { requestId: 'req-2', type: 'select-request' });
+      const replay = studioReducer(chosen, requestAction(first, 8));
+      expect(selectLiveRequests(replay)).toEqual(selectLiveRequests(finished));
+      expect(selectSelectedRequest(replay)).toEqual(requestTraces[1]);
+      const failure = requestAction({ ...first, startedAt: first.startedAt.toLowerCase(), status: 'failed' }, 9);
+      const late = studioReducer(replay, failure);
+      expect(selectLiveRequests(late)).toEqual(selectLiveRequests(finished));
+      expect(selectSelectedRequest(late)).toEqual(requestTraces[1]);
+      expect(late.events.at(-1)).toEqual(failure.event);
+    });
   });
 
   it.each(['started', 'finished'] as const)(
