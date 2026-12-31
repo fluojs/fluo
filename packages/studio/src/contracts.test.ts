@@ -601,6 +601,121 @@ describe('Studio live contracts', () => {
     expect(after.events).toEqual([...state.events, action.event]);
   });
 
+  it.each(['live', 'snapshot'] as const)(
+    'replaces a still-visible %s request when its ID starts again at capacity',
+    (origin) => {
+      const initial = requestTraces.slice(0, 80).map((request, index) => ({
+        ...request,
+        startedAt: new Date(Date.UTC(2026, 4, 28, 0, 0, 3 + index)).toISOString(),
+      }));
+      const previous = {
+        ...initial[39],
+        controller: 'OldController',
+        handler: 'oldHandler',
+        status: 'matched',
+      } as const;
+      initial[39] = previous;
+      const state =
+        origin === 'live'
+          ? observeRequests(initial)
+          : studioReducer(initialStudioState, {
+              event: studio.validateStudioLiveEvent({
+                ...snapshotEvent,
+                payload: { ...liveSnapshot, requests: initial },
+              }),
+              type: 'live-event',
+            });
+      const newStart = {
+        ...requestTraces[39],
+        path: '/second',
+        startedAt: '2026-05-28T00:00:02.500Z',
+        url: '/second',
+      };
+      const replaced = studioReducer(state, requestAction(newStart, 82));
+      const others = selectLiveRequests(state).filter((request) => request.requestId !== newStart.requestId);
+      expect(selectLiveRequests(replaced)).toEqual([newStart, ...others]);
+      expect(selectSelectedRequest(replaced)).toEqual(newStart);
+
+      const latest = requestTraces[80];
+      const filled = studioReducer(replaced, requestAction(latest, 83));
+      const survivors = others.filter((request) => request.requestId !== 'req-1');
+      expect(selectLiveRequests(filled)).toEqual([latest, newStart, ...survivors]);
+
+      const oldFailure = { ...previous, status: 'failed', statusCode: 500 } as const;
+      const ignored = studioReducer(filled, requestAction(oldFailure, 84));
+      expect(selectLiveRequests(ignored)).toEqual([latest, newStart, ...survivors]);
+      expect(selectSelectedRequest(ignored)).toEqual(latest);
+      expect(ignored.events.at(-1)?.payload).toEqual(oldFailure);
+
+      const newCompletion = { ...newStart, status: 'succeeded', statusCode: 200 } as const;
+      const completed = studioReducer(ignored, requestAction(newCompletion, 85));
+      expect(selectLiveRequests(completed)).toEqual([latest, newCompletion, ...survivors]);
+      expect(selectSelectedRequest(completed)).toEqual(newCompletion);
+
+      const afterExpiry = studioReducer(completed, requestAction(oldFailure, 1_083));
+      expect(afterExpiry.requestRetention.evictedInFlight.size).toBe(0);
+      expect(selectLiveRequests(afterExpiry)).toEqual(selectLiveRequests(completed));
+      expect(selectSelectedRequest(afterExpiry)).toEqual(newCompletion);
+    },
+  );
+
+  it.each(['live', 'snapshot'] as const)(
+    'bounds in-flight eviction evidence from %s traffic and ages it within the same epoch',
+    (origin) => {
+      const starts = Array.from({ length: 2_000 }, (_, index) => ({
+        ...requestTraces[0],
+        requestId: `req-${index + 1}`,
+        startedAt: new Date(Date.UTC(2026, 4, 28, 0, 0, 3 + index)).toISOString(),
+      }));
+      const state =
+        origin === 'live'
+          ? observeRequests(starts)
+          : studioReducer(initialStudioState, {
+              event: studio.validateStudioLiveEvent({
+                ...snapshotEvent,
+                payload: { ...liveSnapshot, requests: starts },
+              }),
+              type: 'live-event',
+            });
+      expect(state.requestRetention.evictedInFlight.size).toBe(1_000);
+      const retained = origin === 'live' ? starts.slice(-80).reverse() : starts.slice(-80);
+      expect(selectLiveRequests(state)).toEqual(retained);
+
+      const sequence = origin === 'live' ? starts.length + 1 : snapshotEvent.sequence;
+      const recent = studioReducer(state, requestAction({ ...starts[1919], status: 'succeeded' }, sequence + 1));
+      expect(selectLiveRequests(recent)).toEqual(retained);
+      expect(recent.requestRetention.retiredEvictions.size).toBe(1);
+      expect(recent.requestRetention.evictedInFlight.size).toBe(998 + (origin === 'snapshot' ? 1 : 0));
+
+      const expired = studioReducer(recent, {
+        event: studio.validateStudioLiveEvent({
+          ...snapshotEvent,
+          eventId: `${snapshotEvent.epoch}:${sequence + 1_000}`,
+          payload: { uptimeMs: 12_000 },
+          sequence: sequence + 1_000,
+          type: 'heartbeat',
+        }),
+        type: 'live-event',
+      });
+      expect(expired.requestRetention.evictedInFlight.size).toBe(0);
+      const late = requestAction({ ...starts[0], status: 'failed' }, sequence + 1_001);
+      const ignored = studioReducer(expired, late);
+      expect(selectLiveRequests(ignored)).toEqual(retained);
+      expect(ignored.selectedRequestId).toBe(expired.selectedRequestId);
+      expect(ignored.events.at(-1)).toEqual(late.event);
+
+      const tied = { ...starts[1920], requestId: 'first-completion', status: 'succeeded' } as const;
+      const accepted = studioReducer(ignored, requestAction(tied, sequence + 1_002));
+      expect(selectLiveRequests(accepted)[0]).toEqual(tied);
+      expect(selectSelectedRequest(accepted)).toEqual(tied);
+
+      const rollback = { ...starts[0], requestId: 'rollback-start' };
+      const after = studioReducer(accepted, requestAction(rollback, sequence + 1_003));
+      expect(selectLiveRequests(after)).toHaveLength(80);
+      expect(selectSelectedRequest(after)).toEqual(rollback);
+    },
+  );
+
   it.each([
     { equalStartTimes: false, status: 'succeeded' },
     { equalStartTimes: false, status: 'failed' },

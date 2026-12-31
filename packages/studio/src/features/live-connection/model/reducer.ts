@@ -2,6 +2,7 @@ import type { StudioConnectionStatus } from '../../../contracts.js';
 import type { StudioAction } from '../../../entities/studio/actions.js';
 import type { StudioDashboardState, StudioMode } from '../../../entities/studio/model.js';
 import {
+  expireInFlightEvictions,
   filterStaticSnapshot,
   initialStudioState,
   loadSnapshotRequests,
@@ -160,7 +161,7 @@ export function studioReducer(state: StudioDashboardState, action: StudioAction)
       const event = action.event;
       const requestRetention =
         state.epoch === event.epoch
-          ? state.requestRetention
+          ? expireInFlightEvictions(state.requestRetention, event.sequence)
           : {
               ...initialStudioState.requestRetention,
               snapshotRequestCount: state.requestRetention.snapshotRequestCount,
@@ -180,7 +181,7 @@ export function studioReducer(state: StudioDashboardState, action: StudioAction)
       };
 
       if (event.type === 'snapshot') {
-        const { requests, retention } = loadSnapshotRequests(event.payload.requests, requestRetention);
+        const { requests, retention } = loadSnapshotRequests(event.payload.requests, requestRetention, event.sequence);
         return {
           ...base,
           liveSnapshot: { ...event.payload, requests },
@@ -196,7 +197,12 @@ export function studioReducer(state: StudioDashboardState, action: StudioAction)
           return { ...base, selectedRequestId: event.payload.requestId };
         }
 
-        const { requests, retention } = upsertRequest(previousSnapshot.requests, event.payload, requestRetention);
+        const { requests, retention } = upsertRequest(
+          previousSnapshot.requests,
+          event.payload,
+          requestRetention,
+          event.sequence,
+        );
         if (requests === previousSnapshot.requests) {
           return { ...base, requestRetention: retention };
         }
