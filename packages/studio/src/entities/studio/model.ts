@@ -14,7 +14,7 @@ import type {
 import { applyFilters } from '../../contracts.js';
 
 const MAX_RECENT_REQUESTS = 80;
-const MAX_EVICTED_REQUEST_IDS = 80;
+const MAX_EVICTED_REQUESTS = 80;
 
 /**
  * Defines Studio Mode values used by the Studio devtool.
@@ -31,8 +31,10 @@ export interface StaticReportState {
   selectedComponentId?: string;
 }
 
+type StudioRequestIdentity = Pick<StudioRequestTrace, 'requestId' | 'startedAt'>;
+
 interface StudioRequestRetention {
-  evictedRequestIds: readonly string[];
+  evictedRequests: readonly StudioRequestIdentity[];
   snapshotRequestCount: number;
 }
 
@@ -77,7 +79,7 @@ export const initialStudioState: StudioDashboardState = {
     severities: [],
   },
   mode: 'static',
-  requestRetention: { evictedRequestIds: [], snapshotRequestCount: 0 },
+  requestRetention: { evictedRequests: [], snapshotRequestCount: 0 },
   staticReport: {},
 };
 
@@ -236,59 +238,72 @@ export function retainRecentEvents(events: StudioParsedLiveEvent[], maxEvents = 
   return events.length > maxEvents ? events.slice(events.length - maxEvents) : events;
 }
 
+function isSameRequestInstance(left: StudioRequestIdentity, right: StudioRequestIdentity): boolean {
+  return left.requestId === right.requestId && left.startedAt === right.startedAt;
+}
+
 /**
  * Load the last 80 snapshot requests without changing their supplied order.
  *
  * @param snapshotRequests Request rows supplied by the new snapshot.
- * @param previousEvictions Recently evicted request IDs from the current live session, newest first.
- * @returns The visible rows, their snapshot row count, and up to 80 distinct evicted IDs.
- * IDs trimmed from this snapshot take precedence over previous evictions; visible IDs are excluded.
+ * @param previousEvictions Recently evicted request ID and start-time pairs from the current session, newest first.
+ * @returns The visible rows, their snapshot row count, and up to 80 distinct evicted pairs.
+ * Pairs trimmed from this snapshot take precedence over previous evictions; visible pairs are excluded.
  */
 export function loadSnapshotRequests(
   snapshotRequests: StudioRequestTrace[],
-  previousEvictions: readonly string[],
+  previousEvictions: readonly StudioRequestIdentity[],
 ): StudioRequestWindow {
   const firstRetained = Math.max(0, snapshotRequests.length - MAX_RECENT_REQUESTS);
   const requests = snapshotRequests.slice(firstRetained);
-  const visibleIds = new Set(requests.map((request) => request.requestId));
-  const trimmedIds = snapshotRequests
-    .slice(Math.max(0, firstRetained - MAX_EVICTED_REQUEST_IDS), firstRetained)
-    .reverse()
-    .map((request) => request.requestId);
-  const evictedRequestIds = [...new Set([...trimmedIds, ...previousEvictions])]
-    .filter((id) => !visibleIds.has(id))
-    .slice(0, MAX_EVICTED_REQUEST_IDS);
-  return { requests, retention: { evictedRequestIds, snapshotRequestCount: requests.length } };
+  const trimmed = snapshotRequests.slice(Math.max(0, firstRetained - MAX_EVICTED_REQUESTS), firstRetained).reverse();
+  const evictedRequests: StudioRequestIdentity[] = [];
+  for (const candidate of [...trimmed, ...previousEvictions]) {
+    if (
+      requests.some((request) => isSameRequestInstance(request, candidate)) ||
+      evictedRequests.some((request) => isSameRequestInstance(request, candidate))
+    ) {
+      continue;
+    }
+    const { requestId, startedAt } = candidate;
+    evictedRequests.push({ requestId, startedAt });
+    if (evictedRequests.length === MAX_EVICTED_REQUESTS) {
+      break;
+    }
+  }
+  return { requests, retention: { evictedRequests, snapshotRequestCount: requests.length } };
 }
 
 /**
  * Update a retained row in its current position or prepend a first observation.
  *
  * At the 80-row limit, remove the snapshot row with the earliest start time, or the earliest
- * observed live row when no snapshot rows remain. Remember at most 80 recently evicted IDs.
+ * observed live row when no snapshot rows remain. Remember at most 80 recently evicted pairs.
  *
  * @param requests Currently visible rows, with newest-observed live rows before the snapshot rows.
- * @param next Incoming request trace, matched by request ID.
+ * @param next Incoming trace, matched to a row by request ID and to eviction history by ID and start time.
  * @param retention The number of remaining snapshot rows and the recent eviction history for this session.
- * @returns The resulting request window, with its rows and retention metadata unchanged if the incoming
- * ID is no longer visible and is still in the eviction history.
+ * @returns The resulting request window, unchanged if the incoming pair was evicted and is no longer visible,
+ * even if a different request with the same ID is now visible.
  */
 export function upsertRequest(
   requests: StudioRequestTrace[],
   next: StudioRequestTrace,
   retention: StudioRequestRetention,
 ): StudioRequestWindow {
-  const { evictedRequestIds, snapshotRequestCount } = retention;
+  const { evictedRequests, snapshotRequestCount } = retention;
   const index = requests.findIndex((request) => request.requestId === next.requestId);
+  if (
+    requests[index]?.startedAt !== next.startedAt &&
+    evictedRequests.some((request) => isSameRequestInstance(request, next))
+  ) {
+    return { requests, retention };
+  }
   if (index !== -1) {
     const updated = [...requests];
     updated[index] = { ...updated[index], ...next };
     return { requests: updated, retention };
   }
-  if (evictedRequestIds.includes(next.requestId)) {
-    return { requests, retention };
-  }
-
   const retained = [next, ...requests];
   if (retained.length <= MAX_RECENT_REQUESTS) {
     return { requests: retained, retention };
@@ -305,13 +320,14 @@ export function upsertRequest(
     }
   }
   const [evicted] = retained.splice(oldestIndex, 1);
+  const { requestId, startedAt } = evicted;
   return {
     requests: retained,
     retention: {
-      evictedRequestIds: [evicted.requestId, ...evictedRequestIds.filter((id) => id !== evicted.requestId)].slice(
-        0,
-        MAX_EVICTED_REQUEST_IDS,
-      ),
+      evictedRequests: [
+        { requestId, startedAt },
+        ...evictedRequests.filter((request) => !isSameRequestInstance(request, evicted)),
+      ].slice(0, MAX_EVICTED_REQUESTS),
       snapshotRequestCount: Math.max(0, snapshotRequestCount - 1),
     },
   };

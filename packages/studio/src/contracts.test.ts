@@ -464,6 +464,51 @@ describe('Studio live contracts', () => {
     },
   );
 
+  it.each([80, 0])('distinguishes a reused request ID from its evicted trace with %i visible rows', (rowCount) => {
+    const filled = observeRequests(requestTraces);
+    const reload = (requests: studio.StudioRequestTrace[], sequence: number) => ({
+      event: studio.validateStudioLiveEvent({
+        ...snapshotEvent,
+        eventId: `${snapshotEvent.epoch}:${sequence}`,
+        payload: { ...liveSnapshot, requests },
+        sequence,
+      }),
+      type: 'live-event' as const,
+    });
+    const before = rowCount === 0 ? studioReducer(filled, reload([], 83)) : filled;
+    const original = requestTraces[0];
+    const late = { ...original, finishedAt: '2026-05-28T00:00:08.000Z', status: 'failed', statusCode: 500 } as const;
+    const ignored = studioReducer(before, requestAction(late, 84));
+    expect(selectLiveRequests(ignored)).toEqual(selectLiveRequests(before));
+    expect(ignored.selectedRequestId).toBe(before.selectedRequestId);
+
+    const reused = { ...original, path: '/second', startedAt: '2026-05-28T00:00:02.500Z', url: '/second' };
+    const visible = studioReducer(ignored, requestAction(reused, 85));
+    expect(selectSelectedRequest(visible)).toEqual(reused);
+    expect(selectLiveRequests(visible)).toEqual([reused, ...selectLiveRequests(before).slice(0, 79)]);
+
+    const other = { ...original, path: '/req-82', requestId: 'req-82', url: '/req-82' };
+    const otherSelected = studioReducer(visible, requestAction(other, 86));
+    const stillSelected = studioReducer(otherSelected, requestAction(late, 87));
+    expect(selectLiveRequests(stillSelected)).toEqual(selectLiveRequests(otherSelected));
+    expect(stillSelected.selectedRequestId).toBe(other.requestId);
+
+    const completed = {
+      ...reused,
+      finishedAt: '2026-05-28T00:00:09.000Z',
+      status: 'succeeded',
+      statusCode: 200,
+    } as const;
+    const after = studioReducer(stillSelected, requestAction(completed, 88));
+    expect(selectLiveRequests(after)).toEqual([other, completed, ...selectLiveRequests(otherSelected).slice(2)]);
+    expect(selectSelectedRequest(after)).toEqual(completed);
+
+    const refreshed = studioReducer(after, reload(selectLiveRequests(after), 89));
+    const afterReplay = studioReducer(refreshed, requestAction(late, 90));
+    expect(selectLiveRequests(afterReplay)).toEqual(selectLiveRequests(after));
+    expect(selectSelectedRequest(afterReplay)).toEqual(completed);
+  });
+
   it('keeps identity evidence for only the latest 80 evictions', () => {
     const more = requestTraces.slice(1).map((request, index) => ({
       ...request,

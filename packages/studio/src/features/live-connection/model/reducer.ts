@@ -159,7 +159,7 @@ export function studioReducer(state: StudioDashboardState, action: StudioAction)
     case 'live-event': {
       const event = action.event;
       const requestRetention =
-        state.epoch === event.epoch ? state.requestRetention : { ...state.requestRetention, evictedRequestIds: [] };
+        state.epoch === event.epoch ? state.requestRetention : { ...state.requestRetention, evictedRequests: [] };
       const base = {
         ...state,
         appId: event.source.appId,
@@ -175,10 +175,7 @@ export function studioReducer(state: StudioDashboardState, action: StudioAction)
       };
 
       if (event.type === 'snapshot') {
-        const { requests, retention } = loadSnapshotRequests(
-          event.payload.requests,
-          requestRetention.evictedRequestIds,
-        );
+        const { requests, retention } = loadSnapshotRequests(event.payload.requests, requestRetention.evictedRequests);
         return {
           ...base,
           liveSnapshot: { ...event.payload, requests },
