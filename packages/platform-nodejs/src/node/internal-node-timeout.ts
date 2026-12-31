@@ -1,6 +1,12 @@
 const MAX_TIMER_DELAY_MS = 2_147_483_647n;
 
-/** Schedule a validated adapter delay and return a cancellation function for the active segment. */
+/**
+ * Split long adapter delays into segments that fit Node's timer limit.
+ *
+ * @param callback Function to run once asynchronously after the full delay unless cancelled.
+ * @param delayMs Validated non-negative integer delay in milliseconds, including zero.
+ * @returns A function that cancels the pending delay by clearing the active segment's timer.
+ */
 export function scheduleNodeTimeout(callback: () => void, delayMs: number): () => void {
   // Accepted integers can be so large that subtracting a segment as a number makes no progress.
   let remaining = BigInt(delayMs);
