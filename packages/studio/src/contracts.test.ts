@@ -5,7 +5,9 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, write
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createElement } from 'react';
 import type { Root } from 'react-dom/client';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, expectTypeOf, it, vi } from 'vitest';
 import type {
   BootstrapTimingDiagnostics as RootBootstrapTimingDiagnostics,
@@ -26,7 +28,13 @@ import {
   parseStudioPayload,
   renderMermaid,
 } from './contracts.js';
-import { initialStudioState, selectSelectedStaticComponent } from './entities/studio/model.js';
+import {
+  initialStudioState,
+  selectLiveRequests,
+  selectSelectedRequest,
+  selectSelectedStaticComponent,
+} from './entities/studio/model.js';
+import { studioReducer } from './features/live-connection/model/reducer.js';
 import * as studio from './index.js';
 import {
   inspectComponentConnections,
@@ -34,6 +42,7 @@ import {
   renderDiagnostics,
   renderGraphSvg,
 } from './shared/lib/viewer-rendering.js';
+import { RequestFlowPanel } from './widgets/request-flow/ui/RequestFlowPanel.js';
 
 const packageDir = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const packageCommandTimeoutMs = 120_000;
@@ -244,20 +253,34 @@ describe('Studio live contracts', () => {
     version: 1,
   };
 
-  it('parses runtime-connected Studio event envelopes', () => {
-    const event: studio.StudioLiveEvent = {
-      emittedAt: '2026-05-28T00:00:02.000Z',
-      epoch: 'epoch-1',
-      eventId: 'epoch-1:1',
-      payload: liveSnapshot,
-      sequence: 1,
-      source: {
-        appId: 'app-test',
-        runtime: 'node',
-      },
-      type: 'snapshot',
-      version: 1,
+  const snapshotEvent = {
+    emittedAt: '2026-05-28T00:00:02.000Z',
+    epoch: 'epoch-1',
+    eventId: 'epoch-1:1',
+    payload: liveSnapshot,
+    sequence: 1,
+    source: {
+      appId: 'app-test',
+      runtime: 'node',
+    },
+    type: 'snapshot',
+    version: 1,
+  } satisfies studio.StudioLiveEvent;
+
+  const requestTraces = Array.from({ length: 81 }, (_, index): studio.StudioRequestTrace => {
+    const requestId = `req-${index + 1}`;
+    return {
+      method: 'GET',
+      path: `/${requestId}`,
+      requestId,
+      startedAt: '2026-05-28T00:00:03.000Z',
+      status: 'started',
+      url: `/${requestId}`,
     };
+  });
+
+  it('parses runtime-connected Studio event envelopes', () => {
+    const event = snapshotEvent;
 
     const parsed = parseStudioLiveEvent(JSON.stringify(event));
 
@@ -265,6 +288,61 @@ describe('Studio live contracts', () => {
     expect(parsed).toEqual(event);
     expect(isStudioLiveEvent(event)).toBe(true);
     expect(studio.parseStudioLiveEvent(JSON.stringify(event))).toEqual(event);
+  });
+
+  it('shows and selects the newest of 81 live requests, then updates matching rows in place', () => {
+    let state = studioReducer(initialStudioState, {
+      event: studio.validateStudioLiveEvent({ ...snapshotEvent, payload: { ...liveSnapshot, requests: [] } }),
+      type: 'live-event',
+    });
+    const receiveRequest = (payload: studio.StudioRequestTrace, sequence: number) => {
+      state = studioReducer(state, {
+        event: studio.validateStudioLiveEvent({
+          ...snapshotEvent,
+          emittedAt: '2026-05-28T00:00:03.000Z',
+          eventId: `epoch-1:${sequence}`,
+          payload,
+          sequence,
+          type: 'request',
+        }),
+        type: 'live-event',
+      });
+    };
+    requestTraces.forEach((trace, index) => receiveRequest(trace, index + 2));
+
+    const retained = requestTraces.slice(1).reverse();
+    expect(selectLiveRequests(state).map((request) => request.requestId)).toEqual(
+      retained.map((request) => request.requestId),
+    );
+    expect(selectSelectedRequest(state)).toMatchObject({ requestId: 'req-81' });
+
+    const panel = document.createElement('div');
+    panel.innerHTML = renderToStaticMarkup(createElement(RequestFlowPanel, { dispatch: () => {}, state }));
+    const rows = panel.querySelectorAll('.request-timeline button');
+    expect(rows).toHaveLength(80);
+    expect(rows[0]?.querySelector('strong')?.textContent).toBe('/req-81');
+    expect(rows[79]?.querySelector('strong')?.textContent).toBe('/req-2');
+    expect(panel.querySelector('.request-detail h3')?.textContent).toBe('GET /req-81');
+
+    const completed: studio.StudioRequestTrace = { ...requestTraces[1], status: 'succeeded', statusCode: 200 };
+    const failed: studio.StudioRequestTrace = { ...requestTraces[2], status: 'failed', statusCode: 500 };
+    receiveRequest(completed, 83);
+    expect(selectSelectedRequest(state)).toEqual(completed);
+    receiveRequest(failed, 84);
+    expect(selectSelectedRequest(state)).toEqual(failed);
+    expect(selectLiveRequests(state)).toEqual([...retained.slice(0, -2), failed, completed]);
+  });
+
+  it('keeps the last 80 snapshot requests in their supplied order', () => {
+    const state = studioReducer(initialStudioState, {
+      event: studio.validateStudioLiveEvent({
+        ...snapshotEvent,
+        payload: { ...liveSnapshot, requests: requestTraces },
+      }),
+      type: 'live-event',
+    });
+
+    expect(selectLiveRequests(state)).toEqual(requestTraces.slice(1));
   });
 
   it('preserves arbitrary string route kinds in live events', () => {

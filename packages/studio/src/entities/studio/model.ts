@@ -13,6 +13,8 @@ import type {
 } from '../../contracts.js';
 import { applyFilters } from '../../contracts.js';
 
+const MAX_RECENT_REQUESTS = 80;
+
 /**
  * Defines Studio Mode values used by the Studio devtool.
  */
@@ -228,7 +230,10 @@ export function retainRecentEvents(events: StudioParsedLiveEvent[], maxEvents = 
  * @param maxRequests max Requests value used by retain Recent Requests.
  * @returns The retain Recent Requests result.
  */
-export function retainRecentRequests(requests: StudioRequestTrace[], maxRequests = 80): StudioRequestTrace[] {
+export function retainRecentRequests(
+  requests: StudioRequestTrace[],
+  maxRequests = MAX_RECENT_REQUESTS,
+): StudioRequestTrace[] {
   return requests.length > maxRequests ? requests.slice(requests.length - maxRequests) : requests;
 }
 
@@ -242,7 +247,7 @@ export function retainRecentRequests(requests: StudioRequestTrace[], maxRequests
 export function upsertRequest(requests: StudioRequestTrace[], next: StudioRequestTrace): StudioRequestTrace[] {
   const index = requests.findIndex((request) => request.requestId === next.requestId);
   if (index === -1) {
-    return retainRecentRequests([next, ...requests]);
+    return [next, ...requests].slice(0, MAX_RECENT_REQUESTS);
   }
 
   const copy = [...requests];
