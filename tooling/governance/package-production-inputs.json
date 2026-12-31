@@ -1520,6 +1520,14 @@
       "testsOnly": false
     },
     {
+      "path": "tooling/babel/babel8-baseline.test.ts",
+      "testsOnly": true
+    },
+    {
+      "path": "tooling/release/node-engine-range.test.ts",
+      "testsOnly": true
+    },
+    {
       "path": "tooling/cli/fixtures/generated-request-dto.ts.fixture",
       "testsOnly": false
     },
