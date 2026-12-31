@@ -119,9 +119,9 @@ export function parseAcceptHeader(acceptHeader: string): AcceptToken[] {
     let malformed = false;
 
     for (const parameterPart of parameterParts) {
-      const [name, ...rawValues] = parameterPart.trim().split('=');
+      const [name, ...rawValues] = parameterPart.split('=');
 
-      if (name?.toLowerCase() === 'q') {
+      if (name?.trim().toLowerCase() === 'q') {
         if (qualityDefined || rawValues.length !== 1) {
           malformed = true;
           break;
