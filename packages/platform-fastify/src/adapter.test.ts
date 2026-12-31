@@ -1036,6 +1036,47 @@ describe('@fluojs/platform-fastify', () => {
     }
   });
 
+  it('returns the standard 500 response when simple JSON serialization fails', async () => {
+    @Controller('/circular')
+    class CircularController {
+      @Get('/')
+      getCircular() {
+        const body: Record<string, unknown> = {};
+        body.self = body;
+        return body;
+      }
+    }
+
+    class AppModule {}
+    defineModule(AppModule, { controllers: [CircularController] });
+
+    const app = await FluoFactory.create(AppModule, {
+      adapter: createFastifyAdapter({ host: '127.0.0.1', port: 0 }),
+    });
+
+    try {
+      const port = await listenOnEphemeralPort(app);
+      const response = await fetch(`http://127.0.0.1:${port}/circular`, {
+        headers: { 'x-request-id': 'circular-json' },
+        signal: AbortSignal.timeout(2_000),
+      });
+      const body = await response.text();
+
+      expect(response.status).toBe(500);
+      expect(response.headers.get('content-type')).toBe('application/json; charset=utf-8');
+      expect(JSON.parse(body)).toEqual({
+        error: {
+          code: 'INTERNAL_SERVER_ERROR',
+          message: 'Internal server error.',
+          requestId: 'circular-json',
+          status: 500,
+        },
+      });
+    } finally {
+      await app.close();
+    }
+  });
+
   it('serializes string responses with JSON structured-suffix media types', () => {
     const adapter = createFastifyAdapter({ host: '127.0.0.1', port: 0 }) as FastifyHttpApplicationAdapter;
     const requestResponseFactory = Reflect.get(adapter, 'requestResponseFactory') as {
@@ -1261,6 +1302,12 @@ describe('@fluojs/platform-fastify', () => {
       getObject() {
         return { keep: 'generic-json-stringify' };
       }
+
+      @HttpCode(202)
+      @Get('/array')
+      getArray() {
+        return [{ keep: 'generic-json-stringify' }];
+      }
     }
 
     class AppModule {}
@@ -1285,6 +1332,11 @@ describe('@fluojs/platform-fastify', () => {
       expect(response.statusCode).toBe(200);
       expect(response.headers['content-type']).toContain('application/json');
       expect(response.body).toBe(JSON.stringify({ keep: 'generic-json-stringify' }));
+
+      const arrayResponse = await requestHttp({ path: '/serializer/array', port });
+      expect(arrayResponse.statusCode).toBe(202);
+      expect(arrayResponse.headers['content-type']).toBe('application/json; charset=utf-8');
+      expect(arrayResponse.body).toBe(JSON.stringify([{ keep: 'generic-json-stringify' }]));
       expect(serializerCalls).toBe(0);
     } finally {
       await app.close();
