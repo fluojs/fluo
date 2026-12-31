@@ -717,6 +717,68 @@ describe('Studio live contracts', () => {
   );
 
   it.each([
+    { firstStatus: 'matched', rollback: false },
+    { firstStatus: 'succeeded', rollback: false },
+    { firstStatus: 'matched', rollback: true },
+    { firstStatus: 'succeeded', rollback: true },
+  ] as const)(
+    'replaces a visible reused ID first observed as $firstStatus without a start (clock rollback: $rollback)',
+    ({ firstStatus, rollback }) => {
+      const previous = {
+        ...requestTraces[0],
+        controller: 'OldController',
+        handler: 'oldHandler',
+        path: '/first',
+        status: 'finished',
+        statusCode: 200,
+        url: '/first',
+      } as const;
+      const others = rollback ? [requestTraces[1]] : [];
+      const state = observeRequests([previous, ...others]);
+      const newTrace = {
+        ...requestTraces[0],
+        path: '/second',
+        startedAt: rollback ? '2026-05-28T00:00:02.500Z' : '2026-05-28T00:00:04.000Z',
+        url: '/second',
+      };
+      const completed = {
+        ...newTrace,
+        finishedAt: '2026-05-28T00:00:07.000Z',
+        status: 'succeeded',
+        statusCode: 201,
+      } as const;
+      const firstSeen = firstStatus === 'matched' ? { ...newTrace, status: 'matched' as const } : completed;
+      const received = studioReducer(state, requestAction(firstSeen, 4));
+      expect(selectLiveRequests(received)).toEqual([firstSeen, ...others]);
+      expect(selectSelectedRequest(received)).toEqual(firstSeen);
+
+      const oldFailure = { ...previous, status: 'failed', statusCode: 500 } as const;
+      const late = requestAction(oldFailure, 5);
+      const ignored = studioReducer(received, late);
+      expect(selectLiveRequests(ignored)).toEqual([firstSeen, ...others]);
+      expect(selectSelectedRequest(ignored)).toEqual(firstSeen);
+      expect(ignored.events.at(-1)).toEqual(late.event);
+
+      const after = studioReducer(ignored, requestAction(completed, 6));
+      expect(selectLiveRequests(after)).toEqual([completed, ...others]);
+      expect(selectSelectedRequest(after)).toEqual(completed);
+    },
+  );
+
+  it('preserves a reused row at capacity when its strictly older update is beyond in-flight evidence', () => {
+    const original = { ...requestTraces[0], startedAt: '2026-05-28T00:00:02.500Z' };
+    const state = observeRequests([original, ...requestTraces.slice(1, 80)]);
+    const reused = { ...original, path: '/second', startedAt: '2026-05-28T00:00:04.000Z', url: '/second' };
+    const visible = studioReducer(state, requestAction(reused, 82));
+    const late = requestAction({ ...original, status: 'failed', statusCode: 500 }, 1_082);
+    const ignored = studioReducer(visible, late);
+    expect(ignored.requestRetention.evictedInFlight.size).toBe(0);
+    expect(selectLiveRequests(ignored)).toEqual(selectLiveRequests(visible));
+    expect(selectSelectedRequest(ignored)).toEqual(reused);
+    expect(ignored.events.at(-1)).toEqual(late.event);
+  });
+
+  it.each([
     { equalStartTimes: false, status: 'succeeded' },
     { equalStartTimes: false, status: 'failed' },
     { equalStartTimes: true, status: 'succeeded' },

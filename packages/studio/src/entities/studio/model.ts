@@ -370,13 +370,15 @@ export function loadSnapshotRequests(
  * Keep at most 1,000 evicted in-flight identities, each for up to 1,000 subsequent sidecar
  * sequence steps, and at most 80 retired identities. Once in-flight evidence is lost, an
  * unknown non-start trace strictly older than every row cannot displace a full window.
+ * Otherwise an untracked incarnation is treated as first observed, even without a start event;
+ * after eviction evidence is lost, a late event can be indistinguishable from that first observation.
  *
  * @param requests Currently visible rows, with newest-observed live rows before the snapshot rows.
  * @param next Incoming trace, matched to its incarnation by request ID and start time.
  * @param retention The number of remaining snapshot rows and the recent eviction history for this session.
  * @param sequence Sidecar sequence of the incoming request event.
- * @returns The resulting request window. Tracked evictions and non-start events for another visible
- * incarnation leave the rows unchanged; a terminal event retires a tracked in-flight eviction.
+ * @returns The resulting request window. Tracked evictions leave the rows unchanged, and a
+ * terminal event retires a tracked in-flight eviction.
  */
 export function upsertRequest(
   requests: StudioRequestTrace[],
@@ -400,21 +402,19 @@ export function upsertRequest(
   if (evictedInFlight.has(identity)) {
     return { requests, retention: isInFlight(next.status) ? retention : retireEviction(retention, identity) };
   }
-  if (visible) {
-    return next.status === 'started'
-      ? {
-          requests: [next, ...requests.slice(0, index), ...requests.slice(index + 1)],
-          retention: evictRequest(retention, visible, sequence, index >= requests.length - snapshotRequestCount),
-        }
-      : { requests, retention };
-  }
-
   if (retention.forgotInFlight && requests.length >= MAX_RECENT_REQUESTS && next.status !== 'started') {
     const startedAt = Date.parse(next.startedAt);
     if (requests.every((request) => Date.parse(request.startedAt) > startedAt)) {
       return { requests, retention };
     }
   }
+  if (visible) {
+    return {
+      requests: [next, ...requests.slice(0, index), ...requests.slice(index + 1)],
+      retention: evictRequest(retention, visible, sequence, index >= requests.length - snapshotRequestCount),
+    };
+  }
+
   const retained = [next, ...requests];
   if (retained.length <= MAX_RECENT_REQUESTS) {
     return { requests: retained, retention };
