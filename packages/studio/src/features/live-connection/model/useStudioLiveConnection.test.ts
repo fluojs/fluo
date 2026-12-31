@@ -114,6 +114,55 @@ function liveHeartbeatEvent(sequence: number): StudioLiveEvent {
   };
 }
 
+async function observeStateRead(result: unknown, unmountDuringRead = false) {
+  globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+  window.history.replaceState({}, '', '/?token=test-token');
+  vi.stubGlobal('EventSource', FakeEventSource);
+  const response = new Response(null, { status: 200 });
+  const readStarted = new Promise<() => void>((started) => {
+    vi.spyOn(response, 'json').mockImplementation(
+      () =>
+        new Promise<unknown>((resolve, reject) => {
+          started(() => (result instanceof Error ? reject(result) : resolve(result)));
+        }),
+    );
+  });
+  const fetchState = vi.fn(async (_url: string, _init?: RequestInit) => response);
+  vi.stubGlobal('fetch', fetchState);
+
+  const actions: StudioAction[] = [];
+  const sourceCountsAtDispatch: number[] = [];
+  const dispatch = (action: StudioAction) => {
+    sourceCountsAtDispatch.push(FakeEventSource.instances.length);
+    actions.push(action);
+  };
+  function Harness() {
+    useStudioLiveConnection(dispatch);
+    return null;
+  }
+
+  const root = createRoot(document.createElement('div'));
+  await act(async () => {
+    root.render(createElement(Harness));
+  });
+  const finishRead = await readStarted;
+  try {
+    expect(actions).toEqual([{ type: 'connection', connection: expect.objectContaining({ status: 'connecting' }) }]);
+    expect(FakeEventSource.instances).toHaveLength(0);
+    if (unmountDuringRead) {
+      await act(async () => root.unmount());
+      expect(fetchState.mock.calls[0]?.[1]?.signal?.aborted).toBe(true);
+    }
+    await act(async () => finishRead());
+    expect(sourceCountsAtDispatch.every((count) => count === 0)).toBe(true);
+    return actions.slice(1);
+  } finally {
+    if (!unmountDuringRead) {
+      await act(async () => root.unmount());
+    }
+  }
+}
+
 describe('useStudioLiveConnection', () => {
   afterEach(() => {
     delete (window as typeof window & { __FLUO_STUDIO__?: unknown }).__FLUO_STUDIO__;
@@ -183,6 +232,40 @@ describe('useStudioLiveConnection', () => {
     expect(observedActions).not.toHaveBeenCalled();
     expect(FakeEventSource.instances).toHaveLength(0);
     expect(observedStates.some((state) => state.events.length > 0)).toBe(false);
+  });
+
+  it.each([
+    { result: null },
+    { result: [] },
+    { result: { events: null, sequence: 4 } },
+    { result: { sequence: '4' } },
+    { result: new SyntaxError('Invalid JSON') },
+  ])('recovers from an invalid initial state ($result) without a replay cursor', async ({ result }) => {
+    const actions = await observeStateRead(result);
+    expect(actions).toEqual([
+      { type: 'connection', connection: { status: 'reconnecting', message: expect.any(String) } },
+    ]);
+    expect(FakeEventSource.instances.map((source) => source.url)).toEqual(['/api/events?token=test-token']);
+  });
+
+  it('opens the stream without a cursor when the initial object omits both optional fields', async () => {
+    expect(await observeStateRead({})).toEqual([]);
+    expect(FakeEventSource.instances.map((source) => source.url)).toEqual(['/api/events?token=test-token']);
+  });
+
+  it('replays the initial event once before opening the stream at the returned sequence', async () => {
+    const event = liveSnapshotEvent();
+    const actions = await observeStateRead({ events: [event], sequence: 4 });
+    expect(actions).toEqual([{ type: 'live-event', event }]);
+    expect(FakeEventSource.instances.map((source) => source.url)).toEqual(['/api/events?token=test-token&after=4']);
+  });
+
+  it.each([
+    { outcome: 'resolves', result: { events: [liveSnapshotEvent()], sequence: 4 } },
+    { outcome: 'rejects', result: new SyntaxError('Invalid JSON') },
+  ])('does not dispatch or open a stream if JSON $outcome after unmount', async ({ result }) => {
+    expect(await observeStateRead(result, true)).toHaveLength(0);
+    expect(FakeEventSource.instances).toHaveLength(0);
   });
 
   it('consumes the viewer query token for state replay and live events', async () => {
