@@ -1,10 +1,11 @@
 import { startNodeTestApplication } from './test-support/application.js';
 import { createServer } from 'node:net';
+import { setImmediate as nextTurn } from 'node:timers/promises';
 import { Controller, type Dispatcher, Get, Post, type RequestContext } from '@fluojs/http';
 import { defineModule, FluoFactory } from '@fluojs/runtime';
 import { describe, expect, it, vi } from 'vitest';
 
-import { NodeHttpApplicationAdapter } from './index.js';
+import { createNodeShutdownSignalRegistration, NodeHttpApplicationAdapter } from './index.js';
 
 function createDeferred(): { readonly promise: Promise<void>; readonly resolve: () => void } {
   let resolvePromise: (() => void) | undefined;
@@ -183,6 +184,74 @@ describe('@fluojs/platform-nodejs lifecycle boundaries', () => {
       releaseRequest.resolve();
       closeAllConnections.mockRestore();
       await app.close();
+    }
+  });
+
+  it.each(['rejection', 'timeout'] as const)('contains throwing SIGTERM diagnostics on close %s', async (outcome) => {
+    class AppModule {}
+    defineModule(AppModule, {});
+
+    const failure = new Error('close failed');
+    const gate = createDeferred();
+    const close = vi.fn(async () => {});
+    if (outcome === 'rejection') {
+      close.mockRejectedValueOnce(failure);
+    } else {
+      close.mockReturnValueOnce(gate.promise);
+    }
+    const error = vi.fn(() => {
+      throw new Error('diagnostics failed');
+    });
+    const app = await FluoFactory.create(AppModule, {
+      adapter: { close, async listen() {} },
+      forceExitTimeoutMs: 25,
+      logger: { debug() {}, error, log() {}, warn() {} },
+      shutdownRegistration: createNodeShutdownSignalRegistration(['SIGTERM']),
+    });
+    const originalExitCode = process.exitCode;
+    const listenersBefore = process.listeners('SIGTERM');
+    const unhandled = vi.fn();
+
+    try {
+      await app.listen();
+      const listener = process.listeners('SIGTERM').find((candidate) => !listenersBefore.includes(candidate));
+      if (!listener) throw new Error('Expected a SIGTERM listener.');
+
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      process.on('unhandledRejection', unhandled);
+      process.exitCode = 0;
+      listener('SIGTERM');
+      await nextTurn();
+      expect(close).toHaveBeenCalledWith('SIGTERM');
+      if (outcome === 'timeout') {
+        expect(process.exitCode).toBe(0);
+        expect(() => vi.advanceTimersByTime(25)).not.toThrow();
+        expect(process.exitCode).toBe(1);
+        gate.resolve();
+        await nextTurn();
+        expect(app.state).toBe('closed');
+        expect(error).toHaveBeenCalledWith(
+          'Shutdown timeout exceeded after 25ms; leaving process termination to the host.',
+          undefined,
+          'FluoFactory',
+        );
+      } else {
+        expect(error).toHaveBeenCalledWith('Failed to shut down the application cleanly.', failure, 'FluoFactory');
+      }
+      expect(process.exitCode).toBe(1);
+      expect(unhandled).not.toHaveBeenCalled();
+      expect(vi.getTimerCount()).toBe(0);
+      expect(process.listeners('SIGTERM')).toEqual(listenersBefore);
+    } finally {
+      gate.resolve();
+      try {
+        await app.close();
+        await nextTurn();
+      } finally {
+        process.off('unhandledRejection', unhandled);
+        vi.useRealTimers();
+        process.exitCode = originalExitCode;
+      }
     }
   });
 
