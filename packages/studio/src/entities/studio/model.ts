@@ -14,6 +14,7 @@ import type {
 import { applyFilters } from '../../contracts.js';
 
 const MAX_RECENT_REQUESTS = 80;
+const MAX_EVICTED_REQUEST_IDS = 80;
 
 /**
  * Defines Studio Mode values used by the Studio devtool.
@@ -30,6 +31,16 @@ export interface StaticReportState {
   selectedComponentId?: string;
 }
 
+interface StudioRequestRetention {
+  evictedRequestIds: readonly string[];
+  snapshotRequestCount: number;
+}
+
+interface StudioRequestWindow {
+  requests: StudioRequestTrace[];
+  retention: StudioRequestRetention;
+}
+
 /**
  * Describes Studio Dashboard State data used by the Studio devtool.
  */
@@ -42,6 +53,7 @@ export interface StudioDashboardState {
   liveSnapshot?: StudioParsedLiveSnapshot;
   message?: string;
   mode: StudioMode;
+  requestRetention: StudioRequestRetention;
   selectedGraphNodeId?: string;
   selectedRequestId?: string;
   selectedRouteId?: string;
@@ -65,6 +77,7 @@ export const initialStudioState: StudioDashboardState = {
     severities: [],
   },
   mode: 'static',
+  requestRetention: { evictedRequestIds: [], snapshotRequestCount: 0 },
   staticReport: {},
 };
 
@@ -223,57 +236,66 @@ export function retainRecentEvents(events: StudioParsedLiveEvent[], maxEvents = 
   return events.length > maxEvents ? events.slice(events.length - maxEvents) : events;
 }
 
-/**
- * Provides retain Recent Requests behavior for the Studio devtool.
- *
- * @param requests requests value used by retain Recent Requests.
- * @param maxRequests max Requests value used by retain Recent Requests.
- * @returns The retain Recent Requests result.
- */
-export function retainRecentRequests(
-  requests: StudioRequestTrace[],
-  maxRequests = MAX_RECENT_REQUESTS,
-): StudioRequestTrace[] {
-  return requests.length > maxRequests ? requests.slice(requests.length - maxRequests) : requests;
+export function loadSnapshotRequests(
+  snapshotRequests: StudioRequestTrace[],
+  previousEvictions: readonly string[],
+): StudioRequestWindow {
+  const firstRetained = Math.max(0, snapshotRequests.length - MAX_RECENT_REQUESTS);
+  const requests = snapshotRequests.slice(firstRetained);
+  const visibleIds = new Set(requests.map((request) => request.requestId));
+  const trimmedIds = snapshotRequests
+    .slice(Math.max(0, firstRetained - MAX_EVICTED_REQUEST_IDS), firstRetained)
+    .reverse()
+    .map((request) => request.requestId);
+  const evictedRequestIds = [...new Set([...trimmedIds, ...previousEvictions])]
+    .filter((id) => !visibleIds.has(id))
+    .slice(0, MAX_EVICTED_REQUEST_IDS);
+  return { requests, retention: { evictedRequestIds, snapshotRequestCount: requests.length } };
 }
 
 /**
- * Provides upsert Request behavior for the Studio devtool.
- *
- * @param requests requests value used by upsert Request.
- * @param next next value used by upsert Request.
- * @returns The updated list, or the original list if the incoming trace is outside retention.
+ * Updates a retained row in place or prepends a first observation, unless the ID was recently evicted.
  */
-export function upsertRequest(requests: StudioRequestTrace[], next: StudioRequestTrace): StudioRequestTrace[] {
+export function upsertRequest(
+  requests: StudioRequestTrace[],
+  next: StudioRequestTrace,
+  retention: StudioRequestRetention,
+): StudioRequestWindow {
+  const { evictedRequestIds, snapshotRequestCount } = retention;
   const index = requests.findIndex((request) => request.requestId === next.requestId);
-  if (index === -1) {
-    const retained = [next, ...requests];
-    if (retained.length > MAX_RECENT_REQUESTS) {
-      // Snapshot rows keep their supplied order. For equal times, evict the later displayed row.
-      let oldestIndex = retained.length - 1;
-      let oldestStartedAt = Infinity;
-      for (let row = oldestIndex; row > 0; row--) {
-        const startedAt = Date.parse(retained[row].startedAt);
-        if (startedAt < oldestStartedAt) {
-          oldestIndex = row;
-          oldestStartedAt = startedAt;
-        }
-      }
-
-      const incomingStartedAt = Date.parse(next.startedAt);
-      // On a tie, a start can advance the window but a later lifecycle event cannot.
-      if (
-        Number.isFinite(oldestStartedAt) &&
-        (incomingStartedAt < oldestStartedAt || (incomingStartedAt === oldestStartedAt && next.status !== 'started'))
-      ) {
-        return requests;
-      }
-      retained.splice(oldestIndex, 1);
-    }
-    return retained;
+  if (index !== -1) {
+    const updated = [...requests];
+    updated[index] = { ...updated[index], ...next };
+    return { requests: updated, retention };
+  }
+  if (evictedRequestIds.includes(next.requestId)) {
+    return { requests, retention };
   }
 
-  const copy = [...requests];
-  copy[index] = { ...copy[index], ...next };
-  return retainRecentRequests(copy);
+  const retained = [next, ...requests];
+  if (retained.length <= MAX_RECENT_REQUESTS) {
+    return { requests: retained, retention };
+  }
+
+  // Live rows are already newest first. Only the snapshot suffix needs a timestamp comparison.
+  let oldestIndex = retained.length - 1;
+  let oldestStartedAt = Infinity;
+  for (let row = oldestIndex; row >= retained.length - snapshotRequestCount; row--) {
+    const startedAt = Date.parse(retained[row].startedAt);
+    if (startedAt < oldestStartedAt) {
+      oldestIndex = row;
+      oldestStartedAt = startedAt;
+    }
+  }
+  const [evicted] = retained.splice(oldestIndex, 1);
+  return {
+    requests: retained,
+    retention: {
+      evictedRequestIds: [evicted.requestId, ...evictedRequestIds.filter((id) => id !== evicted.requestId)].slice(
+        0,
+        MAX_EVICTED_REQUEST_IDS,
+      ),
+      snapshotRequestCount: Math.max(0, snapshotRequestCount - 1),
+    },
+  };
 }

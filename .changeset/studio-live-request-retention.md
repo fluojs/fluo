@@ -2,4 +2,4 @@
 '@fluojs/studio': patch
 ---
 
-Keep new requests within Studio's 80-request retention window visible and selectable. They replace the oldest existing row without reordering the remaining rows, even when those rows came from a snapshot. Late updates outside the window leave the request list and selection unchanged.
+Keep first-seen live requests visible and selectable at Studio's 80-request limit, even if the system clock moves backward or a completion arrives before the start. Snapshot rows retain their display order, with the oldest removed first as live requests arrive. Updates to recently evicted requests leave the rows and selection unchanged.

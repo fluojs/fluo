@@ -3,8 +3,9 @@ import type { StudioAction } from '../../../entities/studio/actions.js';
 import type { StudioDashboardState, StudioMode } from '../../../entities/studio/model.js';
 import {
   filterStaticSnapshot,
+  initialStudioState,
+  loadSnapshotRequests,
   retainRecentEvents,
-  retainRecentRequests,
   upsertRequest,
 } from '../../../entities/studio/model.js';
 
@@ -31,6 +32,7 @@ function withoutLiveSession(state: StudioDashboardState): StudioDashboardState {
     epoch: undefined,
     events: [],
     liveSnapshot: undefined,
+    requestRetention: initialStudioState.requestRetention,
     selectedGraphNodeId: undefined,
     selectedRequestId: undefined,
     selectedRouteId: undefined,
@@ -156,6 +158,8 @@ export function studioReducer(state: StudioDashboardState, action: StudioAction)
 
     case 'live-event': {
       const event = action.event;
+      const requestRetention =
+        state.epoch === event.epoch ? state.requestRetention : { ...state.requestRetention, evictedRequestIds: [] };
       const base = {
         ...state,
         appId: event.source.appId,
@@ -167,15 +171,18 @@ export function studioReducer(state: StudioDashboardState, action: StudioAction)
         epoch: event.epoch,
         events: retainRecentEvents([...state.events, event]),
         mode: 'live' as const,
+        requestRetention,
       };
 
       if (event.type === 'snapshot') {
+        const { requests, retention } = loadSnapshotRequests(
+          event.payload.requests,
+          requestRetention.evictedRequestIds,
+        );
         return {
           ...base,
-          liveSnapshot: {
-            ...event.payload,
-            requests: retainRecentRequests(event.payload.requests),
-          },
+          liveSnapshot: { ...event.payload, requests },
+          requestRetention: retention,
           selectedGraphNodeId: base.selectedGraphNodeId ?? event.payload.graph.nodes[0]?.id,
           selectedRouteId: base.selectedRouteId ?? event.payload.routes[0]?.id,
         };
@@ -187,7 +194,7 @@ export function studioReducer(state: StudioDashboardState, action: StudioAction)
           return { ...base, selectedRequestId: event.payload.requestId };
         }
 
-        const requests = upsertRequest(previousSnapshot.requests, event.payload);
+        const { requests, retention } = upsertRequest(previousSnapshot.requests, event.payload, requestRetention);
         if (requests === previousSnapshot.requests) {
           return base;
         }
@@ -195,6 +202,7 @@ export function studioReducer(state: StudioDashboardState, action: StudioAction)
         return {
           ...base,
           liveSnapshot: { ...previousSnapshot, requests },
+          requestRetention: retention,
           selectedRequestId: event.payload.requestId,
         };
       }

@@ -279,17 +279,33 @@ describe('Studio live contracts', () => {
     };
   });
 
-  const requestAction = (payload: studio.StudioRequestTrace, sequence: number) => ({
+  const requestAction = (
+    payload: studio.StudioRequestTrace,
+    sequence: number,
+    epoch: string = snapshotEvent.epoch,
+  ) => ({
     event: studio.validateStudioLiveEvent({
       ...snapshotEvent,
       emittedAt: payload.finishedAt ?? payload.startedAt,
-      eventId: `epoch-1:${sequence}`,
+      epoch,
+      eventId: `${epoch}:${sequence}`,
       payload,
       sequence,
       type: 'request',
     }),
     type: 'live-event' as const,
   });
+
+  function observeRequests(requests: studio.StudioRequestTrace[]) {
+    const state = studioReducer(initialStudioState, {
+      event: studio.validateStudioLiveEvent({ ...snapshotEvent, payload: { ...liveSnapshot, requests: [] } }),
+      type: 'live-event',
+    });
+    return requests.reduce(
+      (current, request, index) => studioReducer(current, requestAction(request, index + 2)),
+      state,
+    );
+  }
 
   it('parses runtime-connected Studio event envelopes', () => {
     const event = snapshotEvent;
@@ -345,6 +361,9 @@ describe('Studio live contracts', () => {
     });
 
     expect(selectLiveRequests(state)).toEqual(requestTraces.slice(1));
+    const after = studioReducer(state, requestAction({ ...requestTraces[0], status: 'failed' }, 2));
+    expect(selectLiveRequests(after)).toEqual(requestTraces.slice(1));
+    expect(after.selectedRequestId).toBeUndefined();
   });
 
   it('evicts the oldest snapshot requests across successive live arrivals without reordering survivors', () => {
@@ -372,6 +391,95 @@ describe('Studio live contracts', () => {
     expect(selectSelectedRequest(secondState)).toEqual(secondArrival);
   });
 
+  it.each([81, 82])('keeps req-%i and evicts by live observation order after a clock rollback', (count) => {
+    const starts = Array.from({ length: count }, (_, index): studio.StudioRequestTrace => {
+      const requestId = `req-${index + 1}`;
+      return {
+        ...requestTraces[0],
+        path: `/${requestId}`,
+        requestId,
+        startedAt: new Date(Date.UTC(2026, 4, 28, 0, index < 80 ? 4 : 1, index)).toISOString(),
+        url: `/${requestId}`,
+      };
+    });
+    const state = observeRequests(starts);
+    expect(selectLiveRequests(state).map((request) => request.requestId)).toEqual(
+      starts
+        .slice(-80)
+        .reverse()
+        .map((request) => request.requestId),
+    );
+    expect(selectSelectedRequest(state)).toEqual(starts.at(-1));
+  });
+
+  it('shows a first-seen completion tied at the retention cutoff but not the completion of the evicted ID', () => {
+    const state = observeRequests(requestTraces.slice(0, 80));
+    const completed = {
+      finishedAt: '2026-05-28T00:00:05.000Z',
+      status: 'succeeded',
+      statusCode: 200,
+    } as const;
+    const firstSeen = { ...requestTraces[80], ...completed };
+    const after = studioReducer(state, requestAction(firstSeen, 82));
+    const retained = [firstSeen, ...requestTraces.slice(1, 80).reverse()];
+    expect(selectLiveRequests(after).map((request) => request.requestId)).toEqual(
+      retained.map((request) => request.requestId),
+    );
+    expect(selectSelectedRequest(after)).toEqual(firstSeen);
+
+    const chosen = studioReducer(after, { requestId: 'req-40', type: 'select-request' });
+    const late = studioReducer(chosen, requestAction({ ...requestTraces[0], ...completed }, 83));
+    expect(selectLiveRequests(late)).toEqual(retained);
+    expect(late.selectedRequestId).toBe('req-40');
+    expect(selectSelectedRequest(late)?.requestId).toBe('req-40');
+  });
+
+  it.each(['same epoch', 'new epoch', 'static file'] as const)(
+    'scopes eviction evidence across a fresh snapshot after %s',
+    (boundary) => {
+      const filled = observeRequests(requestTraces);
+      const prior =
+        boundary === 'static file'
+          ? studioReducer(filled, {
+              message: 'Loaded static report.',
+              parsed: parseStudioPayload(JSON.stringify(snapshotFixture)),
+              type: 'static-payload',
+            })
+          : filled;
+      const epoch = boundary === 'new epoch' ? 'epoch-2' : snapshotEvent.epoch;
+      const fresh = studioReducer(prior, {
+        event: studio.validateStudioLiveEvent({
+          ...snapshotEvent,
+          epoch,
+          eventId: `${epoch}:83`,
+          payload: { ...liveSnapshot, requests: [] },
+          sequence: 83,
+        }),
+        type: 'live-event',
+      });
+      const completed = { ...requestTraces[0], status: 'succeeded' } as const;
+      const after = studioReducer(fresh, requestAction(completed, 84, epoch));
+      expect(selectLiveRequests(after)).toEqual(boundary === 'same epoch' ? [] : [completed]);
+      expect(selectSelectedRequest(after)).toEqual(boundary === 'same epoch' ? undefined : completed);
+    },
+  );
+
+  it('keeps identity evidence for only the latest 80 evictions', () => {
+    const more = requestTraces.slice(1).map((request, index) => ({
+      ...request,
+      requestId: `req-${index + 82}`,
+    }));
+    const filled = observeRequests([...requestTraces, ...more]);
+    const recent = studioReducer(filled, requestAction({ ...requestTraces[1], status: 'failed' }, 163));
+    expect(selectLiveRequests(recent)).toEqual([...more].reverse());
+    expect(selectSelectedRequest(recent)).toEqual(more.at(-1));
+
+    const forgotten = { ...requestTraces[0], status: 'succeeded' } as const;
+    const after = studioReducer(recent, requestAction(forgotten, 164));
+    expect(selectLiveRequests(after)).toEqual([forgotten, ...more.slice(1).reverse()]);
+    expect(selectSelectedRequest(after)).toEqual(forgotten);
+  });
+
   it.each([
     { equalStartTimes: false, status: 'succeeded' },
     { equalStartTimes: false, status: 'failed' },
@@ -386,14 +494,7 @@ describe('Studio live contracts', () => {
             ...request,
             startedAt: new Date(Date.UTC(2026, 4, 28, 0, 0, 3 + index)).toISOString(),
           }));
-      const emptyState = studioReducer(initialStudioState, {
-        event: studio.validateStudioLiveEvent({ ...snapshotEvent, payload: { ...liveSnapshot, requests: [] } }),
-        type: 'live-event',
-      });
-      const filled = starts.reduce(
-        (state, request, index) => studioReducer(state, requestAction(request, index + 2)),
-        emptyState,
-      );
+      const filled = observeRequests(starts);
       const chosen = studioReducer(filled, { requestId: 'req-40', type: 'select-request' });
       const retainedIds = starts
         .slice(1)
