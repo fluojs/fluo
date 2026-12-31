@@ -69,6 +69,8 @@ MVP request flow intentionally means route/handler and dependency-graph correlat
 
 The sidecar binds to `127.0.0.1` by default. Runtime instrumentation requires explicit configuration.
 
+The viewer keeps up to 80 requests. It loads the last 80 snapshot rows in the order supplied and places new live requests above them, newest observation first. On overflow, it removes the first remaining snapshot row regardless of `startedAt`. Once only live requests remain, it removes the last row.
+
 ## Release Policy
 
 - `@fluojs/studio` is part of the intended public publish surface for fluo.

@@ -361,6 +361,7 @@ describe('Studio live contracts', () => {
     });
 
     expect(selectLiveRequests(state)).toEqual(requestTraces.slice(1));
+    expect(state.requestRetention.snapshotRequestCount).toBe(80);
     const after = studioReducer(state, requestAction({ ...requestTraces[0], status: 'failed' }, 2));
     expect(selectLiveRequests(after)).toEqual(requestTraces.slice(1));
     expect(after.selectedRequestId).toBeUndefined();
@@ -390,6 +391,45 @@ describe('Studio live contracts', () => {
     expect(selectLiveRequests(secondState)).toEqual([secondArrival, firstArrival, ...snapshotRequests.slice(2)]);
     expect(selectSelectedRequest(secondState)).toEqual(secondArrival);
   });
+
+  it.each(['tied', 'reversed'] as const)(
+    'evicts snapshots in supplied order with %s first two start times, then evicts the live tail',
+    (order) => {
+      const snapshotRequests = requestTraces.slice(0, 80).map((request, index) => ({
+        ...request,
+        startedAt: new Date(Date.UTC(2026, 4, 27, 23, 58, index)).toISOString(),
+      }));
+      snapshotRequests[0].startedAt = order === 'tied' ? snapshotRequests[1].startedAt : '2026-05-27T23:58:01.500Z';
+      let state = studioReducer(initialStudioState, {
+        event: studio.validateStudioLiveEvent({
+          ...snapshotEvent,
+          payload: { ...liveSnapshot, requests: snapshotRequests },
+        }),
+        type: 'live-event',
+      });
+      expect(selectLiveRequests(state)).toEqual(snapshotRequests);
+      const arrivals = requestTraces.map((request, index) => {
+        const requestId = `req-${index + 81}`;
+        return { ...request, path: `/${requestId}`, requestId, url: `/${requestId}` };
+      });
+      for (const [index, arrival] of arrivals.entries()) {
+        state = studioReducer(state, requestAction(arrival, index + 2));
+        const survivors = snapshotRequests.slice(index + 1);
+        const live = arrivals
+          .slice(0, index + 1)
+          .slice(-80)
+          .reverse();
+        expect(selectLiveRequests(state)).toEqual([...live, ...survivors]);
+        expect(state.requestRetention.snapshotRequestCount).toBe(survivors.length);
+        expect(state.selectedRequestId).toBe(arrival.requestId);
+        expect(selectSelectedRequest(state)).toEqual(arrival);
+        if (index === 0) {
+          state = studioReducer(state, { requestId: 'req-2', type: 'select-request' });
+          expect(selectSelectedRequest(state)).toEqual(snapshotRequests[1]);
+        }
+      }
+    },
+  );
 
   it.each([81, 82])('keeps req-%i and evicts by live observation order after a clock rollback', (count) => {
     const starts = Array.from({ length: count }, (_, index): studio.StudioRequestTrace => {
@@ -635,11 +675,13 @@ describe('Studio live contracts', () => {
       const others = selectLiveRequests(state).filter((request) => request.requestId !== newStart.requestId);
       expect(selectLiveRequests(replaced)).toEqual([newStart, ...others]);
       expect(selectSelectedRequest(replaced)).toEqual(newStart);
+      expect(replaced.requestRetention.snapshotRequestCount).toBe(origin === 'snapshot' ? 79 : 0);
 
       const latest = requestTraces[80];
       const filled = studioReducer(replaced, requestAction(latest, 83));
       const survivors = others.filter((request) => request.requestId !== 'req-1');
       expect(selectLiveRequests(filled)).toEqual([latest, newStart, ...survivors]);
+      expect(filled.requestRetention.snapshotRequestCount).toBe(origin === 'snapshot' ? 78 : 0);
 
       const oldFailure = { ...previous, status: 'failed', statusCode: 500 } as const;
       const ignored = studioReducer(filled, requestAction(oldFailure, 84));
@@ -832,7 +874,10 @@ describe('Studio live contracts', () => {
       statusCode: 200,
     };
     const after = studioReducer(state, requestAction(firstSeen, 2));
-    expect(selectLiveRequests(after)).toEqual([firstSeen, ...snapshotRequests.slice(0, 79)]);
+    const survivors = snapshotRequests.slice(-79);
+    expect(selectLiveRequests(after)).toEqual([firstSeen, ...survivors]);
+    expect(after.requestRetention.snapshotRequestCount).toBe(survivors.length);
+    expect(after.selectedRequestId).toBe(firstSeen.requestId);
     expect(selectSelectedRequest(after)).toEqual(firstSeen);
   });
 

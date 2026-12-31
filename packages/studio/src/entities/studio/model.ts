@@ -367,6 +367,9 @@ export function loadSnapshotRequests(
 /**
  * Update a retained request in place or prepend a new observation, replacing a reused ID's old row.
  *
+ * On overflow, remove the first remaining snapshot row in supplied order, regardless of start
+ * time. Once only live rows remain, remove the last row (the earliest live observation).
+ *
  * Keep at most 1,000 evicted in-flight identities, each for up to 1,000 subsequent sidecar
  * sequence steps, and at most 80 retired identities. Once in-flight evidence is lost, an
  * unknown non-start trace strictly older than every row cannot displace a full window.
@@ -420,16 +423,8 @@ export function upsertRequest(
     return { requests: retained, retention };
   }
 
-  // Live rows are already newest first. Only the snapshot suffix needs a timestamp comparison.
-  let oldestIndex = retained.length - 1;
-  let oldestStartedAt = Infinity;
-  for (let row = oldestIndex; row >= retained.length - snapshotRequestCount; row--) {
-    const startedAt = Date.parse(retained[row].startedAt);
-    if (startedAt < oldestStartedAt) {
-      oldestIndex = row;
-      oldestStartedAt = startedAt;
-    }
-  }
+  const fromSnapshot = snapshotRequestCount > 0;
+  const oldestIndex = fromSnapshot ? retained.length - snapshotRequestCount : retained.length - 1;
   const [evicted] = retained.splice(oldestIndex, 1);
-  return { requests: retained, retention: evictRequest(retention, evicted, sequence, snapshotRequestCount > 0) };
+  return { requests: retained, retention: evictRequest(retention, evicted, sequence, fromSnapshot) };
 }

@@ -69,6 +69,8 @@ MVP request flow는 route/handler와 dependency-graph correlation을 의미합�
 
 사이드카는 기본적으로 `127.0.0.1`에 바인딩됩니다. 런타임 계측은 별도로 설정해야 합니다.
 
+뷰어는 요청을 최대 80건까지 표시합니다. 스냅샷의 마지막 80건은 전달받은 순서대로 유지하고, 새 라이브 요청을 처음 관측할 때마다 목록 맨 위에 추가합니다. 80건을 초과하면 `startedAt`과 관계없이 남아 있는 스냅샷의 첫 행을 제거합니다. 라이브 요청만 남으면 목록의 마지막 행을 제거합니다.
+
 ## 릴리스 정책
 
 - `@fluojs/studio`는 fluo의 intended public publish surface에 포함되는 공개 배포 패키지입니다.
