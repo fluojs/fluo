@@ -1,6 +1,8 @@
 import type { Server as HttpServer } from 'node:http';
 import type { Server as HttpsServer } from 'node:https';
 
+import { scheduleNodeTimeout } from './internal-node-timeout.js';
+
 interface NodeListenRetryOptions {
   readonly host: string | undefined;
   readonly port: number;
@@ -113,7 +115,7 @@ function listenNodeServerWithRetry(
     let activeErrorListener: ((error: NodeJS.ErrnoException) => void) | undefined;
     let activeListeningListener: (() => void) | undefined;
     let attemptInFlight = false;
-    let retryTimeout: ReturnType<typeof setTimeout> | undefined;
+    let cancelRetry: (() => void) | undefined;
     let settled = false;
 
     const finish = (error?: Error) => {
@@ -122,9 +124,7 @@ function listenNodeServerWithRetry(
       }
 
       settled = true;
-      if (retryTimeout) {
-        clearTimeout(retryTimeout);
-      }
+      cancelRetry?.();
       if (activeErrorListener) {
         server.off('error', activeErrorListener);
       }
@@ -181,8 +181,8 @@ function listenNodeServerWithRetry(
               return;
             }
 
-            retryTimeout = setTimeout(() => {
-              retryTimeout = undefined;
+            cancelRetry = scheduleNodeTimeout(() => {
+              cancelRetry = undefined;
               tryListen(attempt + 1);
             }, options.retryDelayMs);
           });

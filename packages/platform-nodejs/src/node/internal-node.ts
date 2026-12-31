@@ -52,6 +52,7 @@ import {
   registerShutdownSignals,
 } from './internal-node-shutdown.js';
 import { NodeHttpAdapterOptionPolicy } from './internal-node-options.js';
+import { scheduleNodeTimeout } from './internal-node-timeout.js';
 /**
  * Settings for `NodeHttpApplicationAdapter.create`, including transport and body parsing.
  */
@@ -307,7 +308,7 @@ function closeNodeServerWithDrain(
 ): Promise<void> {
   return new Promise<void>((resolve, reject) => {
     let settled = false;
-    const timeout = setTimeout(() => {
+    const cancelForceClose = scheduleNodeTimeout(() => {
       forceCloseConnections(server, sockets);
     }, shutdownTimeoutMs);
 
@@ -317,7 +318,7 @@ function closeNodeServerWithDrain(
       }
 
       settled = true;
-      clearTimeout(timeout);
+      cancelForceClose();
 
       if (error) {
         reject(error);
