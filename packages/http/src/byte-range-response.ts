@@ -1,10 +1,7 @@
 import { readFirstNonEmptyRequestHeaderValue } from './header-helpers.js';
-import type { FrameworkRequest, FrameworkResponse, FrameworkResponseStream, ResponseValidators } from './types.js';
+import type { FrameworkRequest, FrameworkResponse, ResponseValidators } from './types.js';
 import { matchesIfRange } from './dispatch/conditional-request-policy.js';
-import {
-  registerFrameworkResponseWriter,
-  type FrameworkResponseWriterContext,
-} from './dispatch/response-integration.js';
+import { registerFrameworkResponseWriter } from './dispatch/response-integration.js';
 
 const DEFAULT_CONTENT_TYPE = 'application/octet-stream';
 
@@ -215,53 +212,32 @@ export async function writeByteRangeResponse(options: ByteRangeResponseWriteOpti
     return;
   }
 
-  let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
-  let stream: FrameworkResponseStream | undefined;
-
-  if (!isHead && !bytes) {
-    const streamSource = openByteRangeStream(entry.source);
-
-    if (!streamSource) {
-      throw new TypeError('A byte-range response must contain bytes or a portable readable stream.');
+  const applyRangeHeaders = (): void => {
+    if (acceptsByteRange) {
+      response.setHeader('Accept-Ranges', 'bytes');
     }
 
-    reader = streamSource.getReader();
-
-    try {
-      stream = response.stream;
-    } catch (error) {
-      await cancelAndReleaseReader(reader);
-      throw error;
+    if (!hasHeader(response, 'content-type')) {
+      response.setHeader('Content-Type', entry.contentType);
     }
 
-    if (!stream) {
-      await cancelAndReleaseReader(reader);
-      throw new TypeError('The active HTTP adapter cannot write a portable byte stream.');
+    if (range.kind === 'partial') {
+      response.setStatus(206);
+      response.setHeader('Content-Length', String(range.end - range.start + 1));
+      response.setHeader('Content-Range', `bytes ${range.start}-${range.end}/${entry.size}`);
+    } else {
+      response.setHeader('Content-Length', String(entry.size));
     }
-  }
-
-  if (acceptsByteRange) {
-    response.setHeader('Accept-Ranges', 'bytes');
-  }
-
-  if (!hasHeader(response, 'content-type')) {
-    response.setHeader('Content-Type', entry.contentType);
-  }
-
-  if (range.kind === 'partial') {
-    response.setStatus(206);
-    response.setHeader('Content-Length', String(range.end - range.start + 1));
-    response.setHeader('Content-Range', `bytes ${range.start}-${range.end}/${entry.size}`);
-  } else {
-    response.setHeader('Content-Length', String(entry.size));
-  }
+  };
 
   if (isHead) {
+    applyRangeHeaders();
     await response.send(undefined, sendOptions(options.compression));
     return;
   }
 
   if (bytes) {
+    applyRangeHeaders();
     await response.send(
       range.kind === 'partial' ? bytes.slice(range.start, range.end + 1) : bytes,
       sendOptions(options.compression),
@@ -269,17 +245,19 @@ export async function writeByteRangeResponse(options: ByteRangeResponseWriteOpti
     return;
   }
 
-  if (!reader || !stream) {
-    throw new TypeError('A byte-range response must contain an opened portable readable stream.');
+  const streamSource = openByteRangeStream(entry.source);
+
+  if (!streamSource) {
+    throw new TypeError('A byte-range response must contain bytes or a portable readable stream.');
   }
 
-  response.committed = true;
   await writeReadableStream(
-    reader,
+    streamSource,
     range.kind === 'partial' ? range.start : 0,
     range.kind === 'partial' ? range.end : entry.size - 1,
     request,
-    stream,
+    response,
+    applyRangeHeaders,
   );
 }
 
@@ -319,36 +297,47 @@ function openByteRangeStream(source: ByteRangeResponseSource): ReadableStream<Ui
   return isReadableStream(stream) ? stream : undefined;
 }
 
-async function cancelAndReleaseReader(reader: ReadableStreamDefaultReader<Uint8Array>): Promise<void> {
-  void reader.cancel().catch(() => undefined);
-  reader.releaseLock();
-}
-
 async function writeReadableStream(
-  reader: ReadableStreamDefaultReader<Uint8Array>,
+  source: ReadableStream<Uint8Array>,
   start: number,
   end: number,
   request: FrameworkRequest,
-  stream: FrameworkResponseStream,
+  response: FrameworkResponse,
+  applyRangeHeaders: () => void,
 ): Promise<void> {
   let skip = start;
   let remaining = end - start + 1;
   let stopped = false;
-  let hasTransportFailure = false;
-  let transportFailure: unknown;
+  let transportFailure: { error: unknown } | undefined;
+  let operationFailure: { error: unknown } | undefined;
+  let cleanupFailure: { error: unknown } | undefined;
   let resolveStop: () => void = () => {};
   let resolveTransportFailure: () => void = () => {};
-  let cancellation: Promise<void> | undefined;
+  let cancellationStarted = false;
+  const removeListeners: (() => void)[] = [];
+  let closeStream: (() => void) | undefined;
   const stopPromise = new Promise<void>((resolve) => {
     resolveStop = resolve;
   });
   const transportFailurePromise = new Promise<void>((resolve) => {
     resolveTransportFailure = resolve;
   });
-  const cancel = (): Promise<void> => {
-    cancellation ??= reader.cancel();
-    void cancellation.catch(() => undefined);
-    return cancellation;
+  const cleanup = (action: () => void): void => {
+    try {
+      action();
+    } catch (error) {
+      cleanupFailure ??= { error };
+    }
+  };
+  const cancel = (): void => {
+    if (cancellationStarted) {
+      return;
+    }
+
+    cancellationStarted = true;
+    cleanup(() => {
+      void reader.cancel().catch(() => undefined);
+    });
   };
   const stop = (): void => {
     if (!stopped) {
@@ -356,27 +345,56 @@ async function writeReadableStream(
       resolveStop();
     }
 
-    void cancel();
+    cancel();
   };
   const fail = (error: unknown): void => {
-    if (!hasTransportFailure) {
-      hasTransportFailure = true;
-      transportFailure = error;
+    if (!transportFailure) {
+      transportFailure = { error };
       resolveTransportFailure();
     }
 
     stop();
   };
-  const removeCloseListener = stream.onClose?.(stop);
-  const removeErrorListener = stream.onError?.(fail);
-  stream.disableCompression?.();
-  request.signal?.addEventListener('abort', stop, { once: true });
 
-  if (isByteRangeRequestAborted(request)) {
-    stop();
-  }
-
+  const reader = source.getReader();
   try {
+    const stream = response.stream;
+
+    if (!stream) {
+      throw new TypeError('The active HTTP adapter cannot write a portable byte stream.');
+    }
+
+    applyRangeHeaders();
+    response.committed = true;
+
+    const removeCloseListener = stream.onClose?.(stop);
+    if (removeCloseListener) {
+      removeListeners.push(removeCloseListener);
+    }
+
+    const removeErrorListener = stream.onError?.(fail);
+    if (removeErrorListener) {
+      removeListeners.push(removeErrorListener);
+    }
+
+    stream.disableCompression?.();
+    const signal = request.signal;
+    if (signal) {
+      signal.addEventListener('abort', stop, { once: true });
+      removeListeners.unshift(() => signal.removeEventListener('abort', stop));
+    }
+
+    if (isByteRangeRequestAborted(request)) {
+      stop();
+    }
+
+    // Do not close the transport if setup failed before entering the write loop.
+    closeStream = () => {
+      if (!stream.closed && !transportFailure) {
+        stream.close();
+      }
+    };
+
     while (remaining > 0 && !stopped && !stream.closed) {
       if (isByteRangeRequestAborted(request)) {
         stop();
@@ -385,7 +403,7 @@ async function writeReadableStream(
 
       const result = await raceWithStop(reader.read(), stopPromise, transportFailurePromise);
 
-      if (!result || stopped || hasTransportFailure || isByteRangeRequestAborted(request)) {
+      if (!result || stopped || transportFailure || isByteRangeRequestAborted(request)) {
         stop();
         break;
       }
@@ -419,21 +437,24 @@ async function writeReadableStream(
         }
       }
     }
+  } catch (error) {
+    operationFailure = { error };
   } finally {
-    request.signal?.removeEventListener('abort', stop);
-    removeCloseListener?.();
-    removeErrorListener?.();
+    for (const removeListener of removeListeners) {
+      cleanup(removeListener);
+    }
 
-    void cancel();
-    reader.releaseLock();
+    cancel();
+    cleanup(() => reader.releaseLock());
 
-    if (!stream.closed && !hasTransportFailure) {
-      stream.close();
+    if (closeStream) {
+      cleanup(closeStream);
     }
   }
 
-  if (hasTransportFailure) {
-    throw transportFailure;
+  const failure = operationFailure ?? transportFailure ?? cleanupFailure;
+  if (failure) {
+    throw failure.error;
   }
 }
 

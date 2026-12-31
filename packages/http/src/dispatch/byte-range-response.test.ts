@@ -1,3 +1,5 @@
+import { setImmediate } from 'node:timers/promises';
+
 import { Container } from '@fluojs/di';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -363,29 +365,19 @@ describe('single byte range response', () => {
     'observes rejected reader cancellation without blocking a %s stream capability',
     async (capability) => {
       const cancellationFailure = new Error('reader cancellation failed');
-      const cleanupOrder: string[] = [];
-      const releaseLock = vi
-        .spyOn(ReadableStreamDefaultReader.prototype, 'releaseLock')
-        .mockImplementation(function releaseLock() {
-          cleanupOrder.push('release');
-        });
+      const cancellationLockStates: boolean[] = [];
+      const cancel = vi.fn(() =>
+        Promise.reject(cancellationFailure).finally(() => {
+          cancellationLockStates.push(source.locked);
+        }),
+      );
+      const source = new ReadableStream<Uint8Array>({ cancel });
 
       @Controller('/assets')
       class AssetController {
         @Get('/logo')
         getLogo() {
-          return createByteRangeResponse(
-            () =>
-              new ReadableStream<Uint8Array>({
-                cancel() {
-                  cleanupOrder.push('cancel');
-                  return Promise.reject(cancellationFailure).finally(() => {
-                    cleanupOrder.push('cancel-settled');
-                  });
-                },
-              }),
-            { size: 6 },
-          );
+          return createByteRangeResponse(source, { size: 6 });
         }
       }
 
@@ -405,13 +397,11 @@ describe('single byte range response', () => {
         },
       });
 
-      try {
-        await dispatcher.dispatch(createRequest({ range: 'bytes=2-4' }), response);
-      } finally {
-        releaseLock.mockRestore();
-      }
+      await dispatcher.dispatch(createRequest({ range: 'bytes=2-4' }), response);
 
-      expect(cleanupOrder).toEqual(['cancel', 'release', 'cancel-settled']);
+      expect(cancel).toHaveBeenCalledOnce();
+      expect(cancellationLockStates).toEqual([false]);
+      expect(source.locked).toBe(false);
       expect(response.statusCode).toBe(500);
       expect(response.headers['Accept-Ranges']).toBeUndefined();
       expect(response.headers['Content-Range']).toBeUndefined();
@@ -1048,6 +1038,98 @@ describe('single byte range response', () => {
     expect(response.headers['Content-Range']).toBe('bytes 0-2/6');
     expect(response.sentBodies).toEqual([]);
     expect(response.stream.closed).toBe(true);
+  });
+
+  it('unlocks the source and sends a 500 before pending cancellation settles after header setup fails', async () => {
+    const headerFailure = new Error('range header failed');
+    const cancellation = createDeferred<void>();
+    const cancel = vi.fn(() => cancellation.promise);
+    const source = new ReadableStream<Uint8Array>({ cancel });
+
+    @Controller('/assets')
+    class AssetController {
+      @Get('/logo')
+      getLogo() {
+        return createByteRangeResponse(source, { size: 6 });
+      }
+    }
+
+    const onError = vi.fn();
+    const dispatcher = createDispatcher({
+      handlerMapping: createHandlerMapping([{ controllerToken: AssetController }]),
+      onError,
+      rootContainer: new Container().register(AssetController),
+    });
+    const response = createStreamingResponse();
+    const setHeader = response.setHeader.bind(response);
+    response.setHeader = (name, value) => {
+      if (name === 'Accept-Ranges') {
+        throw headerFailure;
+      }
+
+      setHeader(name, value);
+    };
+
+    const dispatch = dispatcher.dispatch(createRequest({ range: 'bytes=2-4' }), response);
+    try {
+      const settled = await Promise.race([dispatch.then(() => true), setImmediate(false)]);
+
+      expect(settled).toBe(true);
+      expect(response.statusCode).toBe(500);
+      expect(response.sentBodies).toHaveLength(1);
+      expect(source.locked).toBe(false);
+      expect(cancel).toHaveBeenCalledOnce();
+      expect(onError).toHaveBeenCalledOnce();
+      expect(onError.mock.calls[0]?.[0]).toBe(headerFailure);
+    } finally {
+      cancellation.resolve();
+      await dispatch;
+    }
+  });
+
+  it('removes the registered close listener and preserves the listener setup error after commit', async () => {
+    const listenerFailure = new Error('error listener registration failed');
+    const cancel = vi.fn();
+    const source = new ReadableStream<Uint8Array>({ cancel });
+
+    @Controller('/assets')
+    class AssetController {
+      @Get('/logo')
+      getLogo() {
+        return createByteRangeResponse(source, { size: 6 });
+      }
+    }
+
+    const onError = vi.fn();
+    const dispatcher = createDispatcher({
+      handlerMapping: createHandlerMapping([{ controllerToken: AssetController }]),
+      onError,
+      rootContainer: new Container().register(AssetController),
+    });
+    const response = createStreamingResponse();
+    const removeCloseListener = vi.fn(() => {
+      throw new Error('close listener removal failed');
+    });
+    response.stream.onClose = () => removeCloseListener;
+    response.stream.onError = () => {
+      throw listenerFailure;
+    };
+    const signal = new AbortController().signal;
+    const removeAbortListener = vi.spyOn(signal, 'removeEventListener');
+
+    await dispatcher.dispatch({ ...createRequest({ range: 'bytes=2-4' }), signal }, response);
+
+    expect(removeCloseListener).toHaveBeenCalledOnce();
+    expect(removeAbortListener).not.toHaveBeenCalled();
+    expect(source.locked).toBe(false);
+    expect(cancel).toHaveBeenCalledOnce();
+    expect(onError).toHaveBeenCalledOnce();
+    expect(onError.mock.calls[0]?.[0]).toBe(listenerFailure);
+    expect(response.committed).toBe(true);
+    expect(response.statusCode).toBe(206);
+    expect(response.sentBodies).toEqual([]);
+    expect(response.stream.chunks).toEqual([]);
+    expect(response.stream.closed).toBe(false);
   });
 
   it.each(['request signal', 'response close'] as const)(
