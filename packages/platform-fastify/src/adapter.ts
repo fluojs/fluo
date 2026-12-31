@@ -785,12 +785,14 @@ class MutableFastifyFrameworkResponse implements FastifyFrameworkResponse {
       return;
     }
 
+    const payload = JSON.stringify(body);
+
     if (!this.reply.hasHeader('content-type')) {
       this.reply.header('content-type', 'application/json; charset=utf-8');
     }
 
     this.committed = true;
-    void this.reply.send(JSON.stringify(body));
+    void this.reply.send(payload);
   }
 
   setHeader(name: string, value: string | string[]): void {
