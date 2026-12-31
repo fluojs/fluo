@@ -247,7 +247,21 @@ export function retainRecentRequests(
 export function upsertRequest(requests: StudioRequestTrace[], next: StudioRequestTrace): StudioRequestTrace[] {
   const index = requests.findIndex((request) => request.requestId === next.requestId);
   if (index === -1) {
-    return [next, ...requests].slice(0, MAX_RECENT_REQUESTS);
+    const retained = [next, ...requests];
+    if (retained.length > MAX_RECENT_REQUESTS) {
+      // Snapshot rows keep their supplied order. For equal times, evict the later displayed row.
+      let oldestIndex = retained.length - 1;
+      let oldestStartedAt = Infinity;
+      for (let row = oldestIndex; row > 0; row--) {
+        const startedAt = Date.parse(retained[row].startedAt);
+        if (startedAt < oldestStartedAt) {
+          oldestIndex = row;
+          oldestStartedAt = startedAt;
+        }
+      }
+      retained.splice(oldestIndex, 1);
+    }
+    return retained;
   }
 
   const copy = [...requests];

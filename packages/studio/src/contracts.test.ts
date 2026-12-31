@@ -279,6 +279,18 @@ describe('Studio live contracts', () => {
     };
   });
 
+  const requestAction = (payload: studio.StudioRequestTrace, sequence: number) => ({
+    event: studio.validateStudioLiveEvent({
+      ...snapshotEvent,
+      emittedAt: '2026-05-28T00:00:03.000Z',
+      eventId: `epoch-1:${sequence}`,
+      payload,
+      sequence,
+      type: 'request',
+    }),
+    type: 'live-event' as const,
+  });
+
   it('parses runtime-connected Studio event envelopes', () => {
     const event = snapshotEvent;
 
@@ -296,17 +308,7 @@ describe('Studio live contracts', () => {
       type: 'live-event',
     });
     const receiveRequest = (payload: studio.StudioRequestTrace, sequence: number) => {
-      state = studioReducer(state, {
-        event: studio.validateStudioLiveEvent({
-          ...snapshotEvent,
-          emittedAt: '2026-05-28T00:00:03.000Z',
-          eventId: `epoch-1:${sequence}`,
-          payload,
-          sequence,
-          type: 'request',
-        }),
-        type: 'live-event',
-      });
+      state = studioReducer(state, requestAction(payload, sequence));
     };
     requestTraces.forEach((trace, index) => receiveRequest(trace, index + 2));
 
@@ -343,6 +345,31 @@ describe('Studio live contracts', () => {
     });
 
     expect(selectLiveRequests(state)).toEqual(requestTraces.slice(1));
+  });
+
+  it('evicts the oldest snapshot requests across successive live arrivals without reordering survivors', () => {
+    const snapshotRequests = requestTraces.slice(0, 80).map((request, index) => ({
+      ...request,
+      startedAt: new Date(Date.UTC(2026, 4, 27, 23, 58, index)).toISOString(),
+    }));
+    const snapshotState = studioReducer(initialStudioState, {
+      event: studio.validateStudioLiveEvent({
+        ...snapshotEvent,
+        payload: { ...liveSnapshot, requests: snapshotRequests },
+      }),
+      type: 'live-event',
+    });
+    expect(selectLiveRequests(snapshotState)).toEqual(snapshotRequests);
+
+    const firstArrival = requestTraces[80];
+    const firstState = studioReducer(snapshotState, requestAction(firstArrival, 2));
+    expect(selectLiveRequests(firstState)).toEqual([firstArrival, ...snapshotRequests.slice(1)]);
+    expect(selectSelectedRequest(firstState)).toEqual(firstArrival);
+
+    const secondArrival = { ...firstArrival, path: '/req-82', requestId: 'req-82', url: '/req-82' };
+    const secondState = studioReducer(firstState, requestAction(secondArrival, 3));
+    expect(selectLiveRequests(secondState)).toEqual([secondArrival, firstArrival, ...snapshotRequests.slice(2)]);
+    expect(selectSelectedRequest(secondState)).toEqual(secondArrival);
   });
 
   it('preserves arbitrary string route kinds in live events', () => {
