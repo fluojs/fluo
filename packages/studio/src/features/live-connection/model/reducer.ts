@@ -2,9 +2,11 @@ import type { StudioConnectionStatus } from '../../../contracts.js';
 import type { StudioAction } from '../../../entities/studio/actions.js';
 import type { StudioDashboardState, StudioMode } from '../../../entities/studio/model.js';
 import {
+  expireInFlightEvictions,
   filterStaticSnapshot,
+  initialStudioState,
+  loadSnapshotRequests,
   retainRecentEvents,
-  retainRecentRequests,
   upsertRequest,
 } from '../../../entities/studio/model.js';
 
@@ -31,6 +33,7 @@ function withoutLiveSession(state: StudioDashboardState): StudioDashboardState {
     epoch: undefined,
     events: [],
     liveSnapshot: undefined,
+    requestRetention: initialStudioState.requestRetention,
     selectedGraphNodeId: undefined,
     selectedRequestId: undefined,
     selectedRouteId: undefined,
@@ -156,6 +159,13 @@ export function studioReducer(state: StudioDashboardState, action: StudioAction)
 
     case 'live-event': {
       const event = action.event;
+      const requestRetention =
+        state.epoch === event.epoch
+          ? expireInFlightEvictions(state.requestRetention, state.liveSnapshot?.requests ?? [], event.sequence)
+          : {
+              ...initialStudioState.requestRetention,
+              snapshotRequestCount: state.requestRetention.snapshotRequestCount,
+            };
       const base = {
         ...state,
         appId: event.source.appId,
@@ -167,30 +177,53 @@ export function studioReducer(state: StudioDashboardState, action: StudioAction)
         epoch: event.epoch,
         events: retainRecentEvents([...state.events, event]),
         mode: 'live' as const,
+        requestRetention,
       };
 
-      if (event.type === 'snapshot') {
-        return {
-          ...base,
-          liveSnapshot: {
-            ...event.payload,
-            requests: retainRecentRequests(event.payload.requests),
-          },
-          selectedGraphNodeId: base.selectedGraphNodeId ?? event.payload.graph.nodes[0]?.id,
-          selectedRouteId: base.selectedRouteId ?? event.payload.routes[0]?.id,
-        };
-      }
-
-      if (event.type === 'request') {
+      if (event.type === 'snapshot' || event.type === 'request') {
+        // Only the request window has a replay boundary. Every snapshot still
+        // supplies the baseline for diagnostics, timing, routes and the graph.
         const previousSnapshot = state.liveSnapshot;
+        const { lastAppliedSequence } = requestRetention;
+        const replayedWindow =
+          previousSnapshot && lastAppliedSequence !== undefined && event.sequence <= lastAppliedSequence
+            ? { requests: previousSnapshot.requests, retention: requestRetention }
+            : undefined;
+        const applied = { ...requestRetention, lastAppliedSequence: event.sequence };
+        if (event.type === 'snapshot') {
+          const { requests, retention } =
+            replayedWindow ?? loadSnapshotRequests(event.payload.requests, applied, event.sequence);
+          return {
+            ...base,
+            liveSnapshot: { ...event.payload, requests },
+            requestRetention: retention,
+            selectedGraphNodeId: base.selectedGraphNodeId ?? event.payload.graph.nodes[0]?.id,
+            selectedRouteId: base.selectedRouteId ?? event.payload.routes[0]?.id,
+          };
+        }
+
+        if (replayedWindow) {
+          return base;
+        }
+        if (!previousSnapshot) {
+          // There is no request window to apply this delivery to yet.
+          return { ...base, selectedRequestId: event.payload.requestId };
+        }
+
+        const { requests, retention } = upsertRequest(
+          previousSnapshot.requests,
+          event.payload,
+          applied,
+          event.sequence,
+        );
+        if (requests === previousSnapshot.requests) {
+          return { ...base, requestRetention: retention };
+        }
+
         return {
           ...base,
-          liveSnapshot: previousSnapshot
-            ? {
-                ...previousSnapshot,
-                requests: upsertRequest(previousSnapshot.requests, event.payload),
-              }
-            : previousSnapshot,
+          liveSnapshot: { ...previousSnapshot, requests },
+          requestRetention: retention,
           selectedRequestId: event.payload.requestId,
         };
       }

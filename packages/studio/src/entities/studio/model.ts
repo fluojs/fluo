@@ -13,6 +13,11 @@ import type {
 } from '../../contracts.js';
 import { applyFilters } from '../../contracts.js';
 
+const MAX_RECENT_REQUESTS = 80;
+const MAX_RETIRED_EVICTIONS = 80;
+// Match the sidecar's replay depth without depending on its implementation.
+const IN_FLIGHT_REPLAY_WINDOW = 1_000;
+
 /**
  * Defines Studio Mode values used by the Studio devtool.
  */
@@ -28,6 +33,24 @@ export interface StaticReportState {
   selectedComponentId?: string;
 }
 
+interface InFlightEviction {
+  requestId: string;
+  sequence: number;
+}
+
+interface StudioRequestRetention {
+  evictedInFlight: ReadonlyMap<string, InFlightEviction>;
+  forgotInFlight: boolean;
+  lastAppliedSequence?: number;
+  retiredEvictions: ReadonlySet<string>;
+  snapshotRequestCount: number;
+}
+
+interface StudioRequestWindow {
+  requests: StudioRequestTrace[];
+  retention: StudioRequestRetention;
+}
+
 /**
  * Describes Studio Dashboard State data used by the Studio devtool.
  */
@@ -40,6 +63,7 @@ export interface StudioDashboardState {
   liveSnapshot?: StudioParsedLiveSnapshot;
   message?: string;
   mode: StudioMode;
+  requestRetention: StudioRequestRetention;
   selectedGraphNodeId?: string;
   selectedRequestId?: string;
   selectedRouteId?: string;
@@ -63,6 +87,12 @@ export const initialStudioState: StudioDashboardState = {
     severities: [],
   },
   mode: 'static',
+  requestRetention: {
+    evictedInFlight: new Map(),
+    forgotInFlight: false,
+    retiredEvictions: new Set(),
+    snapshotRequestCount: 0,
+  },
   staticReport: {},
 };
 
@@ -221,31 +251,220 @@ export function retainRecentEvents(events: StudioParsedLiveEvent[], maxEvents = 
   return events.length > maxEvents ? events.slice(events.length - maxEvents) : events;
 }
 
-/**
- * Provides retain Recent Requests behavior for the Studio devtool.
- *
- * @param requests requests value used by retain Recent Requests.
- * @param maxRequests max Requests value used by retain Recent Requests.
- * @returns The retain Recent Requests result.
- */
-export function retainRecentRequests(requests: StudioRequestTrace[], maxRequests = 80): StudioRequestTrace[] {
-  return requests.length > maxRequests ? requests.slice(requests.length - maxRequests) : requests;
+// Only compare explicit, zoned instants. Date.parse alone accepts ambiguous strings,
+// normalizes invalid calendar dates and truncates precision beyond milliseconds.
+function startInstant(startedAt: string) {
+  const match = /^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)(?:\.(\d+))?(Z|[+-]\d\d:\d\d)$/.exec(startedAt.toUpperCase());
+  if (!match) {
+    return undefined;
+  }
+  const [, local, fraction = '', zone] = match;
+  const calendar = new Date(`${local}Z`);
+  const time = Date.parse(local + zone);
+  if (!Number.isFinite(time) || !Number.isFinite(calendar.getTime()) || calendar.toISOString().slice(0, 19) !== local) {
+    return undefined;
+  }
+  let precision = fraction.length;
+  while (precision > 0 && fraction[precision - 1] === '0') {
+    precision--;
+  }
+  return { time, fraction: fraction.slice(0, precision) };
+}
+
+// Runtime captures these fields once. Route, handler and outcome can change
+// during a request, and a caller-supplied ID can recur within one millisecond.
+function requestIdentity({ requestId, startedAt, method, path, url }: StudioRequestTrace): string {
+  return JSON.stringify([requestId, startInstant(startedAt) ?? startedAt, method, path, url]);
+}
+
+function predatesWindow(next: StudioRequestTrace, requests: StudioRequestTrace[]): boolean {
+  const start = startInstant(next.startedAt);
+  if (!start) {
+    return false;
+  }
+  return requests.every((request) => {
+    const other = startInstant(request.startedAt);
+    return other && (other.time > start.time || (other.time === start.time && other.fraction > start.fraction));
+  });
+}
+
+function isInFlight(status: StudioRequestTrace['status']): boolean {
+  return status === 'started' || status === 'matched';
+}
+
+function copyRetention(retention: StudioRequestRetention) {
+  return {
+    ...retention,
+    evictedInFlight: new Map(retention.evictedInFlight),
+    retiredEvictions: new Set(retention.retiredEvictions),
+  };
+}
+
+function trimInFlight(
+  history: ReturnType<typeof copyRetention>,
+  requests: StudioRequestTrace[],
+  sequence: number,
+): void {
+  const { evictedInFlight, retiredEvictions } = history;
+  for (const [identity, tracked] of evictedInFlight) {
+    if (evictedInFlight.size <= IN_FLIGHT_REPLAY_WINDOW && tracked.sequence > sequence - IN_FLIGHT_REPLAY_WINDOW) {
+      break;
+    }
+    evictedInFlight.delete(identity);
+    // An earlier incarnation can still overwrite its visible successor. Keep its
+    // exact identity in the bounded retired set, not a time cutoff for the ID.
+    if (requests.some((request) => request.requestId === tracked.requestId)) {
+      rememberRetiredEviction(retiredEvictions, identity);
+    }
+    history.forgotInFlight = true;
+  }
 }
 
 /**
- * Provides upsert Request behavior for the Studio devtool.
+ * Expire in-flight eviction evidence once it is a replay window behind the current event.
  *
- * @param requests requests value used by upsert Request.
- * @param next next value used by upsert Request.
- * @returns The upsert Request result.
+ * @param retention The session's request retention state.
+ * @param requests Visible rows whose predecessors may still send late updates.
+ * @param sequence The current sidecar event sequence, increasing within the session.
+ * @returns Retention with expired predecessors of visible IDs retired and other expired entries removed.
  */
-export function upsertRequest(requests: StudioRequestTrace[], next: StudioRequestTrace): StudioRequestTrace[] {
+export function expireInFlightEvictions(
+  retention: StudioRequestRetention,
+  requests: StudioRequestTrace[],
+  sequence: number,
+): StudioRequestRetention {
+  const oldest = retention.evictedInFlight.values().next();
+  if (oldest.done || oldest.value.sequence > sequence - IN_FLIGHT_REPLAY_WINDOW) {
+    return retention;
+  }
+  const history = copyRetention(retention);
+  trimInFlight(history, requests, sequence);
+  return history;
+}
+
+function rememberRetiredEviction(retiredEvictions: Set<string>, identity: string): void {
+  retiredEvictions.delete(identity);
+  retiredEvictions.add(identity);
+  if (retiredEvictions.size > MAX_RETIRED_EVICTIONS) {
+    const oldest = retiredEvictions.values().next();
+    if (!oldest.done) {
+      retiredEvictions.delete(oldest.value);
+    }
+  }
+}
+
+function rememberEviction(
+  history: ReturnType<typeof copyRetention>,
+  requests: StudioRequestTrace[],
+  request: StudioRequestTrace,
+  sequence: number,
+  identity = requestIdentity(request),
+): void {
+  const { evictedInFlight, retiredEvictions } = history;
+  if (!isInFlight(request.status)) {
+    evictedInFlight.delete(identity);
+    rememberRetiredEviction(retiredEvictions, identity);
+  } else if (!evictedInFlight.has(identity) && !retiredEvictions.has(identity)) {
+    evictedInFlight.set(identity, { requestId: request.requestId, sequence });
+    if (evictedInFlight.size > IN_FLIGHT_REPLAY_WINDOW) {
+      trimInFlight(history, requests, sequence);
+    }
+  }
+}
+
+/**
+ * Load the last 80 snapshot requests without changing their supplied order.
+ *
+ * @param snapshotRequests Request rows supplied by the new snapshot.
+ * @param retention Evicted request identities already tracked in this session.
+ * @param sequence Sidecar sequence of the snapshot event.
+ * @returns The visible rows and updated retention. Visible identities are removed from eviction tracking;
+ * trimmed identities enter bounded in-flight or retired tracking according to their status.
+ */
+export function loadSnapshotRequests(
+  snapshotRequests: StudioRequestTrace[],
+  retention: StudioRequestRetention,
+  sequence: number,
+): StudioRequestWindow {
+  const firstRetained = Math.max(0, snapshotRequests.length - MAX_RECENT_REQUESTS);
+  const requests = snapshotRequests.slice(firstRetained);
+  const visible = new Set(requests.map(requestIdentity));
+  const history = copyRetention(retention);
+  history.snapshotRequestCount = requests.length;
+  for (const identity of visible) {
+    history.evictedInFlight.delete(identity);
+    history.retiredEvictions.delete(identity);
+  }
+  for (let index = 0; index < firstRetained; index++) {
+    const request = snapshotRequests[index];
+    const identity = requestIdentity(request);
+    if (!visible.has(identity)) {
+      rememberEviction(history, requests, request, sequence, identity);
+    }
+  }
+  return { requests, retention: history };
+}
+
+/**
+ * Update a retained request in place or prepend a new observation, replacing a reused ID's old row.
+ *
+ * On overflow, remove the first remaining snapshot row in supplied order, regardless of start
+ * time. Once only live rows remain, remove the last row (the earliest live observation).
+ *
+ * Keep at most 1,000 evicted in-flight identities, each for up to 1,000 subsequent sidecar
+ * sequence steps, and at most 80 retired identities including expired predecessors of visible IDs.
+ * An untracked start for a visible ID replaces that row even without a start event. After in-flight
+ * evidence is lost, a non-start trace for an absent ID strictly older than every visible row cannot
+ * displace a full window. Late updates outside both histories may look like first observations.
+ *
+ * @param requests Currently visible rows, with newest-observed live rows before the snapshot rows.
+ * @param next Incoming trace, matched by request ID, start instant, method, path and sanitized URL.
+ * @param retention The number of remaining snapshot rows and the recent eviction history for this session.
+ * @param sequence Sidecar sequence of the incoming request event.
+ * @returns The resulting request window. Tracked evictions leave the rows unchanged, and a
+ * terminal event retires a tracked in-flight eviction.
+ */
+export function upsertRequest(
+  requests: StudioRequestTrace[],
+  next: StudioRequestTrace,
+  retention: StudioRequestRetention,
+  sequence: number,
+): StudioRequestWindow {
+  const { evictedInFlight, retiredEvictions, snapshotRequestCount } = retention;
   const index = requests.findIndex((request) => request.requestId === next.requestId);
-  if (index === -1) {
-    return retainRecentRequests([next, ...requests]);
+  const visible = requests[index];
+  const identity = requestIdentity(next);
+  if (visible && requestIdentity(visible) === identity) {
+    const updated = [...requests];
+    updated[index] = { ...visible, ...next };
+    return { requests: updated, retention };
   }
 
-  const copy = [...requests];
-  copy[index] = { ...copy[index], ...next };
-  return retainRecentRequests(copy);
+  if (retiredEvictions.has(identity)) {
+    return { requests, retention };
+  }
+  if (evictedInFlight.has(identity)) {
+    if (isInFlight(next.status)) {
+      return { requests, retention };
+    }
+    const history = copyRetention(retention);
+    rememberEviction(history, requests, next, sequence, identity);
+    return { requests, retention: history };
+  }
+
+  const retained = [next, ...requests];
+  if (!visible && retained.length <= MAX_RECENT_REQUESTS) {
+    return { requests: retained, retention };
+  }
+  if (!visible && retention.forgotInFlight && next.status !== 'started' && predatesWindow(next, requests)) {
+    return { requests, retention };
+  }
+
+  const snapshotStart = retained.length - snapshotRequestCount;
+  const removeAt = visible ? index + 1 : Math.min(snapshotStart, retained.length - 1);
+  const [evicted] = retained.splice(removeAt, 1);
+  const history = copyRetention(retention);
+  history.snapshotRequestCount -= Number(removeAt >= snapshotStart);
+  rememberEviction(history, retained, evicted, sequence);
+  return { requests: retained, retention: history };
 }
