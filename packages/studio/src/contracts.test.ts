@@ -584,6 +584,145 @@ describe('Studio live contracts', () => {
     expect(selectSelectedRequest(late)?.requestId).toBe('req-40');
   });
 
+  it.each([81, 161, 321])('keeps the last 80 of %i requests through an ordered reconnect replay', (count) => {
+    const starts = Array.from({ length: count + 1 }, (_, index) => {
+      const requestId = `req-${index + 1}`;
+      return {
+        ...requestTraces[0],
+        path: `/${requestId}`,
+        requestId,
+        startedAt: new Date(Date.UTC(2026, 4, 28, 0, 0, index + 1)).toISOString(),
+        url: `/${requestId}`,
+      };
+    });
+    const completed = starts.map((trace) => ({ ...trace, status: 'succeeded' as const }));
+    const stream = [starts[0]];
+    for (let index = 1; index < count; index++) {
+      stream.push(starts[index], completed[index]);
+    }
+    stream.push(completed[0]);
+    const before = observeRequests(stream);
+    const retained = completed.slice(count - 80, count).reverse();
+    expect(selectLiveRequests(before)).toEqual(retained);
+    expect(selectSelectedRequest(before)).toEqual(retained[0]);
+
+    const reconnecting = studioReducer(before, {
+      connection: { message: 'Reconnecting', status: 'reconnecting' },
+      type: 'connection',
+    });
+    const connected = studioReducer(reconnecting, {
+      connection: { message: 'Connected', status: 'connected' },
+      type: 'connection',
+    });
+    // The original EventSource URL still has after=1, even after the last completion.
+    const replayed = stream.reduce(
+      (state, trace, index) => studioReducer(state, requestAction(trace, index + 2)),
+      connected,
+    );
+    expect(selectLiveRequests(replayed).map((row) => row.requestId)).toEqual(retained.map((row) => row.requestId));
+    expect(selectLiveRequests(replayed)).toEqual(retained);
+    expect(selectSelectedRequest(replayed)).toEqual(retained[0]);
+    expect(replayed.requestRetention).toEqual(before.requestRetention);
+    expect(replayed.events).toHaveLength(120);
+
+    const next = studioReducer(replayed, requestAction(starts[count], stream.length + 2));
+    expect(selectLiveRequests(next)).toEqual([starts[count], ...retained.slice(0, -1)]);
+    expect(selectSelectedRequest(next)).toEqual(starts[count]);
+  });
+
+  it('preserves manual selection on repeated deliveries but applies a higher sequence to the same row', () => {
+    const first = requestTraces[0];
+    const second = requestTraces[1];
+    const matched = { ...first, handler: 'handle', status: 'matched' } as const;
+    const before = observeRequests([first, second, matched]);
+    const chosen = studioReducer(before, { requestId: second.requestId, type: 'select-request' });
+    const repeated = studioReducer(chosen, requestAction(matched, 4));
+    expect(selectSelectedRequest(repeated)).toEqual(second);
+    const older = studioReducer(repeated, requestAction(first, 2));
+    expect(selectLiveRequests(older)).toEqual([second, matched]);
+    expect(selectSelectedRequest(older)).toEqual(second);
+    expect(older.events.at(-1)).toEqual(requestAction(first, 2).event);
+    const fresh = studioReducer(older, requestAction(matched, 5));
+    expect(selectSelectedRequest(fresh)).toEqual(matched);
+    const completed = { ...first, status: 'succeeded' } as const;
+    const after = studioReducer(fresh, requestAction(completed, 6));
+    expect(selectLiveRequests(after)).toEqual([second, { ...matched, ...completed }]);
+    expect(selectSelectedRequest(after)).toEqual({ ...matched, ...completed });
+  });
+
+  it('distinguishes a replayed snapshot from a fresh snapshot and resets delivery order on a new session', () => {
+    const snapshot = (sequence: number, epoch = snapshotEvent.epoch) => ({
+      event: studio.validateStudioLiveEvent({
+        ...snapshotEvent,
+        epoch,
+        eventId: `${epoch}:${sequence}`,
+        payload: { ...liveSnapshot, requests: [requestTraces[0]] },
+        sequence,
+      }),
+      type: 'live-event' as const,
+    });
+    const initial = studioReducer(initialStudioState, snapshot(1));
+    const live = studioReducer(initial, requestAction(requestTraces[1], 2));
+    const replayed = studioReducer(live, snapshot(1));
+    expect(selectLiveRequests(replayed)).toEqual([requestTraces[1], requestTraces[0]]);
+    expect(selectSelectedRequest(replayed)).toEqual(requestTraces[1]);
+    const fresh = studioReducer(replayed, snapshot(3));
+    expect(selectLiveRequests(fresh)).toEqual([requestTraces[0]]);
+    expect(selectLiveRequests(studioReducer(fresh, requestAction(requestTraces[1], 2)))).toEqual([requestTraces[0]]);
+
+    const failed = studioReducer(live, { message: 'Failed to read file.', type: 'file-error' });
+    const loaded = studioReducer(live, {
+      message: 'Loaded static report.',
+      parsed: parseStudioPayload(JSON.stringify(snapshotFixture)),
+      type: 'static-payload',
+    });
+    for (const session of [
+      studioReducer(failed, snapshot(1)),
+      studioReducer(loaded, snapshot(1)),
+      studioReducer(live, snapshot(1, 'epoch-2')),
+    ]) {
+      expect(selectLiveRequests(session)).toEqual([requestTraces[0]]);
+      const next = studioReducer(session, requestAction(requestTraces[2], 2, session.epoch));
+      expect(selectSelectedRequest(next)).toEqual(requestTraces[2]);
+    }
+  });
+
+  it('does not count a request delivered before the first snapshot as applied to the window', () => {
+    const action = requestAction(requestTraces[1], 2);
+    const early = studioReducer(initialStudioState, action);
+    expect(selectLiveRequests(early)).toEqual([]);
+    const ready = studioReducer(early, {
+      event: studio.validateStudioLiveEvent({ ...snapshotEvent, payload: { ...liveSnapshot, requests: [] } }),
+      type: 'live-event',
+    });
+    const after = studioReducer(ready, action);
+    expect(selectLiveRequests(after)).toEqual([requestTraces[1]]);
+    expect(selectSelectedRequest(after)).toEqual(requestTraces[1]);
+  });
+
+  it('keeps the request replay boundary separate from non-request events and their limits', () => {
+    let state = observeRequests(requestTraces);
+    for (let sequence = 83; sequence <= 205; sequence++) {
+      state = studioReducer(state, {
+        event: studio.validateStudioLiveEvent({
+          ...snapshotEvent,
+          eventId: `${snapshotEvent.epoch}:${sequence}`,
+          payload: { code: `notice-${sequence}`, message: 'Notice', severity: 'warning' },
+          sequence,
+          type: 'diagnostic',
+        }),
+        type: 'live-event',
+      });
+    }
+    const replayed = studioReducer(state, requestAction(requestTraces[1], 3));
+    expect(selectSelectedRequest(replayed)).toEqual(requestTraces[80]);
+    expect(replayed.events).toHaveLength(120);
+    expect(replayed.liveSnapshot?.diagnostics).toHaveLength(80);
+    expect(replayed.liveSnapshot?.diagnostics[0].code).toBe('notice-205');
+    const fresh = studioReducer(replayed, requestAction({ ...requestTraces[1], status: 'failed' }, 206));
+    expect(selectSelectedRequest(fresh)).toMatchObject({ requestId: 'req-2', status: 'failed' });
+  });
+
   it.each(['same epoch', 'new epoch', 'static file'] as const)(
     'scopes eviction evidence across a fresh snapshot after %s',
     (boundary) => {

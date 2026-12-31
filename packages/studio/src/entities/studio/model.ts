@@ -41,6 +41,7 @@ interface InFlightEviction {
 interface StudioRequestRetention {
   evictedInFlight: ReadonlyMap<string, InFlightEviction>;
   forgotInFlight: boolean;
+  lastAppliedSequence?: number;
   retiredEvictions: ReadonlySet<string>;
   snapshotRequestCount: number;
 }

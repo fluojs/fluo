@@ -180,27 +180,35 @@ export function studioReducer(state: StudioDashboardState, action: StudioAction)
         requestRetention,
       };
 
-      if (event.type === 'snapshot') {
-        const { requests, retention } = loadSnapshotRequests(event.payload.requests, requestRetention, event.sequence);
-        return {
-          ...base,
-          liveSnapshot: { ...event.payload, requests },
-          requestRetention: retention,
-          selectedGraphNodeId: base.selectedGraphNodeId ?? event.payload.graph.nodes[0]?.id,
-          selectedRouteId: base.selectedRouteId ?? event.payload.routes[0]?.id,
-        };
-      }
+      if (event.type === 'snapshot' || event.type === 'request') {
+        // Reconnect can replay an ordered sidecar stream long after individual
+        // eviction records have expired. Keep receipt history, not a second observation.
+        const { lastAppliedSequence } = requestRetention;
+        if (lastAppliedSequence !== undefined && event.sequence <= lastAppliedSequence) {
+          return base;
+        }
+        const applied = { ...requestRetention, lastAppliedSequence: event.sequence };
+        if (event.type === 'snapshot') {
+          const { requests, retention } = loadSnapshotRequests(event.payload.requests, applied, event.sequence);
+          return {
+            ...base,
+            liveSnapshot: { ...event.payload, requests },
+            requestRetention: retention,
+            selectedGraphNodeId: base.selectedGraphNodeId ?? event.payload.graph.nodes[0]?.id,
+            selectedRouteId: base.selectedRouteId ?? event.payload.routes[0]?.id,
+          };
+        }
 
-      if (event.type === 'request') {
         const previousSnapshot = state.liveSnapshot;
         if (!previousSnapshot) {
+          // There is no request window to apply this delivery to yet.
           return { ...base, selectedRequestId: event.payload.requestId };
         }
 
         const { requests, retention } = upsertRequest(
           previousSnapshot.requests,
           event.payload,
-          requestRetention,
+          applied,
           event.sequence,
         );
         if (requests === previousSnapshot.requests) {
