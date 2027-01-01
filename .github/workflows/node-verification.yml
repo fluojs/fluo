@@ -36,20 +36,20 @@ jobs:
       build-artifact-id: ${{ steps.build-artifact.outputs.artifact-id }}
       build-artifact-digest: ${{ steps.build-artifact.outputs.artifact-digest }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           ref: ${{ inputs.source-sha }}
           fetch-depth: 0
       - name: Read locked bootstrap version
         id: version
         run: node -e "const fs=require('node:fs');const l=JSON.parse(fs.readFileSync('tooling/ci/environment.lock.json','utf8'));fs.appendFileSync(process.env.GITHUB_OUTPUT,'node='+l.node.primary.version+'\n')"
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
         with:
           node-version: ${{ steps.version.outputs.node }}
           package-manager-cache: false
       - name: Restore verification image
         id: image-cache
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: ${{ runner.temp }}/fluo-verification-image
           key: ${{ inputs.image-cache-key }}
@@ -57,12 +57,12 @@ jobs:
         if: steps.image-cache.outputs.cache-hit == 'true'
         run: docker load --input "$RUNNER_TEMP/fluo-verification-image/image.tar"
       - name: Cache integrity-checked pnpm package contents
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: .omo/verification/cache/pnpm
-          key: fluo-pnpm-linux-arm64-v10-${{ hashFiles('pnpm-lock.yaml') }}
-          restore-keys: fluo-pnpm-linux-arm64-v10-
-      - uses: actions/download-artifact@v5
+          key: fluo-pnpm-linux-arm64-v12-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: fluo-pnpm-linux-arm64-v12-
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
         with:
           name: ci-plan
           path: .omo/ci-plan
@@ -93,7 +93,7 @@ jobs:
       - name: Upload primary build
         if: inputs.task-id == 'build'
         id: build-artifact
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: ci-build-${{ inputs.source-sha }}
           path: .omo/ci/artifacts/
@@ -104,7 +104,7 @@ jobs:
       - name: Preserve this attempt's task evidence
         if: ${{ always() }}
         id: task-history
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: ci-history-${{ inputs.task-id }}-${{ github.run_attempt }}
           path: .omo/ci/results/
@@ -112,7 +112,7 @@ jobs:
           if-no-files-found: error
       - name: Upload task evidence including failures
         if: ${{ always() && steps.task-history.outcome == 'success' }}
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: ci-result-${{ inputs.task-id }}
           path: .omo/ci/results/

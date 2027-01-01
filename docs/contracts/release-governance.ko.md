@@ -57,7 +57,9 @@ Changesets(`.changeset/*.md`)는 canonical release metadata 도구입니다. 기
 
 배포되지 않는 테스트·저장소 문서는 배포되는 fixture·템플릿·패키지 README와 구별합니다. 비공개 루트의 린트·포맷 명령과 배포 입력에서 독립된 린트·포맷·릴리스 검증 도구는 릴리스 없이 변경할 수 있습니다. lockfile이나 `devDependencies` 변경이 무조건 내부 변경인 것은 아닙니다. 미분류 입력은 영향받는 패키지나 비배포 근거를 선언해야 하며, 무관한 버전 변경으로 검사를 통과할 수 없습니다. 커밋 후 `pnpm verify:changeset-release-lane -- --lane=stable --base-ref=origin/main`으로 확인합니다. 비교 기준이 없으면 변경 범위가 아닌 대기 중인 메타데이터만 검사합니다.
 
-비공개 workspace manifest에서 `description`만 바꿀 때는 두 리비전 모두 해당 경로를 비배포로 선언하고 명령·런타임 정의가 그대로여야 내부 변경으로 봅니다. 명시적인 배포 입력은 여전히 우선합니다. 패키지 이름에 별도 선택 조건이 없고 정확한 버전을 지정하는 pnpm override는 두 리비전에서 각각 루트 manifest와 lockfile이 일치해야 합니다. 검사는 변경 전후 lockfile의 실제 해석을 따라 직접·전이 소비자를 찾습니다. 소유자를 확인할 수 없는 소비자, 지원하지 않는 선택자, 별개의 미분류 lockfile 설정이 있으면 여전히 실패합니다.
+비공개 workspace manifest에서 `description`만 바꿀 때는 두 리비전 모두 해당 경로를 비배포로 선언하고 명령·런타임 정의가 그대로여야 내부 변경으로 봅니다. 명시적인 배포 입력은 여전히 우선합니다.
+
+루트 pnpm 버전, `pnpm-lock.yaml`의 패키지 매니저 문서와 `pnpm-workspace.yaml`은 `workspace-build`에 등록된 소비자에 영향을 줍니다. 릴리스 검사는 패키지 매니저 문서와 앱 의존성 그래프를 분리해서 검사합니다. 패키지 이름에 별도 선택 조건이 없고 정확한 버전을 지정하는 pnpm override는 두 리비전에서 각각 lockfile과 일치해야 합니다. pnpm 12는 `pnpm-workspace.yaml`, pnpm 10은 루트 manifest를 기준으로 합니다. 검사는 변경 전후 lockfile의 실제 해석을 따라 직접·전이 소비자를 찾습니다. 소유자를 확인할 수 없는 소비자, 지원하지 않는 선택자, 별개의 미분류 lockfile 설정이 있으면 여전히 실패합니다.
 
 **비공개 Node 범위 전환.** 공개 패키지와 명시적 생산 입력의 소유자를 먼저 확인한 뒤, `engines.node`를 `>=24.0.0 <27` 또는 `>=24.11.0 <27`에서 `^24.11.0 || ^26.0.0`으로 바꾸는 경우만 비배포 변경으로 인정합니다. 공백을 제거하거나 SemVer로 해석하지 않고 문자열을 그대로 비교합니다. 다른 `engines` 키를 포함해 나머지 manifest 필드는 모두 같아야 합니다.
 

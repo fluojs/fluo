@@ -61,9 +61,9 @@ esac
   for (const [packageManager, reason] of [
     [undefined, /missing.*packageManager/u],
     ['yarn@10.31.2', /packageManager must be pnpm@/u],
-    ['pnpm@10.x', /packageManager.*exact major.minor.patch/u],
-    ['pnpm@11.0.0', /packageManager.*major 10/u],
-    ['pnpm@10.31.2', /packageManager.*does not match.*environment lock/u],
+    ['pnpm@12.x', /packageManager.*exact major.minor.patch/u],
+    ['pnpm@11.0.0', /packageManager.*major 12/u],
+    ['pnpm@12.31.2', /packageManager.*does not match.*environment lock/u],
   ]) {
     writeFileSync(manifest, JSON.stringify({ packageManager }));
     const rejected = prepare();
@@ -80,14 +80,14 @@ test('environment lock: another valid primary Node and pnpm patch -> accepted wi
   const path = join(directory, 'environment.lock.json');
   const lock = loadEnvironmentLock(lockPath);
   lock.node.primary.version = '24.31.2';
-  lock.pnpm.version = '10.31.2';
-  lock.pnpm.url = 'https://registry.npmjs.org/pnpm/-/pnpm-10.31.2.tgz';
+  lock.pnpm.version = '12.31.2';
+  lock.pnpm.url = 'https://registry.npmjs.org/@pnpm/exe.linux-arm64/-/exe.linux-arm64-12.31.2.tgz';
   writeFileSync(path, JSON.stringify(lock));
 
   const loaded = loadEnvironmentLock(path);
 
   assert.equal(loaded.node.primary.version, '24.31.2');
-  assert.equal(loaded.pnpm.version, '10.31.2');
+  assert.equal(loaded.pnpm.version, '12.31.2');
 });
 
 test('environment lock: malformed versions, unsupported majors, checksums or URLs -> rejected', (t) => {
@@ -127,7 +127,7 @@ test('environment lock: malformed versions, unsupported majors, checksums or URL
     ],
     [
       (lock) => {
-        lock.pnpm.version = '10.31.2-beta';
+        lock.pnpm.version = '12.31.2-beta';
       },
       /lock pnpm.*exact major.minor.patch/u,
     ],
@@ -135,11 +135,17 @@ test('environment lock: malformed versions, unsupported majors, checksums or URL
       (lock) => {
         lock.pnpm.version = '11.31.2';
       },
-      /lock pnpm.*major 10/u,
+      /lock pnpm.*major 12/u,
     ],
     [
       (lock) => {
-        lock.pnpm.url = 'https://registry.npmjs.org/pnpm/-/pnpm-10.0.0.tgz';
+        lock.pnpm.url = lock.pnpm.url.replaceAll('linux-arm64', 'linux-x64');
+      },
+      /pnpm.*URL/u,
+    ],
+    [
+      (lock) => {
+        lock.pnpm.url = lock.pnpm.url.replace(lock.pnpm.version, '12.0.0');
       },
       /pnpm.*URL/u,
     ],

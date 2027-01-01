@@ -317,7 +317,12 @@ export function buildVerificationPlan({
         ) {
           throw new TypeError(`malformed command in ${definition.id}`);
         }
-        return { ...item, argv: item.argv.map((arg) => arg.replaceAll('{baseSha}', identity.baseSha)) };
+        const argv = item.argv.map((arg) => arg.replaceAll('{baseSha}', identity.baseSha));
+        // The isolated benchmark graphs still use pnpm 10 manifest overrides and measurement baselines.
+        if (item.when === 'isolated-benchmark' || item.when === 'react-app-benchmark') {
+          argv.unshift('--package=pnpm@10.4.1', 'dlx', 'pnpm');
+        }
+        return { ...item, argv };
       });
     if (profile === 'extended' && definition.id.startsWith('compatibility-')) {
       const packages = commands.findIndex(({ argv }) => argv.includes('--project') && argv.includes('packages'));

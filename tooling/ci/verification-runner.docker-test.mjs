@@ -87,7 +87,7 @@ test('real Docker: default PATH uses the locked binaries without a workspace man
     `v${lock.node.primary.version}`,
     lock.pnpm.version,
     `/opt/node/${lock.node.primary.version}/bin/node`,
-    '/opt/pnpm/bin/pnpm.cjs',
+    '/opt/pnpm/pnpm',
   ]);
 });
 
@@ -130,7 +130,7 @@ test('real Docker: selected runtime PATH -> exact node, pnpm and npm or fail bef
       symlinkSync(process.execPath, '/tmp/no-npm/node');
       const path = '/tmp/no-npm:/usr/bin:/bin';
       assert.throws(() => observe(task('native-bun'), path), /input-preparation.*pnpm/);
-      symlinkSync('/opt/pnpm/bin/pnpm.cjs', '/tmp/no-npm/pnpm');
+      symlinkSync('/opt/pnpm/pnpm', '/tmp/no-npm/pnpm');
       for (const id of ['starters', 'studio', 'packages-2']) {
         assert.throws(() => observe(task(id), path), /input-preparation.*probe npm/);
       }
@@ -814,7 +814,15 @@ test(
         executable: 'node',
         argv: [
           '-e',
-          'const fs=require("node:fs");const store=require("node:child_process").execFileSync("pnpm",["store","path"],{encoding:"utf8"}).trim();if(!store.startsWith("/pnpm-cache/"))throw Error("PNPM_STORE_OUTSIDE_CACHE:"+store);const cache=process.env.XDG_DATA_HOME??"/tmp/pnpm-cache";fs.mkdirSync(cache,{recursive:true});fs.writeFileSync(cache+"/cross-task-proof","cached input");fs.mkdirSync("packages/cli/dist",{recursive:true});fs.writeFileSync("packages/cli/dist/cli.js","export const built = true;\\n")',
+          `const fs = require('node:fs');
+          const store = require('node:child_process').execFileSync('pnpm', ['store', 'path'], {encoding:'utf8'}).trim();
+          if (!store.startsWith('/pnpm-cache/')) throw Error('PNPM_STORE_OUTSIDE_CACHE:' + store);
+          const cache = process.env.XDG_DATA_HOME ?? '/tmp/pnpm-cache';
+          fs.mkdirSync(cache, {recursive:true});
+          fs.writeFileSync(cache + '/cross-task-proof', 'cached input');
+          fs.mkdirSync('packages/cli/dist', {recursive:true});
+          // pnpm 12 creates an executable shim but does not chmod the producer's bin.
+          fs.writeFileSync('packages/cli/dist/cli.js', '#!/usr/bin/env node\\nconsole.log("fixture-ready");\\n', {mode:0o755});`,
         ],
         cwd: '.',
       },
@@ -889,11 +897,13 @@ test(
     import setup from './tooling/vitest/src/setup.mjs';
     import assert from 'node:assert/strict';
     import { statSync } from 'node:fs';
+    import { execFileSync } from 'node:child_process';
     import { consumerRoot } from './tooling/ci/prepared-build.mjs';
     setup();
     const root = consumerRoot(process.cwd());
     assert.notEqual(root, process.cwd());
     assert.ok(statSync(root + '/packages/cli/dist/cli.js').mode & 0o111);
+    assert.equal(execFileSync(root + '/node_modules/.bin/fixture-cli', { encoding: 'utf8' }).trim(), 'fixture-ready');
   `,
     );
     for (const id of ['compatibility-floor', 'compatibility-next']) {
@@ -1001,13 +1011,10 @@ test(
     ]) {
       const result = runTask(plan, id, output, artifacts, path, root);
       assert.equal(result.status, 'passed');
-      assert.equal(
-        readFileSync(join(output, `${id}-0.log`), 'utf8')
-          .trim()
-          .split('\n')
-          .at(-1),
-        plan.environment.lock.node[runtime].version,
-      );
+      // pnpm 12 echoes the script to stderr, stored after stdout in the command log.
+      const log = readFileSync(join(output, `${id}-0.log`));
+      const stdout = log.subarray(0, result.commands[0].stdoutBytes).toString('utf8');
+      assert.equal(stdout.trim(), plan.environment.lock.node[runtime].version);
     }
 
     // When: A real producer builds and exports the source-bound archive.
@@ -1314,6 +1321,7 @@ test(
     mkdirSync(join(root, 'packages/leaf/src'), { recursive: true });
     writeFileSync(join(root, 'packages/leaf/package.json'), '{"name":"fixture-leaf","version":"1.0.0"}');
     writeFileSync(join(root, 'packages/leaf/src/index.ts'), 'export const value = 1;\n');
+    run('pnpm', ['install', '--lockfile-only', '--ignore-scripts'], root);
     run('git', ['init', '-q'], root);
     run('git', ['add', '.'], root);
     run('git', ['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.test', 'commit', '-qm', 'base'], root);

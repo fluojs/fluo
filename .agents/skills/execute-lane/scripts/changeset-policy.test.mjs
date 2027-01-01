@@ -477,6 +477,40 @@ test('coverage: private Node transition leaves public engines, unknown inputs an
   assert.throws(check, /missing changeset: unknown\.mjs/u);
 });
 
+test('coverage: pnpm 12 bootstrap and migrated pins require build owners without masking graph drift', t => {
+  const overrides = { wrapper: '1.0.0' };
+  const graph = { lockfileVersion: '9.0', overrides, importers: { '.': {} }, packages: {}, snapshots: {} };
+  const { write, check, producers, declare, checkpoint, manifest, workspaceManifest, note } = workspace(t, graph);
+  const settings = { packages: ['packages/*'] };
+  const configure = value => {
+    write('pnpm-workspace.yaml', value);
+    producers[0].definitions['pnpm-workspace.yaml'] = createHash('sha256').update(JSON.stringify(value)).digest('hex');
+    declare();
+  };
+  producers.push({ id: 'workspace-build', owner: 'test', consumers: ['@fluojs/core'], inputs: [], definitions: {} });
+  manifest('package.json', { ...workspaceManifest, packageManager: 'pnpm@10.4.1',
+    pnpm: { overrides, onlyBuiltDependencies: ['wrapper'] } });
+  configure(settings);
+  checkpoint();
+
+  const manager = { lockfileVersion: '9.0', importers: { '.': { configDependencies: {},
+    packageManagerDependencies: { pnpm: { specifier: '12.31.0', version: '12.31.0' } } } },
+    packages: { 'pnpm@12.31.0': {} }, snapshots: { 'pnpm@12.31.0': {} } };
+  const lock = dependencies => `---\n${JSON.stringify(manager)}\n---\n${JSON.stringify(dependencies)}\n`;
+  manifest('package.json', { ...workspaceManifest, packageManager: 'pnpm@12.31.0' });
+  configure({ ...settings, overrides, allowBuilds: { wrapper: true, other: false } });
+  write('pnpm-lock.yaml', lock(graph));
+
+  assert.throws(check, { message: 'missing changeset: @fluojs/core' });
+  write('.changeset/core.md', note('core'));
+  check();
+  write('pnpm-lock.yaml', lock({ ...graph, settings: { autoInstallPeers: false } }));
+  assert.throws(check, /missing changeset: pnpm-lock\.yaml/u);
+  write('pnpm-lock.yaml', lock(graph));
+  configure({ ...settings, overrides, allowBuilds: { wrapper: true, other: true } });
+  assert.throws(check, /missing changeset: package\.json/u);
+});
+
 test('coverage: matching manifest and lockfile pins require base and head override consumers', t => {
   const dependency = '@vendor/dependency';
   const lock = (version, owner, settings = {}) => ({

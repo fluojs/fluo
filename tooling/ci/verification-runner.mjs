@@ -54,6 +54,7 @@ import {
 import {
   imageKeyFor,
   loadWorkspaceEnvironmentLock,
+  pnpmExecutable,
   prepareVerificationEnvironment,
   validateVerificationEnvironment,
 } from './verification-environment.mjs';
@@ -684,7 +685,7 @@ export function inspectTaskTools(lock, task, cwd, env) {
   try {
     const node = observe('node', `/opt/node/${version}/bin/node`, `v${version}`);
     if (!policy.pnpm) return { node };
-    const pnpm = observe('pnpm', '/opt/pnpm/bin/pnpm.cjs', policy.pnpm);
+    const pnpm = observe('pnpm', pnpmExecutable, policy.pnpm);
     if (!policy.requiresNpm) return { node, pnpm };
     const npm = observe('npm', `/opt/node/${version}/lib/node_modules/npm/bin/npm-cli.js`);
     return { node, pnpm, npm };
@@ -712,8 +713,11 @@ function commandEnvironment(plan, task, command) {
     XDG_DATA_HOME: '/pnpm-cache',
     DOCKER_HOST: 'unix:///var/run/docker.sock',
     CHROME_BIN: '/opt/google/chrome/chrome',
-    npm_config_store_dir: '/pnpm-cache/pnpm/store',
-    npm_config_package_import_method: 'copy',
+    PNPM_CONFIG_STORE_DIR: '/pnpm-cache/pnpm/store',
+    PNPM_CONFIG_PACKAGE_IMPORT_METHOD: 'copy',
+    ...(command.when === 'isolated-benchmark' || command.when === 'react-app-benchmark'
+      ? { npm_config_manage_package_manager_versions: 'false' }
+      : {}),
     PLAYWRIGHT_BROWSERS_PATH: '/opt/google/chrome',
     FLUO_CLI_SANDBOX_ROOT: `/tmp/fluo-${task.id}`,
     FLUO_VITEST_SHUTDOWN_DEBUG: '1',
@@ -805,7 +809,7 @@ function insideTask(plan, task, output, artifacts, preparing) {
           verbatimSymlinks: true,
         });
       }
-      execute(node, ['/opt/pnpm/bin/pnpm.cjs', 'install', '--offline', '--frozen-lockfile'], { cwd: root, env });
+      execute(pnpmExecutable, ['install', '--offline', '--frozen-lockfile'], { cwd: root, env });
       checkInstalledOutputs(root, directories, receipt.state.files);
       if (installationDigest(root) !== bootstrap.installationDigest) {
         throw new Error('installation topology mismatch');
@@ -826,8 +830,12 @@ function insideTask(plan, task, output, artifacts, preparing) {
       failure = `command ${index} source changed before execution: ${error.message}`;
       break;
     }
-    const executable = command.executable === 'bun' ? `/opt/bun/${command.runtimeVersion}/bun` : node;
-    const argv = command.executable === 'pnpm' ? ['/opt/pnpm/bin/pnpm.cjs', ...command.argv] : command.argv;
+    const executable =
+      command.executable === 'bun'
+        ? `/opt/bun/${command.runtimeVersion}/bun`
+        : command.executable === 'pnpm'
+          ? pnpmExecutable
+          : node;
     const suites = plan.executions.filter((suite) => suite.taskId === task.id && suite.index === index);
     const binding = {
       ...observerBinding({ ...identityBefore, taskId: task.id, attempt, planDigest: plan.semanticDigest }, index),
@@ -835,7 +843,7 @@ function insideTask(plan, task, output, artifacts, preparing) {
       commandStartedAt: started,
     };
     const run = (observer) => {
-      const result = spawnSync(executable, argv, {
+      const result = spawnSync(executable, command.argv, {
         cwd: resolve(root, command.cwd),
         maxBuffer: 128 * 1024 * 1024,
         env: {

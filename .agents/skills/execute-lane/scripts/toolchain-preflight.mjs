@@ -108,7 +108,7 @@ try {
   probe('node', version, observed => observed === `v${version}`);
   if (focused) {
     checkWorkspaceNode(version, manifest.engines?.node);
-    probe('pnpm', '10.x (stable)', observed => stable.test(observed) && observed.startsWith('10.'));
+    probe('pnpm', '12.x (stable)', observed => stable.test(observed) && observed.startsWith('12.'));
   } else {
     probe('pnpm', pin);
   }

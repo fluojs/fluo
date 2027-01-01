@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 
 import { transformAsync, version as babelVersion } from '@babel/core';
@@ -8,7 +9,6 @@ interface CompilerManifest {
   readonly devDependencies?: Readonly<Record<string, string>>;
   readonly peerDependencies?: Readonly<Record<string, string>>;
   readonly engines?: { readonly node?: string };
-  readonly pnpm?: { readonly overrides?: Readonly<Record<string, string>> };
 }
 
 function readManifest(relativePath: string): CompilerManifest {
@@ -21,6 +21,13 @@ describe('Babel 8 toolchain baseline', () => {
     const root = readManifest('../../package.json');
 
     // When: consumers read the root compiler dependency baseline.
+    const overrides: Readonly<Record<string, string>> = JSON.parse(
+      execFileSync('pnpm', ['config', 'get', 'overrides', '--json'], {
+        cwd: new URL('../../', import.meta.url),
+        encoding: 'utf8',
+      }),
+    );
+
     // Then: Babel 8 releases are pinned, the removed Babel 7 type stub is gone,
     // and the Babel 7 security override only targets pre-8 resolutions.
     expect(root.devDependencies?.['@babel/core']).toBe('^8.0.6');
@@ -28,8 +35,8 @@ describe('Babel 8 toolchain baseline', () => {
     expect(root.devDependencies?.['@babel/plugin-proposal-decorators']).toBe('^8.0.2');
     expect(root.devDependencies?.['@babel/preset-typescript']).toBe('^8.0.1');
     expect(root.devDependencies?.['@types/babel__core']).toBeUndefined();
-    expect(root.pnpm?.overrides?.['@babel/core@<8']).toBe('7.29.7');
-    expect(root.pnpm?.overrides).not.toHaveProperty('@babel/core');
+    expect(overrides['@babel/core@<8']).toBe('7.29.7');
+    expect(overrides).not.toHaveProperty('@babel/core');
   });
 
   it('keeps the Vite Babel peer baseline at 8', () => {

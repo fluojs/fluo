@@ -319,6 +319,16 @@ function formatNodeEngineVersion({ major, minor, patch }) {
   return `${major}.${minor}.${patch}`;
 }
 
+// pnpm 12 can prepend a separate package-manager graph with its own root importer.
+function workspaceLockfile(text) {
+  const documents = text.split(/\r?\n---\r?\n/u);
+  assert(
+    documents.length === 1 || (documents.length === 2 && documents[0].includes('packageManagerDependencies:')),
+    'Unexpected pnpm lockfile documents.',
+  );
+  return documents.at(-1);
+}
+
 function lockfileImporterDependencyVersions(lockfileText, importerPath, sectionName = 'dependencies') {
   const importerStart = lockfileText.indexOf(`  ${importerPath}:\n`);
   assert(importerStart >= 0, `pnpm-lock.yaml must include the ${importerPath} importer.`);
@@ -415,7 +425,8 @@ function changedPackageNames(changedFiles) {
   );
 }
 
-function mandatoryProductionImporterSections(lockfileText) {
+function mandatoryProductionImporterSections(text) {
+  const lockfileText = workspaceLockfile(text);
   const importersStart = lockfileText.indexOf('\nimporters:\n');
   const packagesStart = lockfileText.indexOf('\npackages:\n', importersStart);
   const importersText = lockfileText.slice(
@@ -491,7 +502,7 @@ export function enforceMandatoryProductionDependencyEngineAlignment(
   readText = read,
   packageNames = changedPackageNames(changedFilesFromGit()),
 ) {
-  const lockfileText = readText('pnpm-lock.yaml');
+  const lockfileText = workspaceLockfile(readText('pnpm-lock.yaml'));
   const packageManifests = new Map();
 
   for (const entry of readdirSync(join(repoRoot, 'packages'), { withFileTypes: true }).sort((left, right) =>
@@ -595,7 +606,8 @@ export const enforceMandatoryFirstPartyDependencyEngineAlignment = enforceMandat
 export function enforcePrivateRootToolchainNodeEngineAlignment(readText = read) {
   const rootManifest = JSON.parse(readText('package.json'));
   const rootRange = rootManifest.engines?.node;
-  const viteRange = lockedDependencyNodeEngineRange(readText('pnpm-lock.yaml'), '.', 'vite', 'devDependencies', 'vite');
+  const lockfile = workspaceLockfile(readText('pnpm-lock.yaml'));
+  const viteRange = lockedDependencyNodeEngineRange(lockfile, '.', 'vite', 'devDependencies', 'vite');
 
   assert(rootManifest.private === true, 'The root workspace must remain private.');
   assert(

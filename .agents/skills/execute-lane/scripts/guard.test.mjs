@@ -133,7 +133,9 @@ test('merge: same HEAD reclaimed after push -> reject rewrapped local CI from th
   const { packageManager } = JSON.parse(readFileSync(new URL('../../../../package.json', import.meta.url)));
   const manifest = resolve(cwd, 'package.json');
   writeFileSync(manifest, JSON.stringify({ ...JSON.parse(readFileSync(manifest)), packageManager }));
-  git(cwd, 'add', 'package.json', 'tooling/ci');
+  // pnpm 12 otherwise adds its own manager lock during the first script invocation.
+  copyFileSync(new URL('../../../../pnpm-lock.yaml', import.meta.url), resolve(cwd, 'pnpm-lock.yaml'));
+  git(cwd, 'add', 'package.json', 'pnpm-lock.yaml', 'tooling/ci');
   git(cwd, 'commit', '-m', 'configure local verification fixture');
   documentationChange(context);
   input.axes = ['contract', 'code', 'verification'];

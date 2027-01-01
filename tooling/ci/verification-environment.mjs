@@ -10,6 +10,7 @@ const here = dirname(fileURLToPath(import.meta.url));
 const defaultLockPath = join(here, 'environment.lock.json');
 const defaultDockerfilePath = join(here, 'Dockerfile');
 const workspaceRoot = resolve(here, '../..');
+export const pnpmExecutable = '/opt/pnpm/pnpm';
 const exactVersion = /^(0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)$/u;
 const nodeMajors = { primary: '24', compat24: '24', compat26: '26', floor: '24' };
 const bunVersions = ['1.2.3', '1.4.0'];
@@ -73,11 +74,11 @@ export function validateEnvironmentLock(lock) {
   if (Object.keys(lock.bun).length !== bunVersions.length) {
     throw new TypeError('unexpected Bun download in environment lock');
   }
-  requireVersion(lock.pnpm?.version, '10', 'lock pnpm');
+  requireVersion(lock.pnpm?.version, '12', 'lock pnpm');
   if (!hex(128, lock.pnpm.sha512)) {
     throw new TypeError('invalid pnpm sha512');
   }
-  if (lock.pnpm.url !== `https://registry.npmjs.org/pnpm/-/pnpm-${lock.pnpm.version}.tgz`) {
+  if (lock.pnpm.url !== `https://registry.npmjs.org/@pnpm/exe.linux-arm64/-/exe.linux-arm64-${lock.pnpm.version}.tgz`) {
     throw new TypeError(`pnpm tarball URL does not match version ${lock.pnpm.version}`);
   }
   if (
@@ -101,7 +102,7 @@ export function assertWorkspacePackageManager(lock, manifest) {
     throw new TypeError('root package.json packageManager must be pnpm@<major.minor.patch>');
   }
   const version = packageManager.slice('pnpm@'.length);
-  requireVersion(version, '10', 'root package.json packageManager pnpm');
+  requireVersion(version, '12', 'root package.json packageManager pnpm');
   if (version !== lock.pnpm.version) {
     throw new TypeError(
       `root package.json packageManager ${packageManager} does not match environment lock pnpm@${lock.pnpm.version}`,
@@ -224,7 +225,7 @@ function install() {
   download(lock.pnpm.url, pnpm, 'sha512', lock.pnpm.sha512);
   mkdirSync('/opt/pnpm', { recursive: true });
   command('tar', ['-xzf', pnpm, '--strip-components=1', '-C', '/opt/pnpm']);
-  symlinkSync('/opt/pnpm/bin/pnpm.cjs', '/usr/local/bin/pnpm');
+  symlinkSync(pnpmExecutable, '/usr/local/bin/pnpm');
   rmSync(pnpm);
   for (const { version, sha256 } of Object.values(lock.bun)) {
     const archive = `/tmp/bun-${version}.zip`;

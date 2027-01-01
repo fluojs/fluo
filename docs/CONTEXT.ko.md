@@ -401,6 +401,8 @@ NestJS Prisma migration map에서는 migrated flow에 rollback 원자성이 필�
 
 `pnpm changeset --empty`를 선택하기 전에 [릴리스 메타데이터 계약](./contracts/release-governance.ko.md#release-metadata-contract)을 확인합니다. 빈 선언은 배포되는 변경의 버전 선언을 대신하지 않습니다.
 
+pnpm을 올릴 때는 [배포 입력](../tooling/governance/package-production-inputs.json)의 `workspace-build` 소비자를 확인합니다. `pnpm-lock.yaml`의 패키지 매니저 문서와 의존성 문서를 나누어 검토하세요. 로컬 부분 검증과 CI 고정 버전의 차이는 [기여 가이드](../CONTRIBUTING.ko.md)를 참고하세요.
+
 `engines.node` 변경 시 비공개 `fluo` 루트와 비배포로 명시한 비공개 통합 앱에만 허용되는 단방향 전환 문자열을 위 계약에서 확인합니다. [회귀 검사](../.agents/skills/execute-lane/scripts/changeset-policy.test.mjs)에서 두 Git 리비전의 판정 조건을 확인할 수 있습니다. 공개 패키지와 명시적인 생산 입력이 여전히 우선합니다.
 
 Changesets 소비, 생성된 패키지 version delta, Official Node.js 지원 변경, 소비자 runtime migration guidance는 [`docs/contracts/release-governance.ko.md`](./contracts/release-governance.ko.md)에서 시작한다. Release workflow는 stable lane gate와 Changesets action 전에 checkout된 `main` commit에서 `pnpm verify:release-readiness`를 실행한다. 준비 검사와 확장 검증은 병렬로 실행하며, 두 검사가 모두 통과하고 같은 실행의 빌드를 검증해야 배포할 수 있다. Stable lane gate는 `tooling/release/verify-changeset-release-lane.mjs`이며, Changesets가 pending metadata를 소비한 뒤의 생성 결과를 허용하고 Official 패키지가 Node.js 지원을 제거하면 `Migration:` guidance 또는 구조화된 upgrade guide를 요구한다.

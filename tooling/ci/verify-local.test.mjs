@@ -265,7 +265,7 @@ test('local CLI: preparation and finalization failures retain this attempt and i
 
 test('verification CLI: only the root pnpm declaration changes -> fails before plan output or Docker from a nested cwd', (t) => {
   const { root, commit } = fixture(t);
-  writeFileSync(join(root, 'package.json'), '{"private":true,"packageManager":"pnpm@10.31.2"}');
+  writeFileSync(join(root, 'package.json'), '{"private":true,"packageManager":"pnpm@12.31.2"}');
   const base = commit();
   const cwd = join(root, 'tooling/ci');
   const executable = join(cwd, 'verify-local.mjs');
@@ -303,10 +303,10 @@ test('verification CLI: alternate matching Node and pnpm patches -> the clean pl
   const original = plan().environment;
   const alternate = structuredClone(original.lock);
   alternate.node.primary.version = '24.31.2';
-  alternate.pnpm.version = '10.31.2';
-  alternate.pnpm.url = 'https://registry.npmjs.org/pnpm/-/pnpm-10.31.2.tgz';
+  alternate.pnpm.version = '12.31.2';
+  alternate.pnpm.url = 'https://registry.npmjs.org/@pnpm/exe.linux-arm64/-/exe.linux-arm64-12.31.2.tgz';
   writeFileSync(join(cwd, 'environment.lock.json'), JSON.stringify(alternate));
-  writeFileSync(join(root, 'package.json'), '{"private":true,"packageManager":"pnpm@10.31.2"}');
+  writeFileSync(join(root, 'package.json'), '{"private":true,"packageManager":"pnpm@12.31.2"}');
   commit();
 
   const changed = plan().environment;

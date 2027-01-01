@@ -12,7 +12,7 @@ fluo is built on standard TypeScript decorators and explicit contract discipline
 
 fluo uses a monorepo structure managed by `pnpm`.
 
-1. **Prerequisites**: Node.js `>=24.11.0 <27` (the Babel 8 compiler toolchain floor) and a stable pnpm 10 for local development.
+1. **Prerequisites**: Node.js `>=24.11.0 <27` (the Babel 8 compiler toolchain floor) and stable pnpm 12.
 2. **Install dependencies**:
    ```sh
    pnpm install
@@ -26,7 +26,9 @@ fluo uses a monorepo structure managed by `pnpm`.
    pnpm test
    ```
 
-Focused checks allow compatible patches. The workspace still declares an exact `packageManager` in [package.json](./package.json). CI and the lead running `pnpm test:node` require that pnpm version and the selected Node version from the [environment lock](./tooling/ci/environment.lock.json). A launcher that cannot be inspected safely is not a version mismatch. Use a direct installation or the trusted `dev exec` environment for both the probe and the command; do not change version selection just for the probe.
+Use the exact `packageManager` from [package.json](./package.json) for installs and lockfile updates. Focused local checks accept any stable `12.x` release, including earlier minor versions. CI, release builds and the lead running `pnpm test:node` require pnpm `12.31.0` and the selected Node version from the [environment lock](./tooling/ci/environment.lock.json).
+
+An uninspectable launcher is not a version mismatch. Use the same direct installation or trusted `dev exec` environment for the probe and the command. To use an already installed pnpm 12 without automatic version switching, export `npm_config_manage_package_manager_versions=false` in that shell for both steps, not just the probe.
 
 ## verifying before you push
 

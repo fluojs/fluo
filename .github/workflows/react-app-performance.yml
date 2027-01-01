@@ -13,7 +13,7 @@ jobs:
     timeout-minutes: 120
     steps:
       - name: Checkout exact head
-        uses: actions/checkout@v5
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           persist-credentials: false
 
@@ -23,12 +23,10 @@ jobs:
           sysctl -n machdep.cpu.brand_string | grep -F 'Apple M4 Pro'
 
       - name: Install pnpm
-        uses: pnpm/action-setup@v5
-        with:
-          version: 10.4.1
+        uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v5
 
       - name: Setup pinned Node.js
-        uses: actions/setup-node@v5
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
         with:
           node-version: "24.20.0"
           package-manager-cache: false
@@ -38,7 +36,15 @@ jobs:
           pnpm install --frozen-lockfile
           pnpm build
 
+      - name: Select the benchmark's independent baseline after the workspace build
+        uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v5
+        with:
+          package_json_file: tooling/benchmarks/react-app-comparison/package.json
+          dest: ${{ runner.temp }}/benchmark-pnpm
+
       - name: Install the isolated framework graphs
+        env:
+          npm_config_manage_package_manager_versions: 'false'
         run: |
           pnpm --dir tooling/benchmarks/react-app-comparison --ignore-workspace install --frozen-lockfile
           for app in fluo next react-router tanstack-start; do
@@ -47,6 +53,8 @@ jobs:
           pnpm --dir tooling/benchmarks/react-app-comparison --ignore-workspace exec playwright install chromium
 
       - name: Verify four production apps then measure both profiles and cache policies
+        env:
+          npm_config_manage_package_manager_versions: 'false'
         run: |
           node tooling/benchmarks/react-app-comparison/src/run-gate.mjs \
             --config tooling/benchmarks/react-app-comparison/config/representative.json \
@@ -54,7 +62,7 @@ jobs:
 
       - name: Preserve every raw trace and decision, including failures
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: react-app-comparison-${{ github.sha }}
           path: tooling/benchmarks/react-app-comparison/results/

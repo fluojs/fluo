@@ -405,6 +405,8 @@ For the full contributor workflow, read [`CONTRIBUTING.md`](../CONTRIBUTING.md) 
 
 Before choosing `pnpm changeset --empty`, check the [release metadata contract](./contracts/release-governance.md#release-metadata-contract). An empty marker never covers shipped changes.
 
+For pnpm upgrades, check the `workspace-build` consumers in [production inputs](../tooling/governance/package-production-inputs.json). Review the package manager and dependency documents in `pnpm-lock.yaml` separately. [Contributing](../CONTRIBUTING.md#local-development-setup) distinguishes focused local checks from the exact CI pin.
+
 For `engines.node` edits, the contract lists the exact one-way transition allowed only for the private `fluo` root and explicitly nonshipping private integration apps. Check both Git revisions in [the coverage tests](../.agents/skills/execute-lane/scripts/changeset-policy.test.mjs). Public packages and declared production inputs still take precedence.
 
 For Changesets consumption, generated package version deltas, Official Node.js support changes, and consumer runtime migration guidance, start with [`docs/contracts/release-governance.md`](./contracts/release-governance.md). The release workflow runs `pnpm verify:release-readiness` on the checked-out `main` commit before the stable lane gate and Changesets action. Readiness runs alongside extended verification; publication requires both checks and the authenticated build from the same run. The stable lane gate is `tooling/release/verify-changeset-release-lane.mjs`; it accepts generated version output after Changesets has consumed pending metadata, and requires either `Migration:` guidance or a structured upgrade guide when an Official package removes Node.js support.
