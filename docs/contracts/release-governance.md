@@ -19,7 +19,7 @@ The auth/auth-http separation is additive: previous Passport, HTTP Principal and
 - `minor` is used for backward-compatible feature work, and it is also the required bump for breaking changes during `0.x`.
 - `patch` is limited to backward-compatible fixes, security fixes, and documentation or tooling updates that preserve documented behavior.
 - For public tooling packages, README-documented CLI command, flag, generated starter mode or script, inspect artifact/output mode, and programmatic entrypoint additions are consumer-visible feature work and require `minor` release metadata. `patch` may reference those surfaces only when it fixes or preserves an already documented contract without adding a new caller path.
-- Narrowing `engines.node` for an Official package is breaking because it removes a previously supported runtime. For changed package manifests, `--base-ref` selects candidates and the previous published `@fluojs/<name>@<version>` manifest tag is the baseline. The release lane requires `major` metadata plus either a non-empty `Migration:` paragraph or a structured `Migration Guide` / `Upgrade Guidance` section that explicitly names the removed Node.js support and its replacement Node.js version or range. `0.x` and prerelease Preview packages remain exempt from this Official-tier major rule.
+- Narrowing `engines.node` for an Official package is breaking because it removes a previously supported runtime. For changed package manifests, `--base-ref` selects candidates and the previous published `@fluojs/<name>@<version>` manifest tag is the baseline. A new package-level narrowing requires a `major` Changeset with the [Node migration declaration](#release-metadata-contract). `0.x` and prerelease Preview packages remain exempt from this Official-tier major rule.
 - Prerelease versions are versions with a hyphen suffix. They must publish under a non-`latest` dist-tag such as `next`, `beta`, or `rc`.
 - Stable versions without a prerelease suffix must publish under the `latest` dist-tag.
 - Intended public package manifests must use `workspace:^` for internal `@fluojs/*` dependencies across dependency, optional dependency, peer dependency, and dev dependency fields.
@@ -44,6 +44,23 @@ A package is ready for `1.0` and the Official tier only when all of the followin
 5. `CHANGELOG.md` keeps the `## [Unreleased]` section, and every `0.x` breaking release documents the consumer-facing upgrade requirements before a stable `1.0+` contract is declared.
 
 ## Release Metadata Contract
+
+**New package-level Node narrowing.** In the stable lane, when the committed change narrows an Official package's Node range relative to the comparison base and removes published support, start the new `major` Changeset body with the following three-line paragraph. This example changes `>=24.11.0 <27` to `^24.11.0 || ^26.0.0`:
+
+```text
+Migration:
+Node-Removed: >=25.0.0 <26.0.0
+Node-Replacement: ^24.11.0 || ^26.0.0
+
+Upgrade the deployment runtime before replacing the previous release.
+```
+
+- After the YAML frontmatter, put `Migration:` on its own line, then `Node-Removed:` and `Node-Replacement:` in that order, one range per line. Use LF or CRLF. Declare the migration once per package. Do not repeat these field lines. A missing, partial, duplicated or misplaced declaration fails. After a blank line, write any Markdown: prose neither supplies nor changes the declared versions.
+- `Node-Removed` must equal **all and only** the stable versions supported by the published tag but not the candidate. Include every disjoint interval. Do not claim a retained version such as `24.11.0` or a version the tag never supported. An omitted published engine means all stable versions.
+- `Node-Replacement` must be nonempty and entirely supported by the candidate. Here `>=26.0.0 <27` works; `>=25.0.0 <27` fails even though it includes Node 26.
+- Use numeric stable versions (`M`, `M.m`, `M.m.p`), optionally prefixed by `=`, `<`, `<=`, `>`, `>=`, `^` or `~`. Separate intersecting comparators by spaces and alternatives by `||`. One-sided bounds are allowed. Every alternative must contain a stable version. Do not use prereleases, build metadata, wildcards or prose inside either field.
+
+Do not rewrite existing release history. Already-landed pending notes, generated major entries and later patches may retain their original `Migration:` prose or `Migration Guide` / `Upgrade Guidance` sections. A metadata-only change does not require a second major for the same loss. Changesets may add attribution and indentation to a declaration in `CHANGELOG.md`; both fields must remain in the same major entry. Neither old prose nor generated history can substitute for a new declaration.
 
 **Coordinated Node support change.** The stable lane treats the private `fluo` root transition from `>=24.11.0 <27` to `^24.11.0 || ^26.0.0` as evidence of the public policy change. Removing Node 25 alone is breaking. Each affected Official package in the comparison base, including those without `engines.node`, needs a fresh `major` Changeset identifying the removal of Node 25 and a supported stable replacement. Document the loss of 24.0–24.10 where applicable and explain installation, development and deployment. The five 0.x packages, including `@fluojs/auth-http`, require `minor`. The independent Bun and Workers adapters only change maintainer documentation (`patch`). This check does not run on unrelated root edits or subsequent generated version changes.
 
@@ -77,7 +94,7 @@ Each nonempty changeset must include:
 2. Semver intent per package, one of `major`, `minor`, or `patch`.
 3. A summary describing the change for consumers and release reviewers.
 
-Release reviewers must compare `.changeset/*.md`, generated package `CHANGELOG.md` sections, affected package `README.md` contracts, and changed package `engines.node` ranges against the previous published manifest tag before accepting semver metadata. If an Official package narrows `engines.node`, the changeset must be `major` and include either a non-empty `Migration:` paragraph or a structured `Migration Guide` / `Upgrade Guidance` section that explicitly connects removed Node.js support to a replacement Node.js version or range; `verify:changeset-release-lane` enforces that requirement. After Changesets consumes pending metadata, generated major version deltas remain valid only when their generated `CHANGELOG.md` section includes `### Major Changes` and consumer migration guidance. If a `@fluojs/cli` entry says it adds, exposes, supports, introduces, enables, or provides a public CLI, starter, inspect, or programmatic surface documented in the README, the entry must be `minor`; patch metadata must be corrected before the Version Packages PR is merged.
+Release reviewers must compare `.changeset/*.md`, generated package `CHANGELOG.md` sections, affected package `README.md` contracts, and changed package `engines.node` ranges against the previous published manifest tag before accepting semver metadata. `verify:changeset-release-lane` checks the package-level declaration or the separate coordinated directive above. After Changesets consumes pending metadata, generated major version deltas remain valid only when their generated `CHANGELOG.md` section includes `### Major Changes` and consumer migration guidance. If a `@fluojs/cli` entry says it adds, exposes, supports, introduces, enables, or provides a public CLI, starter, inspect, or programmatic surface documented in the README, the entry must be `minor`; patch metadata must be corrected before the Version Packages PR is merged.
 
 Packages that are not listed in a changeset are not versioned or published for that release. Downstream dependent packages are evaluated through Changesets' internal dependency graph; dependent version bumps are computed automatically during versioning.
 

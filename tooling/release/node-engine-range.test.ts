@@ -18,7 +18,13 @@ function writeChangeset(directory: string, bump: 'major' | 'minor' | 'patch', bo
   writeFileSync(join(directory, 'graphql.md'), `---\n"@fluojs/graphql": ${bump}\n---\n\n${body}\n`, 'utf8');
 }
 
-function committedGraphqlNarrowing(scope: 'package' | 'coordinated', body: string) {
+const previousEngine = '>=24.11.0 <27';
+const nextEngine = '^24.11.0 || ^26.0.0';
+
+function committedGraphqlNarrowing(
+  scope: 'package' | 'pending' | 'coordinated', body: string,
+  previous = previousEngine, next = nextEngine, comparison = previous,
+) {
   const root = createChangesetDirectory();
   const changesetDirectory = join(root, '.changeset');
   const packagePath = 'packages/graphql/package.json';
@@ -32,22 +38,30 @@ function committedGraphqlNarrowing(scope: 'package' | 'coordinated', body: strin
     git(['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.test', '-c', 'commit.gpgsign=false', 'commit', '-qm', 'fixture']);
     return git(['rev-parse', 'HEAD']).trim();
   };
-  const manifests = (node: string, rootNode: string) => {
+  const manifests = (node: string, rootNode: string, description?: string) => {
     writeFileSync(join(root, 'package.json'), JSON.stringify({ name: 'fluo', private: true, engines: { node: rootNode } }));
     writeFileSync(join(root, packagePath), JSON.stringify({
-      name: '@fluojs/graphql', version: '1.1.0', publishConfig: { access: 'public' }, engines: { node },
+      name: '@fluojs/graphql', version: '1.1.0', publishConfig: { access: 'public' }, engines: { node }, description,
     }));
   };
-  const previous = '>=24.11.0 <27';
-  const next = '^24.11.0 || ^26.0.0';
   git(['init', '-q']);
   mkdirSync(changesetDirectory);
   mkdirSync(join(root, 'packages/graphql'), { recursive: true });
   manifests(previous, previous);
-  const baseRef = commit();
+  let baseRef = commit();
   git(['tag', '@fluojs/graphql@1.1.0']);
+  if (comparison !== previous) {
+    manifests(comparison, previous);
+    baseRef = commit();
+  }
   manifests(next, scope === 'coordinated' ? next : previous);
   writeChangeset(changesetDirectory, 'major', body);
+  if (scope === 'pending') {
+    // The tagged loss and its note already landed. Only metadata changes now.
+    baseRef = commit();
+    manifests(next, previous, 'Updated description');
+    writeFileSync(join(changesetDirectory, 'description.md'), '---\n"@fluojs/graphql": patch\n---\n\nClarify the description.\n');
+  }
   const head = commit();
   return () => verifyChangesetReleaseLane({ baseRef, changesetDirectory, lane: 'stable' }, {
     head,
@@ -188,7 +202,79 @@ describe('narrowsStableNodeEngineRange', () => {
   });
 });
 
-describe('published Node engine manifest enforcement', () => {
+const removed25 = '>=25.0.0 <26.0.0';
+const declaration = (removed = removed25, replacement = nextEngine) =>
+  `Migration:\nNode-Removed: ${removed}\nNode-Replacement: ${replacement}`;
+
+describe('fresh published Node declarations', () => {
+  it.each([
+    ['canonical', declaration()],
+    ['CRLF', declaration().replaceAll('\n', '\r\n')],
+    ['bounded replacement', declaration(removed25, '>=26.0.0 <27')],
+    ['field names in prose', `${declaration()}\n\nNode-Removed describes the old engine; Node-Replacement describes the new one.`],
+    ['cutover', `${declaration()}\n\nUpgrade to Node.js 26.0.0 for this release while the service on the previous release remains live.`],
+    ['unparsed Markdown', `${declaration('^25.0.0', '26.0.0')}\n\n## Deployment\n\nDo not use Node.js 26.0.0. Use Node.js 25.0.0 for the previous release.`],
+  ])('accepts %s', (_label, body) => {
+    expect(committedGraphqlNarrowing('package', body)).not.toThrow();
+  });
+
+  it.each([
+    ['legacy prose', 'Migration: Node.js 25 support is removed. Use Node.js 26.0.0.'],
+    ['legacy range', 'Migration: Node.js 25 support is removed. Use Node.js >=25.0.0 <27.'],
+    ['legacy incorrect loss', 'Migration: Node.js 24.11.0 support is removed. Use Node.js 26.0.0.'],
+    ['not first', `Summary.\n\n${declaration()}`],
+    ['missing removed', 'Migration:\nNode-Replacement: 26.0.0'],
+    ['missing replacement', `Migration:\nNode-Removed: ${removed25}`],
+    ['wrong order', `Migration:\nNode-Replacement: 26.0.0\nNode-Removed: ${removed25}`],
+    ['duplicate field', `${declaration()}\n\nNode-Replacement: 26.0.0`],
+    ['duplicate block', `${declaration()}\n\n${declaration()}`],
+    ['missing separator', `${declaration()}\nRun the app.`],
+    ['partial field with prose fallback', `Migration:\nNode-Removed: ${removed25}\n\nMigration: Node.js 25 support is removed. Use Node.js 26.0.0.`],
+    ['retained', declaration('24.11.0')],
+    ['never supported', declaration(`${removed25} || 23.0.0`)],
+    ['incomplete loss', declaration('>=25.0.1 <26')],
+    ['includes retained endpoint', declaration('>=25.0.0 <=26.0.0')],
+    ['recommends removed versions', declaration(removed25, '>=25.0.0 <27')],
+    ['one bad alternative', declaration(removed25, '^26.0.0 || 27.0.0')],
+    ['empty interval', declaration(removed25, '>26.0.0 <26.0.1')],
+    ['empty alternative', declaration(removed25, '26.0.0 || >=26.1.0 <26.1.0')],
+    ['trailing union', declaration(removed25, '26.0.0 ||')],
+    ['bad comparator', declaration('>=25 <26 <=')],
+    ['prerelease', declaration(removed25, '26.0.0-rc.1')],
+    ['malformed', declaration(removed25, '26.0.0.1')],
+    ['unsafe version component', declaration(removed25, '26.0.9007199254740992')],
+    ['leading zero', declaration('025')],
+    ['wildcard', declaration(removed25, '26.x')],
+  ])('rejects %s', (_label, body) => {
+    expect(committedGraphqlNarrowing('package', body)).toThrow(/missing consumer migration notes:[\s\S]*Node-Removed:[\s\S]*Node-Replacement:/u);
+  });
+
+  it.each([
+    ['>=24 <27', nextEngine, '>=24 <24.11.0 || 25', '>=26 <27', true],
+    ['>=24 <27', nextEngine, removed25, '26.0.0', false],
+    ['>=24 <27', '>=24 <25 || >=25.0.1 <27', '25.0.0', '25.0.1', true],
+    ['>=24 <27', '>=24 <25 || >=25.0.1 <27', '25.0.0', '25.0.0', false],
+    ['*', '>=24.11.0', '<24.11.0', '>=26', true],
+    ['*', '>=24.11.0', '<24.11.0', '<0.0.0 || 26', false],
+    ['>=24', '>=24 <27', '>=27', '26.0.0', true],
+    ['>=24', '>=24 <27', '>=27 <30', '26.0.0', false],
+    ['>=24 <26', '>=25 <27', '24', '26', true],
+    ['>=24 <26', '>=25 <27', '24 || 27', '26', false],
+  ] as const)('checks %s -> %s against loss %s and replacement %s', (previous, next, removed, replacement, valid) => {
+    const verify = committedGraphqlNarrowing('package', declaration(removed, replacement), previous, next);
+    if (valid) expect(verify).not.toThrow();
+    else expect(verify).toThrow(/missing consumer migration notes/u);
+  });
+
+  it('compares all losses to the published tag, not just the last Git base', () => {
+    const verify = (removed: string) =>
+      committedGraphqlNarrowing('package', declaration(removed), '>=24 <27', nextEngine, previousEngine);
+    expect(verify(removed25)).toThrow(/missing consumer migration notes/u);
+    expect(verify(`>=24 <24.11.0 || ${removed25}`)).not.toThrow();
+  });
+});
+
+describe('legacy pending Node migration guidance after a published narrowing has landed', () => {
   it.each([
     ['Use Node.js 26.0.0 for development. Deploy this release on Node.js 25.0.0.', false],
     ['Use Node.js 26.0.0 for development. Deploy this release on Node.js 24.11.0.', true],
@@ -202,7 +288,7 @@ describe('published Node engine manifest enforcement', () => {
     ['Use Node.js 26.0.0 for the previous release.', false],
     ['Deploy this application on Node.js 26.0.0 with the previous release.', false],
   ] as const)('distinguishes deployment targets from migration timing: %s', (direction, accepted) => {
-    const verify = committedGraphqlNarrowing('package', `Migration: Node.js 25 support is removed. ${direction}`);
+    const verify = committedGraphqlNarrowing('pending', `Migration: Node.js 25 support is removed. ${direction}`);
     if (accepted) expect(verify).not.toThrow();
     else expect(verify).toThrow(/missing consumer migration notes:[\s\S]*@fluojs\/graphql/u);
   });
@@ -235,7 +321,7 @@ describe('published Node engine manifest enforcement', () => {
     ['Use Node.js 26.0.0. The old tool requires pnpm 10 on Node.js 25.0.0.', true],
     ['Production requires exactly Node.js 26.0.0. Node.js 25 support is removed.', true],
   ] as const)('scopes qualified migration instructions: %s', (direction, accepted) => {
-    const verify = committedGraphqlNarrowing('package', `Migration: Node.js 25 support is removed. ${direction}`);
+    const verify = committedGraphqlNarrowing('pending', `Migration: Node.js 25 support is removed. ${direction}`);
     if (accepted) expect(verify).not.toThrow();
     else expect(verify).toThrow(/missing consumer migration notes:[\s\S]*@fluojs\/graphql/u);
   });
@@ -279,7 +365,7 @@ describe('published Node engine manifest enforcement', () => {
     ['Use Node.js 26.0.0. Node.js 25.0.0 is available.', true],
     ['Upgrade the deployment runtime. Node.js 25.0.0 is required. Alternatively, deploy with Node.js 26.0.0.', false],
   ] as const)('validates every current release instruction: %s', (direction, accepted) => {
-    const verify = committedGraphqlNarrowing('package', `Migration: Node.js 25 support is removed. ${direction}`);
+    const verify = committedGraphqlNarrowing('pending', `Migration: Node.js 25 support is removed. ${direction}`);
     if (accepted) expect(verify).not.toThrow();
     else expect(verify).toThrow(/missing consumer migration notes:[\s\S]*@fluojs\/graphql/u);
   });
@@ -331,7 +417,7 @@ describe('published Node engine manifest enforcement', () => {
     ['Use Node.js 26.0.0 for the previous release; upgrade to Node.js 25 (or install Node.js 26).', false],
     ['Use Node.js 26 for the previous release; upgrade the runtime. Node.js 25 is no longer supported.', false],
   ] as const)('checks the whole grouped recommendation: %s', (direction, accepted) => {
-    const verify = committedGraphqlNarrowing('package', `Migration: Node.js 25 support is removed. ${direction}`);
+    const verify = committedGraphqlNarrowing('pending', `Migration: Node.js 25 support is removed. ${direction}`);
     if (accepted) expect(verify).not.toThrow();
     else expect(verify).toThrow(/missing consumer migration notes:[\s\S]*@fluojs\/graphql/u);
   });
@@ -351,7 +437,7 @@ describe('published Node engine manifest enforcement', () => {
     ['Node.js 26.0.0 is required but not preinstalled.', true],
   ] as const)('checks a follow-up deployment requirement: %s', (requirement, accepted) => {
     const verify = committedGraphqlNarrowing(
-      'package', `Migration: Node.js 25 support is removed. Upgrade the deployment runtime. ${requirement}`,
+      'pending', `Migration: Node.js 25 support is removed. Upgrade the deployment runtime. ${requirement}`,
     );
     if (accepted) expect(verify).not.toThrow();
     else expect(verify).toThrow(/missing consumer migration notes:[\s\S]*@fluojs\/graphql/u);
@@ -374,7 +460,7 @@ describe('published Node engine manifest enforcement', () => {
     ['>=26.0.0 <27.0.0.1', false],
     ['>=26.0.0 or Node.js >=invalid', false],
   ] as const)('checks the complete published replacement range: %s', (replacement, accepted) => {
-    const verify = committedGraphqlNarrowing('package', `Migration: Node.js 25 support is removed. Use Node.js ${replacement}.`);
+    const verify = committedGraphqlNarrowing('pending', `Migration: Node.js 25 support is removed. Use Node.js ${replacement}.`);
     if (accepted) expect(verify).not.toThrow();
     else expect(verify).toThrow(/missing consumer migration notes:[\s\S]*@fluojs\/graphql/u);
   });
@@ -399,7 +485,7 @@ describe('published Node engine manifest enforcement', () => {
     ['Move to Node.js >=24.11.0 <25 or >=26.0.0 <27. Do not use Node.js 25.', true],
     ['Upgrade to Node.js 25.0.0 or install Node.js 26.0.0.', false],
   ] as const)('validates each explicit migration alternative: %s', (direction, accepted) => {
-    const verify = committedGraphqlNarrowing('package', `Migration: Node.js 25 support is removed. ${direction}`);
+    const verify = committedGraphqlNarrowing('pending', `Migration: Node.js 25 support is removed. ${direction}`);
     if (accepted) expect(verify).not.toThrow();
     else expect(verify).toThrow(/missing consumer migration notes:[\s\S]*@fluojs\/graphql/u);
   });
@@ -426,18 +512,20 @@ describe('published Node engine manifest enforcement', () => {
     ['Upgrade Node.js 24.11.0 to Node.js 26.0.0-rc.1.', false],
     ['Install Node.js 25.0.0, even though Node.js 26.0.0 is available.', false],
   ] as const)('checks the migration target rather than other Node mentions: %s', (direction, accepted) => {
-    const verify = committedGraphqlNarrowing('package', `Migration: Node.js 25 support is removed. ${direction}`);
+    const verify = committedGraphqlNarrowing('pending', `Migration: Node.js 25 support is removed. ${direction}`);
     if (accepted) expect(verify).not.toThrow();
     else expect(verify).toThrow(/missing consumer migration notes:[\s\S]*@fluojs\/graphql/u);
   });
+});
 
+describe('published Node engine manifest enforcement', () => {
   it.each([
-    ['package', 'Migration: Node.js 25 support is removed. Upgrade to Node.js 26.0.0.', true],
+    ['pending', 'Migration: Node.js 25 support is removed. Upgrade to Node.js 26.0.0.', true],
     ['coordinated', 'Migration: Node.js 25 support is removed. Upgrade to Node.js 26.0.0.', false],
-    ['package', '## Upgrade guidance\n\nNode.js 25 support is removed. Move to Node.js 24.11.0.', true],
-    ['package', 'Migration: Node.js 25 support is removed. Upgrade to Node.js 25.0.0.', false],
-    ['package', 'Migration: Node.js 25 support is removed. Use Node.js 24.11.0 for the previous release; upgrade to Node.js 26.0.0-rc.1.', false],
-  ] as const)('selects migration rules from the root transition: %s / %s', (scope, body, accepted) => {
+    ['pending', '## Upgrade guidance\n\nNode.js 25 support is removed. Move to Node.js 24.11.0.', true],
+    ['pending', 'Migration: Node.js 25 support is removed. Upgrade to Node.js 25.0.0.', false],
+    ['pending', 'Migration: Node.js 25 support is removed. Use Node.js 24.11.0 for the previous release; upgrade to Node.js 26.0.0-rc.1.', false],
+  ] as const)('distinguishes legacy pending guidance and the root transition: %s / %s', (scope, body, accepted) => {
     const verify = committedGraphqlNarrowing(scope, body);
     if (accepted) expect(verify).not.toThrow();
     else expect(verify).toThrow(/missing consumer migration notes:[\s\S]*@fluojs\/graphql/u);

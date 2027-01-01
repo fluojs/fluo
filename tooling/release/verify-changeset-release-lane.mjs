@@ -411,10 +411,20 @@ function collectMissingNodeEngineMigrationNotes(narrowings, intents) {
       (intent) => intent.packageName === narrowing.packageName && intent.bump === 'major',
     );
     if (!majors.length) return [];
+    if (narrowing.publishedMajors !== undefined) {
+      const declarations = majors.filter(intent => nodeField.test(intent.body));
+      const note = declarations[0] ?? majors[0];
+      const problem = declarations.length > 1
+        ? 'declare the Node migration in only one fresh major Changeset'
+        : nodeDeclarationProblem(note.body, narrowing);
+      return problem ? [{ ...narrowing, filePath: note.filePath, problem }] : [];
+    }
     // Only the root transition supplies policyMajors, even when a package narrows to the same range.
     const valid = narrowing.policyMajors !== undefined
       ? majors.some(intent => hasCoordinatedNodeGuidance(intent.body, narrowing))
-      : majors.some(intent => hasConsumerNodeEngineMigrationGuidance(intent.body, narrowing.nextEngineRange));
+      : majors.some(intent => nodeField.test(intent.body)
+        ? !nodeDeclarationProblem(intent.body, narrowing)
+        : hasLegacyNodeGuidance(intent.body, narrowing.nextEngineRange));
     return valid ? [] : [{ ...narrowing, filePath: majors[0].filePath }];
   });
 }
@@ -441,6 +451,65 @@ function hasCoordinatedNodeGuidance(body, { previousVersion, nextEngineRange }) 
   return !narrowsStableNodeEngineRange(previousVersion, replacement, nextEngineRange);
 }
 
+const nodeField = /^[ \t]*Node-(?:Removed|Replacement)[ \t]*:/imu;
+const declarationHelp = 'start the first paragraph with Migration:, Node-Removed: <range> and Node-Replacement: <range> on separate lines';
+
+// Stable versions are discrete. Membership changes only at a written version
+// or its next patch/minor/major prefix (including implicit caret/tilde bounds).
+// These points partition the whole domain, including the final unbounded tail.
+function stableNodeSets(ranges) {
+  const points = new Set(['0.0.0']);
+  for (const range of ranges) {
+    for (const match of range.matchAll(/(\d+)(?:\.(\d+))?(?:\.(\d+))?/gu)) {
+      const [major, minor, patch] = match.slice(1).map(part => Number(part ?? 0));
+      if (![major, minor, patch].every(part => Number.isSafeInteger(part + 1))) return null;
+      points.add(`${major}.${minor}.${patch}`);
+      points.add(`${major}.${minor}.${patch + 1}`);
+      points.add(`${major}.${minor + 1}.0`);
+      points.add(`${major + 1}.0.0`);
+    }
+  }
+  const sets = [];
+  for (const range of ranges) {
+    const members = new Set();
+    for (const arm of range.split('||')) {
+      const included = [...points].filter(version => nodeEngineRangesIntersect(version, arm));
+      if (!included.length) return null;
+      for (const version of included) members.add(version);
+    }
+    sets.push(members);
+  }
+  return sets;
+}
+
+function nodeDeclarationProblem(body, narrowing) {
+  const [heading, loss, target, separator = '', ...prose] = body.split(/\r?\n/u);
+  const removed = /^Node-Removed: (.+)$/u.exec(loss)?.[1];
+  const replacement = /^Node-Replacement: (.+)$/u.exec(target)?.[1];
+  if (heading !== 'Migration:' || !removed || !replacement || separator.trim() ||
+      prose.some(line => nodeField.test(line) || line.trim() === 'Migration:')) return declarationHelp;
+
+  const token = /^(?:[<>]=?|[=~^])?\d+(?:\.\d+){0,2}$/u;
+  for (const range of [removed, replacement]) {
+    if (!range.split('||').every(arm => arm.trim().split(/ +/u).every(part => token.test(part)))) {
+      return 'use stable numeric Node-Removed: and Node-Replacement: ranges with no empty alternatives';
+    }
+  }
+  const sets = stableNodeSets([narrowing?.previousEngineRange ?? '*', narrowing?.nextEngineRange ?? '*', removed, replacement]);
+  if (!sets) return 'check the manifest, Node-Removed: and Node-Replacement: ranges for invalid or empty alternatives';
+  if (!narrowing) return null;
+  const [previous, next, claimed, recommended] = sets;
+  const lost = previous.difference(next);
+  if (lost.size !== claimed.size || !lost.isSubsetOf(claimed)) {
+    return `Node-Removed: must equal the published range (${narrowing.previousEngineRange ?? '*'}) minus the next range (${narrowing.nextEngineRange}), independently of the Node-Replacement: choice`;
+  }
+  if (!recommended.isSubsetOf(next)) {
+    return `Node-Removed: matches, but every Node-Replacement: version must satisfy ${narrowing.nextEngineRange}`;
+  }
+  return null;
+}
+
+// Free-text interpretation is for already-landed notes and changelogs only.
 const nodeVersion = String.raw`v?\d+(?:\.\d+){0,2}`;
 const comparator = String.raw`(?:[<>]=?|[=~^])`;
 const comparatorSpacing = new RegExp(String.raw`(${comparator})\s*`, 'gu');
@@ -520,7 +589,7 @@ function isCurrentRecommendation(prefix, predicate) {
   return requirement !== null && !negation.test(predicate.slice(0, requirement.index));
 }
 
-function hasConsumerNodeEngineMigrationGuidance(body, nextEngineRange) {
+function hasLegacyNodeGuidance(body, nextEngineRange) {
   // Strip paired emphasis without discarding range operators. Scope a
   // parenthetical exclusion to its group before flattening the other groups.
   const guidance = migrationGuidanceSection(body)
@@ -556,7 +625,20 @@ function hasConsumerNodeEngineMigrationGuidance(body, nextEngineRange) {
   return found;
 }
 
-function hasGeneratedMajorMigrationEvidence(section) {
+// Changesets adds a bullet, optional GitHub attribution and two spaces of
+// continuation indentation. Never join fields from separate release entries.
+function generatedNodeDeclaration(section, narrowing) {
+  const major = section.split(/^### Major Changes\r?$/mu)[1]?.split(/^### /mu, 1)[0];
+  if (!major || !nodeField.test(major)) return undefined;
+  const entries = changelogTopLevelEntries(major).filter(entry => nodeField.test(entry));
+  if (entries.length !== 1 || !/^- (?:.+ - )?Migration:\r?\n/u.test(entries[0])) return false;
+  const body = entries[0].replace(/^- (?:.+ - )?/u, '').replace(/^ {2}/gmu, '');
+  return !nodeDeclarationProblem(body, narrowing);
+}
+
+function hasGeneratedMajorMigrationEvidence(section, narrowing) {
+  const declared = generatedNodeDeclaration(section, narrowing);
+  if (declared !== undefined) return declared;
   return /(?:^|\n) {0,3}Migration:\s+\S/iu.test(section) ||
     /(?:^|\n) {0,3}(?:#{1,6}\s*)?(?:consumer\s+)?(?:migration|upgrade)\s+(?:guide|guidance|notes?)\s*:?\s*\n+ {0,3}\S/iu.test(section);
 }
@@ -583,11 +665,12 @@ function hasUnpublishedMajorNodeEngineEvidence(narrowing, dependencies = {}) {
     }
     const section = changelogSectionForVersion(changelog, version);
     return section !== null && /^### Major Changes$/mu.test(section) &&
-      hasConsumerNodeEngineMigrationGuidance(section.replace(/^ {0,3}(?:- )?/gmu, ''), narrowing.nextEngineRange);
+      (generatedNodeDeclaration(section, narrowing) ??
+        hasLegacyNodeGuidance(section.replace(/^ {0,3}(?:- )?/gmu, ''), narrowing.nextEngineRange));
   });
 }
 
-function collectInvalidConsumedGeneratedMajorVersionDeltas(versionDeltas, dependencies = {}) {
+function collectInvalidConsumedGeneratedMajorVersionDeltas(versionDeltas, dependencies, narrowings) {
   const { existsSync: pathExists = existsSync, readFileSync: readFile = readFileSync } = dependencies;
 
   return versionDeltas.flatMap((delta) => {
@@ -611,7 +694,8 @@ function collectInvalidConsumedGeneratedMajorVersionDeltas(versionDeltas, depend
       return [{ ...delta, changelogPath, reason: `missing major changelog section for ${delta.nextVersion}` }];
     }
 
-    return hasGeneratedMajorMigrationEvidence(section)
+    const narrowing = narrowings.find(item => item.packageName === delta.packageName);
+    return hasGeneratedMajorMigrationEvidence(section, narrowing)
       ? []
       : [{ ...delta, changelogPath, reason: 'missing generated consumer migration guidance' }];
   });
@@ -934,9 +1018,13 @@ export function verifyChangesetReleaseLane(options = {}, dependencies = {}) {
   const pendingDependencyOnlyMajorVersionDeltas = intents.length === 0
     ? dependencyOnlyMajorVersionDeltas.filter((delta) => delta.source !== 'generated')
     : dependencyOnlyMajorVersionDeltas;
+  const allStableNodeEngineRangeNarrowings = typeof dependencies.collectStableNodeEngineRangeNarrowings === 'function'
+    ? dependencies.collectStableNodeEngineRangeNarrowings()
+    : collectStableNodeEngineRangeNarrowings(baseRef, dependencies, lane);
   const invalidConsumedGeneratedMajorVersionDeltas = collectInvalidConsumedGeneratedMajorVersionDeltas(
     versionDeltas,
     dependencies,
+    allStableNodeEngineRangeNarrowings,
   );
   const authorizedConsumedGeneratedMajorPackages = new Set(
     versionDeltas
@@ -958,9 +1046,6 @@ export function verifyChangesetReleaseLane(options = {}, dependencies = {}) {
     ...collectPatchStudioRouteKindInputContractNarrowingsFromVersionDeltas(versionDeltas, dependencies),
   ];
   const cronRuntimeMajorCompatibilityBreaks = collectCronRuntimeMajorCompatibilityBreaks(intents, versionDeltas);
-  const allStableNodeEngineRangeNarrowings = typeof dependencies.collectStableNodeEngineRangeNarrowings === 'function'
-    ? dependencies.collectStableNodeEngineRangeNarrowings()
-    : collectStableNodeEngineRangeNarrowings(baseRef, dependencies, lane);
   const stableNodeEngineRangeNarrowings = allStableNodeEngineRangeNarrowings.filter(
     (narrowing) => {
       const committedMajors = narrowing.policyMajors ?? narrowing.publishedMajors;
@@ -1052,7 +1137,7 @@ export function verifyChangesetReleaseLane(options = {}, dependencies = {}) {
         ? `stable Node engine range narrowings missing consumer migration notes:\n  - ${missingNodeEngineMigrationNotes
             .map(
               (narrowing) =>
-                `${narrowing.packageName}@${narrowing.previousVersion} (${narrowing.filePath}): add Migration: guidance or a structured Upgrade guidance section.`,
+                `${narrowing.packageName}@${narrowing.previousVersion} (${narrowing.filePath}): ${narrowing.problem ?? 'add Migration: guidance or a structured Upgrade guidance section'}.`,
             )
             .join('\n  - ')}`
         : '',
