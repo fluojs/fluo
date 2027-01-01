@@ -711,9 +711,9 @@ function commandEnvironment(plan, task, command) {
     LANG: 'C.UTF-8',
     HOME: '/tmp',
     XDG_DATA_HOME: '/pnpm-cache',
-    // The offline restore runs in a fresh container. pnpm 12 also needs registry
-    // metadata to verify the frozen graph against its supply-chain policies.
-    ...(command.executable === 'pnpm' && command.argv[0] === 'install' ? { XDG_CACHE_HOME: '/pnpm-cache' } : {}),
+    // Both the offline restore and installs spawned by tests need the registry
+    // metadata populated by the initial frozen install for supply-chain checks.
+    XDG_CACHE_HOME: '/pnpm-cache',
     DOCKER_HOST: 'unix:///var/run/docker.sock',
     CHROME_BIN: '/opt/google/chrome/chrome',
     PNPM_CONFIG_STORE_DIR: '/pnpm-cache/pnpm/store',
