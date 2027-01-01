@@ -17,7 +17,7 @@ function fixture(t) {
   const root = mkdtempSync(join(tmpdir(), 'fluo-prepared-build-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   mkdirSync(join(root, 'packages/sample/dist'), { recursive: true });
-  writeFileSync(join(root, '.gitignore'), 'dist/\n.omo/\n');
+  writeFileSync(join(root, '.gitignore'), 'dist/\n.omo/\nnode_modules/.pnpm-task-run-state-v1/\n');
   writeFileSync(
     join(root, 'packages/sample/package.json'),
     JSON.stringify({ name: '@fluojs/sample', scripts: { build: 'build-sample' } }),
@@ -164,6 +164,7 @@ test('real global setup preserves standalone builds and rejects stale reused art
   copyFileSync(new URL('./prepared-build.mjs', import.meta.url), join(root, 'tooling/ci/prepared-build.mjs'));
   copyFileSync(new URL('../../package.json', import.meta.url), join(root, 'package.json'));
   copyFileSync(new URL('../../pnpm-workspace.yaml', import.meta.url), join(root, 'pnpm-workspace.yaml'));
+  copyFileSync(new URL('../../pnpm-lock.yaml', import.meta.url), join(root, 'pnpm-lock.yaml'));
   for (const name of ['sample', 'terminus', 'prisma']) {
     const directory = join(root, 'packages', name);
     mkdirSync(directory, { recursive: true });

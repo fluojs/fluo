@@ -11,6 +11,7 @@ const rootBuildTools = new Set([
 ]);
 const local = Symbol('local tools');
 const rootBuild = Symbol('workspace build');
+const packageManagerLock = Symbol('package manager lock');
 const packageName = /^(?:@[\w.-]+\/)?[\w.-]+$/u;
 const exactVersion = /^\d+\.\d+\.\d+(?:-[\w.-]+)?(?:\+[\w.-]+)?$/u;
 
@@ -40,14 +41,29 @@ function changedKeys(before, after) {
     .filter(key => !isDeepStrictEqual(before.get(key), after.get(key)));
 }
 
-function splitRootManifest(text) {
-  const rest = JSON.parse(text);
+function splitRootManifest(revision) {
+  const rest = JSON.parse(revision.read('package.json'));
   if (rest.private !== true) throw new Error('Expected a private workspace root');
   for (const key of ['lint', 'lint:fix', 'format', 'format:check']) delete rest.scripts?.[key];
   for (const name of localTools) delete rest.devDependencies?.[name];
   const build = takeRootBuildTools(rest.devDependencies);
   if (!Object.keys(rest.devDependencies ?? {}).length) delete rest.devDependencies;
   if (!Object.keys(rest.scripts ?? {}).length) delete rest.scripts;
+  // A pnpm upgrade is a shared build input. Normalize only the settings
+  // transferred to pnpm 12; every unrelated manifest field stays in rest.
+  const modern = /^pnpm@12\.\d+\.\d+$/u.test(rest.packageManager);
+  if (modern || /^pnpm@10\.\d+\.\d+$/u.test(rest.packageManager)) {
+    build.packageManager = rest.packageManager;
+    delete rest.packageManager;
+  }
+  if (modern && revision.files.has('pnpm-workspace.yaml') && !Object.hasOwn(rest, 'pnpm')) {
+    const workspace = require('js-yaml').load(revision.read('pnpm-workspace.yaml'));
+    const { allowBuilds, overrides } = workspace;
+    if (allowBuilds && Object.values(allowBuilds).every(value => typeof value === 'boolean')) {
+      rest.pnpm = { onlyBuiltDependencies: Object.keys(allowBuilds).filter(name => allowBuilds[name]) };
+    }
+    return { build, overrides: takeOverrides({ overrides }), rest };
+  }
   const overrides = takeOverrides(rest.pnpm);
   if (overrides.size && !Object.keys(rest.pnpm).length) delete rest.pnpm;
   return { build, overrides, rest };
@@ -79,13 +95,26 @@ function resolutionKey(name, reference) {
   return /^\d/u.test(reference) ? `${name}@${reference}` : reference;
 }
 
-function readLock(text, snapshot, overrideCandidates) {
-  const { load } = require('js-yaml');
-  let lock;
+function readLock(revision, snapshot, overrideCandidates) {
+  const { loadAll } = require('js-yaml');
+  let documents;
   try {
-    lock = load(text);
+    documents = loadAll(revision.read('pnpm-lock.yaml'));
   } catch {
     throw new Error('Invalid pnpm lockfile YAML');
+  }
+  const lock = documents.pop();
+  const records = new Map();
+  if (documents.length) {
+    const [manager] = documents;
+    const pin = manager?.importers?.['.']?.packageManagerDependencies?.pnpm;
+    const { packageManager } = JSON.parse(revision.read('package.json'));
+    if (documents.length !== 1 || manager?.lockfileVersion !== '9.0' ||
+        !/^pnpm@12\.\d+\.\d+$/u.test(packageManager) || packageManager !== `pnpm@${pin?.version}` ||
+        pin.specifier !== pin.version || !manager.packages?.[packageManager] || !manager.snapshots?.[packageManager]) {
+      throw new Error('Invalid pnpm package manager lock');
+    }
+    records.set(packageManagerLock, manager);
   }
   const { lockfileVersion, importers, packages, snapshots, ...settings } = lock ?? {};
   if (lockfileVersion !== '9.0' || !importers || !packages || !snapshots) {
@@ -119,7 +148,6 @@ function readLock(text, snapshot, overrideCandidates) {
     }
   };
 
-  const records = new Map();
   for (const [path, importer] of Object.entries(importers)) {
     for (const section of ['dependencies', 'optionalDependencies', 'devDependencies']) {
       for (const [name, { version }] of dependencies(importer, [section])) {
@@ -163,7 +191,7 @@ function lockfileImpact(revisions) {
     for (const revision of revisions) {
       const { records, reach } = revision;
       if (!records.has(key)) continue;
-      const importers = key === rootBuild ? [rootBuild]
+      const importers = key === rootBuild || key === packageManagerLock ? [rootBuild]
         : key.startsWith('importers:') ? [key.slice('importers:'.length)] : reach.get(key) ?? [];
       for (const path of importers) {
         attributed = true;
@@ -202,14 +230,14 @@ export function dependencyInputImpacts(revisions, snapshots, paths) {
   const impacts = new Map();
   const manifestPath = 'package.json';
   const lockPath = 'pnpm-lock.yaml';
-  const manifests = paths.has(manifestPath) ? revisions.map(revision => splitRootManifest(revision.read(manifestPath))) : [];
+  const manifests = paths.has(manifestPath) || paths.has(lockPath) ? revisions.map(splitRootManifest) : [];
   const manifestChanges = manifests.length ? changedKeys(manifests[0].overrides, manifests[1].overrides) : [];
   const candidates = new Set(manifestChanges);
   const locks = paths.has(lockPath) ? revisions.map((revision, index) =>
-    readLock(revision.read(lockPath), snapshots[index], candidates)) : [];
+    readLock(revision, snapshots[index], candidates)) : [];
   const lockChanges = locks.length ? changedKeys(locks[0].overrides, locks[1].overrides) : [];
 
-  if (manifests.length) impacts.set(manifestPath, rootManifestImpact(manifests, snapshots));
+  if (paths.has(manifestPath)) impacts.set(manifestPath, rootManifestImpact(manifests, snapshots));
   if (locks.length) impacts.set(lockPath, lockfileImpact(locks));
   const proven = new Set();
   for (const name of lockChanges) {
@@ -220,7 +248,8 @@ export function dependencyInputImpacts(revisions, snapshots, paths) {
     proven.add(name);
     for (const owner of owners) impacts.get(lockPath).owners.add(owner);
   }
-  for (const [path, changes] of [[manifestPath, manifestChanges], [lockPath, lockChanges]]) {
+  const overridePath = paths.has(manifestPath) ? manifestPath : lockPath;
+  for (const [path, changes] of [[overridePath, manifestChanges], [lockPath, lockChanges]]) {
     if (changes.some(name => !proven.has(name))) impacts.get(path).unclassified = true;
   }
   return impacts;

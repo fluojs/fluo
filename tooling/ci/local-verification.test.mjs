@@ -111,6 +111,9 @@ test('React comparison uses a distinct conditional capability in the existing ca
     .find((task) => task.id === 'static')
     ?.commands.find((command) => command.argv.includes('playwright'));
   assert.deepEqual(browserInstall?.argv, [
+    '--package=pnpm@10.4.1',
+    'dlx',
+    'pnpm',
     '--dir',
     'tooling/benchmarks/react-app-comparison',
     '--ignore-workspace',
@@ -192,7 +195,7 @@ test('receiptMatchesPlan: correct inventory but missing or conflicting task sele
   for (const result of receipt.taskResults) {
     const { selected, node } = result.environment;
     const other = selected.node === `v${node.primary}` ? node.compat24 : node.primary;
-    for (const observed of [undefined, { ...selected, node: `v${other}` }, { ...selected, pnpm: '10.4.2' }]) {
+    for (const observed of [undefined, { ...selected, node: `v${other}` }, { ...selected, pnpm: '12.31.1' }]) {
       result.environment.selected = observed;
       assert.equal(receiptMatchesPlan(receipt, identity, plan), false, result.taskId);
     }

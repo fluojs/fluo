@@ -24,7 +24,7 @@ function fixture(t) {
   });
   process.env.PATH = `${bin}:${original}`;
   t.after(() => { process.env.PATH = original; });
-  writeFileSync(join(bin, 'pnpm'), '#!/bin/sh\necho 10.4.1\n', { mode: 0o755 });
+  writeFileSync(join(bin, 'pnpm'), '#!/bin/sh\necho 12.31.0\n', { mode: 0o755 });
   return { root, head: git('rev-parse', 'HEAD') };
 }
 
@@ -77,17 +77,17 @@ test('readiness preserves managed selection instead of probing a different shell
 
 test('focused readiness accepts an adjacent pnpm patch on the child PATH', t => {
   const { root, head } = fixture(t);
-  writeFileSync(join(root, 'bin/pnpm'), '#!/bin/sh\necho 10.4.2\n');
+  writeFileSync(join(root, 'bin/pnpm'), '#!/bin/sh\necho 12.31.1\n');
   const result = checkInputs(root, [], head);
   assert.equal(result.status, 'prepared');
-  assert.equal(JSON.parse(result.checks.at(-1).stdout).tools.pnpm.observed, '10.4.2');
+  assert.equal(JSON.parse(result.checks.at(-1).stdout).tools.pnpm.observed, '12.31.1');
 });
 
 test('an unsupported pnpm major blocks work before consumer checks', t => {
   const { root, head } = fixture(t);
-  writeFileSync(join(root, 'bin/pnpm'), '#!/bin/sh\necho 12.25.1\n');
+  writeFileSync(join(root, 'bin/pnpm'), '#!/bin/sh\necho 10.4.1\n');
   const result = checkInputs(root, ['packages/react/src/index.ts'], head);
   assert.equal(result.status, 'input-preparation');
   assert.equal(result.checks.at(-1).label, 'toolchain');
-  assert.equal(JSON.parse(result.checks.at(-1).stdout).tools.pnpm.observed, '12.25.1');
+  assert.equal(JSON.parse(result.checks.at(-1).stdout).tools.pnpm.observed, '10.4.1');
 });

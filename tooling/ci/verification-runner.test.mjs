@@ -876,7 +876,7 @@ test('aggregate requires every full PR shard result and rejects cancelled jobs d
     const { selected, node } = original.environment;
     const altered = [undefined, null, {}, { ...selected, node: `v${node[runtime]}` }];
     if (id !== 'runtime-floor') {
-      altered.push({ ...selected, pnpm: undefined }, { ...selected, pnpm: '10.4.2' });
+      altered.push({ ...selected, pnpm: undefined }, { ...selected, pnpm: '12.31.1' });
     }
     for (const observed of altered) {
       const changed = { ...original, environment: { ...original.environment, selected: observed } };

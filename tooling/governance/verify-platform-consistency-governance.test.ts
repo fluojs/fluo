@@ -2533,6 +2533,8 @@ describe('enforceMandatoryFirstPartyDependencyEngineAlignment', () => {
       'snapshots:',
       '',
     ].join('\n');
+    const manager =
+      '---\nlockfileVersion: "9.0"\nimporters:\n  .:\n    packageManagerDependencies: {}\npackages: {}\n---\n';
     const lockfileOnlyMutation = previousLockfile
       .replace('version: 1.3.0', 'version: 1.4.0')
       .replace("'@clack/prompts@1.3.0'", "'@clack/prompts@1.4.0'")
@@ -2562,6 +2564,15 @@ describe('enforceMandatoryFirstPartyDependencyEngineAlignment', () => {
     );
 
     expect(affectedPackageNames).toEqual(new Set(['@fluojs/cli']));
+    expect(
+      mandatoryProductionImporterPackageNamesForLockfileChange(previousLockfile, manager + previousLockfile),
+    ).toEqual(new Set());
+    expect(
+      mandatoryProductionImporterPackageNamesForLockfileChange(
+        manager + previousLockfile,
+        manager + lockfileOnlyMutation,
+      ),
+    ).toEqual(affectedPackageNames);
     expect(
       mandatoryProductionImporterPackageNamesForLockfileChange(previousLockfile, devDependencyOnlyMutation),
     ).toEqual(new Set());

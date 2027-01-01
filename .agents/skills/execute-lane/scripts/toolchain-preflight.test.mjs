@@ -25,7 +25,7 @@ function fixture(t) {
 test('focused release probe: worker must run npm --version in its own cwd and PATH', t => {
   const { cwd, bin, script } = fixture(t);
   script('node', `echo v${process.versions.node}`);
-  script('pnpm', 'echo 10.4.2');
+  script('pnpm', 'echo 12.31.1');
   const probe = () => spawnSync(process.execPath, [cli, '--focused', '--release'], {
     cwd, encoding: 'utf8', env: { ...process.env, PATH: bin, npm_config_manage_package_manager_versions: 'false' },
   });
@@ -40,24 +40,26 @@ test('focused release probe: worker must run npm --version in its own cwd and PA
   assert.equal(JSON.parse(ready.stdout).tools.npm.observed, '11.0.0');
 });
 
-test('focused checks accept stable pnpm 10 patches without relaxing exact reproduction', t => {
+test('focused checks accept stable pnpm 12 across minors without relaxing exact reproduction', t => {
   const { cwd, bin, script, probe } = fixture(t);
   const focused = version => spawnSync(process.execPath, [cli, '--node-version', version, '--focused'], {
     cwd, encoding: 'utf8', env: { ...process.env, PATH: bin, npm_config_manage_package_manager_versions: 'false' },
   });
   script('node', `echo v${process.versions.node}`);
-  script('pnpm', 'echo 10.4.2');
-  assert.equal(probe(cwd).status, 1);
-  const accepted = focused(process.versions.node);
-  assert.equal(accepted.status, 0, accepted.stdout);
-  assert.equal(JSON.parse(accepted.stdout).tools.pnpm.observed, '10.4.2');
+  for (const version of ['12.0.0', '12.25.1', '12.31.1']) {
+    script('pnpm', `echo ${version}`);
+    assert.equal(probe(cwd).status, 1);
+    const accepted = focused(process.versions.node);
+    assert.equal(accepted.status, 0, accepted.stdout);
+    assert.equal(JSON.parse(accepted.stdout).tools.pnpm.observed, version);
+  }
   assert.equal(focused('24.99.9').status, 1);
   for (const [version, expected] of [['24.10.99', 1], ['24.11.0', 0], ['26.9.1', 0], ['27.0.0', 1]]) {
     script('node', `echo v${version}`);
     assert.equal(focused(version).status, expected, version);
   }
   script('node', `echo v${process.versions.node}`);
-  for (const version of ['9.9.9', '11.0.0', '10.4.2-rc.1', '10.01.2', '10.2', '10.2.1; echo noise']) {
+  for (const version of ['9.9.9', '10.4.1', '11.0.0', '13.0.0', '12.31.0-rc.1', '12.01.2', '12.2', '12.2.1; echo noise']) {
     script('pnpm', `echo ${version}`);
     assert.equal(focused(process.versions.node).status, 1, version);
   }
@@ -66,7 +68,7 @@ test('focused checks accept stable pnpm 10 patches without relaxing exact reprod
 test('strict-diagnostic: verification worker errors retain managed shim guidance', t => {
   const { cwd, bin, script } = fixture(t);
   symlinkSync(process.execPath, join(bin, 'node'));
-  script('pnpm', 'echo invoked > marker; echo 10.4.1');
+  script('pnpm', 'echo invoked > marker; echo 12.31.0');
   const env = { ...process.env, PATH: bin, npm_config_manage_package_manager_versions: 'true' };
   delete env.NODE_OPTIONS;
   // verification-run stores only the execFileSync exception message.
@@ -86,7 +88,7 @@ test('strict-diagnostic: verification worker errors retain managed shim guidance
 test('focused managed shell shim is diagnosed without executing it', t => {
   const { cwd, bin, script } = fixture(t);
   symlinkSync(process.execPath, join(bin, 'node'));
-  script('pnpm', 'echo invoked > marker; echo 10.4.1');
+  script('pnpm', 'echo invoked > marker; echo 12.31.0');
   const run = spawnSync(process.execPath, [cli, '--node-version', process.versions.node, '--focused'], {
     cwd, encoding: 'utf8', env: { ...process.env, PATH: bin, npm_config_manage_package_manager_versions: 'true' },
   });
@@ -100,7 +102,7 @@ test('focused managed shell shim is diagnosed without executing it', t => {
 test('probe runs pnpm in the selected cwd even after a successful workspace probe', (t) => {
   const { root, cwd, bin, script, probe } = fixture(t);
   symlinkSync(process.execPath, join(bin, 'node'));
-  script('pnpm', 'case "$PWD" in */isolated) echo 9.0.0;; *) echo 10.4.1;; esac');
+  script('pnpm', 'case "$PWD" in */isolated) echo 9.0.0;; *) echo 12.31.0;; esac');
 
   assert.equal(probe(root).status, 0);
   const mismatch = probe(cwd);
@@ -111,22 +113,22 @@ test('probe runs pnpm in the selected cwd even after a successful workspace prob
   assert.equal(report.cwd, cwd);
   assert.equal(report.PATH, bin);
   assert.equal(report.tools.pnpm.executable, join(bin, 'pnpm'));
-  assert.equal(report.tools.pnpm.expected, '10.4.1');
+  assert.equal(report.tools.pnpm.expected, '12.31.0');
   assert.equal(report.tools.pnpm.observed, '9.0.0');
 
-  script('pnpm', 'echo 10.4.1');
+  script('pnpm', 'echo 12.31.0');
   assert.equal(probe(cwd).status, 0);
 });
 
 test('probe preserves planned child version selection or fails closed', (t) => {
   const { cwd, bin, script } = fixture(t);
   symlinkSync(process.execPath, join(bin, 'node'));
-  script('pnpm', 'if [ "$npm_config_manage_package_manager_versions" = false ]; then echo 10.4.1; else echo 9.0.0; fi');
+  script('pnpm', 'if [ "$npm_config_manage_package_manager_versions" = false ]; then echo 12.31.0; else echo 9.0.0; fi');
   for (const setting of ['true', undefined, 'false']) {
     const env = { ...process.env, PATH: bin };
     if (setting === undefined) { delete env.npm_config_manage_package_manager_versions; }
     else { env.npm_config_manage_package_manager_versions = setting; }
-    const expected = setting === 'false' ? '10.4.1' : '9.0.0';
+    const expected = setting === 'false' ? '12.31.0' : '9.0.0';
     const child = spawnSync(join(bin, 'pnpm'), ['--version'], { cwd, env, encoding: 'utf8' });
     assert.equal(child.status, 0);
     assert.equal(child.stdout.trim(), expected);
@@ -158,21 +160,21 @@ test('probe preserves filesystem PATH traversal through symlink parents', (t) =>
   symlinkSync(join(root, 'releases', 'v1', 'current'), join(root, 'tools', 'current'), 'dir');
   const launcher = (directory, version) => writeFileSync(join(directory, 'pnpm'),
     `#!/bin/sh\n[ "$#" = 1 ] && [ "$1" = --version ] || exit 64\necho ${version}\n`, { mode: 0o755 });
-  launcher(lexicalBin, '10.4.1');
+  launcher(lexicalBin, '12.31.0');
   const env = { ...process.env, PATH: join(root, 'tools', 'current') + '/../bin:' + bin,
     npm_config_manage_package_manager_versions: 'false' };
-  for (const version of ['9.0.0', '10.4.1']) {
+  for (const version of ['9.0.0', '12.31.0']) {
     launcher(actualBin, version);
     const child = spawnSync('pnpm', ['--version'], { cwd, env, encoding: 'utf8' });
     assert.equal(child.status, 0);
     assert.equal(child.stdout.trim(), version);
     const checked = spawnSync(process.execPath, [cli, '--node-version', process.versions.node],
       { cwd, env, encoding: 'utf8' });
-    assert.equal(checked.status, version === '10.4.1' ? 0 : 1, checked.stdout);
+    assert.equal(checked.status, version === '12.31.0' ? 0 : 1, checked.stdout);
     const report = JSON.parse(checked.stdout);
     assert.equal(report.cwd, cwd);
     assert.equal(report.PATH, env.PATH);
-    if (version === '10.4.1') {
+    if (version === '12.31.0') {
       assert.equal(report.status, 'passed');
       assert.equal(report.tools.pnpm.observed, version);
     } else {
@@ -188,7 +190,7 @@ for (const [scenario, body] of [
 ]) {
   test(`probe rejects ${scenario} child node instead of using the parent runtime`, (t) => {
     const { cwd, script, probe } = fixture(t);
-    script('pnpm', 'echo 10.4.1');
+    script('pnpm', 'echo 12.31.0');
     if (body !== null) { script('node', body); }
 
     const result = probe(cwd);
@@ -206,7 +208,7 @@ test('focused-runtime: caller NODE_OPTIONS prevents running a managed Node launc
   symlinkSync(process.execPath, join(bin, 'node'));
   writeFileSync(join(bin, 'pnpm'), `#!/usr/bin/env node
 require('node:fs').writeFileSync('marker', '');
-console.log('10.4.1');
+console.log('12.31.0');
 `, { mode: 0o755 });
   const run = spawnSync(process.execPath, [cli, '--node-version', process.versions.node, '--focused'], {
     cwd, encoding: 'utf8', env: { ...process.env, PATH: bin, NODE_OPTIONS: '--no-warnings',
@@ -226,7 +228,7 @@ test('managed-interpreter: a version match alone cannot authorize a Node wrapper
 if [ "$1" = --version ]; then echo v${process.versions.node}; exit 0; fi
 echo called > marker
 exit 1`, { mode: 0o755 });
-  writeFileSync(join(bin, 'pnpm'), '#!/usr/bin/env node\nconsole.log("10.4.1");\n', { mode: 0o755 });
+  writeFileSync(join(bin, 'pnpm'), '#!/usr/bin/env node\nconsole.log("12.31.0");\n', { mode: 0o755 });
   const env = { ...process.env, PATH: bin, npm_config_manage_package_manager_versions: 'true' };
   delete env.NODE_OPTIONS;
   const run = spawnSync(process.execPath, [cli, '--focused'], { cwd, env, encoding: 'utf8' });
@@ -248,11 +250,11 @@ test('managed Node launcher observes the planned selection but cannot write a mi
     writeFileSync(join(bin, 'pnpm'), `#!/usr/bin/env node\n${body}\n`, { mode: 0o755 });
     return spawnSync(process.execPath, [cli, '--node-version', process.versions.node], { cwd, env, encoding: 'utf8' });
   };
-  const mismatch = check("console.log(process.env.npm_config_manage_package_manager_versions === 'true' ? '9.0.0' : '10.4.1');");
+  const mismatch = check("console.log(process.env.npm_config_manage_package_manager_versions === 'true' ? '9.0.0' : '12.31.0');");
   assert.equal(mismatch.status, 1);
   assert.equal(JSON.parse(mismatch.stdout).tools.pnpm.observed, '9.0.0');
 
-  const install = check("require('node:fs').writeFileSync('missing-manager', ''); console.log('10.4.1');");
+  const install = check("require('node:fs').writeFileSync('missing-manager', ''); console.log('12.31.0');");
   assert.equal(install.status, 1);
   assert.equal(JSON.parse(install.stdout).kind, 'input-preparation');
   assert.equal(existsSync(join(cwd, 'missing-manager')), false);

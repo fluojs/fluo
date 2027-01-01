@@ -17,9 +17,9 @@
     "floor": { "version": "24.0.0", "sha256": "d40ec7ffe0b82b02dce94208c84351424099bd70fa3a42b65c46d95322305040" }
   },
   "pnpm": {
-    "version": "10.4.1",
-    "url": "https://registry.npmjs.org/pnpm/-/pnpm-10.4.1.tgz",
-    "sha512": "c753b6c3ad7afa13af388fa6d808035a008e30ea9993f58c6663e2bc5ff21679aa834db094987129aa4d488b86df57f7b634981b2f827cdcacc698cc0cfb88af"
+    "version": "12.31.0",
+    "url": "https://registry.npmjs.org/@pnpm/exe.linux-arm64/-/exe.linux-arm64-12.31.0.tgz",
+    "sha512": "cec1d7bec4ea30373274e63a0c60f825e36a5890fbe0818f93e5287687d7080a814336b504a9dab66249828af2a8fe8cb299dce3e7087465d2972901e26c1b1e"
   },
   "bun": {
     "1.2.3": { "version": "1.2.3", "sha256": "ac8d2f49b93e586ee6e1eac9286897d1ae812dbfb2fb5c09a031856323a1f7f9" },

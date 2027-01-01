@@ -180,7 +180,7 @@ for (const [task, domain, source, extra] of [
 for (const [task, key, foreign] of [
   ['react-product', 'node', 'v26.10.0'],
   ['starters', 'arch', 'x64'],
-  ['react-product', 'pnpm', '10.4.2'],
+  ['react-product', 'pnpm', '12.31.1'],
   ['starters', 'platform', 'darwin'],
 ]) {
   test(`capture ${task}: foreign ${key} alongside the planned executable -> refuse`, (t) => {

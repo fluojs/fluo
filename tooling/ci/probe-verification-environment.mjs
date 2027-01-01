@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url';
 
 import {
   loadEnvironmentLock,
+  pnpmExecutable,
   prepareVerificationEnvironment,
   validateVerificationEnvironment,
 } from './verification-environment.mjs';
@@ -34,7 +35,7 @@ function observePathVersion(binary, expectedPath, expectedVersion) {
 function observedVersions(lock) {
   const versions = { os: platform(), arch: arch(), node: {}, bun: {} };
   observePathVersion('node', `/opt/node/${lock.node.primary.version}/bin/node`, `v${lock.node.primary.version}`);
-  versions.pnpm = observePathVersion('pnpm', '/opt/pnpm/bin/pnpm.cjs', lock.pnpm.version);
+  versions.pnpm = observePathVersion('pnpm', pnpmExecutable, lock.pnpm.version);
   for (const [key, item] of Object.entries(lock.node)) {
     versions.node[key] = exec(`/opt/node/${item.version}/bin/node`, ['--version']).replace(/^v/, '');
   }

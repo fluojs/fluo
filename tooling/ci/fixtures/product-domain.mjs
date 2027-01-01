@@ -379,7 +379,7 @@ export function domainFixture(
     head,
     source: { head, tree, clean: true },
     inputDigests,
-    runtime: { node: process.version, executable, platform: process.platform, arch: process.arch, pnpm: '10.4.1' },
+    runtime: { node: process.version, executable, platform: process.platform, arch: process.arch, pnpm: '12.31.0' },
     restoration:
       domain === 'starters'
         ? { status: 'not-needed' }

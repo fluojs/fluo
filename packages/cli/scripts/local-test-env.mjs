@@ -346,6 +346,21 @@ async function createSandboxProject(projectName) {
     projectDirectory,
     dependencyMode === 'locked' ? join(repoRoot, 'tooling/cli/verification-locks', `${projectName}.json`) : undefined,
   );
+  // pnpm 12 reads local tarball overrides from workspace settings, not package.json.
+  const { overrides } = JSON.parse(readFileSync(join(projectDirectory, 'package.json'), 'utf8'));
+  writeFileSync(
+    join(projectDirectory, 'pnpm-workspace.yaml'),
+    JSON.stringify({ overrides, allowBuilds: { esbuild: false } }),
+  );
+  if (dependencyMode === 'locked') {
+    // Reuse the repository's package-manager document, not its application graph.
+    const [manager, graph] = readFileSync(join(repoRoot, 'pnpm-lock.yaml'), 'utf8').split('\n---\n');
+    if (!graph || !manager.includes('packageManagerDependencies:')) {
+      throw new Error('Missing pnpm package manager lock');
+    }
+    const lockPath = join(projectDirectory, 'pnpm-lock.yaml');
+    writeFileSync(lockPath, `${manager}\n---\n${readFileSync(lockPath, 'utf8')}`);
+  }
   run('pnpm', ['install', ...(dependencyMode === 'locked' ? ['--frozen-lockfile'] : [])], projectDirectory);
   process.stdout.write(`${JSON.stringify({ starter: projectName, dependencyEvidence })}\n`);
   writeSandboxMetadata(projectDirectory, projectName);

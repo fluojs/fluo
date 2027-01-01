@@ -815,9 +815,11 @@ export async function runDuplicateModuleSafety({
         () => null,
         (error) => String(error),
       );
-      if (!rejected?.includes('ERR_PNPM_PEER_DEP_ISSUES') || !rejected.includes('@fluojs/core@^999.0.0')) {
+      const incompatibleCore =
+        /unmet peer @fluojs\/core\s+Installed: \S+\s+Wanted:\s+\^999\.0\.0:\s+duplicate-module-safety-incompatible-peer@/u;
+      if (!rejected?.includes('ERR_PNPM_PEER_DEP_ISSUES') || !incompatibleCore.test(rejected)) {
         throw new Error(
-          'Incompatible strict-peer topology did not reject the declared @fluojs/core range before runtime load.',
+          `Expected a strict @fluojs/core peer rejection before runtime load. Got: ${rejected ?? 'install succeeded'}`,
         );
       }
       runs.push({

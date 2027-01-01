@@ -158,11 +158,12 @@ function resolveInstalledPackage(packageName: string, workspace: string): string
 
 function packPackage(packageDirectory: string, tarballDirectory: string): string {
   const existingArchives = new Set(readdirSync(tarballDirectory));
-  const isPublishedNodemailer =
-    JSON.parse(readFileSync(join(packageDirectory, 'package.json'), 'utf8')).name === 'nodemailer';
-  // Published Nodemailer 10 already contains dist; its prepare script references unpublished build sources.
+  const { name } = JSON.parse(readFileSync(join(packageDirectory, 'package.json'), 'utf8'));
   const args = ['pack', '--json', '--pack-destination', tarballDirectory];
-  if (isPublishedNodemailer) args.push('--config.ignore-scripts=true');
+  // Published Nodemailer 10 already contains dist; its prepare script references unpublished build sources.
+  if (name === 'nodemailer') args.push('--config.ignore-scripts=true');
+  // Repack the installed compiler offline with our pinned pnpm, not TypeScript's development npm.
+  if (name === 'typescript') args.push('--pm-on-fail=ignore');
   const packed = runCommand('pnpm', args, packageDirectory);
   expectCommandSuccess(`pnpm pack in ${packageDirectory}`, packed);
   const filename = readdirSync(tarballDirectory).find(
