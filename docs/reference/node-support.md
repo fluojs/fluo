@@ -129,6 +129,38 @@ This admission keeps the 17 definitions and existing task/job partitions.
 
 The focused `test:node-floor` command remains available for local checks, not as a substitute for full CI verification. It covers manifest classification, all scaffold profiles, config env-file/watch behavior, the published portable runtime import, Node HTTP listeners, adapter portability, and the existing Vite compatibility seam. The required runtime-only lane executes on exact Node `24.11.0`, so CI does not substitute a later 24.x patch for the runtime floor claim.
 
+## Packed toolchain comparison (#4888)
+
+This January 1, 2027 experiment measures installation and resolution, not decorator transforms, application readiness, Vite+ or a support change. Keep the [toolchain contract](./toolchain-contract-matrix.md), including `@fluojs/vite`'s `vite >=6.2.0`. A working tool on Node 25 does not make Node 25 supported.
+
+The [probe](../../tooling/governance/node-toolchain-compatibility/run.sh) reads a Git archive. From the checkout root on Apple Silicon with Docker Desktop (`desktop-linux`, amd64 emulation enabled), Git, Bash and access to Docker Hub, nodejs.org and npm, compare the same inputs:
+
+```sh
+bash tooling/governance/node-toolchain-compatibility/run.sh 9d76730a1e68322588e9b562fd282291c5913041
+bash tooling/governance/node-toolchain-compatibility/run.sh HEAD
+env -u npm_config_manage_package_manager_versions pnpm test:node-floor
+```
+
+The probe prints the source SHA, inputs, resolved paths and exits. Linux `arm64` runs natively; Linux `x64` runs under `linux/amd64` emulation. On both, primary is `/usr/local/bin/node`, other binaries are `<tmp>/<version>/node`. Relative to each consumer's `node_modules`, the CLIs are `vite/bin/vite.js`, `vitest/vitest.mjs` and `typescript/bin/tsc`. Loaded bindings include `@rollup/rollup-linux-<arch>-gnu/rollup.linux-<arch>-gnu.node` (Vite 6/7), `@rolldown/binding-linux-<arch>-gnu/rolldown-binding.linux-<arch>-gnu.node` (8) and `@oxc-transform/binding-linux-<arch>-gnu/transform.linux-<arch>-gnu.node` (standalone Oxc).
+
+Each Linux container removes its fixtures on exit. `primary` 24.21.0, `compat24` 24.11.0 and `compat26` 26.10.0 each run a separate pnpm 12.31.0 frozen install, build and pack the 12-package closure. `floor` runs only the primary `--dist` bundle with the same 24.11.0 binary used later for `compat24`: config, greeting, health and shutdown pass without a floor install. The local `test:node-floor` suite above is separate (802 tests on primary macOS arm64); allow its isolated Babel fixture to select its pinned pnpm 10.4.1. Forcing 12 there fails frozen overrides validation before the test.
+
+Results below are `npm install --engine-strict --strict-peer-deps` / ESM import / strict NodeNext `tsc --noEmit` exits. `–` means installation stopped the row. npm 11.19.0 uses `--ignore-scripts` and a 2027-01-01 00:00 UTC registry cutoff, TypeScript 6.0.2 and `@types/node` 24.19.1. These are fresh consumers of local tarballs, not the published registry packages or a copy of the workspace lock. The lock resolves Vite 8.2.4, Rolldown 1.2.7 and Vitest 4.1.12; Vite 8.4.6, Vitest 5.1.2 and standalone Oxc 0.165.1 are comparison inputs.
+
+Both architectures gave the same results per run: 58 installs succeeded, 23 were rejected (14 engine, 9 peer). All 58 main imports succeeded. Of 79 typechecks including subpath probes, 55 passed, 18 rejected the missing mock peer and 6 exposed the declaration gaps below. A zero probe exit means those observations reproduced, not that every combination works.
+
+| Vite on all three compiler hosts | No Vitest | Vitest 4.1.12 | Vitest 5.1.2 candidate |
+| --- | --- | --- | --- |
+| 6.2.0 | 0/0/0 | 0/0/0 | 1/–/–: Vitest requires Vite `^6.4.0 \|\| ^7 \|\| ^8` |
+| 6.4.0, 7.0.0 | 0/0/0 | 0/0/0 | 0/0/0 |
+| 8.2.4, 8.4.6 with `@vitejs/plugin-react` 6.1.2 | 0/0/0 | 0/0/0 | 0/0/0 |
+
+- All columns include packed `@fluojs/vite` 3.0.0 and its Babel 8 peers. The first two also include `@fluojs/platform-nodejs` 2.0.3 and `@fluojs/testing` 3.0.4 (root, module, http). Without Vitest, only the additional mock check fails (import 1, `tsc` 2/TS2307); with 4 it passes. Installed runners include matching `@vitest/coverage-v8`, `vitest/config` and `vitest/node`.
+- The 5 column omits `@fluojs/testing` and adds `oxc-transform` and `@oxc-project/runtime`. Installing 5 with packed testing and Vite 8.2.4 separately fails `ERESOLVE` (optional peer `^4.1.11`, #4915). Plugin 6.1.2 with Vite 7.0.0 also fails `ERESOLVE` (requires Vite 8). Both exit 1, not registry failures.
+- **Declaration gaps:** `@oxc-project/runtime/helpers/applyDecs2311` imports, but its separate strict value import on Vite 8.2.4 exits 2 (TS7016). Adding React plugin 5.1.4 to the 6.2.0/no-Vitest row gives 0/0/2: Babel 8 lacks exported `ParserOptions`/`TransformOptions` (TS2459/TS2305) and `convert-source-map` lacks declarations (TS7016). Neither result is a passing typecheck.
+
+On Node `24.{0..10}.0` (eleven binaries), 25.9.0 and **actual** 27.0.0-alpha.0.6.0, standalone Vite 8.2.4 + Vitest 4 + coverage + Oxc gives 0/0/0 (helper runtime only). npm warns on the alpha. Packed `@fluojs/platform-nodejs` with the engine-free testing closure gives 1/–/– (`EBADENGINE`) on each; Vitest 5 alone with Vite 8.2.4 also rejects 25.9.0. No stable Node 27 binary was available. On primary, npm's `checkEngine` against packed `@fluojs/vite` rejects synthetic 27.0.0 (1) but accepts synthetic 26.1.0-rc.1 (0); neither is a Node execution or a supported release.
+
 ## PR verification selection
 
 The frozen PR plan selects changed workspace owners and transitive reverse

@@ -121,6 +121,38 @@ partition을 유지합니다.
 
 집중 검증 명령인 `test:node-floor`는 로컬 확인용으로 유지하며 전체 CI 검증을 대체하지 않습니다. 이 명령은 manifest 분류, 모든 scaffold profile, config env-file/watch 동작, 배포 portable runtime import, Node HTTP listener, adapter portability, 기존 Vite compatibility seam을 검증합니다. 필수 runtime-only lane은 exact Node `24.11.0`에서 실행되므로 CI는 runtime floor 검증을 더 최신인 24.x patch로 대체하지 않습니다.
 
+## Packed toolchain comparison (#4888)
+
+2027년 1월 1일 실험은 설치와 모듈 해석만 비교합니다. 데코레이터 변환, 애플리케이션 실행, Vite+ 또는 지원 범위 변경의 근거가 아닙니다. `@fluojs/vite`의 `vite >=6.2.0`을 비롯한 [도구 계약](./toolchain-contract-matrix.ko.md)을 유지합니다. 도구가 Node 25에서 동작해도 Fluo가 Node 25를 지원하는 것은 아닙니다.
+
+[검증 스크립트](../../tooling/governance/node-toolchain-compatibility/run.sh)는 Git archive를 읽습니다. Apple Silicon에서 Docker Desktop(`desktop-linux`, amd64 에뮬레이션 활성화), Git, Bash와 Docker Hub·nodejs.org·npm 접근을 준비하고 checkout 루트에서 같은 입력으로 비교합니다.
+
+```sh
+bash tooling/governance/node-toolchain-compatibility/run.sh 9d76730a1e68322588e9b562fd282291c5913041
+bash tooling/governance/node-toolchain-compatibility/run.sh HEAD
+env -u npm_config_manage_package_manager_versions pnpm test:node-floor
+```
+
+스크립트가 소스 SHA, 입력, 실제 경로와 종료 코드를 출력합니다. Linux `arm64`는 네이티브, Linux `x64`는 `linux/amd64` 에뮬레이션입니다. 두 환경에서 primary는 `/usr/local/bin/node`, 나머지는 `<tmp>/<version>/node`입니다. 각 소비자의 `node_modules` 기준 CLI 경로는 `vite/bin/vite.js`, `vitest/vitest.mjs`, `typescript/bin/tsc`입니다. 로드된 바이너리는 `@rollup/rollup-linux-<arch>-gnu/rollup.linux-<arch>-gnu.node`(Vite 6/7), `@rolldown/binding-linux-<arch>-gnu/rolldown-binding.linux-<arch>-gnu.node`(8), `@oxc-transform/binding-linux-<arch>-gnu/transform.linux-<arch>-gnu.node`(독립 Oxc)입니다.
+
+Linux 컨테이너가 종료되면 임시 자료도 제거됩니다. `primary` 24.21.0, `compat24` 24.11.0, `compat26` 26.10.0에서 각각 pnpm 12.31.0으로 frozen 설치 후 의존성을 포함한 12개 패키지를 독립적으로 빌드하고 pack합니다. `floor`는 이후 `compat24`가 쓰는 동일한 24.11.0 바이너리로 primary의 `--dist` 번들만 실행합니다. 별도 설치 없이 config, greeting, health, shutdown을 통과했습니다. 위의 로컬 `test:node-floor`는 별개입니다(macOS arm64 primary에서 802건 통과). 격리 Babel fixture가 지정한 pnpm 10.4.1을 선택하도록 두세요. 이곳에 12를 강제하면 테스트 전 frozen overrides 검증에서 실패합니다.
+
+아래 숫자는 `npm install --engine-strict --strict-peer-deps` / ESM import / strict NodeNext `tsc --noEmit` 종료 코드입니다. `–`는 설치 거절로 실행하지 않은 단계입니다. npm 11.19.0에서 `--ignore-scripts`, 2027-01-01 00:00 UTC registry 시점, TypeScript 6.0.2와 `@types/node` 24.19.1을 사용했습니다. 배포 버전이나 workspace lock 복사본이 아니라 로컬 tarball을 새로 설치한 소비자입니다. lock 해석은 Vite 8.2.4, Rolldown 1.2.7, Vitest 4.1.12입니다. Vite 8.4.6, Vitest 5.1.2와 독립 Oxc 0.165.1은 비교 입력입니다.
+
+두 아키텍처에서 각각 설치 58건 성공, 23건 거절(engine 14건, peer 9건)로 결과가 같았습니다. 기본 import 58건은 모두 성공했습니다. 하위 경로까지 포함한 타입 검사 79건 중 55건은 통과했고, 18건은 mock peer 누락, 6건은 아래 타입 선언 문제로 실패했습니다. 스크립트 종료 코드 0은 이 결과의 재현을 뜻하며 모든 조합의 성공을 뜻하지 않습니다.
+
+| 세 컴파일 환경의 Vite | Vitest 미설치 | Vitest 4.1.12 | Vitest 5.1.2 후보 |
+| --- | --- | --- | --- |
+| 6.2.0 | 0/0/0 | 0/0/0 | 1/–/–: Vitest가 Vite `^6.4.0 \|\| ^7 \|\| ^8` 요구 |
+| 6.4.0, 7.0.0 | 0/0/0 | 0/0/0 | 0/0/0 |
+| 8.2.4, 8.4.6과 `@vitejs/plugin-react` 6.1.2 | 0/0/0 | 0/0/0 | 0/0/0 |
+
+- 모든 열에 `@fluojs/vite` 3.0.0 tarball과 Babel 8 peer를 포함했습니다. 앞 두 열은 `@fluojs/platform-nodejs` 2.0.3과 `@fluojs/testing` 3.0.4(root, module, http)도 사용합니다. Vitest가 없으면 추가 mock 검사만 실패하고(import 1, `tsc` 2/TS2307) 4에서는 통과합니다. 설치한 runner는 버전을 맞춘 `@vitest/coverage-v8`, `vitest/config`, `vitest/node`도 검사합니다.
+- 5 열은 `@fluojs/testing`을 빼고 `oxc-transform`과 `@oxc-project/runtime`을 추가합니다. 5와 testing tarball, Vite 8.2.4를 별도 설치하면 선택 peer `^4.1.11`로 `ERESOLVE`가 발생합니다(#4915). Plugin 6.1.2와 Vite 7.0.0도 Vite 8 요구로 `ERESOLVE`입니다. 둘 다 종료 1이며 registry 오류가 아닙니다.
+- **타입 선언 문제:** `@oxc-project/runtime/helpers/applyDecs2311`을 import할 수 있지만 Vite 8.2.4에서 별도 strict 값 import는 종료 2(TS7016)입니다. 6.2.0/Vitest 미설치 행에 React plugin 5.1.4를 추가하면 0/0/2입니다. Babel 8이 `ParserOptions`/`TransformOptions`를 내보내지 않고(TS2459/TS2305) `convert-source-map` 선언도 없습니다(TS7016). 두 사례 모두 타입 검사 실패입니다.
+
+Node `24.{0..10}.0`(바이너리 11개), 25.9.0, **실제** 27.0.0-alpha.0.6.0에서 독립 Vite 8.2.4 + Vitest 4 + coverage + Oxc는 0/0/0입니다(helper는 런타임만 확인). alpha에서는 npm 경고가 있습니다. Node 설치 제한이 없는 testing 의존성 묶음에 `@fluojs/platform-nodejs` tarball을 포함하면 모두 1/–/–(`EBADENGINE`)입니다. Vitest 5와 Vite 8.2.4만으로도 25.9.0을 거절합니다. 정식 Node 27 바이너리는 없었습니다. primary에서 npm `checkEngine`에 `@fluojs/vite` tarball의 manifest를 주면 합성 27.0.0은 거절(1), 합성 26.1.0-rc.1은 허용(0)합니다. 둘 다 해당 Node 실행 결과나 지원 버전이 아닙니다.
+
 ## PR verification selection
 
 고정 PR plan은 dependencies, devDependencies, peerDependencies,
