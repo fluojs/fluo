@@ -2,7 +2,7 @@
 
 <p><strong><kbd>English</kbd></strong> <a href="./README.ko.md"><kbd>한국어</kbd></a></p>
 
-HTTP authentication adapter for `@fluojs/auth`. Node.js support is `>=24.0.0 <27`. This explicit integration depends on auth, core, DI, HTTP, JWT and runtime; use the neutral auth root for identity and policies without concrete integrations.
+HTTP authentication adapter for `@fluojs/auth`. Node.js support is `^24.11.0 || ^26.0.0`. This explicit integration depends on auth, core, DI, HTTP, JWT and runtime; use the neutral auth root for identity and policies without concrete integrations.
 
 ## Installation
 

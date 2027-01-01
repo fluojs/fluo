@@ -43,11 +43,11 @@ npm install @fluojs/cron
 
 ## Node.js Compatibility
 
-`@fluojs/cron` retains Node.js `>=24.0.0 <27` support but omits `engines.node` because local scheduling uses shared runtime contracts and host timers. Distributed mode retains its Redis client's runtime requirements. A host must keep scheduled work alive: this is not a Cloudflare scheduled-event adapter, and request-scoped Worker lifetime does not guarantee background timers will run.
+`@fluojs/cron` supports Node.js `^24.11.0 || ^26.0.0` but omits `engines.node` because local scheduling uses shared runtime contracts and host timers. Distributed mode retains its Redis client's runtime requirements. A host must keep scheduled work alive: this is not a Cloudflare scheduled-event adapter, and request-scoped Worker lifetime does not guarantee background timers will run.
 
 ### Migration to 3
 
-Before upgrading from `@fluojs/cron` 2, move deployment hosts to Node.js `>=24.0.0 <27`. Update any runtime image, CI matrix, or local development environment that still uses a removed Node.js version before installing `@fluojs/cron` 3.
+See the [Cron 3 release notes](./CHANGELOG.md#300).
 
 ### Migration to 4
 

@@ -26,7 +26,7 @@ ingress를 다시 열거나 application generation을 교체하지 않습니다.
 npm install @fluojs/platform-cloudflare-workers
 ```
 
-이 패키지는 Cloudflare Workers에서 실행하는 것을 전제로 합니다. 배포 manifest는 npm 메타데이터가 Workers 런타임 계약과 어긋나지 않도록 의도적으로 `engines.node`를 선언하지 않으며, 저장소의 Node.js `>=24.11.0 <27` 요구사항은 메인테이너용 빌드/테스트 툴체인에만 적용됩니다.
+이 패키지는 Cloudflare Workers에서 실행하는 것을 전제로 합니다. 배포 manifest는 npm 메타데이터가 Workers 런타임 계약과 어긋나지 않도록 의도적으로 `engines.node`를 선언하지 않으며, 저장소의 Node.js `^24.11.0 || ^26.0.0` 요구사항은 메인테이너용 빌드/테스트 툴체인에만 적용됩니다.
 
 ## 빠른 시작
 

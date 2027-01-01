@@ -43,11 +43,11 @@ npm install @fluojs/cron
 
 ## Node.js 호환성
 
-`@fluojs/cron`의 Node.js 지원 범위는 계속 `>=24.0.0 <27`이며, 로컬 scheduling이 공통 runtime 계약과 host timer를 사용하므로 `engines.node`를 생략합니다. Distributed mode는 Redis client의 runtime 요구사항을 유지합니다. Host는 예약 작업의 수명을 유지해야 합니다. 이 패키지는 Cloudflare scheduled-event adapter가 아니며 request 범위의 Worker 수명은 background timer 실행을 보장하지 않습니다.
+`@fluojs/cron`의 Node.js 지원 범위는 `^24.11.0 || ^26.0.0`이며, 로컬 scheduling이 공통 runtime 계약과 host timer를 사용하므로 `engines.node`를 생략합니다. Distributed mode는 Redis client의 runtime 요구사항을 유지합니다. Host는 예약 작업의 수명을 유지해야 합니다. 이 패키지는 Cloudflare scheduled-event adapter가 아니며 request 범위의 Worker 수명은 background timer 실행을 보장하지 않습니다.
 
 ### 3으로 마이그레이션
 
-`@fluojs/cron` 2에서 업그레이드하기 전에 배포 host를 Node.js `>=24.0.0 <27`로 옮기세요. `@fluojs/cron` 3을 설치하기 전에 제거된 Node.js version을 사용하는 runtime image, CI matrix, local development environment를 업데이트해야 합니다.
+[Cron 3 릴리스 노트](./CHANGELOG.md#300)를 참고하세요.
 
 ### 4로 마이그레이션
 

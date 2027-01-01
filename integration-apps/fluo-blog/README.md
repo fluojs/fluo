@@ -2,7 +2,7 @@
 
 <p><strong><kbd>English</kbd></strong> <a href="./README.ko.md"><kbd>한국어</kbd></a></p>
 
-Build a small posts API with Node.js 24, Fastify, pnpm, explicit module
+Build a small posts API with Node.js, Fastify, pnpm, explicit module
 registration, constructor injection, DTO validation, and request-pipeline tests.
 The [FluoBlog tutorial](https://github.com/fluojs/fluo-docs/blob/main/apps/docs/content/docs/tutorial/index.mdx) starts
 with `00-start`: edit this same application throughout the course. The complete
@@ -86,8 +86,8 @@ into `00-start/src/`, then keep working in `00-start`.
 
 ## Run inside the repository
 
-Use Node.js `>=24.11.0 <27` and the root-pinned pnpm version for the repository
-build tools. This differs from the runtime packages' `>=24.0.0 <27` support range.
+Use Node.js `^24.11.0 || ^26.0.0` and the root-pinned pnpm version for the repository
+build tools. The same range applies at runtime. Select `26.10.0` for development.
 From a clean clone's repository root:
 
 ```bash

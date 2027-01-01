@@ -6,7 +6,7 @@ import { HealthModule } from '@fluojs/runtime';
 class FloorController {
   @Get('/greeting')
   getGreeting(): { readonly framework: 'fluo'; readonly message: string } {
-    return { framework: 'fluo', message: 'Hello from the Node 24.0.0 runtime floor' };
+    return { framework: 'fluo', message: 'Hello from the Node 24.11.0 runtime floor' };
   }
 }
 

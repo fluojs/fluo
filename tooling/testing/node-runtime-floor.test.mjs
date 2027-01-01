@@ -52,7 +52,7 @@ test('rejects compiler imports while executing the runtime exercise', async (t) 
 });
 
 test('declares the exact runtime floor plan for the runtime-only lane', () => {
-  assert.equal(RUNTIME_FLOOR_PLAN.runtimeNodeVersion, '24.0.0');
+  assert.equal(RUNTIME_FLOOR_PLAN.runtimeNodeVersion, '24.11.0');
   assert.deepEqual([...RUNTIME_FLOOR_PLAN.publicEntryImports].sort(), [
     '@fluojs/config',
     '@fluojs/core/metadata-preload',
@@ -68,7 +68,30 @@ test('declares the exact runtime floor plan for the runtime-only lane', () => {
   ]);
 });
 
-test('refuses the exact-version gate on a Node version other than 24.0.0', async (t) => {
+test('rejects unsupported Node releases before loading an exercise', async (t) => {
+  const fixture = await createFixture(t, 'throw new Error("unexpected load");');
+  for (const version of ['22.18.0', '23.0.0', '24.0.0', '24.10.99', '25.0.0', '25.9.0', '26.1.0-rc.1', '27.0.0']) {
+    const setup = `Object.defineProperty(process.versions, 'node', {value: '${version}'})`;
+    await assert.rejects(
+      execFileAsync(process.execPath, [
+        `--import=data:text/javascript,${encodeURIComponent(setup)}`,
+        runnerPath,
+        fixture,
+        '--self-test',
+      ]),
+      (error) => {
+        assert.equal(error.code, 1);
+        assert.ok(
+          error.stderr.includes(`requires Node ^24.11.0 || ^26.0.0; current Node is ${version}.`),
+          error.stderr,
+        );
+        return true;
+      },
+    );
+  }
+});
+
+test('refuses the exact-version gate on a Node version other than 24.11.0', async (t) => {
   const currentVersion = process.versions.node;
   const behaviors = RUNTIME_FLOOR_PLAN.behaviors.map((name) => ({ name, passed: true }));
   const fixture = await createFixture(
@@ -93,7 +116,7 @@ test('refuses the exact-version gate on a Node version other than 24.0.0', async
     assert.equal(error.stdout, '');
     assert.equal(
       error.stderr,
-      `The runtime-only floor lane requires exactly Node 24.0.0; current Node is ${currentVersion}. Build the exercise under a supported compiler Node, then execute it on 24.0.0.\n`,
+      `The runtime-only floor lane requires exactly Node 24.11.0; current Node is ${currentVersion}. Build the exercise under a supported compiler Node, then execute it on 24.11.0.\n`,
     );
     return true;
   });

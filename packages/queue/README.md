@@ -18,7 +18,7 @@ Redis-backed distributed job processing for fluo. It features decorator-based wo
 npm install @fluojs/queue @fluojs/redis
 ```
 
-`@fluojs/queue` requires Node.js `>=24.0.0 <27` as its package-owned support contract. Upgrade Queue consumers from Node.js versions below 24 and Node.js 27+ to a supported release before adopting this major version.
+`@fluojs/queue` requires Node.js `^24.11.0 || ^26.0.0` as its package-owned support contract.
 
 `@fluojs/queue` includes BullMQ `^5.81.1`. Refresh the application lockfile when upgrading so BullMQ's patched dependency graph is installed. Queue registration, worker discovery, and persisted-job contracts are unchanged.
 

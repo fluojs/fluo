@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 
 import { describe, expect, it } from 'vitest';
 
-const nodeListenerEngine = '>=24.0.0 <27';
+const nodeListenerEngine = '^24.11.0 || ^26.0.0';
 
 describe('@fluojs/cache-manager runtime support metadata', () => {
   it('omits a package-wide Node installation gate for memory and custom stores', () => {

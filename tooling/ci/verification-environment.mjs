@@ -39,6 +39,17 @@ function requireVersion(version, major, label) {
   }
 }
 
+export function nodeDownloads(roles) {
+  const checksums = new Map();
+  for (const { version, sha256 } of Object.values(roles)) {
+    if (checksums.has(version) && checksums.get(version) !== sha256) {
+      throw new TypeError(`conflicting Node ${version} sha256 across verification roles`);
+    }
+    checksums.set(version, sha256);
+  }
+  return checksums;
+}
+
 export function validateEnvironmentLock(lock) {
   if (
     lock?.schemaVersion !== 1 ||
@@ -63,9 +74,10 @@ export function validateEnvironmentLock(lock) {
   if (Object.keys(lock.node).length !== Object.keys(nodeMajors).length) {
     throw new TypeError('unexpected Node download in environment lock');
   }
-  if (lock.node.compat24.version !== '24.11.0' || lock.node.floor.version !== '24.0.0') {
+  if (lock.node.compat24.version !== '24.11.0' || lock.node.floor.version !== lock.node.compat24.version) {
     throw new TypeError('Node compatibility and runtime-floor versions must remain exact');
   }
+  nodeDownloads(lock.node);
   for (const version of bunVersions) {
     if (lock.bun?.[version]?.version !== version || !hex(64, lock.bun[version].sha256)) {
       throw new TypeError(`invalid bun ${version} sha256`);
@@ -213,7 +225,7 @@ function download(url, destination, algorithm, expected) {
 
 function install() {
   const lock = loadEnvironmentLock();
-  for (const { version, sha256 } of Object.values(lock.node)) {
+  for (const [version, sha256] of nodeDownloads(lock.node)) {
     const archive = `/tmp/node-${version}.tar.xz`;
     download(nodeDownloadUrl(version), archive, 'sha256', sha256);
     mkdirSync(`/opt/node/${version}`, { recursive: true });

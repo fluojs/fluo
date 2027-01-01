@@ -1819,7 +1819,7 @@ describe('@fluojs/platform-fastify', () => {
         requestHttp({ method: 'PURGE', path: '/custom-fallback/purge', target }),
       ]);
       expect(JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))).toMatchObject({
-        engines: { node: '>=24.0.0 <27' },
+        engines: { node: '^24.11.0 || ^26.0.0' },
       });
       expect(queryResponse.statusCode).toBe(200);
       expect(purgeResponse.statusCode).toBe(200);

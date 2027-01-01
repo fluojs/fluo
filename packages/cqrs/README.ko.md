@@ -21,7 +21,7 @@ npm install @fluojs/cqrs
 
 ### Node.js 지원
 
-`@fluojs/cqrs`의 Node.js 지원 범위는 계속 `>=24.0.0 <27`이며, in-process bus와 명시적인 runtime-neutral dispatch context를 위해 `engines.node`를 생략합니다. Node 지원 버전을 확장하거나 선택적 event transport의 Workers 지원을 보장하지 않습니다.
+`@fluojs/cqrs`의 Node.js 지원 범위는 `^24.11.0 || ^26.0.0`이며, in-process bus와 명시적인 runtime-neutral dispatch context를 위해 `engines.node`를 생략합니다. Node 지원 버전을 확장하거나 선택적 event transport의 Workers 지원을 보장하지 않습니다.
 
 ## 빠른 시작
 

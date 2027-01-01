@@ -8,19 +8,14 @@ Fluo backend를 Next.js App Router Route Handlers와 Pages Router API Routes에
 
 ## 설치
 
-지원 host는 Node.js `>=24.11.0 <27`(Babel 8 compiler toolchain 하한)에서 실행하는 Next.js **16.x**
-(peer `>=16.0.0 <17`)이며 `@fluojs/runtime` `>=3.0.0 <4`가 필요합니다.
+Node.js `^24.11.0 || ^26.0.0`에서 Next.js **16.x**(peer `>=16.0.0 <17`)를 사용하세요.
 Next.js Edge Runtime은 지원하지 않습니다.
 [Node.js 지원 계약](../../docs/reference/node-support.ko.md)을 참조하세요.
 
-Application이 이미 Fluo를 사용한다면 adapter 하나만 추가합니다.
+현재 체크아웃에서 `@fluojs/platform-nextjs@2.0.0`을 패킹하면 `workspace:^`로
+선언한 peer는 `@fluojs/runtime@^3.1.3`이 됩니다.
 
-```bash
-pnpm add @fluojs/platform-nextjs
-```
-
-기존 Next.js application에서 Fluo backend를 새로 시작한다면 application
-source가 직접 import하는 Fluo packages도 direct dependencies로 추가합니다.
+새 백엔드에는 어댑터와 빠른 시작 예제가 직접 import하는 Fluo 패키지를 설치하세요.
 
 ```bash
 pnpm add \
@@ -28,6 +23,13 @@ pnpm add \
   @fluojs/http \
   @fluojs/runtime \
   @fluojs/platform-nextjs
+```
+
+앱이 이미 어댑터의 Next.js와 Runtime peer 조건을 충족하며 직접 사용하는
+Fluo 패키지도 호환된다면 어댑터만 추가하세요.
+
+```bash
+pnpm add @fluojs/platform-nextjs
 ```
 
 별도의 Babel package, loader package, decorator options 작성은 필요하지
@@ -101,7 +103,7 @@ await app.listen();
 
 ## 기본값과 제약 사항
 
-Next.js 16과 Node.js `>=24.11.0 <27`을 사용하세요. Edge는 지원하지 않습니다. 아래 App Router 또는 Pages Router 가이드로 백엔드 연결을 마무리하세요.
+Next.js 16과 Node.js `^24.11.0 || ^26.0.0`을 사용하세요. Edge는 지원하지 않습니다. 아래 App Router 또는 Pages Router 가이드로 백엔드 연결을 마무리하세요.
 
 <a id="목차"></a>
 

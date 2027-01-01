@@ -14,7 +14,7 @@
 
 ## Node.js + Fastify로 이전
 
-CLI와 생성 Babel/Vite toolchain에는 Node.js `>=24.11.0 <27`을 사용하세요. Adapter의 runtime-only 범위는 `>=24.0.0 <27`입니다. 기본 starter와 decorator tooling을 비교할 별도 프로젝트는 다음처럼 만듭니다. 기존 프로젝트에 덮어쓰지 마세요.
+CLI와 생성 Babel/Vite toolchain에는 Node.js `^24.11.0 || ^26.0.0`을 사용하세요. Adapter의 runtime-only 범위는 `^24.11.0 || ^26.0.0`입니다. 기본 starter와 decorator tooling을 비교할 별도 프로젝트는 다음처럼 만듭니다. 기존 프로젝트에 덮어쓰지 마세요.
 
 ```bash
 pnpm dlx @fluojs/cli new migrated-api --shape application --transport http --runtime node --platform fastify
@@ -118,7 +118,7 @@ Gateway decorator, room contract, 명시적 reply 또는 opt-in event-envelope �
 
 ## CLI, configuration, scripts와 lockfile
 
-CLI process 자체는 Node.js `>=24.11.0 <27`에서 실행됩니다. CLI의 Deno 대상은 제거되었습니다. 명시적 `--runtime deno`/`--platform deno` 요청과 기존 Deno 생성 프로젝트의 lifecycle 명령은 다른 런타임을 자동 선택하지 않고 이전 안내와 함께 실패하며, 공개 CLI `4.x`가 Deno 경로를 포함하는 마지막 라인입니다. [Starter matrix](../reference/fluo-new-support-matrix.ko.md)와 [toolchain matrix](../reference/toolchain-contract-matrix.ko.md)를 기준으로 새 대상 프로젝트와 비교하세요.
+CLI process 자체는 Node.js `^24.11.0 || ^26.0.0`에서 실행됩니다. CLI의 Deno 대상은 제거되었습니다. 명시적 `--runtime deno`/`--platform deno` 요청과 기존 Deno 생성 프로젝트의 lifecycle 명령은 다른 런타임을 자동 선택하지 않고 이전 안내와 함께 실패하며, 공개 CLI `4.x`가 Deno 경로를 포함하는 마지막 라인입니다. [Starter matrix](../reference/fluo-new-support-matrix.ko.md)와 [toolchain matrix](../reference/toolchain-contract-matrix.ko.md)를 기준으로 새 대상 프로젝트와 비교하세요.
 
 1. `deno.json`/`deno.jsonc`의 import map, `npm:`/URL/JSR import와 task를 목록화하고 대상 `package.json` dependency와 bundler resolution으로 옮깁니다. 같은 파일을 무조건 삭제하지 말고 잔존 Deno consumer를 확인합니다. `./app.ts` 같은 local import는 선택한 starter의 TypeScript/bundler 규칙에 맞춥니다.
 2. CLI는 `package.json` dependency의 platform package로 runtime을 감지합니다. 이전 완료한 target manifest에서는 `@fluojs/platform-deno`를 대상 adapter로 교체하고 명시적 runtime override도 맞춥니다. 기존 `fluo dev`가 자동으로 Node target으로 바뀐다고 가정하지 않습니다.

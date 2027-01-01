@@ -18,7 +18,7 @@ Use this package when you want to run a fluo application directly on the Node.js
 npm install @fluojs/platform-nodejs
 ```
 
-This package targets Node.js `>=24.0.0 <27` and declares that exact `engines.node` range. The Node 24 LTS floor is a support-policy decision; listener-level RFC `QUERY` remains verified on the supported runtimes. The package owns the Node listener, filesystem, logger, compression, and process-signal implementations used by raw Node, Express, and Fastify hosts.
+This package targets Node.js `^24.11.0 || ^26.0.0` and declares that exact `engines.node` range. The Node 24.11.0 floor is a support-policy decision; listener-level RFC `QUERY` remains verified on the supported runtimes. The package owns the Node listener, filesystem, logger, compression, and process-signal implementations used by raw Node, Express, and Fastify hosts.
 
 ## Quick Start
 

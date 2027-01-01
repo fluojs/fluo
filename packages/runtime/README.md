@@ -24,6 +24,8 @@ Use this package when you need to:
 
 ## Installation
 
+On Node.js, the [supported range](../../docs/reference/node-support.md) is `^24.11.0 || ^26.0.0`. There is no package-wide `engines.node` installation gate.
+
 [`@fluojs/diagnostics`](../diagnostics/README.md) owns shared state, health/readiness, ownership, snapshot, issue, graph/trace/live/timing declarations. Existing runtime root Platform*/BootstrapTiming*/RuntimeDiagnostics* and `@fluojs/runtime/devtools` producer type imports remain available. Producer routes still require graphNodeId/kind/params, unlike optional wire routes. PlatformShell orchestration, actual resources and lifecycle remain runtime-owned. See the [optional import migration](../../docs/getting-started/migrate-diagnostics.md).
 
 ```bash

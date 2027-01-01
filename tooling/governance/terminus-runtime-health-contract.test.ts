@@ -172,7 +172,7 @@ function unusedHealthResponse(reportWithPlatform: { status: string }) {
     const unchangedHealthContract = `${'x'.repeat(300)} @fluojs/terminus /health status=503`;
     const patch = [
       `- Node.js 20+ @fluojs/metrics ${unchangedHealthContract} engines.node >=20.0.0`,
-      `+ Node.js \`>=24.0.0 <27\` @fluojs/metrics ${unchangedHealthContract} engines.node >=24.0.0 <27`,
+      `+ Node.js \`^24.11.0 || ^26.0.0\` @fluojs/metrics ${unchangedHealthContract} engines.node ^24.11.0 || ^26.0.0`,
     ].join('\n');
 
     expect(() => enforceTerminusRuntimeHealthContractCompanions(['docs/CONTEXT.md'], () => patch)).not.toThrow();
@@ -182,7 +182,7 @@ function unusedHealthResponse(reportWithPlatform: { status: string }) {
     const unchangedPrefix = `${'x'.repeat(300)} @fluojs/terminus /health`;
     const patch = [
       `- Node.js 20+ @fluojs/metrics ${unchangedPrefix} status=503 engines.node >=20.0.0`,
-      `+ Node.js \`>=24.0.0 <27\` @fluojs/metrics ${unchangedPrefix} status=200 engines.node >=24.0.0 <27`,
+      `+ Node.js \`^24.11.0 || ^26.0.0\` @fluojs/metrics ${unchangedPrefix} status=200 engines.node ^24.11.0 || ^26.0.0`,
     ].join('\n');
 
     expect(() => enforceTerminusRuntimeHealthContractCompanions(['docs/CONTEXT.md'], () => patch)).toThrow(

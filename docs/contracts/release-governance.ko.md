@@ -45,7 +45,7 @@ auth/auth-http 분리는 기존 Passport·HTTP Principal·JwtPrincipal import와
 
 ## Release Metadata Contract
 
-Canonical release workflow는 Node `24.x`에서 publish하며 Node 26은 사용하지 않습니다. Release job은 정확히 checkout된 release commit의 공통 `extended` 검증을 먼저 요구하며 이전 정기 실행 결과로 대체할 수 없습니다. Profile별 실행 task와 expanded job 수는 [Node.js Support의 canonical 표](../reference/node-support.ko.md#support-matrix)를 따르며 scoped PR은 영향 범위에 따라 선택합니다. Full PR은 고정된 primary Node 24의 전체 검증을 유지하고, exact `24.11.0`과 고정된 Node 26에서는 runtime별 fresh build를 수행하는 package 4개 shard와 4종 starter smoke task 1개를 실행하며 기존 native, packed-consumer, docs gate를 유지합니다. 보조 버전의 전체 static/tooling/apps/examples/browser 검증은 매 PR에서 정기 실행 및 publish 전 extended profile로 이동합니다. 이는 PR 검증 범위의 변경이며 package engine 지원 범위는 바꾸지 않습니다. Exact `24.0.0`은 workspace 설치와 Babel 없이 실행하는 필수 built-runtime 검증을 유지합니다. 로컬과 원격은 Linux/arm64 task catalog와 provenance-bound artifact를 공유합니다. [지원 및 마이그레이션](../reference/node-support.ko.md)을 참조하며, #3679는 기존 coordinated Node migration release를 계속 조정합니다.
+Canonical release workflow는 Node `24.x`에서 publish하며 Node 26은 사용하지 않습니다. Release job은 정확히 checkout된 release commit의 공통 `extended` 검증을 먼저 요구하며 이전 정기 실행 결과로 대체할 수 없습니다. Profile별 실행 task와 expanded job 수는 [Node.js Support의 canonical 표](../reference/node-support.ko.md#support-matrix)를 따르며 scoped PR은 영향 범위에 따라 선택합니다. Full PR은 고정된 primary Node 24의 전체 검증을 유지하고, exact `24.11.0`과 고정된 Node 26에서는 runtime별 fresh build를 수행하는 package 4개 shard와 4종 starter smoke task 1개를 실행하며 기존 native, packed-consumer, docs gate를 유지합니다. 보조 버전의 전체 static/tooling/apps/examples/browser 검증은 매 PR에서 정기 실행 및 publish 전 extended profile로 이동합니다. Exact `24.11.0`은 workspace 설치와 Babel 없이 실행하는 필수 built-runtime 검증을 유지합니다. 로컬과 원격은 Linux/arm64 task catalog와 provenance-bound artifact를 공유합니다. [지원 및 마이그레이션](../reference/node-support.ko.md)을 참조하며, #3679는 기존 coordinated Node migration release를 계속 조정합니다.
 
 Changesets(`.changeset/*.md`)는 canonical release metadata 도구입니다. 기여자는 PR 시점에 committed changeset 파일에 semver intent와 changelog text를 기록하고, Changesets GitHub Action은 이 파일들을 소비해 패키지 버전을 올리고, changelog를 생성하며, npm에 publish합니다. 패키지별 changelog는 자동으로 생성되고, 루트 `CHANGELOG.md`는 repo-wide narrative로 남습니다. GitHub Releases는 Changesets action이 자동으로 생성합니다.
 
@@ -90,6 +90,8 @@ Prerelease workflow는 Changesets prerelease mode(`changeset pre enter <tag>`)�
 쓰기 및 OIDC 권한은 `release`에만 있습니다. 두 검사가 모두 성공하면 같은 Node 버전으로 고정 의존성을 설치하고 원본 실행, 커밋, 아티팩트 ID, 이름, 다이제스트를 확인합니다. 테스트 전 사본의 다이제스트까지 검증한 뒤 깨끗한 체크아웃에 패키지 출력을 복원합니다. 증거가 없거나 일치하지 않으면 stable 릴리스 검사와 Changesets 실행 전에 중단합니다. 워크플로 단위의 직렬화는 유지하며 진행 중인 배포를 취소하지 않습니다.
 
 ## Production Input Declarations
+
+루트 `.nvmrc`는 로컬 개발용 Node `26.10.0`만 선택합니다. 이 파일을 직접 지정한 `nonProduction` 규칙(`testsOnly: false`)은 manifest, 인접 파일이나 다른 선택기에 적용되지 않습니다.
 
 **범위와 소유자.** 소비자에게 보이는 변경의 Changeset 의무는 tarball에 직접 들어가는 파일뿐 아니라 배포 파일을 생성하거나 런타임에서 읽는 저장소 입력에도 적용됩니다. 내부 선언은 [`tooling/governance/package-production-inputs.json`](../../tooling/governance/package-production-inputs.json)이 소유하며, 이 절이 선언·신뢰·유지보수 계약을 정합니다. 각 공개 패키지와 producer의 `owner`는 입력 완전성을 검토할 책임자입니다. 초기 소유자는 `.github/CODEOWNERS`의 `@ayden94`를 따릅니다. 이 내부 계약 도입만으로 package runtime/API/publish 설정이나 버전을 바꾸지 않습니다.
 

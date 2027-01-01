@@ -12,7 +12,7 @@ fluo is built on standard TypeScript decorators and explicit contract discipline
 
 fluo uses a monorepo structure managed by `pnpm`.
 
-1. **Prerequisites**: Node.js `>=24.11.0 <27` (the Babel 8 compiler toolchain floor) and stable pnpm 12.
+1. **Prerequisites**: Use Node.js `^24.11.0 || ^26.0.0` and stable pnpm 12. Run `nvm use` at the repository root or select `26.10.0` in your version manager, then check `node --version` before installing. `.nvmrc` selects the development version; `engines.node` describes support. Neither changes the primary CI or release runtime.
 2. **Install dependencies**:
    ```sh
    pnpm install
@@ -137,7 +137,7 @@ receipts are not accepted for this profile. The full primary Node 24 profile ret
 four package shards, two tooling shards, browser/native/docs/packed checks;
 24.11.0 and Node 26 retain independent builds, every package test and starter
 smoke. Affected PRs retain relevant independent compatibility builds/tests and
-runtime companions. Exact 24.0.0 remains runtime-only. Full secondary coverage also gates the
+runtime companions. A separate runtime-only task uses exact 24.11.0. Full secondary coverage also gates the
 exact release source before publishing. GitHub permissions, artifact transport,
 queueing and external outages still require remote evidence.
 

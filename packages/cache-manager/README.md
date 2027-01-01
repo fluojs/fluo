@@ -20,7 +20,7 @@ General-purpose cache manager for fluo with pluggable memory, Redis, and custom 
 npm install @fluojs/cache-manager
 ```
 
-`@fluojs/cache-manager` retains Node.js `>=24.0.0 <27` support but omits `engines.node` so the shared memory/custom-store root does not impose a Node installation gate. Redis mode retains the selected client's runtime requirements. This metadata change does not certify every store on Workers or broaden the supported Node versions.
+`@fluojs/cache-manager` supports Node.js `^24.11.0 || ^26.0.0` but omits `engines.node` so the shared memory/custom-store root does not impose a Node installation gate. Redis mode retains the selected client's runtime requirements. This metadata change does not certify every store on Workers or broaden the supported Node versions.
 
 The root `@fluojs/cache-manager` import stays safe for memory-only installs. You only need a Redis client when you explicitly select the Redis-backed store path.
 

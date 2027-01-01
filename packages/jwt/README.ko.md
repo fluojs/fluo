@@ -4,7 +4,7 @@
 
 `JwtPrincipal`은 `@fluojs/auth`의 공유 `Principal`을 확장합니다. claims 검증·정규화와 refresh rotation/replay는 JWT 책임으로 유지하며 HTTP credential·guard·refresh 교환의 canonical 소유자는 `@fluojs/auth-http`입니다. 기존 Passport import도 호환됩니다.
 
-Node.js 지원 범위는 `>=24.0.0 <27`입니다. 업그레이드 절차는 [Node.js 지원 및 마이그레이션](../../docs/reference/node-support.ko.md)을 참조하세요.
+[Node.js 지원 범위](../../docs/reference/node-support.ko.md): `^24.11.0 || ^26.0.0`.
 
 HTTP에 독립적인 JWT 토큰 코어로, 액세스 토큰의 서명 및 검증을 담당하며 검증된 결과를 정규화된 `JwtPrincipal` 객체로 변환합니다.
 

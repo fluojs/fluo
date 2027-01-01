@@ -41,7 +41,7 @@ const PUBLISHED_RUNTIME_DEPENDENCIES = {
   'react-dom': '^19.2.6',
 } as const;
 
-const NODE_HTTP_LISTENER_ENGINE = '>=24.11.0 <27';
+const NODE_HTTP_LISTENER_ENGINE = '^24.11.0 || ^26.0.0';
 
 type ApplicationStarterDescriptor = {
   adapterCall?: string;
@@ -2479,6 +2479,17 @@ function createWranglerConfig(projectName: string): string {
 `;
 }
 
+function runtimeGuidance({ schema }: ResolvedBootstrapPlan): string {
+  const development = 'Select Node.js 26.10.0 for development.';
+  if (schema.runtime === 'bun') {
+    return `\n## Local tooling\n\nLocal \`fluo dev\` and \`fluo test\` require Node.js \`${NODE_HTTP_LISTENER_ENGINE}\`. ${development} The native Bun build and start commands do not require Node.js.\n`;
+  }
+  if (schema.runtime === 'cloudflare-workers') {
+    return `\n## Local tooling\n\nUse Node.js \`${NODE_HTTP_LISTENER_ENGINE}\` for the CLI and Wrangler. ${development} The deployed Worker runs without Node.js.\n`;
+  }
+  return `\n## Node.js support\n\nUse Node.js \`${NODE_HTTP_LISTENER_ENGINE}\` for installation, builds and deployment. ${development} Node builds target \`node24\` and use \`@types/node@^24.0.0\`.\n`;
+}
+
 function emitSharedScaffoldFiles(
   options: BootstrapOptions,
   bootstrapPlan: ResolvedBootstrapPlan,
@@ -2501,11 +2512,7 @@ function emitSharedScaffoldFiles(
   const sharedFiles: ScaffoldFile[] = [
     { content: createProjectPackageJson(options, bootstrapPlan, releaseVersion, packageSpecs), path: 'package.json' },
     {
-      content:
-        createProjectReadme(options, bootstrapPlan) +
-        (bootstrapPlan.schema.runtime === 'node'
-          ? '\n## Node.js support\n\nRequires Node.js `>=24.11.0 <27` for the Babel 8 compiler toolchain. Use latest Node 24 LTS for local development, CI, and container images. Node builds target `node24` and use `@types/node@^24.0.0`.\n'
-          : ''),
+      content: createProjectReadme(options, bootstrapPlan) + runtimeGuidance(bootstrapPlan),
       path: 'README.md',
     },
     { content: createGitignore(), path: '.gitignore' },

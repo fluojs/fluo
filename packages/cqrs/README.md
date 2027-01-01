@@ -21,7 +21,7 @@ npm install @fluojs/cqrs
 
 ### Node.js Support
 
-`@fluojs/cqrs` retains Node.js `>=24.0.0 <27` support but omits `engines.node` for its in-process buses and explicit runtime-neutral dispatch context. This does not broaden Node version support or certify optional event transports on Workers.
+`@fluojs/cqrs` supports Node.js `^24.11.0 || ^26.0.0` but omits `engines.node` for its in-process buses and explicit runtime-neutral dispatch context. This does not broaden Node version support or certify optional event transports on Workers.
 
 ## Quick Start
 

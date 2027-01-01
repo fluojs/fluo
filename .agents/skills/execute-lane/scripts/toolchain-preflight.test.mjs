@@ -54,7 +54,10 @@ test('focused checks accept stable pnpm 12 across minors without relaxing exact 
     assert.equal(JSON.parse(accepted.stdout).tools.pnpm.observed, version);
   }
   assert.equal(focused('24.99.9').status, 1);
-  for (const [version, expected] of [['24.10.99', 1], ['24.11.0', 0], ['26.9.1', 0], ['27.0.0', 1]]) {
+  for (const [version, expected] of [
+    ['22.18.0', 1], ['23.0.0', 1], ['24.0.0', 1], ['24.10.99', 1], ['24.11.0', 0], ['24.99.9', 0],
+    ['25.0.0', 1], ['25.9.0', 1], ['26.0.0', 0], ['26.9.1', 0], ['26.9.1-rc.1', 1], ['27.0.0', 1],
+  ]) {
     script('node', `echo v${version}`);
     assert.equal(focused(version).status, expected, version);
   }

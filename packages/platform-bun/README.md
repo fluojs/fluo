@@ -18,7 +18,7 @@ During application shutdown, the adapter stops all new ingress, including websoc
 npm install @fluojs/platform-bun
 ```
 
-This package is intended to run on Bun. The published manifest intentionally does not declare `engines.node`, so npm metadata stays aligned with the Bun runtime contract; the repository's Node.js `>=24.11.0 <27` requirement only applies to the maintainer build/test toolchain.
+This package is intended to run on Bun. The published manifest intentionally does not declare `engines.node`, so npm metadata stays aligned with the Bun runtime contract; the repository's Node.js `^24.11.0 || ^26.0.0` requirement only applies to the maintainer build/test toolchain.
 
 ## Quick Start
 

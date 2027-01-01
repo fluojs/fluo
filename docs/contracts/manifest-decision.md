@@ -23,7 +23,7 @@ This document defines the current package manifest contract for public `@fluojs/
 | `scripts` | MUST include package-local `build`, `typecheck`, and `test` commands. | Current public package manifests define those commands, with `prebuild` cleanup as the common pattern. |
 
 - `bin` is required only for CLI-style packages that publish an executable. `@fluojs/cli` exposes `fluo` through `./bin/fluo.mjs`.
-- Node runtime packages MUST declare `engines.node: ">=24.0.0 <27"`; the private root and Babel-dependent public tooling MUST declare `">=24.11.0 <27"`. Shared and multi-runtime packages omit the package-wide Node gate according to the complete [package classification](../reference/node-support.md#portable-package-boundaries). A Node-only subpath, optional peer or feature MUST NOT turn a shared root into a package-wide Node requirement. Follow [Node.js Support](../reference/node-support.md) for verification and migration.
+- Node runtime packages MUST declare `engines.node: "^24.11.0 || ^26.0.0"`; the private root and Babel-dependent public tooling MUST declare `"^24.11.0 || ^26.0.0"`. Shared and multi-runtime packages omit the package-wide Node gate according to the complete [package classification](../reference/node-support.md#portable-package-boundaries). A Node-only subpath, optional peer or feature MUST NOT turn a shared root into a package-wide Node requirement. Follow [Node.js Support](../reference/node-support.md) for verification and migration.
 
 ## exports Map Rules
 

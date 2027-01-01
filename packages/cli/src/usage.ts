@@ -199,6 +199,8 @@ const TYPEGEN_OPTION_HELP: CommandOptionHelpEntry[] = [
 export function newUsage(): string {
   return [
     'Usage: fluo new|create [project-name] [options]',
+    'Node.js ^24.11.0 || ^26.0.0 (development: 26.10.0) for the CLI, Node apps and local Workers tools.',
+    'Bun and deployed Workers use their native runtimes.',
     '',
     'Options',
     renderHelpTable(NEW_OPTION_HELP, [

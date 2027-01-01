@@ -302,7 +302,7 @@ describe('event-bus lifecycle contract documentation', () => {
     ];
 
     for (const path of documents) {
-      assertMarkers(path, 'event-bus lifecycle contract', readDocument(path), ['>=24.0.0 <27', 'effective']);
+      assertMarkers(path, 'event-bus lifecycle contract', readDocument(path), ['^24.11.0 || ^26.0.0', 'effective']);
     }
   });
 });

@@ -32,6 +32,6 @@ The Redis peer is needed for the distributed-lock path, not for local scheduling
 
 ## Migrating queue workers
 
-`@fluojs/queue` declares Node.js `>=24.0.0 <27`. `QueueModule.forRoot` does not read NestJS processor metadata. Register a reachable singleton provider decorated with `@QueueWorker(JobClass)`; use `global: false` for a local module scope. Redis must be reachable for bootstrap-ready workers. Bound shutdown with `workerShutdownTimeoutMs`.
+`@fluojs/queue` declares Node.js `^24.11.0 || ^26.0.0`. `QueueModule.forRoot` does not read NestJS processor metadata. Register a reachable singleton provider decorated with `@QueueWorker(JobClass)`; use `global: false` for a local module scope. Redis must be reachable for bootstrap-ready workers. Bound shutdown with `workerShutdownTimeoutMs`.
 
 Before a BullMQ cutover, compare `queueName`, `jobName`, named job payload and retry metadata. If persisted jobs are not compatible, drain them or re-enqueue transformed jobs on a separate queue. A DI scope is not a distinct Redis backend.

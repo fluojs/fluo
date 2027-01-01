@@ -44,7 +44,7 @@ this composition's head-reconciliation guarantee.
 
 ## Quick Start
 
-This command creates a generated app with registry dependencies, not a repository example. It requires Node.js `>=24.11.0 <27`, pnpm, and an installed [`@fluojs/cli`](../cli/README.md#installation). Run the application commands inside the generated directory.
+This command creates a generated app with registry dependencies, not a repository example. It requires Node.js `^24.11.0 || ^26.0.0`, pnpm, and an installed [`@fluojs/cli`](../cli/README.md#installation). Run the application commands inside the generated directory.
 
 Use the official generated composition when you want streamed SSR, hydration, and Vite assets
 without assembling every stable seam before editing the first page:

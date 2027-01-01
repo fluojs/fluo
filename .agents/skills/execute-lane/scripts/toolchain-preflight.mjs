@@ -7,14 +7,11 @@ const stable = /^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)$/u;
 
 // This probe runs before install. Only accept the workspace's bounded engine syntax.
 function checkWorkspaceNode(version, range) {
-  const bounds = typeof range === 'string' && /^>=(\d+\.\d+\.\d+) <([1-9]\d*)$/u.exec(range);
-  if (!bounds || !stable.test(bounds[1])) {
-    throw new Error('Expected workspace engines.node in the form >=x.y.z <major');
+  if (range !== '^24.11.0 || ^26.0.0') {
+    throw new Error('Expected workspace engines.node ^24.11.0 || ^26.0.0');
   }
-  const [major, minor, patch] = version.split('.').map(Number);
-  const [minMajor, minMinor, minPatch] = bounds[1].split('.').map(Number);
-  if (major >= Number(bounds[2]) || major < minMajor ||
-      (major === minMajor && (minor < minMinor || (minor === minMinor && patch < minPatch)))) {
+  const [major, minor] = version.split('.').map(Number);
+  if (major !== 26 && !(major === 24 && minor >= 11)) {
     throw new Error(`Node ${version} is outside workspace engines.node ${range}`);
   }
 }
@@ -106,8 +103,8 @@ try {
     throw new Error('Expected an exact pnpm version in workspace packageManager');
   }
   probe('node', version, observed => observed === `v${version}`);
+  checkWorkspaceNode(version, manifest.engines?.node);
   if (focused) {
-    checkWorkspaceNode(version, manifest.engines?.node);
     probe('pnpm', '12.x (stable)', observed => stable.test(observed) && observed.startsWith('12.'));
   } else {
     probe('pnpm', pin);

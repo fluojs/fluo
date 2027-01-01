@@ -11,12 +11,14 @@ documented termination and cancellation behavior and includes a patch changeset.
 
 ## Preparation and execution
 
-Install repository dependencies and provide Node.js `>=24.11.0 <27`,
-`pnpm@10.4.1`, and working Docker. This private fixture does not expand dependency
-support in the root workspace. Install only within this directory.
+Use Node.js `^24.11.0 || ^26.0.0` and working Docker. Install repository
+dependencies and run the build with `pnpm@12.31.0`. Only the private fixture
+install uses `pnpm@10.4.1` for its separate lockfile and `package.json`
+overrides. Disable automatic switching to the root version for that command
+only. The fixture does not expand dependency support in the root workspace.
 
 ```sh
-pnpm --dir tooling/testing/fixtures/messaging-native install --ignore-workspace --frozen-lockfile
+npm_config_manage_package_manager_versions=false pnpm --package=pnpm@10.4.1 dlx pnpm --dir tooling/testing/fixtures/messaging-native --ignore-workspace install --frozen-lockfile
 node tooling/testing/messaging-native.mjs --build
 ```
 

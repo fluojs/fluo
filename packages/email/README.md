@@ -19,6 +19,8 @@ Applications using the retired Deno adapter should migrate their application hos
 
 ## Installation
 
+On Node.js, the [supported range](../../docs/reference/node-support.md) is `^24.11.0 || ^26.0.0`. There is no package-wide `engines.node` installation gate.
+
 ```bash
 npm install @fluojs/email
 ```

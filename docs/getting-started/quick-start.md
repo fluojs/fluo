@@ -6,7 +6,7 @@
 
 This is the CLI setup command reference. For a guided first application, use the [FluoBlog tutorial](https://github.com/fluojs/fluo-docs/blob/main/apps/docs/content/docs/tutorial/create-app.mdx).
 
-- Node.js `>=24.0.0 <27` available on the host system.
+- Node.js `^24.11.0 || ^26.0.0` on the host. Select `26.10.0` for development; `engines.node` does not select a runtime.
 - `pnpm` available on the host system.
 - Shell session with permission to install a global package or run `pnpm dlx`.
 - Default generated application path: Node.js runtime, HTTP transport, Fastify platform.

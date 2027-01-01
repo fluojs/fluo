@@ -2,7 +2,7 @@
 
 <p><strong><kbd>한국어</kbd></strong> <a href="./bootstrap-paths.md"><kbd>English</kbd></a></p>
 
-이 페이지는 현재 checkout의 HTTP 앱 생성 계약을 소유합니다. `FluoFactory.create(AppModule, { adapter })` → `app.listen()` → `app.close()`를 사용합니다. 기본 CLI 앱은 Node.js + Fastify를 유지합니다. Node 호스트는 `>=24.0.0 <27`을 충족해야 하며 다른 조합은 [스타터 지원 매트릭스](../reference/fluo-new-support-matrix.ko.md)를 따릅니다. 제거된 import와 기본값 변경은 [HTTP Factory migration guide](./migrate-http-factory.ko.md)를 참고하세요.
+이 페이지는 현재 checkout의 HTTP 앱 생성 계약을 소유합니다. `FluoFactory.create(AppModule, { adapter })` → `app.listen()` → `app.close()`를 사용합니다. 기본 CLI 앱은 Node.js + Fastify를 유지합니다. Node 호스트는 `^24.11.0 || ^26.0.0`을 충족해야 하며 다른 조합은 [스타터 지원 매트릭스](../reference/fluo-new-support-matrix.ko.md)를 따릅니다. 제거된 import와 기본값 변경은 [HTTP Factory migration guide](./migrate-http-factory.ko.md)를 참고하세요.
 
 | 공개 진입점 | 선택 조건 | 완료 시점과 소유권 |
 | --- | --- | --- |

@@ -4,7 +4,7 @@
 
 ## Scope
 
-This API-breaking change consolidates duplicate `@fluojs/platform-nodejs` adapter creation APIs into `create(options)` on the existing `NodeHttpApplicationAdapter` class. The supported Node.js range remains `>=24.0.0 <27`; the [Node API reference](../../packages/platform-nodejs/docs/reference/api.md) owns the package API. Other runtimes and Express/Fastify server implementations are not combined.
+This API-breaking change consolidates duplicate `@fluojs/platform-nodejs` adapter creation APIs into `create(options)` on the existing `NodeHttpApplicationAdapter` class. The supported Node.js range is `^24.11.0 || ^26.0.0`; the [Node API reference](../../packages/platform-nodejs/docs/reference/api.md) owns the package API. Other runtimes and Express/Fastify server implementations are not combined.
 
 ## Imports and calls
 

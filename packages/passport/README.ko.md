@@ -4,7 +4,7 @@
 
 일반 identity·인증 결과·account-linking 정책은 `@fluojs/auth`, HTTP guard·strategy·credential·refresh integration은 `@fluojs/auth-http`, crypto와 rotation/replay는 `@fluojs/jwt`, Passport.js bridge는 `@fluojs/passport`가 소유합니다. 기존 Passport 예제와 import는 compatibility 경로이며 canonical HTTP 등록은 auth-http의 `AuthModule.forRoot(...)`입니다.
 
-Node.js 지원 범위는 `>=24.0.0 <27`입니다. 업그레이드 절차는 [Node.js 지원 및 마이그레이션](../../docs/reference/node-support.ko.md)을 참조하세요.
+[Node.js 지원 범위](../../docs/reference/node-support.ko.md): `^24.11.0 || ^26.0.0`.
 
 fluo의 Passport.js strategy bridge이며 auth/auth-http로 이전한 일반 인증 실행 계층을 compatibility re-export합니다. 유지되는 `AuthGuard` alias는 같은 동작으로 `requestContext.principal`을 설정합니다.
 

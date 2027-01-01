@@ -58,6 +58,16 @@ test('lane push: an empty file cannot cover a declared production change', t => 
   deny('push', /missing changeset/, input);
 });
 
+function releaseCli(cwd, base, ...args) {
+  const release = new URL('../../../../tooling/release/', import.meta.url);
+  symlinkSync(release, join(cwd, 'tooling/release'), 'dir');
+  symlinkSync(new URL('../governance/package-documentation.mjs', release), join(cwd, 'tooling/governance/package-documentation.mjs'));
+  return spawnSync(process.execPath, [
+    '--preserve-symlinks-main', 'tooling/release/verify-changeset-release-lane.mjs',
+    '--lane=stable', `--base-ref=${base}`, ...args,
+  ], { cwd, encoding: 'utf8' });
+}
+
 test('lane push and base-ref CLI reject Markdown-named Changeset directories', t => {
   const { cwd, input, allow, deny, collect } = fixture(t);
   mkdirSync(join(cwd, '.changeset/broken.md'));
@@ -67,13 +77,7 @@ test('lane push and base-ref CLI reject Markdown-named Changeset directories', t
   input.proof = collect(allow('inspect').binding);
   deny('push', /Expected regular Changeset: \.changeset\/broken\.md/u, input);
 
-  const release = new URL('../../../../tooling/release/', import.meta.url);
-  symlinkSync(release, join(cwd, 'tooling/release'), 'dir');
-  symlinkSync(new URL('../governance/package-documentation.mjs', release), join(cwd, 'tooling/governance/package-documentation.mjs'));
-  const cli = spawnSync(process.execPath, [
-    '--preserve-symlinks-main', 'tooling/release/verify-changeset-release-lane.mjs',
-    '--lane=stable', `--base-ref=${input.base}`,
-  ], { cwd, encoding: 'utf8' });
+  const cli = releaseCli(cwd, input.base);
 
   assert.match(cli.stderr, /Expected regular Changeset: \.changeset\/broken\.md/u);
   assert.equal(cli.status, 1);
@@ -382,6 +386,201 @@ function nodeWorkspace(t, path, node, rules = appRules) {
   fixture.checkpoint();
   return { ...fixture, previous, current };
 }
+
+const guidance = 'Migration: Node.js 25 support is removed. Use Node.js 26.0.0.';
+const policyNote = (bump, body) => `---\n"@fluojs/core": ${bump}\n"@fluojs/cli": major\n---\n\n${body}\n`;
+
+const coreNote = (bump, body) => `---\n"@fluojs/core": ${bump}\n---\n\n${body}\n`;
+const legacyGuidance = 'Migration: Node.js 25 support is removed. Upgrade to Node.js 24.11.0.';
+const currentGuidance = `Node.js support.\n\nMigration: Node.js 25 is unsupported. Use Node.js ${nodeTarget}.`;
+const missingMajor = /without a major changeset:[\s\S]*@fluojs\/core@1\.0\.0/u;
+const missingGuidance = /missing consumer migration notes:[\s\S]*@fluojs\/core@1\.0\.0 \(\.changeset\/current\.md\)/u;
+
+function publishedCore(t) {
+  const fixture = workspace(t);
+  const path = 'packages/core/package.json';
+  fixture.write(path, { ...fixture.pkg, engines: { node: '>=24.11.0 <27' } });
+  fixture.checkpoint();
+  git(fixture.root, 'tag', '@fluojs/core@1.0.0');
+  return { ...fixture, path, narrowed: { ...fixture.pkg, engines: { node: nodeTarget } } };
+}
+
+for (const [label, pending, oldBody, bump, body, alternate, expected] of [
+  ['pending major cannot cover a fresh patch', 'aa', guidance, 'patch', currentGuidance, null, missingMajor],
+  ['pending major cannot cover a fresh minor', 'zz', guidance, 'minor', currentGuidance, null, missingMajor],
+  ['pending guidance cannot repair a fresh major', 'aa', guidance, 'major', 'No migration.', null, missingGuidance],
+  ['earlier pending major cannot hide fresh guidance', 'aa', 'Unrelated major.', 'major', currentGuidance, null, null],
+  ['later pending major cannot hide fresh guidance', 'zz', 'Unrelated major.', 'major', currentGuidance, null, null],
+  ['alternate major cannot replace a patch', 'aa', 'Unrelated major.', 'patch', currentGuidance, currentGuidance, missingMajor],
+  ['alternate guidance cannot repair a fresh major', 'zz', guidance, 'major', 'No migration.', currentGuidance, missingGuidance],
+  ['alternate body cannot hide fresh guidance', 'aa', guidance, 'major', currentGuidance, 'No migration.', null],
+  ['legacy notes still work', 'aa', guidance, 'major', legacyGuidance, null, null],
+  ['a range alone is not migration guidance', 'aa', guidance, 'major', `Supported Node.js: ${nodeTarget}`, null, missingGuidance],
+]) {
+  test(`published Node narrowing: ${label}`, t => {
+    const { root, path, narrowed, write, checkpoint, check } = publishedCore(t);
+    write(`.changeset/${pending}.md`, coreNote('major', oldBody));
+    checkpoint();
+    const base = git(root, 'rev-parse', 'HEAD');
+    write(path, narrowed);
+    write('.changeset/current.md', coreNote(bump, body));
+    check(); // Coverage alone accepts a new intent for the right package.
+    const args = [];
+    if (alternate) {
+      mkdirSync(join(root, 'alternate'));
+      write('alternate/current.md', coreNote('major', alternate));
+      args.push('--changeset-dir=alternate');
+    }
+    const result = releaseCli(root, base, ...args);
+    assert.equal(result.status, expected ? 1 : 0, result.stderr);
+    if (expected) assert.match(result.stderr, expected);
+  });
+}
+
+test('published Node narrowing: a copied major and an original patch are not a fresh major', t => {
+  const { root, path, narrowed, write, checkpoint, check } = publishedCore(t);
+  write('.changeset/old.md', coreNote('major', currentGuidance));
+  checkpoint();
+  const base = git(root, 'rev-parse', 'HEAD');
+  write(path, narrowed);
+  write('.changeset/copy.md', coreNote('major', currentGuidance));
+  write('.changeset/current.md', coreNote('patch', 'Clarify Node support.'));
+  check();
+  const result = releaseCli(root, base);
+  assert.equal(result.status, 1, result.stderr);
+  assert.match(result.stderr, missingMajor);
+});
+
+for (const [format, body] of [['legacy', guidance], ['current', currentGuidance]]) {
+  test(`published Node narrowing: a later description edit needs no second major (${format})`, t => {
+    const { root, path, narrowed, write, checkpoint, check } = publishedCore(t);
+    write(path, narrowed);
+    write('.changeset/previous.md', coreNote('major', body));
+    checkpoint();
+    const base = git(root, 'rev-parse', 'HEAD');
+    write(path, { ...narrowed, description: 'Clarify the package purpose.' });
+    write('.changeset/current.md', coreNote('patch', 'Update the package description.'));
+    check();
+    const result = releaseCli(root, base);
+    assert.equal(result.status, 0, result.stderr);
+  });
+}
+
+function generatedCore(t, summary, entry, postMajor) {
+  const { root, path, narrowed, write, checkpoint, check } = publishedCore(t);
+  const major = { ...narrowed, version: '2.0.0' };
+  const changelog = `# @fluojs/core\n\n## [Unreleased]\n\n## 2.0.0\n\n### Major Changes\n\n${entry}\n`;
+  if (postMajor) {
+    write(path, major);
+    write('packages/core/CHANGELOG.md', changelog);
+  } else {
+    write(path, narrowed);
+    write('.changeset/previous.md', coreNote('major', summary));
+  }
+  checkpoint();
+  const base = git(root, 'rev-parse', 'HEAD');
+  if (postMajor) {
+    rmSync(join(root, '.changeset/pending.md'));
+    write(path, { ...major, version: '2.0.1' });
+  } else {
+    rmSync(join(root, '.changeset/previous.md'));
+    write(path, major);
+    write('packages/core/CHANGELOG.md', changelog);
+  }
+  check();
+  return releaseCli(root, base);
+}
+
+const attribution = '[#42](https://github.com/example/fluo/pull/42) [`abcdef0`](https://github.com/example/fluo/commit/abcdef0) Thanks [@maintainer](https://github.com/maintainer)! - ';
+test('coordinated Node policy: the unchanged root range cannot justify an unrelated generated major', t => {
+  const { root, workspaceManifest, pkg, write, manifest, declare, checkpoint, check } = workspace(t);
+  manifest('package.json', { ...workspaceManifest, name: 'fluo', engines: { node: nodeTarget } });
+  declare();
+  const summary = `Supported Node.js: ${nodeTarget}`;
+  write('.changeset/previous.md', coreNote('major', summary));
+  checkpoint();
+  const base = git(root, 'rev-parse', 'HEAD');
+  rmSync(join(root, '.changeset/previous.md'));
+  write('packages/core/package.json', { ...pkg, version: '2.0.0' });
+  write('packages/core/CHANGELOG.md', `# @fluojs/core\n\n## [Unreleased]\n\n## 2.0.0\n\n### Major Changes\n\n- ${attribution}${summary}\n`);
+  check();
+  const result = releaseCli(root, base);
+  assert.equal(result.status, 1, result.stderr);
+  assert.match(result.stderr, /missing generated consumer migration guidance/u);
+});
+
+const renderedGuidance = currentGuidance.replace('\n\n', '\n\n  ');
+for (const [format, summary, entry] of [
+  ['legacy', `Narrow Node support.\n\n${legacyGuidance}`, `- Narrow Node support.\n\n  ${legacyGuidance}`],
+  ['plain', currentGuidance, `- ${renderedGuidance}`],
+  ['attributed', currentGuidance, `- ${attribution}${renderedGuidance}`],
+]) {
+  for (const postMajor of [false, true]) {
+    test(`published Node narrowing: generated ${postMajor ? 'post-major patch' : 'major'} retains migration evidence (${format})`, t => {
+      const result = generatedCore(t, summary, entry, postMajor);
+      assert.equal(result.status, 0, result.stderr);
+    });
+  }
+}
+
+test('published Node narrowing: a range alone is not post-major migration evidence', t => {
+  const result = generatedCore(t, null, `- ${attribution}Supported Node.js: ${nodeTarget}`, true);
+  assert.equal(result.status, 1, result.stderr);
+  assert.match(result.stderr, missingMajor);
+});
+
+function coordinatedWorkspace(t, pending, note) {
+  const { root, pkg, current, write, checkpoint } = nodeWorkspace(t, 'package.json', '>=24.11.0 <27');
+  const cli = { ...pkg, name: '@fluojs/cli', version: '1.0.1', engines: { node: '>=24.11.0 <27' } };
+  // The last published version differs from the comparison base.
+  write('packages/cli/package.json', { ...cli, version: '1.0.0' });
+  checkpoint();
+  git(root, 'tag', '@fluojs/cli@1.0.0');
+  write('packages/cli/package.json', cli);
+  write(`.changeset/${pending}.md`, '---\n"@fluojs/cli": major\n---\n\nMigration: Node.js 25 support is removed. Upgrade to Node.js 26.0.0.\n');
+  checkpoint();
+  const base = git(root, 'rev-parse', 'HEAD');
+  write('package.json', current);
+  write('packages/cli/package.json', { ...cli, engines: { node: nodeTarget } });
+  write('.changeset/policy.md', note);
+  checkpoint();
+  return { root, base };
+}
+
+for (const pending of ['a-pending', 'z-pending']) {
+  test(`coordinated Node policy: tagged narrowing uses the new major regardless of ${pending} order`, t => {
+    const { root, base } = coordinatedWorkspace(t, pending, policyNote('major', currentGuidance));
+    const result = releaseCli(root, base);
+    assert.equal(result.status, 0, result.stderr);
+  });
+}
+
+for (const [label, committed, expected] of [
+  ['patch', policyNote('patch', currentGuidance), /without a major changeset:[\s\S]*@fluojs\/core/u],
+  ['invalid range', policyNote('major', 'Supported Node.js: >=25 <27'), /missing consumer migration notes:[\s\S]*@fluojs\/core/u],
+]) {
+  test(`coordinated Node policy: alternate same-name major cannot replace a committed ${label}`, t => {
+    const { root, base } = coordinatedWorkspace(t, 'z-pending', committed);
+    const alternate = join(root, 'alternate');
+    mkdirSync(alternate);
+    writeFileSync(join(alternate, 'policy.md'), policyNote('major', currentGuidance));
+    const result = releaseCli(root, base, '--changeset-dir', alternate);
+    assert.equal(result.status, 1, result.stderr);
+    assert.match(result.stderr, expected);
+    if (label === 'invalid range') {
+      assert.deepEqual(result.stderr.match(/@fluojs\/cli@[\d.]+ \([^)]+\)/gu), ['@fluojs/cli@1.0.0 (.changeset/policy.md)']);
+    }
+  });
+}
+
+test('coordinated Node policy: an alternate patch cannot hide valid committed majors', t => {
+  const { root, base } = coordinatedWorkspace(t, 'a-pending', policyNote('major', currentGuidance));
+  const alternate = join(root, 'alternate');
+  mkdirSync(alternate);
+  writeFileSync(join(alternate, 'policy.md'), '---\n"@fluojs/core": patch\n---\n\nFix wording.\n');
+  const result = releaseCli(root, base, `--changeset-dir=${alternate}`);
+  assert.equal(result.status, 0, result.stderr);
+});
 
 for (const path of ['package.json', appPath]) {
   for (const node of ['>=24.0.0 <27', '>=24.11.0 <27']) {

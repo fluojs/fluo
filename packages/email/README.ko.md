@@ -19,6 +19,8 @@ fluo를 위한 transport-agnostic 이메일 코어 패키지입니다. Nest-like
 
 ## 설치
 
+Node.js에서 [지원하는 범위](../../docs/reference/node-support.ko.md)는 `^24.11.0 || ^26.0.0`입니다. 패키지 전체에 `engines.node` 설치 제한을 두지 않습니다.
+
 ```bash
 npm install @fluojs/email
 ```

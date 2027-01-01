@@ -3,14 +3,16 @@ import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readGovernanceText } from '../governance/package-documentation.mjs';
-import { releaseGit, releaseRevision, verifyChangesetCoverage } from './changeset-coverage.mjs';
+import { changesetIntentDelta, releaseGit, releaseRevision, verifyChangesetCoverage } from './changeset-coverage.mjs';
 import { collectChangesetReleaseIntents } from './changeset-intents.mjs';
 import { narrowsStableNodeEngineRange, nodeEngineRangesIntersect } from './node-engine-range.mjs';
+import { publicWorkspacePackageNames } from './release-intents.mjs';
 
 const scriptDirectory = dirname(fileURLToPath(import.meta.url));
 const repoRoot = resolve(scriptDirectory, '..', '..');
 const defaultChangesetDirectory = join(repoRoot, '.changeset');
 const cliReadmePath = join(repoRoot, 'packages', 'cli', 'README.md');
+const coordinatedNodeRange = '^24.11.0 || ^26.0.0';
 const allowedBumpsByLane = {
   prerelease: new Set(['patch', 'minor', 'major']),
   stable: new Set(['patch', 'minor', 'major']),
@@ -266,20 +268,58 @@ function publishedManifestTag(packageName, currentVersion, dependencies = {}) {
   return candidates.at(0)?.tag ?? null;
 }
 
-function collectStableNodeEngineRangeNarrowings(baseRef, dependencies = {}) {
+// Only the coordinated policy transition changes the documented Node support
+// of packages with no engine. Ordinary root edits and version PRs do not.
+function coordinatedNodeNarrowings(baseRef, { head = 'HEAD', runGit: git = runGit }) {
+  const after = releaseRevision((...args) => git(args), head);
+  const next = JSON.parse(after.read('package.json'));
+  if (next.name !== 'fluo' || next.private !== true || next.engines?.node !== coordinatedNodeRange) return [];
+  const before = releaseRevision((...args) => git(args), baseRef);
+  if (!before.files.has('package.json')) return [];
+  const previous = JSON.parse(before.read('package.json'));
+  if (previous.name !== 'fluo' || previous.private !== true || previous.engines?.node !== '>=24.11.0 <27') return [];
+
+  const manifests = [...before.files.keys()]
+    .filter(path => /^packages\/[^/]+\/package\.json$/u.test(path))
+    .map(packageJsonPath => ({ packageJsonPath, manifest: JSON.parse(before.read(packageJsonPath)) }));
+  const supported = new Set(publicWorkspacePackageNames(manifests));
+  supported.delete('@fluojs/platform-bun');
+  supported.delete('@fluojs/platform-cloudflare-workers');
+  const { freshIntents } = changesetIntentDelta(before, after);
+  const majors = freshIntents.filter(intent => intent.bump === 'major');
+  return manifests.flatMap(({ packageJsonPath, manifest }) => {
+    const previousEngineRange = manifest.engines?.node ?? '>=24.0.0 <27';
+    if (!supported.has(manifest.name) ||
+        !narrowsStableNodeEngineRange(manifest.version, previousEngineRange, next.engines.node)) return [];
+    return [{
+      filePath: packageJsonPath,
+      packageName: manifest.name,
+      previousVersion: manifest.version,
+      previousEngineRange,
+      nextEngineRange: next.engines.node,
+      policyMajors: majors.filter(intent => intent.packageName === manifest.name),
+    }];
+  });
+}
+
+function collectStableNodeEngineRangeNarrowings(baseRef, dependencies, lane) {
   if (typeof baseRef !== 'string' || baseRef.length === 0 || isAllZeroGitSha(baseRef)) {
     return [];
   }
 
   const { readFileSync: readFile = readFileSync, runGit: git = runGit } = dependencies;
   const head = dependencies.head ? [dependencies.head] : [];
-  const packageJsonPaths = git(['diff', '--name-only', '--diff-filter=d', baseRef, ...head, '--', 'packages/*/package.json'])
+  const packageJsonPaths = git(['diff', '--name-only', '--diff-filter=d', baseRef, ...head, '--', 'packages/*/package.json', 'package.json'])
     .split(/\r?\n/)
     .map((line) => line.trim())
     .filter((line) => line.length > 0)
     .sort();
 
-  return packageJsonPaths.flatMap((packageJsonPath) => {
+  const policy = lane === 'stable' && packageJsonPaths.includes('package.json')
+    ? coordinatedNodeNarrowings(baseRef, dependencies)
+    : [];
+  const published = packageJsonPaths.flatMap((packageJsonPath) => {
+    if (packageJsonPath === 'package.json') return [];
     const next = parsePackageManifestNodeEngine(
       readFile(join(repoRoot, packageJsonPath), 'utf8'),
       packageJsonPath,
@@ -332,11 +372,42 @@ function collectStableNodeEngineRangeNarrowings(baseRef, dependencies = {}) {
         ]
       : [];
   });
+
+  // A published narrowing and the policy can describe the same change. Keep
+  // the published baseline, but check it once against the policy's fresh notes.
+  const remaining = new Map(policy.map(item => [item.filePath, item]));
+  const requirements = published.map(item => {
+    const planned = remaining.get(item.filePath);
+    if (!planned || item.unparseableVersion || planned.packageName !== item.packageName ||
+        planned.nextEngineRange !== item.nextEngineRange) return item;
+    remaining.delete(item.filePath);
+    return { ...item, policyMajors: planned.policyMajors };
+  });
+
+  // The tag establishes a published support loss. Only a *new* narrowing in
+  // the committed diff needs fresh evidence: version PRs and later edits can
+  // still differ from that tag while retaining the engine already in the base.
+  const ordinary = requirements.filter(item => !item.policyMajors && !item.unparseableVersion);
+  if (lane === 'stable' && dependencies.head && ordinary.length) {
+    const revision = ref => releaseRevision((...args) => git(args), ref);
+    const before = revision(baseRef);
+    let freshIntents;
+    for (const item of ordinary) {
+      const base = before.files.has(item.filePath)
+        ? parsePackageManifestNodeEngine(before.read(item.filePath), `${baseRef}:${item.filePath}`)
+        : null;
+      if (base?.packageName === item.packageName &&
+          !narrowsStableNodeEngineRange(item.previousVersion, base.nodeEngineRange, item.nextEngineRange, item.nextVersion)) continue;
+      freshIntents ??= changesetIntentDelta(before, revision(dependencies.head)).freshIntents;
+      item.publishedMajors = freshIntents.filter(intent => intent.packageName === item.packageName && intent.bump === 'major');
+    }
+  }
+  return [...requirements, ...remaining.values()];
 }
 
 function collectMissingNodeEngineMigrationNotes(narrowings, intents) {
   return narrowings.flatMap((narrowing) => {
-    const majorIntent = intents.find(
+    const majorIntent = (narrowing.policyMajors ?? narrowing.publishedMajors ?? intents).find(
       (intent) => intent.packageName === narrowing.packageName && intent.bump === 'major',
     );
 
@@ -767,14 +838,16 @@ export function verifyChangesetReleaseLane(options = {}, dependencies = {}) {
   const cronRuntimeMajorCompatibilityBreaks = collectCronRuntimeMajorCompatibilityBreaks(intents, versionDeltas);
   const allStableNodeEngineRangeNarrowings = typeof dependencies.collectStableNodeEngineRangeNarrowings === 'function'
     ? dependencies.collectStableNodeEngineRangeNarrowings()
-    : collectStableNodeEngineRangeNarrowings(baseRef, dependencies);
+    : collectStableNodeEngineRangeNarrowings(baseRef, dependencies, lane);
   const stableNodeEngineRangeNarrowings = allStableNodeEngineRangeNarrowings.filter(
-    (narrowing) =>
-      narrowing.unparseableVersion === true ||
-      (!intents.some(
-        (intent) => intent.packageName === narrowing.packageName && intent.bump === 'major',
-      ) && !authorizedConsumedGeneratedMajorPackages.has(narrowing.packageName) &&
-        !hasUnpublishedMajorNodeEngineEvidence(narrowing, dependencies)),
+    (narrowing) => {
+      const committedMajors = narrowing.policyMajors ?? narrowing.publishedMajors;
+      if (committedMajors) return committedMajors.length === 0;
+      return narrowing.unparseableVersion === true ||
+        (!hasMajorReleaseIntent(intents, narrowing.packageName) &&
+          !authorizedConsumedGeneratedMajorPackages.has(narrowing.packageName) &&
+          !hasUnpublishedMajorNodeEngineEvidence(narrowing, dependencies));
+    },
   );
   const missingNodeEngineMigrationNotes = collectMissingNodeEngineMigrationNotes(
     allStableNodeEngineRangeNarrowings,

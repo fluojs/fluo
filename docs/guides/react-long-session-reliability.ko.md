@@ -20,8 +20,8 @@ Historical `ca5e37bb` 완료는 원래 head/raw trace를 유지한 증거이지 
 [제품 수용 guide](./react-product-acceptance.ko.md)를 따릅니다.
 Maintainer 결정으로 실제 physical mobile/tablet 검증은
 [#3906](https://github.com/fluojs/fluo/issues/3906)으로 분리하며, PASS로 기록하지
-않고 현재 lane의 차단 조건에서도 제외합니다. Clean committed checkout, Node `>=24.11.0 <27`,
-pnpm `10.4.1`, build된 workspace package와 Playwright Chromium/Firefox/WebKit
+않고 현재 lane의 차단 조건에서도 제외합니다. Clean committed checkout, Node `^24.11.0 || ^26.0.0`,
+pnpm `12.31.0`, build된 workspace package와 Playwright Chromium/Firefox/WebKit
 binary 및 OS dependency가 필요합니다. 최초 provisioning은 준비된 환경의 run
 판정과 분리합니다. Source 분류만으로 provisioning이나 아래 명령을 통과하지 않습니다.
 

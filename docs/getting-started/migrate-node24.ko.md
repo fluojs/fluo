@@ -9,10 +9,7 @@
 마이그레이션 문서 공개는 maintainer가 수행합니다. 아래 패키지 업그레이드 예제는
 maintainer가 릴리스를 공개한 뒤에 실행하세요.
 
-현재 public manifest 집합은 42개입니다. Stable(`1.0+`) 패키지 41개 모두에
-명시적 `major` Changeset intent가 있습니다. `@fluojs/react@0.1.0`은 `0.2.0`을
-위한 `minor` intent로 참여하며 `0.x`를 유지하고 `1.0`으로 승격하지 않습니다.
-모든 패키지가 같은 버전으로 바뀌는 것이 아니라 패키지별 bump입니다. Listener,
+Changesets는 패키지별로 버전을 관리합니다. Listener,
 Vite compatibility, Vitest peer, 생성 starter 변경을 포함한 pending feature와
 fix 노트는 패키지별 하나의 다음 Changesets 릴리스에 함께 반영됩니다.
 
@@ -21,24 +18,11 @@ fix 노트는 패키지별 하나의 다음 Changesets 릴리스에 함께 반�
 
 ## 1. Upgrade Node everywhere
 
-새 Fluo 패키지를 설치하기 전에 로컬 개발, CI runner, container build/runtime
-stage, production host를 Node.js `>=24.0.0 <27`(Babel 8 compiler toolchain host는 `>=24.11.0 <27`)로 옮기세요. 일반적인 개발 및
-production 경로는 최신 Node 24 LTS를 사용합니다. Node 20과 Node 22 지원은
-제거되며 Node 24 미만과 Node 27 이상은 지원하지 않습니다. 이는 지원 정책
-결정이며 새 dependency가 Node 24를 요구한다는 주장이 아닙니다.
+지원하는 Node.js 범위는 `^24.11.0 || ^26.0.0`입니다. 개발에는 `26.10.0`을 선택하세요
+(저장소에서 `nvm use`). 비엄격 설치는 경고만 할 수 있어 설치 성공이 지원을 뜻하지 않습니다.
 
-- Version manager pin, CI `node-version`, 애플리케이션 `engines.node`를
-  변경하세요. 대화형 shell뿐 아니라 각 환경에서 `node --version`을 확인하세요.
-- `node:20-slim`, `node:22-slim` 같은 이미지를 **양쪽** container stage에서
-  `node:24-slim`으로 교체하세요. 이미지를 다시 빌드하고 dependency와 native
-  addon을 새 runtime에서 재설치하세요. `--ignore-engines`로 우회하지 마세요.
-- Lockfile을 유지하고 Node 24에서 dependency를 변경할 때 갱신한 뒤, 갱신된
-  lockfile로 CI frozen install을 수행하세요.
-- Exact Node `24.0.0`는 별개 runtime floor 검증 대상으로 유지됩니다(fluo는 필수
-  runtime-only lane를 해당 버전에서 실행합니다). 전체 검증은 exact `24.11.0`,
-  최신 `24.x`, 최신 `26.x`에서 실행합니다. 애플리케이션이 전체 범위를 지원한다고
-  명시한다면 각 대상을 검증하세요. Fluo release automation은 최신 Node `24.x`를
-  사용하며 Node 26은 publish runtime이 아닙니다.
+Fluo는 의존성 설치나 Babel 로딩 없이 `24.11.0`에서 별도 runtime-only 검증을
+실행합니다. 기본 CI와 발행은 Node 24를 사용합니다.
 
 공통/native-host package의 engine omission은 의도적으로 유지합니다. Bun, Cloudflare Workers
 배포는 native runtime metadata와 deployment 명령을 유지하세요. Node-hosted
@@ -57,8 +41,8 @@ dependency를 이전 major에 남겨 두지 마세요.
 패키지와 설치된 tooling을 다음과 같이 업데이트합니다.
 
 ```bash
-pnpm add @fluojs/runtime@^3 @fluojs/config@^2 @fluojs/platform-nodejs@^2
-pnpm add -D @fluojs/cli@^3 @fluojs/testing@^3 @fluojs/vite@^2
+pnpm add @fluojs/runtime@4 @fluojs/config@3 @fluojs/platform-nodejs@3
+pnpm add -D @fluojs/cli@5 @fluojs/testing@4 @fluojs/vite@4
 ```
 
 이는 모든 애플리케이션의 전체 패키지 목록이 아닙니다. 직접 사용하는
@@ -67,10 +51,11 @@ coordinated major로 올리세요. Global CLI를 사용한다면 별도로 업�
 이 program guide와 함께 각 패키지에 보존된 feature 및 breaking-change 노트도
 읽으세요. 이 가이드는 다른 마이그레이션을 대체하지 않습니다.
 
-React consumer는 `0.2` line을 명시적으로 선택합니다.
+0.x 의존성은 발행된 릴리스 노트에서 새 minor를 명시적으로 선택하세요.
+예를 들어 `@fluojs/auth-http@^0.2.0`은 `0.3.0`을 선택하지 않습니다.
 
 ```bash
-pnpm add @fluojs/react@^0.2.0
+pnpm add @fluojs/auth-http@^0.3.0 @fluojs/react@^0.4.0
 ```
 
 React `1.0`을 요청하거나 다른 패키지의 major bump로부터 승격을 추론하지
@@ -114,8 +99,7 @@ source path가 아니라 platform-owned internal seam으로 옮겨야 합니다.
 Express와 Fastify도 같은 platform-owned 경계를 사용합니다.
 Portable bootstrap은 `@fluojs/runtime`, fetch-style helper는
 `@fluojs/runtime/web`에 유지됩니다. Custom HTTP method와 body-bearing `QUERY`
-추가는 이전 listener 전용 Node 20/22 floor가 아니라 최종 Node 24 지원 범위를
-따릅니다.
+추가는 Node 24와 26의 지원 범위를 따릅니다.
 
 ## 4. Preserve portable configuration boundaries
 
@@ -141,10 +125,10 @@ const config = ConfigModule.load({
 
 Config는 ambient environment variable을 자동으로 읽지 않습니다. 애플리케이션
 경계에서 snapshot을 전달하세요. 순서형 `envFilePaths`는 낮은 우선순위에서
-높은 우선순위 순으로 지정합니다. `envFilePaths`를 생략하면
-`ConfigModule.load({})`와 `ConfigModule.forRoot()`처럼 기본 `<cwd>/.env`를
-사용하며, `envFilePaths: []`는 파일 로드를 명시적으로 비활성화합니다.
-명시적 env file, 기본 `.env` loading, `watch: true`는 `>=24.0.0 <27`에서
+높은 우선순위 순으로 지정합니다. 명시적인 메모리 입력이 없는 `ConfigModule.load({})`와
+`ConfigModule.forRoot()`는 기본 `<cwd>/.env`를 사용합니다. `envFilePaths`를 생략하고
+`cwd` 또는 `watch: true`를 지정해도 기본 파일을 요청합니다. `envFilePaths: []`는 파일 로드를 끕니다.
+명시적 env file, 기본 `.env` loading, `watch: true`는 `^24.11.0 || ^26.0.0`에서
 지원하는 Node 전용 기능입니다.
 
 기존 lazy `process.getBuiltinModule(...)` capability 경계는 host가 Node builtin을
@@ -170,7 +154,7 @@ consumer를 업그레이드하고 decorator transform은 `@fluojs/vite`로 구�
 1. ESM Vite config의 `build.rollupOptions`를 `build.rolldownOptions`로 옮기고
    애플리케이션의 input, output, external option을 Rolldown 기준으로
    검토하세요. 기존 Node starter의 server target은 `node20`에서 `node24`로,
-   `engines.node`는 Babel 8 compiler toolchain을 위해 `>=24.11.0 <27`로, `@types/node`는 `^24.0.0`으로 변경하세요.
+   `engines.node`는 `^24.11.0 || ^26.0.0`으로, `@types/node`는 `^24.0.0`으로 변경하세요.
 2. application decorator에는 `@fluojs/vite`의 `fluoDecoratorsPlugin()`을,
    Vitest에는 `fluoDecoratorsPlugin({ sourceMaps: true, transformBoundary: 'test' })`를
    사용하세요. decorated module 평가 전에는 `@fluojs/core/metadata-preload`를 구성합니다.
@@ -186,7 +170,7 @@ consumer를 업그레이드하고 decorator transform은 `@fluojs/vite`로 구�
 
 ## 6. Verify the migrated application
 
-Lockfile을 갱신한 뒤 Node 24에서 애플리케이션 install, build, typecheck, test를
+Lockfile을 갱신한 뒤 지원되는 Node에서 애플리케이션 install, build, typecheck, test를
 수행하세요. 실제 HTTP listener, startup/shutdown, 사용하는 microservice transport를
 실행해 확인하세요. Drizzle을 사용한다면 driver별 query와 migration test도
 수행합니다. React SSR에서는 첫 페이지, production asset, 경고 없는 hydration을
@@ -211,7 +195,7 @@ pnpm verify:changeset-release-lane -- --lane=stable --base-ref=main
 pnpm changeset status --since=main
 ```
 
-이번 구현의 major intent와 migration 준비는 승인되었습니다. 실제 공개는
+Major Changeset은 병합 전에 명시적인 maintainer 승인이 필요합니다. 실제 공개는
 maintainer가 `main`의 `.github/workflows/release.yml`과 검토된 Version Packages
 PR을 통해 수행합니다. 로컬 검증 성공은 registry publication이나 문서 deployment
 증거가 아닙니다. #3169는 maintainer가 직접 릴리스할 때까지 umbrella로 유지됩니다.

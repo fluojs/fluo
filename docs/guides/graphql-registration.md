@@ -2,7 +2,7 @@
 
 [한국어](./graphql-registration.ko.md)
 
-`@fluojs/graphql` targets Node.js `>=24.0.0 <27`. Bun, Deno and Workers are not supported GraphQL hosts.
+`@fluojs/graphql` targets Node.js `^24.11.0 || ^26.0.0`. Bun, Deno and Workers are not supported GraphQL hosts.
 
 ### Resolving Module Options Asynchronously
 

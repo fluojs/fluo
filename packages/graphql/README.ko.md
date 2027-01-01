@@ -23,7 +23,7 @@ pnpm add @fluojs/graphql graphql graphql-yoga
 
 이 패키지는 패치된 GraphQL Tools 의존성(`@graphql-tools/utils` >=12.0.1)을 포함하는 `graphql-yoga@^5.24.5`와 `graphql@^16.13.1`을 요구합니다. 업그레이드할 때 application lockfile을 갱신하세요. Workspace 전용 override는 필요하지 않습니다. 기존 module registration, resolver, subscription API는 호환성을 유지합니다.
 
-`@fluojs/graphql`의 검증된 런타임은 Node.js `>=24.0.0 <27`입니다. 패키지 전체에 적용되는 `engines.node` 제약은 선언하지 않습니다. Bun, Deno, Cloudflare Workers는 여전히 지원하지 않습니다.
+`@fluojs/graphql`의 검증된 런타임은 Node.js `^24.11.0 || ^26.0.0`입니다. 패키지 전체에 적용되는 `engines.node` 제약은 선언하지 않습니다. Bun, Deno, Cloudflare Workers는 여전히 지원하지 않습니다.
 
 패키지를 import하거나 `GraphqlModule`을 등록할 때는 WebSocket 전송 모듈을 로드하지 않습니다. 부트스트랩 시에는 `node:module`을 사용하는 대신 변경 가능한 GraphQL 헬퍼를 직접 import합니다. WebSocket 구독을 활성화할 때만 `graphql-ws`와 `ws`를 로드하며, 이때는 upgrade를 지원하는 Node HTTP/S 어댑터가 필요합니다.
 

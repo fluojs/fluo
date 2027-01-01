@@ -24,7 +24,7 @@ npm install --save-dev @fluojs/vite vite @babel/core @babel/plugin-proposal-deco
 
 ## Runtime and Peer Contract
 
-`@fluojs/vite` is a Node.js package with an `engines.node` floor of `>=24.11.0 <27`, the Babel 8 compiler toolchain floor. Generated non-Deno starters now declare Vite `^8.2.2`, Vitest and `@vitest/coverage-v8` `^4.1.11`, and the Babel 8 peers listed above. The published Vite `>=6.2.0` peer range is unchanged. Generated ESM configs use `build.rolldownOptions`, with Babel transforming decorators before Rolldown/Oxc through `fluoDecoratorsPlugin()` in the explicitly configured application or test boundary; direct Oxc/esbuild decorator processing is unsupported.
+`@fluojs/vite` declares `engines.node` as `^24.11.0 || ^26.0.0`, the supported Node range for Babel 8 tooling. Generated non-Deno starters now declare Vite `^8.2.2`, Vitest and `@vitest/coverage-v8` `^4.1.11`, and the Babel 8 peers listed above. The published Vite `>=6.2.0` peer range is unchanged. Generated ESM configs use `build.rolldownOptions`, with Babel transforming decorators before Rolldown/Oxc through `fluoDecoratorsPlugin()` in the explicitly configured application or test boundary; direct Oxc/esbuild decorator processing is unsupported.
 
 The package root is safe to import before Babel is installed or resolved: importing `@fluojs/vite` and creating `fluoDecoratorsPlugin()` do not load `@babel/core`. Babel is loaded lazily only from Vite's `transform` hook for eligible application `.ts` files, and missing Babel peers are reported from that transform boundary instead of plugin creation.
 

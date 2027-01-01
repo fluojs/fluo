@@ -18,6 +18,8 @@ fluo 공식 CLI — 새 애플리케이션 부트스트랩, 컴포넌트와 Reac
 
 ## 설치
 
+Bun이나 Workers 스타터를 생성할 때도 CLI에는 Node.js `^24.11.0 || ^26.0.0`이 필요합니다. 개발에는 `26.10.0`을 사용하세요.
+
 ```bash
 pnpm add -g @fluojs/cli
 ```

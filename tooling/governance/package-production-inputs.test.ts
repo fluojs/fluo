@@ -127,6 +127,10 @@ describe('declared package production inputs', () => {
       definitions: {},
     };
     const declaration = { ...snapshot.declaration, producers: [...snapshot.declaration.producers, producer] };
+    expect(snapshot.declaration.nonProduction).toContainEqual({ path: '.nvmrc', testsOnly: false });
+    expect(consumerVisibleFromInputs('.nvmrc', snapshot)).toBe(false);
+    expect(consumerVisibleFromInputs('.nvmrc.local', snapshot)).toBe(true);
+    expect(consumerVisibleFromInputs('package.json', snapshot)).toBe(true);
     for (const path of paths) {
       expect(consumerVisibleFromInputs(path, snapshot), path).toBe(false);
       expect(snapshot.declaration.nonProduction).toContainEqual({ path, testsOnly: true });

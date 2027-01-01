@@ -589,7 +589,7 @@ type GitResult = { status: number; stdout: string };
 type RunCommand = (command: string, args: string[], options?: { allowFailure?: boolean }) => GitResult;
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
-const nodeListenerEngineRange = '>=24.0.0 <27';
+const nodeListenerEngineRange = '^24.11.0 || ^26.0.0';
 const staticAssetContractCompanions = [
   'docs/architecture/http-runtime.md',
   'docs/architecture/http-runtime.ko.md',
@@ -2484,7 +2484,7 @@ describe('enforceSocketIoNodeEngineAlignment', () => {
     expect(() => enforceSocketIoNodeEngineAlignment()).not.toThrow();
   });
 
-  it.each(['>=22.0.0', '>=24.0.0 <27'])(
+  it.each(['>=22.0.0', '>=24.0.0 <27', nodeListenerEngineRange])(
     'rejects a Socket.IO Node installation gate %s and remains wired into central governance',
     async (nodeRange) => {
       const { enforceSocketIoNodeEngineAlignment } = await loadGovernanceInternals();
@@ -2716,7 +2716,7 @@ describe('enforcePlatformFastifyEngineDocumentation', () => {
       const content = readFileSync(join(repoRoot, relativePath), 'utf8');
 
       return relativePath === 'packages/platform-fastify/README.md'
-        ? content.replace('>=24.0.0 <27', '>=24.0.0 <28')
+        ? content.replace(nodeListenerEngineRange, '>=24.0.0 <28')
         : content;
     };
     const governanceSource = readFileSync(
@@ -2754,7 +2754,7 @@ describe('enforcePlatformFastifyEngineDocumentation', () => {
         return relativePath === targetPath
           ? content.replace(
               '## Runtime Requirements',
-              '## Runtime Requirements\n\n`engines.node >=24.0.0 <27`\n\n## Runtime Requirements',
+              `## Runtime Requirements\n\n\`engines.node ${nodeListenerEngineRange}\`\n\n## Runtime Requirements`,
             )
           : content;
       }),
@@ -2767,7 +2767,7 @@ describe('enforcePlatformFastifyEngineDocumentation', () => {
       const content = readFileSync(join(repoRoot, relativePath), 'utf8');
 
       return relativePath === 'packages/platform-fastify/package.json'
-        ? content.replace('>=24.0.0 <27', '>=24.0.0 <28')
+        ? content.replace(nodeListenerEngineRange, '>=24.0.0 <28')
         : content;
     };
 
@@ -2790,7 +2790,7 @@ describe('enforcePlatformNodejsEngineDocumentation', () => {
       const content = readFileSync(join(repoRoot, relativePath), 'utf8');
 
       return relativePath === 'packages/platform-nodejs/README.md'
-        ? content.replace(/(## Installation[\s\S]*?)>=24\.0\.0 <27/u, '$1>=24.0.0 <28')
+        ? content.replace(/(## Installation[\s\S]*?)\^24\.11\.0 \|\| \^26\.0\.0/u, '$1>=24.0.0 <28')
         : content;
     };
     const governanceSource = readFileSync(
@@ -2843,7 +2843,7 @@ describe('enforcePlatformNodejsEngineDocumentation', () => {
         const content = readFileSync(join(repoRoot, relativePath), 'utf8');
 
         return relativePath === targetPath
-          ? content.replace('## Installation', '## Installation\n\n`>=24.0.0 <27`\n\n## Installation')
+          ? content.replace('## Installation', `## Installation\n\n\`${nodeListenerEngineRange}\`\n\n## Installation`)
           : content;
       };
 
@@ -2860,8 +2860,8 @@ describe('enforceHttpCustomMethodContract', () => {
     expect(() => enforceHttpCustomMethodContract()).not.toThrow();
   });
 
-  it('admits the Node listener support window from the exact floor through Node 26', () => {
-    for (const version of ['24.0.0', '24.20.0', '25.0.0', '26.0.0', '26.8.1']) {
+  it('admits only stable Node 24 from 24.11 and stable Node 26', () => {
+    for (const version of ['24.11.0', '24.20.0', '26.0.0', '26.8.1']) {
       expect(isSupportedNodeListenerVersion(version)).toBe(true);
     }
 
@@ -2875,6 +2875,12 @@ describe('enforceHttpCustomMethodContract', () => {
       '22.2.0',
       '22.21.0',
       '23.0.0',
+      '24.0.0',
+      '24.10.99',
+      '24.11.0-rc.1',
+      '25.0.0',
+      '25.99.99',
+      '26.1.0-pre',
       '27.0.0',
     ]) {
       expect(isSupportedNodeListenerVersion(version)).toBe(false);
@@ -4819,7 +4825,7 @@ describe('repository governance contracts', () => {
       beginnerProduction,
       fastifyReadme,
     ]) {
-      expect(source).toContain(nodeListenerEngineRange);
+      expect(source.replaceAll('\\|\\|', '||')).toContain(nodeListenerEngineRange);
     }
 
     for (const source of [
@@ -4831,7 +4837,7 @@ describe('repository governance contracts', () => {
       beginnerProductionKo,
       fastifyReadmeKo,
     ]) {
-      expect(source).toContain(nodeListenerEngineRange);
+      expect(source.replaceAll('\\|\\|', '||')).toContain(nodeListenerEngineRange);
     }
 
     for (const source of [
@@ -4962,12 +4968,12 @@ describe('repository governance contracts', () => {
     const drizzleReadmeKo = readGovernanceText('packages/drizzle/README.ko.md');
 
     for (const source of [docsContext, packageSurface, packageChooser, drizzleReadme]) {
-      expect(source).toContain('>=24.0.0 <27');
+      expect(source.replaceAll('\\|\\|', '||')).toContain(nodeListenerEngineRange);
       expect(source).toContain('node:async_hooks');
     }
 
     for (const source of [docsContextKo, packageSurfaceKo, packageChooserKo, drizzleReadmeKo]) {
-      expect(source).toContain('>=24.0.0 <27');
+      expect(source.replaceAll('\\|\\|', '||')).toContain(nodeListenerEngineRange);
       expect(source).toContain('node:async_hooks');
     }
 
@@ -7075,7 +7081,7 @@ describe('mandatory first-party dependency Node engine alignment', () => {
 
         return JSON.stringify({
           ...manifest,
-          engines: { node: '>=24.0.0 <27' },
+          engines: { node: nodeListenerEngineRange },
           dependencies: {
             ...manifest.dependencies,
             '@fluojs/platform-nodejs': 'workspace:^',
@@ -7089,7 +7095,7 @@ describe('mandatory first-party dependency Node engine alignment', () => {
     // When: release governance evaluates the mandatory first-party graph.
     // Then: it rejects the false Node 24 compatibility claim before release.
     expect(() => enforceMandatoryFirstPartyDependencyEngineAlignment(readText, new Set(['@fluojs/prisma']))).toThrow(
-      /@fluojs\/prisma engines\.node >=24\.0\.0 <27 permits Node 24\.0\.0.*@fluojs\/platform-nodejs/u,
+      /@fluojs\/prisma engines\.node \^24\.11\.0 \|\| \^26\.0\.0 permits Node 24\.11\.0.*@fluojs\/platform-nodejs/u,
     );
   });
 
@@ -7170,7 +7176,7 @@ describe('mandatory first-party dependency Node engine alignment', () => {
     };
 
     expect(() => enforceMandatoryFirstPartyDependencyEngineAlignment(readText, new Set(['@fluojs/testing']))).toThrow(
-      /@fluojs\/testing Node support >=24\.0\.0 <27 permits Node 24\.0\.0.*@fluojs\/di/u,
+      /@fluojs\/testing Node support \^24\.11\.0 \|\| \^26\.0\.0 permits Node 24\.11\.0.*@fluojs\/di/u,
     );
   });
 
@@ -7193,7 +7199,7 @@ describe('mandatory first-party dependency Node engine alignment', () => {
     // When: release governance evaluates the changed package's public reverse dependencies.
     // Then: an unchanged public dependent's Node 24 advertisement is rejected.
     expect(() => enforceMandatoryFirstPartyDependencyEngineAlignment(readText, new Set(['@fluojs/core']))).toThrow(
-      /@fluojs\/auth-http engines\.node .*permits Node 24\.0\.0.*@fluojs\/core/u,
+      /@fluojs\/auth-http engines\.node .*permits Node 24\.11\.0.*@fluojs\/core/u,
     );
   });
 });

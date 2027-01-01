@@ -12,7 +12,7 @@ fluo는 표준 TypeScript 데코레이터와 명시적인 계약 규율을 기�
 
 fluo는 `pnpm`으로 관리되는 모노레포 구조를 사용합니다.
 
-1. **사전 요구 사항**: Node.js `>=24.11.0 <27`(Babel 8 컴파일러 하한)과 pnpm 12 안정 버전이 필요합니다.
+1. **사전 요구 사항**: Node.js `^24.11.0 || ^26.0.0`과 pnpm 12 안정 버전을 사용하세요. 저장소 루트에서 `nvm use`를 실행하거나 버전 관리자로 `26.10.0`을 선택한 뒤 설치 전에 `node --version`으로 확인하세요. `.nvmrc`는 개발 버전을 선택하고 `engines.node`는 지원 범위를 표시합니다. 기본 CI와 릴리스 런타임은 바뀌지 않습니다.
 2. **의존성 설치**:
    ```sh
    pnpm install
@@ -131,7 +131,7 @@ Receipt는 clean source identity, profile, environment lock, 실측 runtime/brow
 사용할 수 없습니다. Full primary Node 24는 package 4 shard, tooling 2 shard,
 browser/native/docs/packed 검증을 유지하고, 24.11.0과 Node 26은 독립 build,
 모든 package test와 starter smoke를 유지합니다. Affected PR은 관련 독립 compatibility
-build/test와 runtime companion을 유지합니다. Exact 24.0.0은 runtime-only입니다.
+build/test와 runtime companion을 유지합니다. 별도 runtime-only 작업은 정확히 24.11.0에서 실행합니다.
 보조 버전 전체 검증은 publish 전 정확한 release source에도 필수입니다.
 GitHub 권한, artifact 전달, queueing, 외부 장애는 여전히 원격 증거가 필요합니다.
 

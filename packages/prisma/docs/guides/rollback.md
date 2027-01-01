@@ -2,7 +2,7 @@
 
 [Package](../../README.md) · [Documentation](../README.md) · [한국어](./rollback.ko.md)
 
-Result rollback and `afterCommit` are supported only on Node.js `>=24.0.0 <27`. `createPrismaRollbackObserver` targets Prisma 7 interactive transactions with `@prisma/adapter-pg`. It checks whether `process.getBuiltinModule('node:async_hooks')` provides `AsyncLocalStorage`, not the runtime name or version. If the lookup fails or returns no ALS constructor, it throws `TransactionRollbackCapabilityError` rather than falling back to global ALS.
+Result rollback and `afterCommit` are supported only on Node.js `^24.11.0 || ^26.0.0`. `createPrismaRollbackObserver` targets Prisma 7 interactive transactions with `@prisma/adapter-pg`. It checks whether `process.getBuiltinModule('node:async_hooks')` provides `AsyncLocalStorage`, not the runtime name or version. If the lookup fails or returns no ALS constructor, it throws `TransactionRollbackCapabilityError` rather than falling back to global ALS.
 
 First register native rollback confirmation. Include the module returned by this complete helper in application imports. A `forRootAsync` factory can return the same `rollbackObserver`; directly constructed wrappers/facades accept it in their existing runtime-options object too. It is not a native driver option.
 

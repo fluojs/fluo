@@ -61,7 +61,7 @@ Existing loose static acceptance is not replaced with a stricter schema. This pa
 
 ## Compatibility and evidence
 
-Existing runtime root/devtools, core/internal, Studio root and feature status imports remain available, referring to the shared declarations. The removed `@fluojs/studio/contracts` is not restored. See the [optional import migration](https://github.com/fluojs/fluo/blob/main/docs/getting-started/migrate-diagnostics.md). Studio's Node `>=24.0.0 <27` and CLI's Node `>=24.11.0 <27` policies remain unchanged.
+Existing runtime root/devtools, core/internal, Studio root and feature status imports remain available, referring to the shared declarations. The removed `@fluojs/studio/contracts` is not restored. See the [optional import migration](https://github.com/fluojs/fluo/blob/main/docs/getting-started/migrate-diagnostics.md). Node.js support is `^24.11.0 || ^26.0.0`. Studio and CLI declare this engine; Diagnostics omits it.
 
 See [verification evidence and commands](https://github.com/fluojs/fluo/blob/main/packages/diagnostics/docs/verification.md) for detailed execution evidence.
 

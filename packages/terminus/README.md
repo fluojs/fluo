@@ -2,7 +2,7 @@
 
 <p><strong><kbd>English</kbd></strong> <a href="./README.ko.md"><kbd>한국어</kbd></a></p>
 
-The shared health/readiness root omits `engines.node`. Node-only memory/disk checks remain opt-in through `@fluojs/terminus/node` on Node.js `>=24.0.0 <27`; database and Redis indicators retain their driver-specific requirements.
+The shared health/readiness root omits `engines.node`. Node-only memory/disk checks remain opt-in through `@fluojs/terminus/node` on Node.js `^24.11.0 || ^26.0.0`; database and Redis indicators retain their driver-specific requirements.
 <!-- fluo-terminus-contract: registration=application-owned-TerminusModule.forRoot;health=aggregated-diagnostics;ready-admission=binary;ready-body=ready|starting|unavailable;default-liveness=absent;unhealthy-status=503;route-protection=path-scoped-external-boundary;indicator-readiness=opt-out;readiness-checks=additive -->
 
 Health indicator toolkit for fluo applications. `@fluojs/terminus` layers on top of runtime health/readiness endpoints to provide dependency-aware status reporting.

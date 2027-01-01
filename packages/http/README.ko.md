@@ -6,7 +6,7 @@
 
 `Principal`의 선언 소유자는 `@fluojs/auth`이며 HTTP는 같은 mutable 계약을 re-export합니다. 인증 guard·credential·challenge는 `@fluojs/auth-http`가 소유하므로 HTTP에서 integration으로 역의존하지 않습니다.
 
-Node.js 지원 범위는 `>=24.0.0 <27`입니다. 업그레이드 절차는 [Node.js 지원 및 마이그레이션](../../docs/reference/node-support.ko.md)을 참조하세요.
+[Node.js 지원 범위](../../docs/reference/node-support.ko.md): `^24.11.0 || ^26.0.0`.
 
 라우트 메타데이터를 DTO 바인딩, 검증, 가드, 인터셉터, 응답 작성으로 이어지는 요청 파이프라인으로 바꾸는 HTTP 실행 레이어입니다.
 

@@ -17,6 +17,8 @@ Preparing for the coordinated Node 24 release? Follow the [consumer migration gu
 
 ## Installation
 
+On Node.js, the [supported range](../../docs/reference/node-support.md) is `^24.11.0 || ^26.0.0`. There is no package-wide `engines.node` installation gate.
+
 The root package and the `./module`, `./http`, and `./types` subpaths require neither Vitest nor a Node.js listener.
 
 ```bash

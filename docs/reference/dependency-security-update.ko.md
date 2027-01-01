@@ -15,7 +15,7 @@
 
 Advisory의 수정 최저 버전은 `fast-uri 3.1.6`, `fastify 5.12.1`, `qs 6.16.0`, `browserslist 4.28.7`입니다. 선택한 release에는 구현 시점의 추가 호환 수정이 포함됩니다. Ajv는 major-3 URI parser를 유지하지만, 갱신된 Fastify compiler/serializer dependency는 major 4를 요구합니다. Override는 `fast-uri@3`으로 제한하여 `^4.0.0`을 요구하는 dependency에 major 3을 강제하지 않습니다. 다른 lockfile 변경은 Fastify의 upstream `fast-json-stringify` 7 의존성을 포함한 이 dependency들의 resolution closure에 속합니다.
 
-두 lockfile은 pnpm `10.4.1`로 생성합니다. Root graph는 오래된 전이 pin이 영향받는 버전을 유지하지 못하도록 `fast-uri@3`과 `qs`에 exact override를 사용합니다. Browserslist의 기존 build-time range는 수정 버전을 허용하므로 runtime dependency나 추가 override 없이 전이 lock만 갱신합니다. Benchmark는 NestJS adapter가 자체 exact Fastify dependency를 가지므로 Fastify override를 유지합니다. Benchmark의 direct dependency만 바꾸면 nested copy가 남을 수 있습니다.
+#3700 당시 두 lockfile은 pnpm `10.4.1`로 생성했습니다. Root graph는 오래된 전이 pin이 영향받는 버전을 유지하지 못하도록 `fast-uri@3`과 `qs`에 exact override를 사용합니다. Browserslist의 기존 build-time range는 수정 버전을 허용하므로 runtime dependency나 추가 override 없이 전이 lock만 갱신합니다. Benchmark는 NestJS adapter가 자체 exact Fastify dependency를 가지므로 Fastify override를 유지합니다. Benchmark의 direct dependency만 바꾸면 nested copy가 남을 수 있습니다.
 
 Benchmark의 `link:../../../packages/*` dependency는 현재 worktree에서 빌드한 Fluo package를 로드하며, 해당 package의 dependency는 계속 root workspace에서 해석합니다. 따라서 isolated external lockfile이 실행 중인 benchmark 전체를 설명하지는 않습니다. 두 graph를 모두 install하고 검증해야 하며, 어느 쪽도 published consumer install은 아닙니다.
 
@@ -43,7 +43,7 @@ Fresh audit에서 Browserslist의 [GHSA-c83g-rgw3-j3cx](https://github.com/advis
 
 ## Published consumer graph
 
-Root `pnpm.overrides`와 두 repository lockfile은 private installation policy입니다. npm이나 pnpm이 published `@fluojs/*` dependency를 설치할 때 상속되지 않습니다.
+루트 `pnpm-workspace.yaml`의 `overrides`와 두 repository lockfile은 private installation policy입니다. npm이나 pnpm이 published `@fluojs/*` dependency를 설치할 때 상속되지 않습니다.
 
 - **Fastify:** `@fluojs/platform-fastify -> fastify -> @fastify/ajv-compiler -> ajv -> fast-uri` 경로입니다. Fastify는 compiler와 `fast-json-stringify`/`json-schema-ref-resolver`를 통해서도 `fast-uri`에 도달합니다. Public adapter는 이제 `fastify ^5.12.3`을 요구하므로 이 manifest를 포함하는 release는 해당 dependency를 `5.8.5`로 충족할 수 없습니다. 그러나 patched nested major-3 `fast-uri`까지 보장하지는 않습니다. Ajv의 `^3.0.1`은 여전히 오래된 consumer lock을 허용합니다. Fresh packed npm consumer에서 Ajv는 `fast-uri 3.1.7`을, `@fastify/ajv-compiler 4.0.6` / `fast-json-stringify 7.0.1`은 `^4.0.0` range를 통해 `fast-uri 4.1.4`를 해석합니다. 이들은 서로 다른 supported major line이며 중복된 취약 resolution이 아닙니다.
 - **Express:** `@fluojs/platform-express -> express -> qs`와 `express -> body-parser -> qs` 경로입니다. Adapter는 `express ^5.1.0`을 유지하며 Express `5.2.1`조차 `qs ^6.14.0`을 허용합니다. Express floor를 올려도 `qs 6.16.0`을 강제하지 못하고, Fluo에 사용하지 않는 direct `qs` dependency를 추가해도 모든 nested copy를 제한하지 못합니다. Consumer가 직접 전이 resolution을 refresh하거나 override해야 합니다.
@@ -54,7 +54,7 @@ Root `pnpm.overrides`와 두 repository lockfile은 private installation policy�
 
 ## Consumer lockfile 갱신
 
-이 변경을 포함한 release가 publish된 뒤 `@fluojs/platform-fastify`를 해당 release로 업그레이드하세요. Node.js는 adapter의 문서화된 `>=24.0.0 <27` 범위로 유지합니다. 각 application, image build, 독립 install workspace의 전이 lock을 갱신하세요. Fluo repository lock을 갱신해도 이들은 바뀌지 않습니다.
+이 변경을 포함한 release가 publish된 뒤 `@fluojs/platform-fastify`를 해당 release로 업그레이드하세요. Node.js는 adapter의 문서화된 `^24.11.0 || ^26.0.0` 범위로 유지합니다. 각 application, image build, 독립 install workspace의 전이 lock을 갱신하세요. Fluo repository lock을 갱신해도 이들은 바뀌지 않습니다.
 
 npm application root에서 갱신하고 확인합니다.
 
@@ -90,16 +90,16 @@ pnpm `10.4.1`은 application root의 `pnpm.overrides` 아래에 같은 항목을
 
 ## Maintainer 재현
 
-Node 24와 pnpm `10.4.1`을 사용합니다.
+저장소 루트에서는 Node `^24.11.0 || ^26.0.0`(개발 기본값 `26.10.0`)과 pnpm `12.31.0`을 사용합니다. 격리된 benchmark의 자체 lockfile과 `package.json`의 `pnpm.overrides`를 유지하기 위해 benchmark 명령만 pnpm `10.4.1`로 실행합니다. 루트 버전으로 자동 전환하는 기능은 해당 명령에서만 끕니다.
 
 ```bash
 pnpm install --frozen-lockfile
 pnpm audit
 pnpm why fast-uri fastify qs browserslist
 pnpm -r why fast-uri fastify qs browserslist
-pnpm --dir tooling/benchmarks/http-comparison --ignore-workspace install --frozen-lockfile
-pnpm --dir tooling/benchmarks/http-comparison --ignore-workspace audit
-pnpm --dir tooling/benchmarks/http-comparison --ignore-workspace why fast-uri fastify
+npm_config_manage_package_manager_versions=false pnpm --package=pnpm@10.4.1 dlx pnpm --dir tooling/benchmarks/http-comparison --ignore-workspace install --frozen-lockfile
+npm_config_manage_package_manager_versions=false pnpm --package=pnpm@10.4.1 dlx pnpm --dir tooling/benchmarks/http-comparison --ignore-workspace audit
+npm_config_manage_package_manager_versions=false pnpm --package=pnpm@10.4.1 dlx pnpm --dir tooling/benchmarks/http-comparison --ignore-workspace why fast-uri fastify
 ```
 
 Adapter test와 benchmark compile 전에 영향받는 workspace dependency closure를 build하세요. Fastify/Express suite와 HTTP routing, connection identity, query/body parsing, validation coverage를 실행하고 build된 adapter를 실제 HTTP로 구동하세요. Isolated benchmark의 `typecheck`, `build:fluo`, `build:fluo:bun`, `build:nestjs`를 검증합니다. 이번 유지보수에는 throughput 측정이 필요하지 않습니다.

@@ -24,7 +24,7 @@ npm install --save-dev @fluojs/vite vite @babel/core @babel/plugin-proposal-deco
 
 ## 런타임 및 peer 계약
 
-`@fluojs/vite`는 Babel 8 compiler toolchain floor인 `engines.node` 하한 `>=24.11.0 <27`을 두는 Node.js 패키지입니다. 생성된 non-Deno starter는 이제 Vite `^8.2.2`, Vitest와 `@vitest/coverage-v8` `^4.1.11`, 그리고 위에 나열한 Babel 8 peer를 선언합니다. 배포된 Vite `>=6.2.0` peer 범위는 바뀌지 않습니다. 생성된 ESM config는 `build.rolldownOptions`를 사용하고, Babel은 명시적으로 구성한 application 또는 test boundary에서 `fluoDecoratorsPlugin()`을 통해 Rolldown/Oxc보다 먼저 데코레이터를 변환합니다. Direct Oxc/esbuild decorator processing은 지원하지 않습니다.
+`@fluojs/vite`는 Babel 8 도구의 Node.js 지원 범위 `^24.11.0 || ^26.0.0`을 `engines.node`에 선언합니다. 생성된 non-Deno starter는 이제 Vite `^8.2.2`, Vitest와 `@vitest/coverage-v8` `^4.1.11`, 그리고 위에 나열한 Babel 8 peer를 선언합니다. 배포된 Vite `>=6.2.0` peer 범위는 바뀌지 않습니다. 생성된 ESM config는 `build.rolldownOptions`를 사용하고, Babel은 명시적으로 구성한 application 또는 test boundary에서 `fluoDecoratorsPlugin()`을 통해 Rolldown/Oxc보다 먼저 데코레이터를 변환합니다. Direct Oxc/esbuild decorator processing은 지원하지 않습니다.
 
 패키지 root는 Babel이 설치되거나 해석되기 전에 import해도 안전합니다. `@fluojs/vite`를 import하거나 `fluoDecoratorsPlugin()`을 생성해도 `@babel/core`를 로드하지 않습니다. Babel은 eligible 애플리케이션 `.ts` 파일에 대한 Vite `transform` hook에서만 lazy load되며, 누락된 Babel peer도 plugin 생성 시점이 아니라 이 transform 경계에서 보고됩니다.
 

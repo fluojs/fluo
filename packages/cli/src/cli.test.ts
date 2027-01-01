@@ -6273,7 +6273,7 @@ exit 7
 
     expect(exitCode).toBe(0);
     const manifest = JSON.parse(readFileSync(join(cwd, 'starter-app', 'package.json'), 'utf8'));
-    expect(manifest.engines).toEqual({ node: '>=24.11.0 <27' });
+    expect(manifest.engines).toEqual({ node: '^24.11.0 || ^26.0.0' });
     if (expected) {
       expect(manifest.packageManager).toBe(expected);
     } else {

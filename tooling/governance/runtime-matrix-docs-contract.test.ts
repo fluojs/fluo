@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { readGovernanceText as read, readRepositoryText } from './package-documentation.mjs';
+import { readGovernanceText, readRepositoryText } from './package-documentation.mjs';
+
+const read = (path: string) => readGovernanceText(path).replaceAll('\\|\\|', '||');
 
 const drizzleRuntimeDocumentationPaths = [
   'packages/drizzle/README.md',
@@ -112,31 +114,31 @@ describe('runtime matrix docs contract', () => {
   it('keeps metrics runtime surface discoverable from package surface and context docs', () => {
     expectAll(read('docs/reference/package-surface.md'), [
       '@fluojs/metrics',
-      'Node.js `>=24.0.0 <27`',
+      'Node.js `^24.11.0 || ^26.0.0`',
       'endpoint-scoped `endpointMiddleware`',
       'distinct module-level `middleware`',
-      'engines.node >=24.0.0 <27',
+      'engines.node ^24.11.0 || ^26.0.0',
     ]);
     expectAll(read('docs/CONTEXT.md'), [
-      'Node.js `>=24.0.0 <27` `@fluojs/metrics` boundary',
+      'Node.js `^24.11.0 || ^26.0.0` `@fluojs/metrics` boundary',
       'opt-in HTTP request collectors',
       'endpoint-scoped `endpointMiddleware`',
       'distinct module-level `middleware`',
-      'engines.node >=24.0.0 <27',
+      'engines.node ^24.11.0 || ^26.0.0',
     ]);
     expectAll(read('docs/reference/package-surface.ko.md'), [
       '@fluojs/metrics',
-      'Node.js `>=24.0.0 <27`',
+      'Node.js `^24.11.0 || ^26.0.0`',
       'endpoint-scoped `endpointMiddleware`',
       'module-level `middleware`',
-      'engines.node >=24.0.0 <27',
+      'engines.node ^24.11.0 || ^26.0.0',
     ]);
     expectAll(read('docs/CONTEXT.ko.md'), [
-      'Node.js `>=24.0.0 <27` `@fluojs/metrics` 경계',
+      'Node.js `^24.11.0 || ^26.0.0` `@fluojs/metrics` 경계',
       'opt-in HTTP request collector',
       'endpoint-scoped `endpointMiddleware`',
       'module-level `middleware`',
-      'engines.node >=24.0.0 <27',
+      'engines.node ^24.11.0 || ^26.0.0',
     ]);
   });
 
@@ -208,7 +210,7 @@ describe('runtime matrix docs contract', () => {
   });
 
   it('keeps cache-manager Node support documented without a Node gate on memory-only consumers', () => {
-    const nodeListenerEngine = '>=24.0.0 <27';
+    const nodeListenerEngine = '^24.11.0 || ^26.0.0';
 
     expect(JSON.parse(read('packages/cache-manager/package.json')).engines?.node).toBeUndefined();
 
@@ -252,7 +254,7 @@ describe('runtime matrix docs contract', () => {
   });
 
   it('keeps OpenAPI generation free of a Node gate while its Node example retains its floor', () => {
-    const nodeListenerEngine = '>=24.0.0 <27';
+    const nodeListenerEngine = '^24.11.0 || ^26.0.0';
 
     expect(JSON.parse(read('packages/openapi/package.json')).engines?.node).toBeUndefined();
     expect(JSON.parse(read('integration-apps/openapi-multiple-documents/package.json'))).toMatchObject({
@@ -278,7 +280,7 @@ describe('runtime matrix docs contract', () => {
   });
 
   it('keeps framework setup prerequisites aligned to the Node.js listener baseline', () => {
-    const nodeListenerEngine = '>=24.0.0 <27';
+    const nodeListenerEngine = '^24.11.0 || ^26.0.0';
 
     for (const path of [
       'README.md',

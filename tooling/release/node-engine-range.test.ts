@@ -13,7 +13,7 @@ function createChangesetDirectory() {
   return directory;
 }
 
-function writeChangeset(directory: string, bump: 'major' | 'patch', body: string) {
+function writeChangeset(directory: string, bump: 'major' | 'minor' | 'patch', body: string) {
   writeFileSync(join(directory, 'graphql.md'), `---\n"@fluojs/graphql": ${bump}\n---\n\n${body}\n`, 'utf8');
 }
 
@@ -36,7 +36,7 @@ function publishedGraphqlDependencies(
     runGit: (args: string[]) => {
       const command = args.join(' ');
 
-      if (command === 'diff --name-only --diff-filter=d origin/main -- packages/*/package.json') {
+      if (command === 'diff --name-only --diff-filter=d origin/main -- packages/*/package.json package.json') {
         return 'packages/graphql/package.json\n';
       }
 
@@ -150,6 +150,17 @@ describe('narrowsStableNodeEngineRange', () => {
 });
 
 describe('published Node engine manifest enforcement', () => {
+  it.each(['patch', 'minor'] as const)('rejects %s when only Node 25 is removed', (bump) => {
+    const directory = createChangesetDirectory();
+    writeChangeset(directory, bump, 'Supported Node.js: ^24.11.0 || ^26.0.0');
+    expect(() =>
+      verifyChangesetReleaseLane(
+        { baseRef: 'origin/main', changesetDirectory: directory, lane: 'stable' },
+        publishedGraphqlDependencies('^24.11.0 || ^26.0.0', '>=24.11.0 <27'),
+      ),
+    ).toThrow(/stable Node engine range narrowings without a major changeset/u);
+  });
+
   it.each([
     ['unpublished major', '2.0.0', '### Major Changes', 'Migration: Node.js 20 support is removed. Upgrade to Node.js 22.2.0.', true],
     ['old published major', '1.0.0', '### Major Changes', 'Migration: Node.js 20 support is removed. Upgrade to Node.js 22.2.0.', false],
@@ -313,6 +324,6 @@ describe('published Node engine manifest enforcement', () => {
 
     expect(cqrsManifest.engines?.node).toBeUndefined();
     expect(eventBusManifest.engines?.node).toBeUndefined();
-    expect(nodePlatformManifest.engines.node).toBe('>=24.0.0 <27');
+    expect(nodePlatformManifest.engines.node).toBe('^24.11.0 || ^26.0.0');
   });
 });

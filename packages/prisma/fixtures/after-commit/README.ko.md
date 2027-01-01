@@ -2,7 +2,7 @@
 
 <p><a href="./README.md"><kbd>English</kbd></a> <strong><kbd>한국어</kbd></strong></p>
 
-이 private fixture는 Node.js 24에서 빌드된 `@fluojs/prisma`,
+이 private fixture는 Node.js `^24.11.0 || ^26.0.0`에서 빌드된 `@fluojs/prisma`,
 `@fluojs/drizzle`, `@fluojs/mongoose`의 공개 import를 실행합니다. 패키지를
 빌드하거나 소스 alias를 사용하거나 workspace 의존성을 변경하지 않습니다.
 Fluo 패키지 링크가 이 worktree의 `dist/index.js`를 가리키는지 테스트에서 검증합니다.
@@ -31,7 +31,7 @@ Docker 준비 결과, TAP 집계, `result.json`과 두 정리 결과를 보존�
 
 먼저 worktree 담당자가 세 통합 패키지와 workspace 의존성을 빌드해야 합니다.
 설치 전에 fixture 안에서 설치 명령이 상속할 PATH로 검사합니다. 아래 예시는
-선택한 Node 버전이 `24.21.0`인 경우이며 development floor에서는 `24.11.0`을
+선택한 Node 버전이 `24.21.0`인 경우이며 하한 검증에는 `24.11.0`, 개발에는 `26.10.0`을
 사용합니다. workspace 루트의 통과 결과를 재사용하지 말고 cwd, PATH, toolchain
 또는 pnpm 버전 선택 설정이 바뀌면 다시 검사합니다. 검사에도 설치 명령의 버전
 선택 설정을 그대로 사용합니다. 설치나 다운로드 없이 선택된 버전을 확인할 수

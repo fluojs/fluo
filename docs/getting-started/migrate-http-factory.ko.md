@@ -29,7 +29,7 @@ emitted declaration에서 사라지며 compatibility alias는 없습니다.
 
 ## Canonical recipe
 
-지원되는 Node `>=24 <27` host에서 import하는 패키지를 설치하고 `AppModule`
+지원되는 Node `^24.11.0 || ^26.0.0` host에서 import하는 패키지를 설치하고 `AppModule`
 평가 전에 기존 standard-decorator 설정을 유지하세요.
 아래 fragment는 이미 등록된 `AppModule`이 있다고 가정합니다.
 

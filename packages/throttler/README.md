@@ -15,7 +15,7 @@ Decorator-based rate limiting for fluo applications with in-memory and Redis sto
 
 ## Installation
 
-`@fluojs/throttler` retains Node.js `>=24.0.0 <27` support but omits `engines.node` for the shared in-memory guard/store path. Redis mode retains the selected client's runtime requirements. Per-process state is not durable or shared between Worker isolates; metadata omission does not change that limitation.
+`@fluojs/throttler` supports Node.js `^24.11.0 || ^26.0.0` but omits `engines.node` for the shared in-memory guard/store path. Redis mode retains the selected client's runtime requirements. Per-process state is not durable or shared between Worker isolates; metadata omission does not change that limitation.
 
 ```bash
 npm install @fluojs/throttler

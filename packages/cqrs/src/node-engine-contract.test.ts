@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
-const supportedNodeRange = '>=24.0.0 <27';
+const supportedNodeRange = '^24.11.0 || ^26.0.0';
 
 function readPackageManifest(packageName: 'cqrs' | 'platform-nodejs') {
   return JSON.parse(

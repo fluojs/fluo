@@ -21,7 +21,7 @@ Migration boundary: the module API is intentionally Nest-like but not a NestJS d
 npm install @fluojs/discord @fluojs/notifications
 ```
 
-On Node.js, the supported range remains `>=24.0.0 <27`. The manifest omits `engines.node` because delivery also uses explicit fetch-compatible boundaries on Bun and Cloudflare-compatible hosts; it does not impose a Node installation gate on those consumers. This does not broaden provider or host support beyond the contracts below.
+On Node.js, the supported range is `^24.11.0 || ^26.0.0`. The manifest omits `engines.node` because delivery also uses explicit fetch-compatible boundaries on Bun and Cloudflare-compatible hosts; it does not impose a Node installation gate on those consumers. This does not broaden provider or host support beyond the contracts below.
 
 ## Quick Start
 

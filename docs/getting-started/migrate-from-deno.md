@@ -14,7 +14,7 @@ This guide migrates execution hosts and toolchains. Existing HTTP contracts rema
 
 ## Move to Node.js + Fastify
 
-Use Node.js `>=24.11.0 <27` for the CLI and generated Babel/Vite toolchain; the adapter's runtime-only range is `>=24.0.0 <27`. Create a separate project to compare the default starter and decorator tooling; do not scaffold over your existing application.
+Use Node.js `^24.11.0 || ^26.0.0` for the CLI and generated Babel/Vite toolchain; the adapter's runtime-only range is `^24.11.0 || ^26.0.0`. Create a separate project to compare the default starter and decorator tooling; do not scaffold over your existing application.
 
 ```bash
 pnpm dlx @fluojs/cli new migrated-api --shape application --transport http --runtime node --platform fastify
@@ -118,7 +118,7 @@ Keep gateway decorators, room contracts, and explicit replies or opt-in event-en
 
 ## CLI, configuration, scripts, and lockfiles
 
-The CLI process runs on Node.js `>=24.11.0 <27`. The CLI removed its Deno target: explicit `--runtime deno`/`--platform deno` requests and lifecycle commands in existing Deno-generated projects fail with a migration direction instead of silently selecting a different runtime, and published CLI `4.x` is the last line that still contains the Deno paths. Compare the new target with the [starter matrix](../reference/fluo-new-support-matrix.md) and [toolchain matrix](../reference/toolchain-contract-matrix.md).
+The CLI process runs on Node.js `^24.11.0 || ^26.0.0`. The CLI removed its Deno target: explicit `--runtime deno`/`--platform deno` requests and lifecycle commands in existing Deno-generated projects fail with a migration direction instead of silently selecting a different runtime, and published CLI `4.x` is the last line that still contains the Deno paths. Compare the new target with the [starter matrix](../reference/fluo-new-support-matrix.md) and [toolchain matrix](../reference/toolchain-contract-matrix.md).
 
 1. Inventory import maps, `npm:`/URL/JSR imports, and tasks in `deno.json`/`deno.jsonc`; translate them into target `package.json` dependencies and bundler resolution. Do not blindly delete files still used by Deno consumers. Adapt local imports such as `./app.ts` to the selected starter's TypeScript/bundler rules.
 2. The CLI detects runtime from platform package dependencies in `package.json`. Once a target manifest has migrated, replace `@fluojs/platform-deno` with the target adapter and align explicit runtime overrides. Do not assume the existing `fluo dev` automatically switches to Node.

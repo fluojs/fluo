@@ -8,7 +8,7 @@ Drizzle ORM integration for fluo with a transaction-aware database wrapper and a
 
 ## Overview
 
-- when an application running Node.js `>=24.0.0 <27` needs Drizzle to participate in the same module, DI, and lifecycle model as the rest of the app
+- when an application running Node.js `^24.11.0 || ^26.0.0` needs Drizzle to participate in the same module, DI, and lifecycle model as the rest of the app
 - when a Bun 1.4 application uses a verified async transaction driver such as `drizzle-orm/libsql` for exception-based transactions
 - when repositories need a single `current()` seam that switches between the root handle and the active transaction handle
 - when application shutdown should also run an explicit cleanup hook for the underlying driver resources
@@ -25,7 +25,7 @@ npm install pg
 
 ## Runtime Support
 
-The full Node.js support window for the root `@fluojs/drizzle` package is `>=24.0.0 <27`. The manifest omits `engines.node` to avoid imposing a Node installation gate on the supported Bun path. It still imports `node:async_hooks` for ambient transaction context. Upgrade Node 20 and Node 22 hosts to Node.js `>=24.0.0 <27`; Node versions below 24 and Node 27+ are unsupported. This metadata change does not add Workers support or change the driver limitations below.
+The full Node.js support window for the root `@fluojs/drizzle` package is `^24.11.0 || ^26.0.0`. The manifest omits `engines.node` to avoid imposing a Node installation gate on the supported Bun path. It imports `node:async_hooks` for ambient transaction context. Workers are not supported. See the driver limitations below.
 
 Bun 1.4 can import the root wrapper, bootstrap `DrizzleModule`, and select a transaction-scoped `current()` handle when the driver **awaits the asynchronous transaction callback through commit or rollback**. An example is `drizzle-orm/libsql` with `@libsql/client` and a local `file:` SQLite database. Install both packages and register the async handle as usual:
 

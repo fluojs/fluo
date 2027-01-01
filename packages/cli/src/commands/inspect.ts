@@ -85,7 +85,7 @@ const RUNTIME_ENTRYPOINT = '@fluojs/runtime';
 const TYPESCRIPT_MODULE_EXTENSIONS = new Set(['.ts', '.tsx', '.mts', '.cts']);
 const RUNTIME_MISSING_MESSAGE = [
   'Runtime inspection requires @fluojs/runtime, but it is not resolvable from this project.',
-  'Install a version whose Node.js engine supports your current Node.js version (for example: pnpm add -D @fluojs/runtime) and rerun fluo inspect.',
+  'Use Node.js ^24.11.0 || ^26.0.0, install a compatible runtime (for example: pnpm add -D @fluojs/runtime) and rerun fluo inspect.',
 ].join('\n');
 const STUDIO_MISSING_MESSAGE = [
   'Mermaid graph rendering is owned by @fluojs/studio, but @fluojs/studio is not resolvable from this project.',
@@ -93,7 +93,7 @@ const STUDIO_MISSING_MESSAGE = [
 ].join('\n');
 const CLACK_MISSING_MESSAGE = [
   'Interactive inspect guidance requires @clack/prompts, but it is not resolvable from this installation.',
-  'Install a version whose Node.js engine supports your current Node.js version and rerun fluo inspect.',
+  'Use Node.js ^24.11.0 || ^26.0.0, install a compatible version of @clack/prompts and rerun fluo inspect.',
 ].join('\n');
 
 function isHelpFlag(value: string | undefined): boolean {

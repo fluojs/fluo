@@ -114,6 +114,22 @@ describe('@fluojs/config root runtime boundary', () => {
     expect(cwd).not.toHaveBeenCalled();
   });
 
+  it('explains how to avoid default .env loading on a host without process.cwd()', async () => {
+    const { ConfigModule } = await import('./index.js');
+    const getBuiltinModule = vi.fn();
+    vi.stubGlobal('process', { getBuiltinModule });
+    expect(() => ConfigModule.load({})).toThrowError(
+      expect.objectContaining({
+        code: 'CONFIG_RUNTIME_UNAVAILABLE',
+        cause: expect.objectContaining({
+          message: expect.stringMatching(/Node\.js \^24\.11\.0 \|\| \^26\.0\.0.*process\.cwd\(\).*envFilePaths: \[\]/u),
+        }),
+      }),
+    );
+    expect(ConfigModule.load({ envFilePaths: [] })).toEqual({});
+    expect(getBuiltinModule).not.toHaveBeenCalled();
+  });
+
   it('loads env files through the getBuiltinModule fallback when direct filesystem builtin lookup is unavailable', async () => {
     const cwd = mkdtempSync(join(tmpdir(), 'fluo-config-node-fallback-'));
     directories.push(cwd);

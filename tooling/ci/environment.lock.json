@@ -14,7 +14,7 @@
     "primary": { "version": "24.21.0", "sha256": "6ad1325edbdb5649c379b75a237147a666c95d4f9ae8d340fef2d1575d289ad2" },
     "compat24": { "version": "24.11.0", "sha256": "33a6673b2c7bffeae9deec7f9f8b31aad9119b08f13d49b2ca3ee3bebfe8260f" },
     "compat26": { "version": "26.10.0", "sha256": "7a6353f63eb3d04765004b4adf172616243e4522434635cb1d26288658b04ab5" },
-    "floor": { "version": "24.0.0", "sha256": "d40ec7ffe0b82b02dce94208c84351424099bd70fa3a42b65c46d95322305040" }
+    "floor": { "version": "24.11.0", "sha256": "33a6673b2c7bffeae9deec7f9f8b31aad9119b08f13d49b2ca3ee3bebfe8260f" }
   },
   "pnpm": {
     "version": "12.31.0",

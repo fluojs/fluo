@@ -20,7 +20,7 @@ Express 호환성은 native Express/Connect `(req, res, next)` middleware를 flu
 npm install @fluojs/platform-express express
 ```
 
-`@fluojs/platform-express`는 Node.js `>=24.0.0 <27`이 필요합니다. Listener-level RFC `QUERY` 요청이 Express와 fluo dispatch에 도달하도록 package manifest는 `engines.node >=24.0.0 <27`을 선언합니다. Node 24 미만과 Node 27 이상은 제외됩니다. Deployment host가 Bun 또는 Cloudflare Workers라면 fetch-style adapter를 선택하세요. 기존 Deno adapter는 deprecated 이전 경로입니다. 새 앱에는 사용하지 말고 [Deno 이전 가이드](../../docs/getting-started/migrate-from-deno.ko.md)를 따르세요.
+`@fluojs/platform-express`는 Node.js `^24.11.0 || ^26.0.0`이 필요합니다. 패키지 manifest는 `engines.node ^24.11.0 || ^26.0.0`을 선언합니다. 리스너 테스트는 지원 런타임에서 RFC `QUERY` 요청이 Express와 fluo dispatch에 도달하는지 검증합니다. Deployment host가 Bun 또는 Cloudflare Workers라면 fetch-style adapter를 선택하세요. 기존 Deno adapter는 deprecated 이전 경로입니다. 새 앱에는 사용하지 말고 [Deno 이전 가이드](../../docs/getting-started/migrate-from-deno.ko.md)를 따르세요.
 
 ## 빠른 시작
 

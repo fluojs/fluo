@@ -72,7 +72,7 @@ describe('Babel 8 toolchain baseline', () => {
     // Then: their engines and Babel dependencies follow the toolchain migration.
     for (const manifestPath of manifestPaths) {
       const manifest = readManifest(manifestPath);
-      expect(manifest.engines?.node, manifestPath).toBe('>=24.11.0 <27');
+      expect(manifest.engines?.node, manifestPath).toBe('^24.11.0 || ^26.0.0');
       expect(manifest.devDependencies?.['@babel/core'], manifestPath).toBe('^8.0.6');
       expect(manifest.devDependencies?.['@babel/plugin-proposal-decorators'], manifestPath).toBe('^8.0.2');
       expect(manifest.devDependencies?.['@babel/preset-typescript'], manifestPath).toBe('^8.0.1');

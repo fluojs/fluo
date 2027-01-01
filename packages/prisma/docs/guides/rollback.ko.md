@@ -2,7 +2,7 @@
 
 [패키지](../../README.ko.md) · [문서 목록](../README.ko.md) · [English](./rollback.md)
 
-Result 롤백과 `afterCommit`은 Node.js `>=24.0.0 <27`에서만 지원합니다. `createPrismaRollbackObserver`는 `@prisma/adapter-pg`를 사용하는 Prisma 7 대화형 트랜잭션을 대상으로 합니다. 런타임 이름이나 버전이 아니라 `process.getBuiltinModule('node:async_hooks')`가 `AsyncLocalStorage`를 제공하는지 확인합니다. 조회에 실패하거나 ALS 생성자를 찾지 못하면 전역 ALS로 대체하지 않고 `TransactionRollbackCapabilityError`를 던집니다.
+Result 롤백과 `afterCommit`은 Node.js `^24.11.0 || ^26.0.0`에서만 지원합니다. `createPrismaRollbackObserver`는 `@prisma/adapter-pg`를 사용하는 Prisma 7 대화형 트랜잭션을 대상으로 합니다. 런타임 이름이나 버전이 아니라 `process.getBuiltinModule('node:async_hooks')`가 `AsyncLocalStorage`를 제공하는지 확인합니다. 조회에 실패하거나 ALS 생성자를 찾지 못하면 전역 ALS로 대체하지 않고 `TransactionRollbackCapabilityError`를 던집니다.
 
 먼저 native rollback 확인 capability를 등록하세요. 아래 완전한 등록 helper가 반환하는 module을 애플리케이션 imports에 넣습니다. `forRootAsync`의 factory 결과도 `rollbackObserver`를 받으며, 직접 생성하는 wrapper/facade의 기존 런타임 옵션에도 같은 필드를 전달할 수 있습니다. 이 옵션은 driver native 옵션이 아닙니다.
 

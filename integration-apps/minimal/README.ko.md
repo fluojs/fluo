@@ -27,7 +27,7 @@ pnpm install
 pnpm vitest run integration-apps/minimal
 ```
 
-저장소의 빌드·테스트에는 Node.js `>=24.11.0 <27`과 표준 decorator 테스트 설정을 사용합니다. Runtime 패키지의 지원 범위는 `>=24.0.0 <27`입니다. Decorated declaration 평가 전 metadata 준비를 보존하며 예제를 실행하기 위해 legacy decorator flag를 켜지 않습니다. 진입점은 숫자 port `3000`을 직접 전달하며 `PORT` parser나 자동 Node signal 등록이 없습니다.
+저장소의 빌드·테스트에는 Node.js `^24.11.0 || ^26.0.0`과 표준 decorator 테스트 설정을 사용합니다. Runtime 패키지의 지원 범위는 `^24.11.0 || ^26.0.0`입니다. Decorated declaration 평가 전 metadata 준비를 보존하며 예제를 실행하기 위해 legacy decorator flag를 켜지 않습니다. 진입점은 숫자 port `3000`을 직접 전달하며 `PORT` parser나 자동 Node signal 등록이 없습니다.
 
 ## 프로젝트 구조
 
