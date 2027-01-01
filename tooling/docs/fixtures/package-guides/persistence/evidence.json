@@ -1,6 +1,5 @@
 {
   "@fluojs/persistence": {
-    "page": "apps/docs/content/docs/packages/persistence.mdx",
     "sources": [
       "packages/persistence/src/index.ts",
       "packages/persistence/src/transaction.ts",

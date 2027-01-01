@@ -1,6 +1,5 @@
 {
   "@fluojs/core": {
-    "page": "apps/docs/content/docs/packages/core.mdx",
     "sources": [
       "packages/core/README.md",
       "packages/core/package.json",
@@ -26,7 +25,6 @@
     ]
   },
   "@fluojs/di": {
-    "page": "apps/docs/content/docs/fundamentals/dependency-injection.mdx",
     "sources": [
       "packages/di/README.md",
       "packages/di/package.json",
@@ -47,7 +45,6 @@
     ]
   },
   "@fluojs/runtime": {
-    "page": "apps/docs/content/docs/packages/runtime.mdx",
     "sources": [
       "packages/runtime/README.md",
       "packages/runtime/package.json",
@@ -70,7 +67,6 @@
     ]
   },
   "@fluojs/config": {
-    "page": "apps/docs/content/docs/packages/config.mdx",
     "sources": [
       "packages/config/README.md",
       "packages/config/package.json",
@@ -95,7 +91,6 @@
     ]
   },
   "@fluojs/i18n": {
-    "page": "apps/docs/content/docs/packages/i18n.mdx",
     "sources": [
       "packages/i18n/README.md",
       "packages/i18n/package.json",

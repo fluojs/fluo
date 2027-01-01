@@ -1,6 +1,5 @@
 {
   "@fluojs/diagnostics": {
-    "page": "apps/docs/content/docs/packages/diagnostics.mdx",
     "sources": [
       "packages/diagnostics/README.md",
       "packages/diagnostics/package.json",

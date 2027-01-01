@@ -1,6 +1,5 @@
 {
   "@fluojs/platform-nodejs": {
-    "page": "apps/docs/content/docs/packages/platform-nodejs.mdx",
     "sources": [
       "packages/platform-nodejs/README.md",
       "packages/platform-nodejs/src/index.ts",
@@ -33,7 +32,6 @@
     ]
   },
   "@fluojs/platform-fastify": {
-    "page": "apps/docs/content/docs/packages/platform-fastify.mdx",
     "sources": [
       "packages/platform-fastify/README.md",
       "packages/platform-fastify/src/index.ts",
@@ -59,7 +57,6 @@
     ]
   },
   "@fluojs/platform-express": {
-    "page": "apps/docs/content/docs/packages/platform-express.mdx",
     "sources": [
       "packages/platform-express/README.md",
       "packages/platform-express/src/index.ts",
@@ -85,7 +82,6 @@
     ]
   },
   "@fluojs/platform-nextjs": {
-    "page": "apps/docs/content/docs/packages/platform-nextjs.mdx",
     "sources": [
       "packages/platform-nextjs/README.md",
       "packages/platform-nextjs/src/index.ts",

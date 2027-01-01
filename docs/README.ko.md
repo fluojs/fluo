@@ -38,8 +38,8 @@ Docs는 AI가 사용하는 프레임워크의 규범적 계약 계층입니다. 
 
 ## 공식 웹사이트 소스
 
-- 웹사이트 콘텐츠·탐색·검색·standalone 빌드: [fluo-docs](https://github.com/fluojs/fluo-docs)에서 `pnpm verify`를 실행합니다.
-- 이 저장소에서 `pnpm verify:docs`로 문서 색인, 패키지별 가이드와 참고 링크를 검사합니다. 웹사이트를 내려받을 필요는 없습니다.
+- 웹사이트 콘텐츠·탐색·검색·standalone 빌드는 [fluo-docs](https://github.com/fluojs/fluo-docs)가 담당합니다. 해당 저장소에서 `pnpm verify`로 패키지별 가이드 누락 여부, MDX 경로와 탐색 구조를 검사합니다.
+- 이 저장소에서 `pnpm verify:docs`로 문서 색인, 내부 문서 링크와 각 공개 패키지의 소스·테스트 근거를 검사합니다. 웹사이트를 내려받을 필요는 없습니다.
 
 ## 정식 저장소 문서
 

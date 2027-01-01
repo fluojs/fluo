@@ -1,10 +1,10 @@
 # Package guide evidence
 
-Each `evidence.json` maps public package names to their guide and the framework
-evidence behind it. `page` is relative to [fluo-docs](https://github.com/fluojs/fluo-docs);
+Each `evidence.json` maps public package names to framework evidence.
 `sources` and `tests` are relative to this repository. Run `pnpm docs:coverage-check`
-here to validate package inventory, guide identity and evidence paths. The website
-repository verifies the actual MDX frontmatter, guide coverage and navigation
+here to check local documentation links, package inventory and evidence paths.
+[fluo-docs](https://github.com/fluojs/fluo-docs) owns the mapping from package
+names to pages and verifies MDX frontmatter, guide coverage and navigation
 against its pinned framework revision. Recorded commands describe the original
 verification; they are not receipts for the current head.
 

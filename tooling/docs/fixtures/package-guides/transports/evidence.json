@@ -1,6 +1,5 @@
 {
   "@fluojs/websockets": {
-    "page": "apps/docs/content/docs/packages/websockets.mdx",
     "sources": [
       "packages/websockets/README.md",
       "packages/websockets/package.json",
@@ -36,7 +35,6 @@
     ]
   },
   "@fluojs/socket.io": {
-    "page": "apps/docs/content/docs/packages/socket-io.mdx",
     "sources": [
       "packages/socket.io/README.md",
       "packages/socket.io/package.json",
@@ -71,7 +69,6 @@
     ]
   },
   "@fluojs/microservices": {
-    "page": "apps/docs/content/docs/packages/microservices.mdx",
     "sources": [
       "packages/microservices/README.md",
       "packages/microservices/package.json",

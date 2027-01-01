@@ -1,6 +1,5 @@
 {
   "@fluojs/event-bus": {
-    "page": "apps/docs/content/docs/packages/event-bus.mdx",
     "sources": [
       "packages/event-bus/README.md",
       "packages/event-bus/src/index.ts",
@@ -31,7 +30,6 @@
     ]
   },
   "@fluojs/cqrs": {
-    "page": "apps/docs/content/docs/packages/cqrs.mdx",
     "sources": [
       "packages/cqrs/README.md",
       "packages/cqrs/src/index.ts",
@@ -63,7 +61,6 @@
     ]
   },
   "@fluojs/queue": {
-    "page": "apps/docs/content/docs/packages/queue.mdx",
     "sources": [
       "packages/queue/README.md",
       "packages/queue/src/index.ts",
@@ -95,7 +92,6 @@
     ]
   },
   "@fluojs/cron": {
-    "page": "apps/docs/content/docs/packages/cron.mdx",
     "sources": [
       "packages/cron/README.md",
       "packages/cron/src/index.ts",

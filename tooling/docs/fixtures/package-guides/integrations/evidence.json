@@ -1,6 +1,5 @@
 {
   "@fluojs/notifications": {
-    "page": "apps/docs/content/docs/packages/notifications.mdx",
     "sources": [
       "packages/notifications/README.md",
       "packages/notifications/package.json",
@@ -33,7 +32,6 @@
     ]
   },
   "@fluojs/email": {
-    "page": "apps/docs/content/docs/packages/email.mdx",
     "sources": [
       "packages/email/README.md",
       "packages/email/package.json",
@@ -65,7 +63,6 @@
     ]
   },
   "@fluojs/slack": {
-    "page": "apps/docs/content/docs/packages/slack.mdx",
     "sources": [
       "packages/slack/README.md",
       "packages/slack/package.json",
@@ -96,7 +93,6 @@
     ]
   },
   "@fluojs/discord": {
-    "page": "apps/docs/content/docs/packages/discord.mdx",
     "sources": [
       "packages/discord/README.md",
       "packages/discord/package.json",
@@ -127,7 +123,6 @@
     ]
   },
   "@fluojs/metrics": {
-    "page": "apps/docs/content/docs/packages/metrics.mdx",
     "sources": [
       "packages/metrics/README.md",
       "packages/metrics/package.json",
@@ -158,7 +153,6 @@
     ]
   },
   "@fluojs/terminus": {
-    "page": "apps/docs/content/docs/packages/terminus.mdx",
     "sources": [
       "packages/terminus/README.md",
       "packages/terminus/package.json",

@@ -47,11 +47,12 @@ until their owners, triggers, assertions, and negative regressions migrate toget
 without weaker detection. Authority guidance alone does not establish complete
 package migration.
 
-In `fluo-docs`, `pnpm verify` rejects localized website files, not semantic translation
-differences. Review repository EN/KO instructions together and exercise
+In `fluo-docs`, `pnpm verify` checks package guide coverage, MDX paths and navigation.
+It rejects localized website files, not semantic translation differences.
+Review repository EN/KO instructions together and exercise
 the affected tutorial checkpoints, including intermediate states.
 
-Run `pnpm verify:docs` for knowledge and package guide coverage,
+Run `pnpm verify:docs` for the knowledge index, local links and package evidence,
 `pnpm docs:examples-check` for executable examples, and
 `pnpm verify:platform-consistency-governance` for contract and link checks.
 Framework documentation checks run offline.

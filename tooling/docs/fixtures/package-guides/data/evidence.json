@@ -1,6 +1,5 @@
 {
   "@fluojs/prisma": {
-    "page": "apps/docs/content/docs/packages/prisma.mdx",
     "sources": [
       "packages/prisma/README.md",
       "packages/prisma/package.json",
@@ -27,7 +26,6 @@
     ]
   },
   "@fluojs/drizzle": {
-    "page": "apps/docs/content/docs/packages/drizzle.mdx",
     "sources": [
       "packages/drizzle/README.md",
       "packages/drizzle/package.json",
@@ -55,7 +53,6 @@
     ]
   },
   "@fluojs/mongoose": {
-    "page": "apps/docs/content/docs/packages/mongoose.mdx",
     "sources": [
       "packages/mongoose/README.md",
       "packages/mongoose/package.json",
@@ -78,7 +75,6 @@
     ]
   },
   "@fluojs/redis": {
-    "page": "apps/docs/content/docs/packages/redis.mdx",
     "sources": [
       "packages/redis/README.md",
       "packages/redis/package.json",
@@ -106,7 +102,6 @@
     ]
   },
   "@fluojs/cache-manager": {
-    "page": "apps/docs/content/docs/packages/cache-manager.mdx",
     "sources": [
       "packages/cache-manager/README.md",
       "packages/cache-manager/package.json",

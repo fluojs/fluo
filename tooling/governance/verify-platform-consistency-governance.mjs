@@ -3092,16 +3092,14 @@ export function enforceCanonicalRuntimeMatrixReferences(readText = read) {
       packageChooser.includes('Need Fastify-owned HTTPS/TLS startup') &&
       packageChooser.includes('plain HTTP behind that boundary') &&
       docsContext.includes('Fastify adapter discoverability') &&
-      docsContext.includes(
-        'https://github.com/fluojs/fluo-docs/blob/main/apps/docs/content/docs/guides/runtime-adapters.mdx',
-      ) &&
+      [...activeLinks(docsContext)].includes('../packages/platform-fastify/docs/README.md') &&
       docsContext.includes(nodeListenerEngineMarker) &&
       beginnerIntro.includes(nodeListenerEngineRange) &&
       beginnerCliSetup.includes('plain HTTP for local development') &&
       beginnerProduction.includes('Fastify adapter `https` option') &&
       beginnerProduction.startsWith('<!-- packages: @fluojs/core, @fluojs/http, @fluojs/platform-fastify -->') &&
       customAdapter.startsWith('<!-- packages: @fluojs/http, @fluojs/core, @fluojs/di, @fluojs/platform-fastify -->'),
-    'Fastify README, package-surface, package-chooser, docs/CONTEXT.md and website guidance must keep the Node.js 24 runtime floor and HTTPS/TLS startup boundary discoverable together.',
+    'Fastify README, package-surface, package-chooser and docs/CONTEXT.md must keep the local package link, Node.js 24 runtime floor and HTTPS/TLS startup boundary discoverable together.',
   );
   assert(
     fastifyReadmeKo.includes(nodeListenerEngineMarker) &&
@@ -3113,16 +3111,14 @@ export function enforceCanonicalRuntimeMatrixReferences(readText = read) {
       packageChooserKo.includes('Fastify가 HTTPS/TLS 시작을 직접 소유해야 함') &&
       packageChooserKo.includes('일반 HTTP로 유지하세요') &&
       docsContextKo.includes('Fastify adapter discoverability') &&
-      docsContextKo.includes(
-        'https://github.com/fluojs/fluo-docs/blob/main/apps/docs/content/docs/guides/runtime-adapters.mdx',
-      ) &&
+      [...activeLinks(docsContextKo)].includes('../packages/platform-fastify/docs/README.ko.md') &&
       docsContextKo.includes(nodeListenerEngineMarker) &&
       beginnerIntroKo.includes(nodeListenerEngineRange) &&
       beginnerCliSetupKo.includes('일반 HTTP로 실행') &&
       beginnerProductionKo.includes('Fastify adapter `https` option') &&
       beginnerProductionKo.startsWith('<!-- packages: @fluojs/core, @fluojs/http, @fluojs/platform-fastify -->') &&
       customAdapterKo.startsWith('<!-- packages: @fluojs/http, @fluojs/core, @fluojs/di, @fluojs/platform-fastify -->'),
-    'Korean Fastify README, package-surface, package-chooser, docs/CONTEXT.ko.md must keep the Node.js 24 runtime floor and HTTPS/TLS startup boundary discoverable together.',
+    'Korean Fastify README, package-surface, package-chooser and docs/CONTEXT.ko.md must keep the local package link, Node.js 24 runtime floor and HTTPS/TLS startup boundary discoverable together.',
   );
   assert(
     fastifyReadme.includes('`shutdownTimeoutMs: 0` starts Fastify close immediately') &&
