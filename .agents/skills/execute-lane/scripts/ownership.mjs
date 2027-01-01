@@ -71,7 +71,7 @@ function storage(primary, create) {
 }
 
 // A reservation covers one whole OMO group, not a worker lifecycle or permission.
-function reserve(db, key, checkout, [stage, ...axes], { agents, node, retryAfterMs }) {
+function reserve(db, key, checkout, [stage, ...axes], { node, retryAfterMs }) {
   const model = stage !== 'node';
   if (stage === 'review') {
     requireThat(axes.length && new Set(axes).size === axes.length &&
@@ -82,7 +82,7 @@ function reserve(db, key, checkout, [stage, ...axes], { agents, node, retryAfter
   const units = axes.length || 1;
   requireThat(!db.prepare('SELECT 1 FROM slots WHERE subject=? AND model=?').get(key, Number(model)), 'Already reserved');
   requireThat(!model || !retryAfterMs, 'Shared model cooldown');
-  requireThat(model ? agents + units <= 5 : !node, 'Insufficient shared capacity');
+  requireThat(model || !node, 'Insufficient shared capacity');
   const reservation = randomUUID();
   db.prepare('INSERT INTO slots VALUES(?,?,?,?,?,?)').run(reservation, key, checkout, Number(model), units, stage);
   return { reservation, units };
