@@ -38,8 +38,8 @@ Determine whether a discrepancy is a documentation error or an implementation re
 
 ## Official website source
 
-- Website content, navigation, search and standalone build: [fluo-docs](https://github.com/fluojs/fluo-docs). Run `pnpm verify` in that repository.
-- Run `pnpm verify:docs` here to check the knowledge index, package guide coverage and reference links. No website checkout is required.
+- [fluo-docs](https://github.com/fluojs/fluo-docs) owns website content, navigation, search and the standalone build. Run `pnpm verify` there to check package guide coverage, MDX paths and navigation.
+- Run `pnpm verify:docs` here to check the knowledge index, local documentation links and each public package's source and test evidence. No website checkout is required.
 
 ## Canonical repository docs
 

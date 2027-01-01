@@ -1,6 +1,5 @@
 {
   "@fluojs/platform-bun": {
-    "page": "apps/docs/content/docs/packages/platform-bun.mdx",
     "sources": [
       "packages/platform-bun/README.md",
       "packages/platform-bun/package.json",
@@ -25,7 +24,6 @@
     ]
   },
   "@fluojs/platform-cloudflare-workers": {
-    "page": "apps/docs/content/docs/packages/platform-cloudflare-workers.mdx",
     "sources": [
       "packages/platform-cloudflare-workers/README.md",
       "packages/platform-cloudflare-workers/package.json",

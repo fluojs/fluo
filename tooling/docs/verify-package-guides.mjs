@@ -116,8 +116,6 @@ export async function verifyPackageGuides(repoRoot, { changedFiles = [] } = {}) 
     }
   }
 
-  // Page identities are relative to fluo-docs; source and test evidence belongs to this checkout.
-  const pages = new Set();
   const evidence = new Map();
   const fixtureRoot = path.join(root, 'tooling/docs/fixtures/package-guides');
   for (const file of await filesUnder(fixtureRoot)) {
@@ -126,10 +124,6 @@ export async function verifyPackageGuides(repoRoot, { changedFiles = [] } = {}) 
     for (const [name, item] of Object.entries(entries)) {
       if (evidence.has(name)) issues.push({ code: 'duplicate-evidence', package: name });
       if (!packages.has(name)) issues.push({ code: 'unknown-package', package: name, path: file });
-      if (item?.page) {
-        if (pages.has(item.page)) issues.push({ code: 'duplicate-guide', package: name, path: item.page });
-        pages.add(item.page);
-      }
       evidence.set(name, item);
     }
   }
@@ -139,18 +133,11 @@ export async function verifyPackageGuides(repoRoot, { changedFiles = [] } = {}) 
     const navigation = await verifyNavigation(root, name, prefix);
     issues.push(...navigation.issues);
     warnings.push(...navigation.warnings);
-    const item = evidence.get(name);
-    const page = item?.page;
-    if (!page) {
-      issues.push({ code: 'missing-guide', package: name });
+    if (!evidence.has(name)) {
+      issues.push({ code: 'missing-evidence', package: name });
       continue;
     }
-    const slug = path.posix.basename(prefix);
-    const route =
-      name === '@fluojs/di'
-        ? 'fundamentals/dependency-injection'
-        : `packages/${name === '@fluojs/socket.io' ? 'socket-io' : slug}`;
-    if (page !== `apps/docs/content/docs/${route}.mdx`) issues.push({ code: 'evidence-page-mismatch', package: name });
+    const item = evidence.get(name);
     const fields = ['sources', 'tests', 'compositions', 'verifiedCommands'];
     if (
       !item ||
@@ -174,10 +161,10 @@ export async function verifyPackageGuides(repoRoot, { changedFiles = [] } = {}) 
       }
     }
     if (changedFiles.some((file) => file.startsWith(prefix))) {
-      affected.push({ package: name, page });
+      affected.push({ package: name });
     }
   }
-  return { packages: packages.size, guides: pages.size, affected, issues, warnings };
+  return { packages: packages.size, affected, issues, warnings };
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
@@ -185,10 +172,13 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   verifyGuideLinks((file) => readFileSync(path.join(root, file), 'utf8'));
   const result = await verifyPackageGuides(root, { changedFiles: process.argv.slice(2) });
   for (const entry of result.affected) {
-    console.log(`DOCS_IMPACT ${entry.package} https://github.com/fluojs/fluo-docs/blob/main/${entry.page}`);
+    process.stdout.write(`DOCS_IMPACT ${entry.package}\n`);
   }
   for (const warning of result.warnings) console.warn(JSON.stringify(warning));
   for (const issue of result.issues) console.error(JSON.stringify(issue));
-  if (result.issues.length) process.exitCode = 1;
-  else console.log(`Package guide coverage passed: ${result.packages} packages, ${result.guides} guides.`);
+  if (result.issues.length) {
+    process.exitCode = 1;
+  } else {
+    process.stdout.write(`Package documentation and evidence checks passed: ${result.packages} packages.\n`);
+  }
 }

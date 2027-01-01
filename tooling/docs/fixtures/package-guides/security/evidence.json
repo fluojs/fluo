@@ -1,6 +1,5 @@
 {
   "@fluojs/jwt": {
-    "page": "apps/docs/content/docs/packages/jwt.mdx",
     "sources": [
       "packages/jwt/README.md",
       "packages/jwt/src/index.ts",
@@ -32,7 +31,6 @@
     ]
   },
   "@fluojs/passport": {
-    "page": "apps/docs/content/docs/packages/passport.mdx",
     "sources": [
       "packages/passport/README.md",
       "packages/passport/src/index.ts",
@@ -73,7 +71,6 @@
     ]
   },
   "@fluojs/throttler": {
-    "page": "apps/docs/content/docs/packages/throttler.mdx",
     "sources": [
       "packages/throttler/README.md",
       "packages/throttler/src/index.ts",
@@ -108,7 +105,6 @@
     ]
   },
   "@fluojs/auth": {
-    "page": "apps/docs/content/docs/packages/auth.mdx",
     "sources": [
       "packages/auth/README.md",
       "packages/auth/src/index.ts",
@@ -131,7 +127,6 @@
     ]
   },
   "@fluojs/auth-http": {
-    "page": "apps/docs/content/docs/packages/auth-http.mdx",
     "sources": [
       "packages/auth-http/README.md",
       "packages/auth-http/src/index.ts",

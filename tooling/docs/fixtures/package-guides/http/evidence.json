@@ -1,6 +1,5 @@
 {
   "@fluojs/http": {
-    "page": "apps/docs/content/docs/packages/http.mdx",
     "sources": [
       "packages/http/README.md",
       "packages/http/src/index.ts",
@@ -24,7 +23,6 @@
     ]
   },
   "@fluojs/graphql": {
-    "page": "apps/docs/content/docs/packages/graphql.mdx",
     "sources": [
       "packages/graphql/README.md",
       "packages/graphql/src/module.ts",
@@ -45,7 +43,6 @@
     ]
   },
   "@fluojs/validation": {
-    "page": "apps/docs/content/docs/packages/validation.mdx",
     "sources": [
       "packages/validation/README.md",
       "packages/validation/src/validation.ts",
@@ -67,7 +64,6 @@
     ]
   },
   "@fluojs/serialization": {
-    "page": "apps/docs/content/docs/packages/serialization.mdx",
     "sources": [
       "packages/serialization/README.md",
       "packages/serialization/src/serialize.ts",
@@ -89,7 +85,6 @@
     ]
   },
   "@fluojs/openapi": {
-    "page": "apps/docs/content/docs/packages/openapi.mdx",
     "sources": [
       "packages/openapi/README.md",
       "packages/openapi/src/openapi-module.ts",

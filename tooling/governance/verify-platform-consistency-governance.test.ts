@@ -4791,6 +4791,26 @@ describe('enforceContractCompanionUpdates', () => {
 });
 
 describe('repository governance contracts', () => {
+  it('accepts runtime documentation when external guide URLs change', () => {
+    const readText = (path: string) => {
+      const source = readGovernanceText(path);
+      return path.startsWith('docs/CONTEXT') ? source.replaceAll(/https:\/\/[^)\s]+/gu, 'https://example.org') : source;
+    };
+
+    expect(() => enforceCanonicalRuntimeMatrixReferences(readText)).not.toThrow();
+  });
+
+  it.each(['', '.ko'])('rejects a broken Fastify package link in CONTEXT%s.md', (locale) => {
+    const readText = (path: string) => {
+      const source = readGovernanceText(path);
+      return path === `docs/CONTEXT${locale}.md`
+        ? source.replace(`../packages/platform-fastify/docs/README${locale}.md`, './missing.md')
+        : source;
+    };
+
+    expect(() => enforceCanonicalRuntimeMatrixReferences(readText)).toThrow(/Fastify README/u);
+  });
+
   it('keeps Fastify runtime floor and HTTPS startup docs discoverable across governed docs', () => {
     const docsContext = readFileSync(resolve(repoRoot, 'docs/CONTEXT.md'), 'utf8');
     const docsContextKo = readFileSync(resolve(repoRoot, 'docs/CONTEXT.ko.md'), 'utf8');
@@ -4874,13 +4894,6 @@ describe('repository governance contracts', () => {
     for (const source of [beginnerProduction, beginnerProductionKo, customAdapter, customAdapterKo]) {
       expect(source).toMatch(/^<!-- packages: .*@fluojs\/platform-fastify.* -->/u);
     }
-
-    expect(docsContext).toContain(
-      'https://github.com/fluojs/fluo-docs/blob/main/apps/docs/content/docs/guides/runtime-adapters.mdx',
-    );
-    expect(docsContextKo).toContain(
-      'https://github.com/fluojs/fluo-docs/blob/main/apps/docs/content/docs/guides/runtime-adapters.mdx',
-    );
 
     expect(fastifyReadme).toContain('`shutdownTimeoutMs: 0` starts Fastify close immediately');
     expect(fastifyReadme).toContain('the wait may time out on the next timer turn');
