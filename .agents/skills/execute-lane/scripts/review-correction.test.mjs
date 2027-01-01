@@ -64,6 +64,10 @@ test('format reissue requires the actual returning task and every original evide
   proof.reviews[2] = corrected;
   recordReturns(proof);
   allow('push');
+  const firstReply = task.source.original.final_response;
+  task.source.original.final_response = `{"verdict_signal":"BLOCK",${firstReply.slice(1)}`;
+  deny('push', /duplicate review source key/);
+  task.source.original.final_response = firstReply;
   for (const patch of [
     { evidence: [entry, entry] }, { evidence: [evidence[0]] },
     { evidence: [evidence[0], { ...entry, locations: ['fixture.mjs:1'] }] },

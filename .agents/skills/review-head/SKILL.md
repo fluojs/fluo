@@ -44,7 +44,9 @@ the host actually delivered for that response, not from current expectations.
 Verify the same live task and request, including after steering. Stop on
 ambiguous order, loss or mismatch. Never search older messages for a vote.
 Use `reviewReturn({dispatch, completion})` to assemble the envelope, then
-apply the existing strict validation. Never bind an old reply retroactively.
+apply the existing strict validation. Reject duplicate JSON keys at any
+depth, including in the original response before a format correction.
+Never bind an old reply retroactively.
 
 ## Reviewer instructions
 

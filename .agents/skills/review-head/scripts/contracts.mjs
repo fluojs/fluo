@@ -6,33 +6,11 @@ import { assertContract } from '../../../workflow-contracts/contracts.mjs';
 import { assertAgentIdentity, reviewerTargets } from '../../execute-lane/scripts/dispatch-targets.mjs';
 import { assertDistinctSuites, verifyNodeCoverage } from '../../execute-lane/scripts/verify-node-evidence.mjs';
 import { contractDigest, REVIEW_AXES } from '../../issue-preflight/scripts/contracts.mjs';
+import { digest, fail, hasExactKeys, HEAD_SHA_PATTERN, isRecord, text } from './review-source.mjs';
+
+export { assertReviewSources, reviewDispatch, ReviewHeadContractError, reviewReturn } from './review-source.mjs';
 
 const SIGNALS = ['PASS', 'BLOCK', 'NEEDS-HUMAN-CHECK'];
-const HEAD_SHA_PATTERN = /^[a-f0-9]{40}$/u;
-
-export class ReviewHeadContractError extends TypeError {
-  constructor(reason) {
-    super(`review-head: ${reason}`);
-    this.name = 'ReviewHeadContractError';
-    this.reason = reason;
-  }
-}
-
-const fail = (reason) => {
-  throw new ReviewHeadContractError(reason);
-};
-
-const isRecord = (value) =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
-
-const hasExactKeys = (value, keys) => {
-  const actual = Object.keys(value).sort();
-  const expected = [...keys].sort();
-  return actual.length === expected.length && actual.every((key, index) => key === expected[index]);
-};
-
-const text = value => typeof value === 'string' && Boolean(value.trim());
-const digest = value => typeof value === 'string' && /^[a-f0-9]{64}$/u.test(value);
 
 function originalBytes(path, sha256) {
   if (!text(path) || !isAbsolute(path) || !digest(sha256)) fail('invalid review artifact');
@@ -80,40 +58,6 @@ export function reviewInputDigest(input, available, { binding, cwd }) {
     if (source?.head !== binding.head || source.work_sha256 !== work) fail(`stale review artifact: ${artifact.path}`);
   }
   return contractDigest(input);
-}
-
-// Capture host observations at dispatch, not from the reviewer's answer.
-export function reviewDispatch(assignment, reviewer, head, policy, delivery) {
-  if (!text(assignment?.task_id) || !text(delivery) || !REVIEW_AXES.includes(reviewer)
-    || !policy.active_axes.includes(reviewer) || !HEAD_SHA_PATTERN.test(head) || !digest(policy.sha256)
-    || assignment.subagent_type !== reviewerTargets[reviewer].subagent_type) fail('invalid review source assignment');
-  const lane = policy.work_sha256 !== undefined || policy.review_input_sha256 !== undefined;
-  if (lane && (!digest(policy.work_sha256) || !digest(policy.review_input_sha256))) fail('invalid review source binding');
-  return Object.freeze({
-    task: assignment.task_id, delivery, reviewer, agent: assignment.subagent_type,
-    reviewed_head_sha: head, preflight_sha256: policy.sha256,
-    ...(lane && { work_sha256: policy.work_sha256, review_input_sha256: policy.review_input_sha256 }),
-  });
-}
-
-// Parse just the final response. Never mine a transcript for an earlier PASS.
-export function reviewReturn({ dispatch, completion }) {
-  if (!isRecord(dispatch) || !isRecord(completion) || completion.status !== 'completed'
-    || !hasExactKeys(completion, ['task_id', 'agent_type', 'status', 'delivery', 'final_response'])
-    || !text(dispatch.task) || completion.task_id !== dispatch.task
-    || !text(dispatch.delivery) || completion.delivery !== dispatch.delivery
-    || completion.agent_type !== dispatch.agent || !text(completion.final_response)) fail('wrong review source');
-  let decision;
-  try {
-    decision = JSON.parse(completion.final_response);
-  } catch (cause) {
-    throw new ReviewHeadContractError(`invalid review source JSON: ${cause.message}`);
-  }
-  if (!isRecord(decision) || !hasExactKeys(decision, ['verdict_signal', 'blockers', 'evidence', 'observations'])) {
-    fail('unexpected review source fields');
-  }
-  const { task: _task, delivery: _delivery, ...metadata } = dispatch;
-  return { ...metadata, ...decision };
 }
 
 function checkEnvelope(review, headSha, policySha, workSha) {
@@ -232,20 +176,6 @@ export function assertReviewTasks(tasks, input, policy) {
       || prior.some((entry, index) => !sameEvidence(entry, evidence[index]))) fail('changed review during format correction');
   }
   return result;
-}
-
-export function assertReviewSources(tasks, reviews, delivery) {
-  for (const review of reviews) {
-    const task = tasks[review.reviewer];
-    const source = task?.source;
-    const reissued = Object.hasOwn(task, 'original');
-    if (!isRecord(source) || !hasExactKeys(source, reissued ? ['dispatch', 'completion', 'original'] : ['dispatch', 'completion'])
-      || source.dispatch?.task !== task.assigned || source.dispatch.delivery !== delivery
-      || !isDeepStrictEqual(reviewReturn(source), review)) fail('missing or changed review source');
-    if (reissued && !isDeepStrictEqual(reviewReturn({ dispatch: source.dispatch, completion: source.original }), task.original.review)) {
-      fail('changed original review source');
-    }
-  }
 }
 
 export const buildReviewFact = (input, headSha, policy, ...extra) => {
