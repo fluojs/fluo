@@ -4,7 +4,7 @@ import { copyFileSync, mkdirSync, readFileSync, renameSync, writeFileSync } from
 import { resolve } from 'node:path';
 import test from 'node:test';
 
-import { fixture, git, registration } from './guard.fixture.mjs';
+import { fixture, git, recordReturns, registration } from './guard.fixture.mjs';
 import { contractDigest, issueDigest } from '../../issue-preflight/scripts/contracts.mjs';
 import { searchArtifact } from '../../search-issue/scripts/publication.mjs';
 import { materializeReceipt } from '../../../../tooling/ci/fixtures/receipt.mjs';
@@ -176,8 +176,10 @@ test('merge: same HEAD reclaimed after push -> reject rewrapped local CI from th
   deny('merge', /invalid local verification/);
   save(receipt);
   input.proof.reviews[0].observations.push('Different accepted evidence at the same HEAD');
+  recordReturns(input.proof);
   deny('merge', /invalid local verification/);
   input.proof.reviews[0].observations.pop();
+  recordReturns(input.proof);
   input.proof.local = { ...local, reviewAcceptedAt: '2000-01-01T00:00:00.000Z' };
   deny('merge', /invalid local verification/);
 

@@ -12,7 +12,7 @@ import { loadWorkspaceEnvironmentLock } from '../../../../tooling/ci/verificatio
 import { collectIdentity } from '../../../../tooling/ci/verify-local.mjs';
 import { verifyChangesetCoverage } from '../../../../tooling/release/changeset-coverage.mjs';
 import { classifyReviewAxes, contractDigest, issueDigest, REVIEW_AXES } from '../../issue-preflight/scripts/contracts.mjs';
-import { assertReviewTasks, reviewInputDigest } from '../../review-head/scripts/contracts.mjs';
+import { assertReviewSources, assertReviewTasks, reviewInputDigest } from '../../review-head/scripts/contracts.mjs';
 import { hasRegistrationMarker } from '../../search-issue/scripts/issue-text.mjs';
 import { readRegisteredAgents, validateDispatchRegistration } from './dispatch-targets.mjs';
 import { selectFocusedCompanions, selectNodeImpact } from './focused-companions.mjs';
@@ -124,6 +124,7 @@ function verifyWork(subject, proof) {
     assertDistinctSuites(proof.checks);
   }
   reviewInputDigest(proof.reviewInput, scheduled === undefined ? proof.checks : proof.checks.slice(0, -1), subject);
+  assertReviewSources(proof.reviewTasks, proof.reviews, proof.reviewInput.id);
   return { work_sha256: work, reviews_sha256: contractDigest(proof.reviews), headSha: binding.head, baseSha: binding.base };
 }
 

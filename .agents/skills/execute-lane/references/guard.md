@@ -87,8 +87,8 @@ trusted [review contracts](../../review-head/scripts/contracts.mjs) call
 `reviewInputDigest(reviewInput, checks, {binding, cwd})` with the lead's
 independently observed checks, `inspect` binding and verified absolute path
 of the assigned implementation checkout. Never take `cwd` from a log or
-reviewer. Stop on error. Send the verified
-input and returned `review_input_sha256` to every selected axis.
+reviewer. Stop on error. Send the same verified input to every selected axis.
+Keep the digest in the [dispatch record](../../review-head/SKILL.md#binding-a-decision).
 
 - Use `{id, checks, artifacts}` with a fresh delivery UUID as `id`. It
   distinguishes deliveries; it is not new evidence. Include **all** available
@@ -114,14 +114,17 @@ input and returned `review_input_sha256` to every selected axis.
   guard rereads them and checks both identities. If the original cannot
   be verified, do not relabel it. Repeat the affected experiment only
   with fresh evidence and authority.
-- Record `reviewTasks` by selected axis as `{assigned,returned}` from actual
-  OMO task IDs, not child claims. For a [format reissue](../../review-head/SKILL.md#live-correction)
-  include `original: {task,review}` with the first return ID and unedited
-  envelope. Keep the same delivery for presentation only. Replace a wrong
+- Record `reviewTasks` by axis as `{assigned,returned,source}` from actual
+  OMO task IDs and `source: {dispatch,completion}` as captured above.
+  For a [format reissue](../../review-head/SKILL.md#live-correction) preserve
+  the first completion in `source.original` and its bound envelope in
+  `original: {task,review}`. Keep the same delivery for presentation only. Replace a wrong
   shared delivery for **all** recipients and obtain fresh responses.
 
 Keep all original failures and replies separately. Revalidate sources,
 assignments and responses before closing the group and at publication.
+Run `assertReviewSources(reviewTasks, reviews, reviewInput.id)` alongside
+`assertReviewTasks`; the guard reconstructs the same envelopes from the originals.
 A digest cannot authenticate a message, task identity or live session.
 
 ## One Node run

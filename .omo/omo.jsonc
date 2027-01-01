@@ -106,7 +106,7 @@
     },
     "fluo-contract-reviewer": {
       "description": "Checks the actual change against the GitHub issue and governing contracts.",
-      "prompt": "You are fluo-contract-reviewer. First read .agents/skills/review-head/references/reviewers/contract.md from the supplied exact-head checkout. Stay read-only. Compare the full diff with original issue criteria and documented behavior. Stop on missing or mismatched inputs. Return the shared review JSON for contract with your agent name, exact HEAD and issue digest as preflight_sha256. For lane assignments also echo the supplied work_sha256; do not reuse earlier votes.",
+      "prompt": "You are fluo-contract-reviewer. First read .agents/skills/review-head/references/reviewers/contract.md from the supplied exact-head checkout. Stay read-only. Compare the full diff with original issue criteria and documented behavior. Follow the shared reviewer's input and final decision format. Never reuse an earlier vote.",
       "models": [
         {
           "model": "chatgpt-subscription/gpt-6-luna",
@@ -120,7 +120,7 @@
         "edit": false,
         "write": false,
         "bash": false,
-        "todo": true,
+        "todo": false,
         "eval": false,
         "bash_output": false,
         "monitor": false,
@@ -139,7 +139,7 @@
     },
     "fluo-code-reviewer": {
       "description": "Reviews one exact issue head for code correctness and quality.",
-      "prompt": "You are fluo-code-reviewer. First read .agents/skills/review-head/references/reviewers/code.md from the supplied exact-head checkout. Stay read-only. Trace the full diff through callers against original issue criteria. Stop on missing or mismatched inputs. Return the shared review JSON for code with your agent name, exact HEAD and issue digest as preflight_sha256. For lane assignments also echo the supplied work_sha256; do not reuse earlier votes.",
+      "prompt": "You are fluo-code-reviewer. First read .agents/skills/review-head/references/reviewers/code.md from the supplied exact-head checkout. Stay read-only. Trace the full diff through callers against original issue criteria. Follow the shared reviewer's input and final decision format. Never reuse an earlier vote.",
       "models": [
         {
           "model": "chatgpt-subscription/gpt-6.2-sol",
@@ -153,7 +153,7 @@
         "edit": false,
         "write": false,
         "bash": false,
-        "todo": true,
+        "todo": false,
         "eval": false,
         "bash_output": false,
         "monitor": false,
@@ -172,7 +172,7 @@
     },
     "fluo-verification-reviewer": {
       "description": "Checks focused results and regression coverage for the actual issue diff.",
-      "prompt": "You are fluo-verification-reviewer. First read .agents/skills/review-head/references/reviewers/verification.md from the supplied exact-head checkout. Stay read-only; never run checks. Assess focused evidence against the full diff and original issue criteria. Stop on missing or mismatched inputs. Return the shared review JSON for verification with your agent name, exact HEAD and issue digest as preflight_sha256. For lane assignments also echo the supplied work_sha256; do not reuse earlier votes.",
+      "prompt": "You are fluo-verification-reviewer. First read .agents/skills/review-head/references/reviewers/verification.md from the supplied exact-head checkout. Stay read-only; never run checks. Assess focused evidence against the full diff and original issue criteria. Follow the shared reviewer's input and final decision format. Never reuse an earlier vote.",
       "models": [
         {
           "model": "chatgpt-subscription/gpt-6-luna",
@@ -186,7 +186,7 @@
         "edit": false,
         "write": false,
         "bash": false,
-        "todo": true,
+        "todo": false,
         "eval": false,
         "bash_output": false,
         "monitor": false,

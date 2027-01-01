@@ -7,7 +7,7 @@ import test from 'node:test';
 import { productionInputsPath, productionManifestDigest } from '../../../../tooling/governance/package-production-inputs.mjs';
 import { contractDigest } from '../../issue-preflight/scripts/contracts.mjs';
 import { reviewInputDigest } from '../../review-head/scripts/contracts.mjs';
-import { fixture, git } from './guard.fixture.mjs';
+import { fixture, git, recordReturns } from './guard.fixture.mjs';
 
 const runner = join(import.meta.dirname, 'verify-with-node.mjs');
 const { scripts } = JSON.parse(readFileSync(new URL('../../../../package.json', import.meta.url)));
@@ -61,6 +61,7 @@ for (const direct of ['completed', 'scheduled', 'absent', 'unselected']) {
     const prepare = value => reviewInputDigest(value, checks, { binding, cwd });
     proof.reviewInput = delivery;
     proof.reviews = reviews.map(r => ({ ...r, review_input_sha256: contractDigest(delivery) }));
+    recordReturns(proof);
     assert.throws(() => prepare({ ...delivery, checks: checks.filter(c => c !== ordinary) }), /review input/);
     assert.throws(() => prepare({ ...delivery, afterReviewNode: 'pnpm verify' }), /review input/);
     if (direct === 'absent') {
@@ -105,6 +106,7 @@ for (const selected of [false, true]) {
     const respond = delivery => {
       proof.reviewInput = delivery;
       proof.reviews = reviews.map(r => ({ ...r, review_input_sha256: contractDigest(delivery) }));
+      recordReturns(proof);
     };
     if (selected) {
       assert.throws(() => prepare(early), /review input/);

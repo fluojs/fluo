@@ -7,7 +7,7 @@ import { dirname, resolve } from 'node:path';
 
 import { approvalBinding } from '../../create-ledger/scripts/approval-contracts.mjs';
 import { contractDigest, issueDigest } from '../../issue-preflight/scripts/contracts.mjs';
-import { reviewInputDigest } from '../../review-head/scripts/contracts.mjs';
+import { reviewDispatch, reviewInputDigest } from '../../review-head/scripts/contracts.mjs';
 import { searchArtifactDigest } from '../../../workflow-contracts/contracts.mjs';
 import { prepareRun } from '../../search-issue/scripts/contracts.mjs';
 import { buildLedger } from '../../search-issue/scripts/ledger.mjs';
@@ -81,6 +81,24 @@ function check(root, cwd, command) {
   const log = resolve(root, `${randomUUID()}.log`);
   writeFileSync(log, stdout + stderr);
   return { command, exitCode: status, signal, log, sha256: hash(readFileSync(log)) };
+}
+
+// Simulate a fresh host delivery only when the test actually replaces its reviewers' responses.
+export function recordReturns(proof) {
+  const { binding, reviewInput, reviews, reviewTasks } = proof;
+  const policy = { active_axes: binding.axes, sha256: binding.digest, work_sha256: contractDigest(binding),
+    review_input_sha256: contractDigest(reviewInput) };
+  for (const review of reviews) {
+    const task = reviewTasks[review.reviewer];
+    const dispatch = reviewDispatch({ task_id: task.assigned, subagent_type: review.agent },
+      review.reviewer, binding.head, policy, reviewInput.id);
+    const completion = ({ verdict_signal, blockers, evidence, observations }) => ({
+      task_id: task.returned, agent_type: review.agent, status: 'completed', delivery: reviewInput.id,
+      final_response: JSON.stringify({ verdict_signal, blockers, evidence, observations }),
+    });
+    task.source = { dispatch, completion: completion(review),
+      ...(task.original && { original: completion(task.original.review) }) };
+  }
 }
 
 export function fixture(t, registered, retryPolicy, prerequisite = 4101) {
@@ -162,13 +180,15 @@ export function fixture(t, registered, retryPolicy, prerequisite = 4101) {
       const assigned = randomUUID();
       return [axis, { assigned, returned: assigned }];
     }));
-    return { binding: target, local: null, checks, reviewInput, reviewTasks,
+    const proof = { binding: target, local: null, checks, reviewInput, reviewTasks,
       reviews: target.axes.map(reviewer => ({
         reviewer, agent: `fluo-${reviewer}-reviewer`, reviewed_head_sha: target.head,
         review_input_sha256: delivery,
         preflight_sha256: target.digest, work_sha256: work, verdict_signal: 'PASS', blockers: [], observations: [],
         evidence: [{ acceptance: 'Parsing 42: strict equality verifies numeric type and value.', locations: ['fixture.mjs:2'] }],
       })) };
+    recordReturns(proof);
+    return proof;
   }
   input.proof = collect(binding);
   const pr = { number: 77, state: 'OPEN', repository, issue: issue.number, headBranch: branch, baseBranch: 'main',

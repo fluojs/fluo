@@ -82,6 +82,40 @@ export function reviewInputDigest(input, available, { binding, cwd }) {
   return contractDigest(input);
 }
 
+// Capture host observations at dispatch, not from the reviewer's answer.
+export function reviewDispatch(assignment, reviewer, head, policy, delivery) {
+  if (!text(assignment?.task_id) || !text(delivery) || !REVIEW_AXES.includes(reviewer)
+    || !policy.active_axes.includes(reviewer) || !HEAD_SHA_PATTERN.test(head) || !digest(policy.sha256)
+    || assignment.subagent_type !== reviewerTargets[reviewer].subagent_type) fail('invalid review source assignment');
+  const lane = policy.work_sha256 !== undefined || policy.review_input_sha256 !== undefined;
+  if (lane && (!digest(policy.work_sha256) || !digest(policy.review_input_sha256))) fail('invalid review source binding');
+  return Object.freeze({
+    task: assignment.task_id, delivery, reviewer, agent: assignment.subagent_type,
+    reviewed_head_sha: head, preflight_sha256: policy.sha256,
+    ...(lane && { work_sha256: policy.work_sha256, review_input_sha256: policy.review_input_sha256 }),
+  });
+}
+
+// Parse just the final response. Never mine a transcript for an earlier PASS.
+export function reviewReturn({ dispatch, completion }) {
+  if (!isRecord(dispatch) || !isRecord(completion) || completion.status !== 'completed'
+    || !hasExactKeys(completion, ['task_id', 'agent_type', 'status', 'delivery', 'final_response'])
+    || !text(dispatch.task) || completion.task_id !== dispatch.task
+    || !text(dispatch.delivery) || completion.delivery !== dispatch.delivery
+    || completion.agent_type !== dispatch.agent || !text(completion.final_response)) fail('wrong review source');
+  let decision;
+  try {
+    decision = JSON.parse(completion.final_response);
+  } catch (cause) {
+    throw new ReviewHeadContractError(`invalid review source JSON: ${cause.message}`);
+  }
+  if (!isRecord(decision) || !hasExactKeys(decision, ['verdict_signal', 'blockers', 'evidence', 'observations'])) {
+    fail('unexpected review source fields');
+  }
+  const { task: _task, delivery: _delivery, ...metadata } = dispatch;
+  return { ...metadata, ...decision };
+}
+
 function checkEnvelope(review, headSha, policySha, workSha) {
   if (!isRecord(review)) {
     fail('each reviewer result must be an object');
@@ -185,7 +219,9 @@ export function assertReviewTasks(tasks, input, policy) {
     const { reviewer } = review;
     const task = tasks[reviewer];
     const reissued = isRecord(task) && Object.hasOwn(task, 'original');
-    if (!isRecord(task) || !hasExactKeys(task, reissued ? ['assigned', 'returned', 'original'] : ['assigned', 'returned'])
+    const keys = reissued ? ['assigned', 'returned', 'original'] : ['assigned', 'returned'];
+    if (isRecord(task) && Object.hasOwn(task, 'source')) keys.push('source');
+    if (!isRecord(task) || !hasExactKeys(task, keys)
       || !text(task.assigned) || assigned.has(task.assigned) || task.returned !== task.assigned) fail('wrong review task');
     assigned.add(task.assigned);
     if (!reissued) continue;
@@ -196,6 +232,20 @@ export function assertReviewTasks(tasks, input, policy) {
       || prior.some((entry, index) => !sameEvidence(entry, evidence[index]))) fail('changed review during format correction');
   }
   return result;
+}
+
+export function assertReviewSources(tasks, reviews, delivery) {
+  for (const review of reviews) {
+    const task = tasks[review.reviewer];
+    const source = task?.source;
+    const reissued = Object.hasOwn(task, 'original');
+    if (!isRecord(source) || !hasExactKeys(source, reissued ? ['dispatch', 'completion', 'original'] : ['dispatch', 'completion'])
+      || source.dispatch?.task !== task.assigned || source.dispatch.delivery !== delivery
+      || !isDeepStrictEqual(reviewReturn(source), review)) fail('missing or changed review source');
+    if (reissued && !isDeepStrictEqual(reviewReturn({ dispatch: source.dispatch, completion: source.original }), task.original.review)) {
+      fail('changed original review source');
+    }
+  }
 }
 
 export const buildReviewFact = (input, headSha, policy, ...extra) => {

@@ -3,7 +3,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { copyFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
-import { fixture } from './guard.fixture.mjs';
+import { fixture, recordReturns } from './guard.fixture.mjs';
 import { contractDigest } from '../../issue-preflight/scripts/contracts.mjs';
 import * as contracts from '../../review-head/scripts/contracts.mjs';
 
@@ -28,6 +28,7 @@ test('only one declared selected Node check may extend the complete dispatch sna
   deny('push', /stale review input/);
   const digest = prepare(pending, [focused]);
   proof.reviews = reviews.map(r => ({ ...r, review_input_sha256: digest }));
+  recordReturns(proof);
   allow('push');
   proof.checks = [focused, node, node];
   deny('push', /review input/);
@@ -61,6 +62,7 @@ test('format reissue requires the actual returning task and every original evide
   const evidence = [{ ...entry, acceptance: `${entry.acceptance}\n${analysis}` }, entry];
   const corrected = { ...review, evidence };
   proof.reviews[2] = corrected;
+  recordReturns(proof);
   allow('push');
   for (const patch of [
     { evidence: [entry, entry] }, { evidence: [evidence[0]] },
@@ -138,6 +140,7 @@ test('a lead sending the wrong log cannot publish until all recipients review th
     deny('push', /stale review input/);
   }
   proof.reviews = fresh;
+  recordReturns(proof);
   allow('push');
   writeFileSync(focused.log, 'different results');
   assert.throws(() => contracts.reviewInputDigest(proof.reviewInput, checks, { binding, cwd }), /changed review artifact/);
@@ -171,6 +174,7 @@ test('supplemental observations require current original bytes, HEAD and work at
     deny('push', /stale review input/);
   }
   proof.reviews = fresh;
+  recordReturns(proof);
   allow('push');
   const [artifact] = proof.reviewInput.artifacts;
   const missing = { ...proof.reviewInput, artifacts: [{ ...artifact, path: join(root, 'missing.json') }] };
