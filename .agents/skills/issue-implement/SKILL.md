@@ -34,8 +34,8 @@ No extra worker, document, approval or review credit.
 ## Corrections and handoff
 
 For a correction, supply only substantiated, actionable findings with their
-original evidence. Keep the same issue and any published branch and PR. Check
-the remaining issue budget before another attempt. Missing input, uncertain
+original evidence. Keep the same issue and any published branch and PR. Require
+new evidence before another attempt. Missing input, uncertain
 ownership and policy decisions are not implementation defects.
 
 When the **same cause needs a second correction**, reassess the design
@@ -50,7 +50,7 @@ shows a narrower implementation error. Demonstrate the distinction with
 focused checks, including the earlier regression. If the rule cannot be
 decided, return the conflict instead of adding another exception.
 This does not authorize a retry, rename a failure cause, reset counts or
-override a stop. Use existing evidence and limits, not a new counter.
+override a stop. Use the existing history, not a new counter.
 
 On return confirm the worker and its commands have stopped. Independently
 inspect branch, HEAD, ancestry, clean status, complete change and check output.

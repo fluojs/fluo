@@ -26,6 +26,8 @@ its own `receipt.json` alongside its plan, including on failure. A retry
 requires fresh acceptance; never delete or reuse a run directory.
 Keep the original acceptance, logs, environment, receipt and exit status.
 Recheck identity after completion. Report omission as not
-run, never PASS. Resolve applicable failures before publication. A correction
-requires fresh checks and reviews. This stage cannot replace focused tests,
+run, never PASS. After environment repair repeat failed or affected checks;
+never splice partial runs into a full receipt. A changed target needs fresh
+checks and reviews. Resolve applicable failures before publication.
+This stage cannot replace focused tests,
 selected `pnpm test:node` or required GitHub CI, or authorize remote actions.

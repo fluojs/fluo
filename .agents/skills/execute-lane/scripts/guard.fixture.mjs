@@ -7,6 +7,7 @@ import { dirname, resolve } from 'node:path';
 
 import { approvalBinding } from '../../create-ledger/scripts/approval-contracts.mjs';
 import { contractDigest, issueDigest } from '../../issue-preflight/scripts/contracts.mjs';
+import { reviewInputDigest } from '../../review-head/scripts/contracts.mjs';
 import { searchArtifactDigest } from '../../../workflow-contracts/contracts.mjs';
 import { prepareRun } from '../../search-issue/scripts/contracts.mjs';
 import { buildLedger } from '../../search-issue/scripts/ledger.mjs';
@@ -72,7 +73,9 @@ function publish(root, registered, retryPolicy, prerequisite) {
 
 function check(root, cwd, command) {
   const [program, ...args] = command.split(' ');
-  const { status, signal, stdout, stderr, error } = spawnSync(program, args, { cwd, env, encoding: 'utf8' });
+  const { status, signal, stdout, stderr, error } = spawnSync(program, args, {
+    cwd, env: { ...env, NODE_TEST_CONTEXT: undefined }, encoding: 'utf8',
+  });
   assert.ifError(error);
   assert.equal(status, 0, stderr);
   const log = resolve(root, `${randomUUID()}.log`);
@@ -119,7 +122,8 @@ export function fixture(t, registered, retryPolicy, prerequisite = 4101) {
     dependencies: { [prerequisite]: { repository, number: prerequisite, state: 'MERGED', mergeSha: base } },
     expectedTip: null, prNumber: null, remote: { repository, issue: issue.number, branch, tip: null, prs: [] } };
   const ownAt = (checkout, action, ...args) => JSON.parse(execFileSync(process.execPath, [
-    resolve(import.meta.dirname, 'ownership.mjs'), action, repository, String(issue.number), input.token, ...args,
+    resolve(import.meta.dirname, 'ownership.mjs'), action, repository, String(issue.number),
+    ...(action === 'finish' ? [] : [input.token]), ...args,
   ], { cwd: checkout, env, stdio: 'pipe' }));
   const own = ownAt.bind(null, cwd);
   own('claim', '--workers-closed');
@@ -147,13 +151,21 @@ export function fixture(t, registered, retryPolicy, prerequisite = 4101) {
   const digest = issueDigest(issue);
   const binding = { repository, issue: issue.number, digest, branch, base, mergeBase: base, head, axes, checks: ['pnpm test:node'],
     attempt: hash(input.token), intake: hash(readFileSync(resolve(root, ledger))) };
-  function collect(target, commands = ['node --check fixture.mjs', 'pnpm test:node']) {
+  const runCheck = (target, command) => ({ work_sha256: contractDigest(target), ...check(root, cwd, command) });
+  function collect(target, commands = ['node --check fixture.mjs', 'pnpm test:node'], afterReviewNode) {
     const work = contractDigest(target);
-    return { binding: target, local: null,
-      checks: commands.map(command =>
-        ({ work_sha256: work, ...check(root, cwd, command) })),
-      reviews: axes.map(reviewer => ({
+    const checks = commands.map(command => runCheck(target, command));
+    const reviewInput = { id: randomUUID(), checks: structuredClone(checks), artifacts: [] };
+    if (afterReviewNode !== undefined) reviewInput.afterReviewNode = afterReviewNode;
+    const delivery = reviewInputDigest(reviewInput, checks, { binding: target, cwd });
+    const reviewTasks = Object.fromEntries(target.axes.map(axis => {
+      const assigned = randomUUID();
+      return [axis, { assigned, returned: assigned }];
+    }));
+    return { binding: target, local: null, checks, reviewInput, reviewTasks,
+      reviews: target.axes.map(reviewer => ({
         reviewer, agent: `fluo-${reviewer}-reviewer`, reviewed_head_sha: target.head,
+        review_input_sha256: delivery,
         preflight_sha256: target.digest, work_sha256: work, verdict_signal: 'PASS', blockers: [], observations: [],
         evidence: [{ acceptance: 'Parsing 42: strict equality verifies numeric type and value.', locations: ['fixture.mjs:2'] }],
       })) };
@@ -161,5 +173,5 @@ export function fixture(t, registered, retryPolicy, prerequisite = 4101) {
   input.proof = collect(binding);
   const pr = { number: 77, state: 'OPEN', repository, issue: issue.number, headBranch: branch, baseBranch: 'main',
     headSha: head, draft: false, unresolved: 0, mergeable: 'MERGEABLE', verify: { headSha: head, conclusion: 'SUCCESS' } };
-  return { root, cwd, head, input, pr, own, ownAt, allow, deny, collect };
+  return { root, cwd, head, input, pr, own, ownAt, allow, deny, collect, runCheck };
 }

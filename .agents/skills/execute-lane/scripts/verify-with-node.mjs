@@ -1,45 +1,10 @@
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { closeSync, openSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
-import { basename, dirname, isAbsolute, join, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { isDeepStrictEqual } from 'node:util';
-import { checkExclusions, checkNodeInvocation, nodeExclusion } from '../../../../tooling/ci/verification-node.mjs';
-import { checkRunnerMarkers, commandDigest } from '../../../../tooling/ci/verification-origin.mjs';
 import { nodeSuiteFiles } from './focused-companions.mjs';
 import { git } from './git-source.mjs';
-
-const verify = { executable: 'pnpm', argv: ['verify'] };
-
-export function externalLog(root, path, fresh = false) {
-  if (!isAbsolute(path)) { throw new TypeError('Expected an absolute log path outside the checkout'); }
-  const target = fresh ? join(realpathSync(dirname(path)), basename(path)) : realpathSync(path);
-  if (target === root || target.startsWith(`${root}${sep}`)) {
-    throw new TypeError('Expected a log path outside the checkout');
-  }
-  return target;
-}
-
-export function checkVerifyNode(bytes, root, { head, work }) {
-  try {
-    const { node, output, exitCode, signal } = JSON.parse(bytes);
-    if (exitCode !== 0 || signal !== null || node?.runner !== 'node' || node.scope !== 'root'
-      || node.status !== 'passed' || node.root !== root || node.headSha !== head || node.attempt !== work
-      || node.commandDigest !== commandDigest(verify) || !node.counts.passed
-      || !isDeepStrictEqual([...new Set(node.cases.map(item => item.file))].sort(), nodeSuiteFiles(root, head))) {
-      throw new TypeError('Incomplete or stale execution');
-    }
-    checkNodeInvocation(node, { executable: 'pnpm', argv: ['test:node'] }, root);
-    checkRunnerMarkers([node], output.split('\n').filter(line => line.startsWith('# fluo-node-')).join('\n'), 'verify');
-    // The CI reporter supplies the boolean opt-in skip's reason on Linux only.
-    for (const item of node.cases) {
-      if (item.status === 'skipped' && item.reason === undefined) { item.reason = nodeExclusion(item); }
-    }
-    checkExclusions(node);
-  } catch (cause) {
-    throw new TypeError(`Invalid pnpm verify Node evidence: ${cause.message}`, { cause });
-  }
-}
+import { externalLog, verify, verifyNodeCoverage } from './verify-node-evidence.mjs';
 
 async function run(work, path) {
   const root = realpathSync('.');
@@ -72,7 +37,7 @@ async function run(work, path) {
     if (readFileSync(externalLog(root, log), 'utf8') !== bytes) {
       throw new TypeError('The captured verify log changed during execution');
     }
-    checkVerifyNode(bytes, root, { head, work });
+    if (!verifyNodeCoverage(bytes, root, { head, work, log })) throw new TypeError('Missing pnpm verify Node evidence');
     return { command: 'pnpm verify', exitCode: 0, signal: null, log,
       sha256: createHash('sha256').update(bytes).digest('hex'), work_sha256: work };
   } finally {

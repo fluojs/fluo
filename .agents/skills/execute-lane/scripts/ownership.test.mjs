@@ -138,7 +138,7 @@ test('retry: confirmed non-send cannot authorize another branch, changed HEAD or
   assert.equal(run(first, 'status').failures, 1);
 });
 
-test('retry: same cause cannot reuse evidence across releases and stops at three failures', t => {
+test('retry: same cause requires new evidence across releases and beyond three failures', t => {
   const { first, second, token, run, repo } = fixture(t);
   run(first, 'claim', token, closed);
   run(first, 'fail', token, 'check', digest(1));
@@ -156,13 +156,17 @@ test('retry: same cause cannot reuse evidence across releases and stops at three
   run(second, 'fail', next, 'check', digest(4));
   run(second, 'retry', next, 'check', digest(5));
   run(second, 'fail', next, 'check', digest(6));
-  assert.throws(() => run(second, 'retry', next, 'check', digest(7)), /budget/);
+  assert.throws(() => run(second, 'retry', next, 'check', digest(5)), /New evidence/);
+  assert.throws(() => run(second, 'guard', next), /Failure/);
+  run(second, 'retry', next, 'check', digest(7));
+  run(second, 'guard', next);
+  run(second, 'fail', next, 'check', digest(8));
   run(second, 'release', next, closed);
-  assert.equal(run(first, 'status').exhausted, true);
-  assert.throws(() => run(first, 'claim', randomUUID(), closed), /exhausted/);
+  assert.deepEqual(run(first, 'status').causes, [{ name: 'check', failures: 4 }]);
+  assert.throws(() => run(first, 'claim', randomUUID(), closed), /new worktree/);
 });
 
-test('budget: nine distinct failures allow work, the tenth blocks it across attempts', t => {
+test('retry: the tenth cause blocks work until proved, even across attempts', t => {
   const { root, first, second, token, run } = fixture(t);
   run(first, 'claim', token, closed);
   for (let i = 1; i <= 9; i++) {
@@ -175,17 +179,27 @@ test('budget: nine distinct failures allow work, the tenth blocks it across atte
 
   const status = run(first, 'status');
   assert.equal(status.failures, 10);
-  assert.equal(status.exhausted, true);
-  assert.throws(() => run(first, 'retry', token, 'cause-10', digest(20)), /budget/);
-  assert.throws(() => run(first, 'guard', token), /exhausted/);
-  assert.throws(() => run(first, 'reserve', token, 'implement'), /exhausted/);
-  assert.throws(() => run(first, 'push-intent', token), /exhausted/);
+  assert.equal(status.pending, 'cause-10');
+  assert.throws(() => run(first, 'retry', token, 'cause-10', digest(19)), /evidence/);
+  assert.throws(() => run(first, 'guard', token), /Failure/);
+  assert.throws(() => run(first, 'reserve', token, 'implement'), /Unresolved/);
+  assert.throws(() => run(first, 'push-intent', token), /Failure/);
   run(first, 'release', token, closed);
-  assert.throws(() => run(second, 'claim', randomUUID(), closed), /exhausted/);
-  assert.throws(() => run(root, 'reserve', '-', 'preflight'), /exhausted/);
+  const gap = run(root, 'reserve', '-', 'preflight');
+  run(root, 'finish', gap.reservation, closed, '--completed');
   const retro = run(root, 'reserve', '-', 'retro');
   run(root, 'finish', retro.reservation, closed);
-  assert.equal(run(root, 'status').exhausted, true);
+  const next = randomUUID();
+  run(second, 'claim', next, closed);
+  assert.equal(run(root, 'status').pending, 'cause-10');
+  assert.throws(() => run(first, 'claim', randomUUID(), closed), /Already owned/);
+  assert.throws(() => run(second, 'guard', next), /Failure/);
+  run(second, 'retry', next, 'cause-10', digest(20));
+  const writer = run(second, 'reserve', next, 'implement');
+  run(second, 'finish', writer.reservation, closed);
+  run(second, 'recovered', next, closed);
+  run(second, 'guard', next);
+  assert.equal(run(root, 'status').failures, 10);
 });
 
 test('capacity: competing three-axis reviews reserve as a group across linked worktrees', async t => {
@@ -251,7 +265,7 @@ test('capacity: first 429 pauses only new model reservations without releasing s
   assert.ok(next('status').retryAfterMs > 90000);
 });
 
-test('preflight: closure records failures without a writer and repeated failures exhaust the issue', t => {
+test('preflight: closure records failures without a writer and still requires fresh evidence after three', t => {
   const { root, first, token, run } = fixture(t);
   const reserve = (...proof) => run(root, 'reserve', '-', 'preflight', ...proof);
   const fail = (id, n) => run(root, 'finish', id, closed, '--failed', 'provider', digest(n));
@@ -274,11 +288,16 @@ test('preflight: closure records failures without a writer and repeated failures
   fail(reserve('provider', digest(4)).reservation, 5);
   const status = run(first, 'status');
   assert.equal(status.failures, 3);
-  assert.equal(status.exhausted, true);
+  assert.deepEqual(status.causes, [{ name: 'provider', failures: 3 }]);
   assert.equal(status.attempts, 0);
   assert.equal(status.agents, 0);
-  assert.throws(() => reserve('provider', digest(6)), /exhausted/);
-  assert.throws(() => run(first, 'claim', token, closed), /exhausted/);
+  assert.throws(() => reserve('provider', digest(4)), /evidence/);
+  assert.throws(() => run(first, 'claim', token, closed), /preflight/);
+  fail(reserve('provider', digest(6)).reservation, 7);
+  assert.equal(run(root, 'status').pending, 'provider');
+  run(root, 'finish', reserve('provider', digest(8)).reservation, closed, '--completed');
+  run(first, 'claim', token, closed);
+  assert.equal(run(first, 'status').failures, 4);
 });
 
 test('preflight: interruption preserves debt and combined retry time is only reported', t => {
@@ -307,7 +326,7 @@ test('preflight: interruption preserves debt and combined retry time is only rep
   assert.equal(elapse.run(500000).changes, 1);
   run(first, 'release', token, closed);
   assert.ok(run(root, 'status').retryMs >= 1_200_000);
-  assert.equal(run(root, 'status').exhausted, false);
+  assert.equal(run(root, 'status').pending, 'build');
   const inspection = run(root, 'reserve', '-', 'preflight');
   run(root, 'finish', inspection.reservation, closed, '--completed');
   assert.equal(run(root, 'status').pending, 'build');
@@ -342,7 +361,9 @@ test('preflight: a new gap can be investigated without consuming a pending write
     run(root, 'finish', retry, closed, '--failed', `gap-${i + 1}`, digest(i * 2 + 1));
   }
   assert.equal(run(root, 'status').failures, 10);
-  assert.throws(() => inspect('gap-10', digest(21)), /exhausted/);
+  assert.throws(() => inspect('gap-10', digest(19)), /evidence/);
+  run(root, 'finish', inspect('gap-10', digest(21)), closed, '--completed');
+  assert.equal(run(root, 'status').pending, 'build');
 });
 
 test('preflight: a long retry releases its slot and retains the failure and cooldown', t => {
@@ -355,7 +376,7 @@ test('preflight: a long retry releases its slot and retains the failure and cool
   assert.equal(shift.run(600000, retry.reservation).changes, 1);
   assert.throws(() => run(root, 'finish', retry.reservation, closed, '--completed'), /CHECK/);
   shift.run(-1800000, retry.reservation);
-  assert.equal(run(root, 'status').exhausted, false);
+  assert.equal(run(root, 'status').pending, 'dispatch');
   run(root, 'finish', retry.reservation, closed, '--failed', 'dispatch', digest(3), '60000');
   const status = run(root, 'status');
   assert.equal(status.agents, 0);
@@ -366,7 +387,7 @@ test('preflight: a long retry releases its slot and retains the failure and cool
   assert.throws(() => run(first, 'claim', token, closed), /preflight/);
 });
 
-test('budget: writer retry time survives a restart without limiting recovery or publication', t => {
+test('history: writer retry time survives a restart without limiting recovery or publication', t => {
   const { root, first, second, run, token } = fixture(t);
   run(first, 'claim', token, closed);
   run(first, 'fail', token, 'build', digest(1));
@@ -393,7 +414,7 @@ test('budget: writer retry time survives a restart without limiting recovery or 
   run(second, 'push-intent', attempt);
   run(second, 'release', attempt, closed);
   const status = run(root, 'status');
-  assert.equal(status.exhausted, false);
+  assert.equal(status.pending, 'test');
   assert.equal(status.failures, 2);
   assert.equal(status.pushAttempted, true);
   assert.ok(status.retryMs >= spent + 500000);

@@ -22,8 +22,8 @@ The planning format also represents bounded policies. Do not execute one
 or silently replace its limits: `readIntake` rejects it before
 assignment because execution does not restore a session clock. Retain the existing
 approval unchanged. Only the owner can choose a different policy in a new
-plan. A new session neither resets attempts nor permits ignoring the
-[execution limits](../../execute-lane/references/ownership.md).
+plan. Failure counts are diagnostic. A new session neither clears pending
+failures nor bypasses [ownership or fresh evidence](../../execute-lane/references/ownership.md).
 Use `scripts/fixtures/run-scenario.mjs` only for fixture tests. Synthetic
 GitHub data and approvals must never enter production.
 

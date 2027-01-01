@@ -4,7 +4,6 @@ import { lstatSync, mkdirSync, realpathSync, statSync } from 'node:fs';
 import { dirname, isAbsolute, join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { reviewerTargets, stageTargets } from './dispatch-targets.mjs';
-import { extendBudget, failureBudget } from './failure-budget.mjs';
 
 const requestLocal = Symbol('request local verification');
 const inspect = Symbol('retain review floor');
@@ -98,7 +97,7 @@ function recordFailure(db, key, args, sendToken, stage) {
 
 function startRetry(db, last, failures, retries, id, [cause, digest], now) {
   requireThat(last.cause === cause && /^[0-9a-f]{64}$/u.test(digest)
-    && ![...failures, ...retries].some(entry => entry.evidence === digest), 'New evidence and available budget required');
+    && ![...failures, ...retries].some(entry => entry.evidence === digest), 'New evidence for the pending cause required');
   db.prepare('INSERT INTO retries(failure,token,evidence,started) VALUES(?,?,?,?)').run(last.rowid, id, digest, now);
 }
 
@@ -148,11 +147,11 @@ function ownership(root, repository, issue, action, token, ...args) {
       && git(root, 'worktree', 'list', '--porcelain', '-z').split('\0').includes(`worktree ${path}`),
     'Expected the assigned linked issue worktree');
   }
-  if (action !== 'status' && !unowned && !(action === 'extend' && token === '-')) {
+  if (action !== 'status' && !unowned) {
     requireThat(typeof token === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u.test(token),
       'Expected fresh attempt UUID');
   }
-  if (action === 'claim' || action === 'release' || action === 'recovered' || action === 'extend') {
+  if (action === 'claim' || action === 'release' || action === 'recovered') {
     requireThat(args.shift() === '--workers-closed', 'Confirm ownership and worker closure first');
   }
   const requireLocal = action === 'claim' && args.at(-1) === '--require-local';
@@ -164,8 +163,8 @@ function ownership(root, repository, issue, action, token, ...args) {
   const initialize = action === 'claim' || unowned;
   const file = storage(primary, initialize);
   if (!file && action === 'status' && token === undefined) {
-    return { owned: false, attempts: 0, pushAttempted: false, failures: 0, pending: null, exhausted: false,
-      budget: failureBudget(), agents: 0, node: 0, retryAfterMs: 0, retryMs: 0, reservations: [], localRequired: false };
+    return { owned: false, attempts: 0, pushAttempted: false, failures: 0, causes: [], pending: null,
+      agents: 0, node: 0, retryAfterMs: 0, retryMs: 0, reservations: [], localRequired: false };
   }
   requireThat(file, 'Missing ownership store');
   using db = new DatabaseSync(file, { readOnly, timeout: 5000 });
@@ -214,17 +213,6 @@ function ownership(root, repository, issue, action, token, ...args) {
   const retries = db.prepare('SELECT r.* FROM retries r JOIN failures f ON f.rowid=r.failure WHERE f.subject=?').all(key);
   const active = retries.find(r => r.finished === null);
   requireThat(!active || now >= active.started, 'Retry clock moved backwards');
-  const budget = failureBudget(db, key, failures);
-  const exhausted = failures.length >= budget.totalLimit || budget.causes.some(row => row.failures >= row.limit);
-  if (action === 'extend') {
-    requireThat(realpathSync(root) === primary, 'Expected primary checkout');
-    requireThat(token === (owner?.token ?? '-'), 'Not current owner');
-    requireThat(!reservations.length && !active, 'Outstanding reservation or retry');
-    requireThat(exhausted && args.length === 1, 'Expected one approval for an exhausted issue');
-    extendBudget(db, { primary, repository, issue, subject: key }, { id: args[0], budget });
-    db.exec('COMMIT');
-    return { approval_id: args[0] };
-  }
   // A read-only investigation neither consumes nor replaces the writer's correction.
   const investigation = failures.findLast(f => f.stage === 'preflight');
   const gap = investigation && !retries.some(r => r.failure === investigation.rowid && r.finished !== null && !r.stopped);
@@ -234,8 +222,9 @@ function ownership(root, repository, issue, action, token, ...args) {
   if (action === 'status') {
     requireThat(token === undefined, 'Unexpected status arguments');
     const retryMs = retries.reduce((ms, r) => ms + (r.finished ?? now) - r.started, 0);
-    return { owned: !!owner, attempts: history.length, pushAttempted, failures: failures.length,
-      pending: pending ? last.cause : null, exhausted, budget, ...capacity, reservations, retryMs, localRequired };
+    const causes = Array.from(Map.groupBy(failures, row => row.cause), ([name, rows]) => ({ name, failures: rows.length }));
+    return { owned: !!owner, attempts: history.length, pushAttempted, failures: failures.length, causes,
+      pending: pending ? last.cause : null, ...capacity, reservations, retryMs, localRequired };
   }
   if (unowned) {
     requireThat(!owner && realpathSync(root) === primary, 'Expected unowned issue at primary checkout');
@@ -245,7 +234,7 @@ function ownership(root, repository, issue, action, token, ...args) {
   }
   if (action === 'reserve') {
     const retryGap = preflight && gap;
-    requireThat((unowned && args[0] === 'retro') || ((!pending || preflight) && !exhausted), 'Unresolved failure or exhausted budget');
+    requireThat(unowned || !pending, 'Unresolved failure');
     if (floor && args[0] === 'review') {
       requireThat(floor.axes.every(axis => args.includes(axis)), 'stale review floor');
     }
@@ -266,17 +255,17 @@ function ownership(root, repository, issue, action, token, ...args) {
   const retryPush = sends.length === 1 && last?.cause === 'push-not-sent' && !pending && send.closed === 1
     && last.send_token === send.token && send.branch === branch && send.push_head === git(root, 'rev-parse', 'HEAD');
   if (action === 'fail') {
-    requireThat(!pending && !exhausted, 'Unresolved failure or exhausted budget');
+    requireThat(!pending, 'Unresolved failure');
     recordFailure(db, key, args, send?.token ?? null, 'writer');
   } else if (action === 'retry') {
-    requireThat(!exhausted && pending && !gap, 'New evidence and available budget required');
+    requireThat(pending && !gap, 'New evidence requires a pending writer failure');
     startRetry(db, last, failures, retries, token, args.splice(0, 2), now);
   } else if (action === 'recovered') {
-    requireThat(active && !exhausted, 'No active retry or exhausted budget');
+    requireThat(active, 'No active retry');
   } else if (action === 'release') {
     db.prepare('UPDATE attempts SET closed=1 WHERE token=?').run(token);
   } else if (action === 'claim') {
-    requireThat(!owner && !exhausted, 'Already owned or exhausted budget');
+    requireThat(!owner, 'Already owned');
     requireThat(!gap, 'Unresolved preflight failure');
     if (args[0] === '--remote-checked') {
       args.shift();
@@ -289,7 +278,7 @@ function ownership(root, repository, issue, action, token, ...args) {
     db.prepare('INSERT INTO attempts(token,subject,checkout,branch,push_head,local_request) VALUES(?,?,?,?,?,?)')
       .run(token, key, checkout, branch, pushAttempted && !send ? 'unknown' : null, requireLocal ? 'required' : null);
   } else {
-    requireThat(!pending && !exhausted, 'Failure requires new evidence or budget exhausted');
+    requireThat(!pending, 'Failure requires new evidence');
     if (action === inspect) {
       const selection = args.shift();
       checkReviewFloor(floor, selection);

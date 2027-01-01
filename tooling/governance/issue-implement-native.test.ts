@@ -116,8 +116,9 @@ describe('$issue-implement input contract', () => {
     },
   );
 
-  it.each([4, 100, Number.MAX_SAFE_INTEGER])('leaves retry ceilings to the lane (attempt %i)', (fix_back_attempt) => {
+  it.each([4, 100, Number.MAX_SAFE_INTEGER])('records attempt %i without waiving blockers', (fix_back_attempt) => {
     expect(() => api.assertIssueImplementInput({ ...fixBackInput, fix_back_attempt })).not.toThrow();
+    expect(() => api.assertIssueImplementInput({ ...fixBackInput, fix_back_attempt, blockers: [] })).toThrow();
   });
 
   it.each([null, 0, -1, 1.5, Number.MAX_SAFE_INTEGER + 1])(
