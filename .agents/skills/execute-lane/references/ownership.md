@@ -95,11 +95,13 @@ failure recording and fresh proof, never session restoration.
 
 ## Shared capacity
 
-Every participating lead in this clone shares **five model slots and one
-Node suite slot**. Run from the owning worktree using the trusted CLI.
+Independent issues can run model groups concurrently without a shared
+headcount limit. `status.agents` reports reserved workers, not an admission
+limit. Keep one model group per issue and **one Node suite slot per clone**.
+Run from the owning worktree using the trusted CLI.
 Before a gap investigation or after releasing the writer, run from the primary
 checkout with `-` in place of the attempt for `preflight` or `retro`.
-Reserve one complete group at a time, using all selected axes from `inspect`:
+Reserve each issue's complete review group with all selected axes from `inspect`:
 
 ```sh
 node "$cli" reserve "$repo" "$issue" "$attempt" review contract code verification
@@ -111,8 +113,9 @@ node "$cli" finish "$repo" "$issue" "$reservation" --workers-closed
 The first two lines are alternatives. Use `implement` or `fix-back` for a
 writer. Keep each returned `reservation` with its actual task IDs; reserve
 `node` separately before any original `pnpm test:node` run, including
-[one inside `pnpm verify`](guard.md#one-node-run). If a slot is
-unavailable, wait for release or `status.retryAfterMs` and recheck eligibility.
+[one inside `pnpm verify`](guard.md#one-node-run). If the Node slot is busy,
+wait for its release. During a model cooldown, wait `status.retryAfterMs`
+before reserving a new model group. Recheck eligibility after either wait.
 On the first provider 429 immediately use `cooldown` with the remaining
 backoff in ms (default 60000). This pauses new model groups only. If first
 seen at `finish`, append the backoff to that command. Never release running

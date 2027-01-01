@@ -202,7 +202,7 @@ test('retry: the tenth cause blocks work until proved, even across attempts', t 
   assert.equal(run(root, 'status').failures, 10);
 });
 
-test('capacity: competing three-axis reviews reserve as a group across linked worktrees', async t => {
+test('capacity: independent three-axis reviews coexist and close separately across linked worktrees', async t => {
   const { first, work, repo, token, run } = fixture(t);
   const second = work('issue-43');
   const other = randomUUID();
@@ -212,27 +212,31 @@ test('capacity: competing three-axis reviews reserve as a group across linked wo
   next('claim', other, closed);
   const axes = ['contract', 'code', 'verification'];
   const entries = [[first, token], [second, other]];
+
   const wave = await Promise.allSettled(entries.map(([cwd, id], index) =>
     promisify(execFile)(process.execPath, [cli, 'reserve', repo, String(42 + index), id, 'review', ...axes], { cwd })));
 
-  assert.equal(wave.filter(r => r.status === 'fulfilled').length, 1);
-  const winner = wave.findIndex(r => r.status === 'fulfilled');
-  const { reservation } = JSON.parse(wave[winner].value.stdout);
-  const own = run.bind(null, first);
-  const [held, blocked] = winner === 0 ? [own, next] : [next, own];
-  assert.equal(blocked('status').agents, 3);
-  assert.throws(() => blocked('finish', reservation, closed), /reservation/);
-  assert.throws(() => held('release', entries[winner][1], closed), /reservation/);
-  assert.throws(() => held('guard', entries[winner][1]), /reservation/);
-  assert.throws(() => held('fail', entries[winner][1], 'test', digest(1)), /reservation/);
-  assert.throws(() => held('finish', reservation), /closure/);
-  assert.throws(() => held('reserve', entries[winner][1], 'implement'), /reserved/);
-  held('finish', reservation, closed);
-  assert.throws(() => held('finish', reservation, closed), /reservation/);
-  const id = entries[1 - winner][1];
-  assert.throws(() => blocked('reserve', id, 'review'), /axes/);
-  assert.throws(() => blocked('reserve', id, 'review', 'code', 'code'), /axes/);
-  assert.equal(blocked('reserve', id, 'review', ...axes).units, 3);
+  const [a, b] = wave.map(result => {
+    if (result.status === 'rejected') { throw result.reason; }
+    return JSON.parse(result.value.stdout);
+  });
+  assert.deepEqual([a.units, b.units], [3, 3]);
+  assert.equal(next('status').agents, 6);
+  assert.throws(() => next('finish', a.reservation, closed), /reservation/);
+  assert.throws(() => run(first, 'release', token, closed), /reservation/);
+  assert.throws(() => run(first, 'guard', token), /reservation/);
+  assert.throws(() => run(first, 'fail', token, 'test', digest(1)), /reservation/);
+  assert.throws(() => run(first, 'finish', a.reservation), /closure/);
+  assert.throws(() => run(first, 'reserve', token, 'implement'), /reserved/);
+  run(first, 'finish', a.reservation, closed);
+  assert.throws(() => run(first, 'finish', a.reservation, closed), /reservation/);
+  assert.equal(next('status').agents, 3);
+  assert.throws(() => next('guard', other), /reservation/);
+  next('finish', b.reservation, closed);
+  assert.equal(next('status').agents, 0);
+  assert.throws(() => next('reserve', other, 'review'), /axes/);
+  assert.throws(() => next('reserve', other, 'review', 'code', 'code'), /axes/);
+  assert.equal(next('reserve', other, 'review', ...axes).units, 3);
 });
 
 test('capacity: first 429 pauses only new model reservations without releasing siblings', t => {
