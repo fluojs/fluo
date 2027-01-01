@@ -6,7 +6,9 @@
 
 ## 결과
 
-2027년 1월 1일, 소스 `9d76730a1e68322588e9b562fd282291c5913041`, macOS arm64, Node `24.21.0`, npm `11.19.0`, pnpm `12.31.0`, Vitest `4.1.12`, TypeScript `6.0.2`, Babel core/decorators/TypeScript preset `8.0.6` / `8.0.2` / `8.0.1`에서 실행했다. 같은 최소 앱에 TypeScript `target: ES2022`, `experimentalDecorators: false`, Vite SSR `target: node24`를 적용했다. `native`에는 관찰용 훅만 둔다. `off`와 `on`은 모두 일반 훅 전에 `target: node24`로 `transformWithOxc`를 호출하고 `on`만 누락된 preload를 추가한다. 둘 다 Babel을 호출하지 않는다.
+SSR·dev·Vitest 표는 2027년 1월 1일 HEAD `09dd04ba379a2fa6e470f0ffe3cdcc41181b8d20`에서 [비교 실행기](../../tooling/governance/vite-oxc-preload/run.mjs)를 실행한 결과다. [Vite 플러그인](../../packages/vite/src/decorators-plugin.ts)과 [DTO fixture](../../packages/vite/test-fixtures/vite8-field-decorator.ts)를 포함한 프레임워크 패키지는 기준 커밋 `9d76730a1e68322588e9b562fd282291c5913041`과 동일하다. 기준 커밋에는 실행기가 없었다. 표는 두 커밋이 아니라 한 HEAD에서 변환 방식들을 비교한다.
+
+실행 환경은 macOS arm64, Node `24.21.0`, npm `11.19.0`, pnpm `12.31.0`, Vitest `4.1.12`, TypeScript `6.0.2`, Babel core/decorators/TypeScript preset `8.0.6` / `8.0.2` / `8.0.1`이다. 같은 최소 앱에 TypeScript `target: ES2022`, `experimentalDecorators: false`, Vite SSR `target: node24`를 적용했다. `native`에는 관찰용 훅만 둔다. `off`와 `on`은 모두 일반 훅 전에 `target: node24`로 `transformWithOxc`를 호출하고 `on`만 누락된 preload를 추가한다. 둘 다 Babel을 호출하지 않는다.
 
 `@`는 데코레이터 구문이 남았다는 뜻이고 `JS`는 사라졌다는 뜻이다. SSR은 일반 훅 → 최종 진입점, 새 Node 프로세스의 종료 코드를 표시한다. Dev는 클라이언트와 서버의 일반 훅, `ssrLoadModule` 결과를 표시한다. Vitest는 일반 훅과 종료 코드를 표시한다. 표의 앱 소스에는 **import가 없으며** Vitest에도 setup preload를 두지 않았다.
 
@@ -35,7 +37,9 @@ env -u npm_config_manage_package_manager_versions pnpm --filter @fluojs/vite exe
 
 빌드와 [실행기](../../tooling/governance/vite-oxc-preload/run.mjs)는 `0`으로 종료했다. 실행기는 `.omo` 아래 별도 임시 디렉터리에 각 조합과 Vitest를 npm으로 직접 설치하고 로컬 빌드 패키지를 연결한다. HEAD, 실제 경로, 자식 프로세스 결과를 출력하고 `finally`에서 임시 설치를 정리한다. 레지스트리 또는 캐시가 필요하며 npm 전이 의존성 버전은 고정하지 않는다. [검증 코드](../../tooling/governance/vite-oxc-preload/probe.mjs)는 8개 실험군에서 [Node 평가 40회](../../tooling/governance/vite-oxc-preload/evaluate.mjs)를 포함해 성공 19회, 구문 실패 15회, 예상한 metadata 실패 6회를 구분한다. 예상과 다르면 실행기가 실패한다.
 
-세 번째 명령은 `0`으로 종료했다(65건 통과). 마지막 명령은 위 소스 커밋과 `6cf1566816c51907435ea4958597fbc79d34a89f`에서 모두 `0`으로 종료했다(5건 모두 통과).
+표의 각 행은 두 번째 명령의 출력에서 `head`와 Vite/Rolldown 버전 및 모드가 적힌 줄로 찾는다. 8개 실험군 모두 `.omo/preload-<vite>-<suffix>/node_modules/` 아래의 실제 경로를 출력하고 `probe exit 0`으로 끝났다. import가 없는 `bare` 항목에서 `normal`과 `emitted`를 비교하고, `evaluate.mjs`에서 `built.mjs`를 실행한 Node 종료 코드를 확인한다. `dev`는 두 훅의 결과를, `normal:test`와 `node_modules/vitest/vitest.mjs`는 각각 Vitest 훅과 종료 코드를 보여 준다. 자식 프로세스의 종료 코드 `1`이 표의 예상과 일치하면 실행기 실패가 아니다.
+
+세 번째 명령은 `0`으로 종료했다(65건 통과). **별도 fixture 비교:** 마지막 명령만 기준 커밋 `9d76730a1e68322588e9b562fd282291c5913041`과 실행기를 추가한 커밋 `6cf1566816c51907435ea4958597fbc79d34a89f`에서 기존 Vite 테스트를 비교한다. 두 커밋 모두 `0`으로 종료했다(5건 모두 통과).
 
 설치 실패를 재현하려면 마지막 명령의 `env -u npm_config_manage_package_manager_versions`를 `env npm_config_manage_package_manager_versions=false`로 바꾼다. 이렇게 하면 fixture가 지정한 pnpm 버전으로 전환되지 않는다. 두 커밋 모두 pnpm 12가 고정된 overrides를 거부해 `ERR_PNPM_LOCKFILE_CONFIG_MISMATCH`로 종료했다(종료 코드 `1`, 선언 테스트 2건 통과, 통합 테스트 3건 건너뜀). 이 실패는 Oxc 변환이 아니라 강제한 환경 설정에 따라 발생했다.
 

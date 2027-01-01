@@ -6,7 +6,9 @@
 
 ## Results
 
-January 1, 2027, source `9d76730a1e68322588e9b562fd282291c5913041`, macOS arm64, Node `24.21.0`, npm `11.19.0`, pnpm `12.31.0`, Vitest `4.1.12`, TypeScript `6.0.2`, Babel core/decorators/TypeScript preset `8.0.6` / `8.0.2` / `8.0.1`. The same minimal app used TypeScript `target: ES2022`, `experimentalDecorators: false` and Vite SSR `target: node24`. `native` has only an observer. `off` and `on` both call `transformWithOxc` with `target: node24` before the normal hook; only `on` adds a missing preload. Neither calls Babel.
+The SSR, dev and Vitest table records the January 1, 2027 run of [the matrix runner](../../tooling/governance/vite-oxc-preload/run.mjs) at HEAD `09dd04ba379a2fa6e470f0ffe3cdcc41181b8d20`. The framework packages, including the [Vite plugin](../../packages/vite/src/decorators-plugin.ts) and [DTO fixture](../../packages/vite/test-fixtures/vite8-field-decorator.ts), were unchanged from base `9d76730a1e68322588e9b562fd282291c5913041`. The base did not contain the runner; the table compares transforms at one HEAD, not two checkouts.
+
+Environment: macOS arm64, Node `24.21.0`, npm `11.19.0`, pnpm `12.31.0`, Vitest `4.1.12`, TypeScript `6.0.2`, Babel core/decorators/TypeScript preset `8.0.6` / `8.0.2` / `8.0.1`. The same minimal app used TypeScript `target: ES2022`, `experimentalDecorators: false` and Vite SSR `target: node24`. `native` has only an observer. `off` and `on` both call `transformWithOxc` with `target: node24` before the normal hook; only `on` adds a missing preload. Neither calls Babel.
 
 `@` means decorator syntax remains; `JS` means it is gone. SSR shows the normal hook → emitted entry, then the fresh Node exit. Dev shows the client and server normal hooks, then `ssrLoadModule`. Vitest shows its normal hook and exit. These rows use **no source imports** in the decorated app and no Vitest setup preload.
 
@@ -35,7 +37,9 @@ env -u npm_config_manage_package_manager_versions pnpm --filter @fluojs/vite exe
 
 Build and [runner](../../tooling/governance/vite-oxc-preload/run.mjs) exited `0`. The runner installs each direct pair and Vitest with npm in a private temporary directory under `.omo`, links local built packages, prints HEAD, resolved paths and child outcomes, and removes the install in `finally`. Registry or cached packages are required; transitive npm versions are not locked. The [probe](../../tooling/governance/vite-oxc-preload/probe.mjs) checks all eight runs, including [40 Node evaluations](../../tooling/governance/vite-oxc-preload/evaluate.mjs): 19 successes, 15 syntax failures and 6 expected metadata failures. Unexpected results fail the runner.
 
-The third command exited `0` (65 tests). The last command exited `0` (5/5 passed) on both the source revision above and `6cf1566816c51907435ea4958597fbc79d34a89f`.
+To trace a table row in the second command's output, match `head` and the Vite/Rolldown/mode line. Each of the eight runs printed its resolved paths under `.omo/preload-<vite>-<suffix>/node_modules/` and ended with `probe exit 0`. For the no-import case, `bare` shows `normal` and `emitted`; `evaluate.mjs` reports the Node exit for `built.mjs`. `dev` shows both hooks. `normal:test` and `node_modules/vitest/vitest.mjs` show the Vitest hook and exit. A child exit `1` is not a runner failure when it matches the table.
+
+The third command exited `0` (65 tests). **Separate fixture comparison:** only the last command compares the existing Vite tests at base `9d76730a1e68322588e9b562fd282291c5913041` and the commit that added the runner, `6cf1566816c51907435ea4958597fbc79d34a89f`. It exited `0` (5/5 passed) on both.
 
 To reproduce the setup failure, replace `env -u npm_config_manage_package_manager_versions` in the last command with `env npm_config_manage_package_manager_versions=false`. This prevents the switch to the fixture's pinned pnpm. On both revisions, pnpm 12 rejected the frozen overrides (`ERR_PNPM_LOCKFILE_CONFIG_MISMATCH`, exit `1`): two declaration tests passed and three integration tests were skipped. This result depends on the forced environment, not the Oxc transform.
 
