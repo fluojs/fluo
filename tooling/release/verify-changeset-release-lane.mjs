@@ -5,7 +5,6 @@ import { fileURLToPath } from 'node:url';
 import { readGovernanceText } from '../governance/package-documentation.mjs';
 import { changesetIntentDelta, releaseGit, releaseRevision, verifyChangesetCoverage } from './changeset-coverage.mjs';
 import { collectChangesetReleaseIntents } from './changeset-intents.mjs';
-import { withoutChangelogAttribution } from './generated-version-metadata.mjs';
 import { narrowsStableNodeEngineRange, nodeEngineRangesIntersect } from './node-engine-range.mjs';
 import { publicWorkspacePackageNames } from './release-intents.mjs';
 
@@ -408,23 +407,19 @@ function collectStableNodeEngineRangeNarrowings(baseRef, dependencies, lane) {
 
 function collectMissingNodeEngineMigrationNotes(narrowings, intents) {
   return narrowings.flatMap((narrowing) => {
-    const majors = narrowing.policyMajors ?? narrowing.publishedMajors ?? intents.filter(
+    const majorIntent = (narrowing.policyMajors ?? narrowing.publishedMajors ?? intents).find(
       (intent) => intent.packageName === narrowing.packageName && intent.bump === 'major',
     );
-    if (!majors.length) return [];
-    const valid = majors.some(intent => statesNodeRange(intent.body, narrowing.nextEngineRange) ||
-      hasConsumerNodeEngineMigrationGuidance(intent.body, narrowing.nextEngineRange));
-    return valid ? [] : [{ ...narrowing, filePath: majors[0].filePath }];
+
+    return majorIntent && !hasConsumerNodeEngineMigrationGuidance(majorIntent.body, narrowing.nextEngineRange)
+      ? [{ ...narrowing, filePath: majorIntent.filePath }]
+      : [];
   });
 }
 
 function migrationGuidanceSection(body) {
   const match = /(?:^|\n)(?:Migration:|(?:#{1,6}\s*)?(?:consumer\s+)?(?:migration|upgrade)\s+(?:guide|guidance|notes?)\s*:?)\s*([\s\S]*?)(?=\n#{1,6}\s|\n\s*\n|$)/iu.exec(body);
   return match?.[1].trim() ?? '';
-}
-
-function statesNodeRange(text, range) {
-  return Boolean(range) && (text === range || text === `Supported Node.js: ${range}`);
 }
 
 function hasConsumerNodeEngineMigrationGuidance(body, nextEngineRange) {
@@ -437,12 +432,6 @@ function hasConsumerNodeEngineMigrationGuidance(body, nextEngineRange) {
   return removesNodeSupport.test(guidance) &&
     replacement !== null &&
     nodeEngineRangesIntersect(replacement[1], nextEngineRange);
-}
-
-function majorStatesNodeRange(section, range) {
-  const major = section.split(/^### Major Changes\r?$/mu)[1]?.split(/^### /mu, 1)[0];
-  return major !== undefined && changelogTopLevelEntries(major).some(entry =>
-    entry.startsWith('- ') && statesNodeRange(withoutChangelogAttribution(entry.slice(2)).trim(), range));
 }
 
 function hasGeneratedMajorMigrationEvidence(section) {
@@ -472,12 +461,11 @@ function hasUnpublishedMajorNodeEngineEvidence(narrowing, dependencies = {}) {
     }
     const section = changelogSectionForVersion(changelog, version);
     return section !== null && /^### Major Changes$/mu.test(section) &&
-      (majorStatesNodeRange(section, narrowing.nextEngineRange) ||
-        hasConsumerNodeEngineMigrationGuidance(section.replace(/^ {0,3}(?:- )?/gmu, ''), narrowing.nextEngineRange));
+      hasConsumerNodeEngineMigrationGuidance(section.replace(/^ {0,3}(?:- )?/gmu, ''), narrowing.nextEngineRange);
   });
 }
 
-function collectInvalidConsumedGeneratedMajorVersionDeltas(versionDeltas, dependencies, narrowings) {
+function collectInvalidConsumedGeneratedMajorVersionDeltas(versionDeltas, dependencies = {}) {
   const { existsSync: pathExists = existsSync, readFileSync: readFile = readFileSync } = dependencies;
 
   return versionDeltas.flatMap((delta) => {
@@ -501,14 +489,7 @@ function collectInvalidConsumedGeneratedMajorVersionDeltas(versionDeltas, depend
       return [{ ...delta, changelogPath, reason: `missing major changelog section for ${delta.nextVersion}` }];
     }
 
-    if (hasGeneratedMajorMigrationEvidence(section)) return [];
-    // Version PRs also consume support notes for packages without an engine.
-    const narrowing = narrowings.find(item => item.packageName === delta.packageName);
-    const range = narrowing?.nextEngineRange ?? (dependencies.head
-      ? JSON.parse(readFile(join(repoRoot, delta.filePath), 'utf8')).engines?.node ??
-        JSON.parse(readFile(join(repoRoot, 'package.json'), 'utf8')).engines?.node
-      : null);
-    return majorStatesNodeRange(section, range)
+    return hasGeneratedMajorMigrationEvidence(section)
       ? []
       : [{ ...delta, changelogPath, reason: 'missing generated consumer migration guidance' }];
   });
@@ -831,13 +812,9 @@ export function verifyChangesetReleaseLane(options = {}, dependencies = {}) {
   const pendingDependencyOnlyMajorVersionDeltas = intents.length === 0
     ? dependencyOnlyMajorVersionDeltas.filter((delta) => delta.source !== 'generated')
     : dependencyOnlyMajorVersionDeltas;
-  const allStableNodeEngineRangeNarrowings = typeof dependencies.collectStableNodeEngineRangeNarrowings === 'function'
-    ? dependencies.collectStableNodeEngineRangeNarrowings()
-    : collectStableNodeEngineRangeNarrowings(baseRef, dependencies, lane);
   const invalidConsumedGeneratedMajorVersionDeltas = collectInvalidConsumedGeneratedMajorVersionDeltas(
     versionDeltas,
     dependencies,
-    allStableNodeEngineRangeNarrowings,
   );
   const authorizedConsumedGeneratedMajorPackages = new Set(
     versionDeltas
@@ -859,6 +836,9 @@ export function verifyChangesetReleaseLane(options = {}, dependencies = {}) {
     ...collectPatchStudioRouteKindInputContractNarrowingsFromVersionDeltas(versionDeltas, dependencies),
   ];
   const cronRuntimeMajorCompatibilityBreaks = collectCronRuntimeMajorCompatibilityBreaks(intents, versionDeltas);
+  const allStableNodeEngineRangeNarrowings = typeof dependencies.collectStableNodeEngineRangeNarrowings === 'function'
+    ? dependencies.collectStableNodeEngineRangeNarrowings()
+    : collectStableNodeEngineRangeNarrowings(baseRef, dependencies, lane);
   const stableNodeEngineRangeNarrowings = allStableNodeEngineRangeNarrowings.filter(
     (narrowing) => {
       const committedMajors = narrowing.policyMajors ?? narrowing.publishedMajors;
@@ -950,7 +930,7 @@ export function verifyChangesetReleaseLane(options = {}, dependencies = {}) {
         ? `stable Node engine range narrowings missing consumer migration notes:\n  - ${missingNodeEngineMigrationNotes
             .map(
               (narrowing) =>
-                `${narrowing.packageName}@${narrowing.previousVersion} (${narrowing.filePath}): state the supported Node.js range ${narrowing.nextEngineRange}.`,
+                `${narrowing.packageName}@${narrowing.previousVersion} (${narrowing.filePath}): add Migration: guidance or a structured Upgrade guidance section.`,
             )
             .join('\n  - ')}`
         : '',

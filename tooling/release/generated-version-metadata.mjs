@@ -16,10 +16,6 @@ const attribution = new RegExp(
   String.raw`^(?:[0-9a-f]{7,40}: |(?:${githubLink}\s+)*(?:Thanks ${githubLink}(?:,\s+${githubLink})*!\s+)?-\s+)`, 'u',
 );
 
-export function withoutChangelogAttribution(entry) {
-  return entry.replace(attribution, '');
-}
-
 function generatedChangelog(previous, current, { release, summaries, versions, packageJson }) {
   const lines = current.trimEnd().split('\n');
   const heading = `## ${release.newVersion}`;
@@ -46,7 +42,7 @@ function generatedChangelog(previous, current, { release, summaries, versions, p
   for (const { bump, lines } of entries) {
     const raw = lines.join('\n');
     const text = changelogText(raw);
-    const summary = changelogText(withoutChangelogAttribution(raw));
+    const summary = changelogText(raw.replace(attribution, ''));
     const direct = pending.findIndex(note => note.bump === bump && (note.text === text || note.text === summary));
     if (direct !== -1) {
       pending.splice(direct, 1);

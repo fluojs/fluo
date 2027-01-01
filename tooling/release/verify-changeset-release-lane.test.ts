@@ -47,7 +47,7 @@ afterEach(() => {
 });
 
 describe('verifyChangesetReleaseLane: binds engine-free Official support to a fresh major', () => {
-  const support = 'Supported Node.js: ^24.11.0 || ^26.0.0';
+  const support = 'Node.js support.\n\nMigration: Node.js 25 is unsupported. Use Node.js ^24.11.0 || ^26.0.0.';
   const old = 'Unrelated pending release.';
   const missingMajor = /without a major changeset:[\s\S]*@fluojs\/cache-manager/u;
   const missingMigration = /missing consumer migration notes:[\s\S]*@fluojs\/cache-manager/u;
@@ -105,9 +105,9 @@ describe('verifyChangesetReleaseLane: binds engine-free Official support to a fr
     expect(createFixture().verifyPatch).not.toThrow();
   });
 
-  it('reads the support range at each pinned head even when the same path changes', () => {
+  it('reads the migration note at each pinned head even when the same path changes', () => {
     const { check } = createFixture();
-    const verifyInvalidHead = check('major', 'Supported Node.js: >=24.11.0 <27');
+    const verifyInvalidHead = check('major', 'Supported Node.js: ^24.11.0 || ^26.0.0');
     const verifyValidHead = check('major', support);
     expect(verifyInvalidHead).toThrow(missingMigration);
     for (const bump of ['patch', 'minor']) {

@@ -392,7 +392,7 @@ const policyNote = (bump, body) => `---\n"@fluojs/core": ${bump}\n"@fluojs/cli":
 
 const coreNote = (bump, body) => `---\n"@fluojs/core": ${bump}\n---\n\n${body}\n`;
 const legacyGuidance = 'Migration: Node.js 25 support is removed. Upgrade to Node.js 24.11.0.';
-const currentGuidance = `Supported Node.js: ${nodeTarget}`;
+const currentGuidance = `Node.js support.\n\nMigration: Node.js 25 is unsupported. Use Node.js ${nodeTarget}.`;
 const missingMajor = /without a major changeset:[\s\S]*@fluojs\/core@1\.0\.0/u;
 const missingGuidance = /missing consumer migration notes:[\s\S]*@fluojs\/core@1\.0\.0 \(\.changeset\/current\.md\)/u;
 
@@ -415,10 +415,7 @@ for (const [label, pending, oldBody, bump, body, alternate, expected] of [
   ['alternate guidance cannot repair a fresh major', 'zz', guidance, 'major', 'No migration.', currentGuidance, missingGuidance],
   ['alternate body cannot hide fresh guidance', 'aa', guidance, 'major', currentGuidance, 'No migration.', null],
   ['legacy notes still work', 'aa', guidance, 'major', legacyGuidance, null, null],
-  ['a different range cannot describe the candidate', 'aa', guidance, 'major', 'Supported Node.js: >=25 <27', null, missingGuidance],
-  ['a bare support range is sufficient', 'aa', guidance, 'major', nodeTarget, null, null],
-  ['a prohibition is not a support note', 'aa', guidance, 'major', `Do not use Node.js ${nodeTarget}`, null, missingGuidance],
-  ['an exclusion is not a support note', 'aa', guidance, 'major', `Unsupported Node.js: ${nodeTarget}`, null, missingGuidance],
+  ['a range alone is not migration guidance', 'aa', guidance, 'major', `Supported Node.js: ${nodeTarget}`, null, missingGuidance],
 ]) {
   test(`published Node narrowing: ${label}`, t => {
     const { root, path, narrowed, write, checkpoint, check } = publishedCore(t);
@@ -454,7 +451,7 @@ test('published Node narrowing: a copied major and an original patch are not a f
   assert.match(result.stderr, missingMajor);
 });
 
-for (const [format, body] of [['legacy', guidance], ['support range', currentGuidance]]) {
+for (const [format, body] of [['legacy', guidance], ['current', currentGuidance]]) {
   test(`published Node narrowing: a later description edit needs no second major (${format})`, t => {
     const { root, path, narrowed, write, checkpoint, check } = publishedCore(t);
     write(path, narrowed);
@@ -495,39 +492,28 @@ function generatedCore(t, summary, entry, postMajor) {
 }
 
 const attribution = '[#42](https://github.com/example/fluo/pull/42) [`abcdef0`](https://github.com/example/fluo/commit/abcdef0) Thanks [@maintainer](https://github.com/maintainer)! - ';
-test('coordinated Node policy: a generated major retains the root range for an engine-free package', t => {
+test('coordinated Node policy: the unchanged root range cannot justify an unrelated generated major', t => {
   const { root, workspaceManifest, pkg, write, manifest, declare, checkpoint, check } = workspace(t);
   manifest('package.json', { ...workspaceManifest, name: 'fluo', engines: { node: nodeTarget } });
   declare();
-  write('.changeset/previous.md', coreNote('major', currentGuidance));
+  const summary = `Supported Node.js: ${nodeTarget}`;
+  write('.changeset/previous.md', coreNote('major', summary));
   checkpoint();
   const base = git(root, 'rev-parse', 'HEAD');
   rmSync(join(root, '.changeset/previous.md'));
   write('packages/core/package.json', { ...pkg, version: '2.0.0' });
-  write('packages/core/CHANGELOG.md', `# @fluojs/core\n\n## [Unreleased]\n\n## 2.0.0\n\n### Major Changes\n\n- ${attribution}${currentGuidance}\n`);
+  write('packages/core/CHANGELOG.md', `# @fluojs/core\n\n## [Unreleased]\n\n## 2.0.0\n\n### Major Changes\n\n- ${attribution}${summary}\n`);
   check();
   const result = releaseCli(root, base);
-  assert.equal(result.status, 0, result.stderr);
-});
-
-test('published Node narrowing: a generated major cannot use a different support range', t => {
-  const invalid = currentGuidance.replace(nodeTarget, '>=25 <27');
-  const result = generatedCore(t, invalid, `- ${attribution}${invalid}`, false);
   assert.equal(result.status, 1, result.stderr);
   assert.match(result.stderr, /missing generated consumer migration guidance/u);
 });
 
-test('published Node narrowing: attribution does not turn unrelated text into a support note', t => {
-  const invalid = `Unrelated - ${currentGuidance}`;
-  const result = generatedCore(t, invalid, `- ${attribution}${invalid}`, false);
-  assert.equal(result.status, 1, result.stderr);
-  assert.match(result.stderr, /missing generated consumer migration guidance/u);
-});
-
+const renderedGuidance = currentGuidance.replace('\n\n', '\n\n  ');
 for (const [format, summary, entry] of [
   ['legacy', `Narrow Node support.\n\n${legacyGuidance}`, `- Narrow Node support.\n\n  ${legacyGuidance}`],
-  ['plain', currentGuidance, `- ${currentGuidance}`],
-  ['attributed', currentGuidance, `- ${attribution}${currentGuidance}`],
+  ['plain', currentGuidance, `- ${renderedGuidance}`],
+  ['attributed', currentGuidance, `- ${attribution}${renderedGuidance}`],
 ]) {
   for (const postMajor of [false, true]) {
     test(`published Node narrowing: generated ${postMajor ? 'post-major patch' : 'major'} retains migration evidence (${format})`, t => {
@@ -537,8 +523,8 @@ for (const [format, summary, entry] of [
   }
 }
 
-test('published Node narrowing: a patch entry is not major evidence', t => {
-  const result = generatedCore(t, null, `- Unrelated change.\n\n### Patch Changes\n\n- ${currentGuidance}`, true);
+test('published Node narrowing: a range alone is not post-major migration evidence', t => {
+  const result = generatedCore(t, null, `- ${attribution}Supported Node.js: ${nodeTarget}`, true);
   assert.equal(result.status, 1, result.stderr);
   assert.match(result.stderr, missingMajor);
 });

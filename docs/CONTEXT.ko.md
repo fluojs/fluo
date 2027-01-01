@@ -243,7 +243,7 @@ NestJS GraphQL 마이그레이션에서는 [GraphQL 마이그레이션 경계](.
 
 ## Node.js 지원
 
-Fluo는 Node.js `^24.11.0 || ^26.0.0`을 지원합니다. 공개 패키지 46개 중 13개는 `engines.node`를 선언하고 33개는 생략합니다. `.nvmrc`의 `26.10.0`은 발행이 아닌 개발용입니다. [stable lane](./contracts/release-governance.ko.md#release-metadata-contract)에서 Node 지원에 관한 소비자 안내는 지원 범위만으로 충분합니다. 리스너 import와 설정은 [Node 가이드](./getting-started/migrate-node24.ko.md)를 참고하세요.
+Fluo는 Node.js `^24.11.0 || ^26.0.0`을 지원합니다. 공개 패키지 46개 중 13개는 `engines.node`를 선언하고 33개는 생략합니다. `.nvmrc`의 `26.10.0`은 발행이 아닌 개발용입니다. 리스너 import와 설정은 [Node 가이드](./getting-started/migrate-node24.ko.md)를 참고하세요.
 
 컴파일러·런타임의 하한과 이식 가능한 패키지의 엔진 생략 기준은 [Node.js Support](./reference/node-support.ko.md)에서 확인합니다. 공통 Linux/arm64 manifest는 17개 task 정의를 유지하며 full PR은 25개 실행 task/28개 job, extended는 17개 실행 task/20개 job으로 확장됩니다. Job 수에는 `plan`, `host`, `Verify`가 포함되며 scoped PR 수량은 선택에 따라 달라집니다. CI에서 `plan`이 끝나면 `host`는 빌드 및 호환성 검사와 병렬로 실행할 수 있습니다. `Verify`는 `host`의 성공과 같은 검증 계획에 대한 Docker 통합 검사 증거를 모두 요구합니다.
 
@@ -404,7 +404,7 @@ pnpm을 올릴 때는 [배포 입력](../tooling/governance/package-production-i
 
 `engines.node` 변경 시 비공개 `fluo` 루트와 비배포로 명시한 비공개 통합 앱에만 허용되는 단방향 전환 문자열을 위 계약에서 확인합니다. [회귀 검사](../.agents/skills/execute-lane/scripts/changeset-policy.test.mjs)에서 두 Git 리비전의 판정 조건을 확인할 수 있습니다. 공개 패키지와 명시적인 생산 입력이 여전히 우선합니다.
 
-Changesets 소비, 생성된 패키지 version delta, Official Node.js 지원 변경, 소비자 runtime migration guidance는 [`docs/contracts/release-governance.ko.md`](./contracts/release-governance.ko.md)에서 시작한다. Release workflow는 stable lane gate와 Changesets action 전에 checkout된 `main` commit에서 `pnpm verify:release-readiness`를 실행한다. 준비 검사와 확장 검증은 병렬로 실행하며, 두 검사가 모두 통과하고 같은 실행의 빌드를 검증해야 배포할 수 있다. Stable lane gate는 `tooling/release/verify-changeset-release-lane.mjs`이며, Changesets가 pending metadata를 소비한 뒤의 생성 결과를 허용한다.
+Changesets 소비, 생성된 패키지 version delta, Official Node.js 지원 변경, 소비자 runtime migration guidance는 [`docs/contracts/release-governance.ko.md`](./contracts/release-governance.ko.md)에서 시작한다. Release workflow는 stable lane gate와 Changesets action 전에 checkout된 `main` commit에서 `pnpm verify:release-readiness`를 실행한다. 준비 검사와 확장 검증은 병렬로 실행하며, 두 검사가 모두 통과하고 같은 실행의 빌드를 검증해야 배포할 수 있다. Stable lane gate는 `tooling/release/verify-changeset-release-lane.mjs`이며, Changesets가 pending metadata를 소비한 뒤의 생성 결과를 허용하고 Official 패키지가 Node.js 지원을 제거하면 `Migration:` guidance 또는 구조화된 upgrade guide를 요구한다.
 
 배포 입력과 비배포 판정은 [Production Input Declarations](./contracts/release-governance.ko.md#production-input-declarations)가 소유한다. 중앙 선언은 `tooling/governance/package-production-inputs.json`, 공유 검증과 타입은 `package-production-inputs.mjs` / `.d.mts`다. package/build 소유자는 reader·동적 검색·전이 입력의 완전성을 검토하고 명령·producer/config 변경 시 freshness 근거를 유지한다. 선언된 생산 입력과 packed payload는 테스트·fixture 이름이나 비배포 규칙보다 우선하며, 없는 old-base 선언이나 stale 근거로 면제하지 않는다. `node tooling/governance/package-production-inputs.mjs`와 기존 `pnpm verify:platform-consistency-governance`가 검증하며, 실제 근거는 `tooling/governance/package-production-inputs.test.ts`, `tooling/governance/verify-platform-consistency-governance.test.ts`, `.agents/skills/execute-lane/scripts/guard.test.mjs`다. 내부 선언 도입 자체에 public package bump는 필요하지 않다.
 
