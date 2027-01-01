@@ -6,33 +6,11 @@ import { assertContract } from '../../../workflow-contracts/contracts.mjs';
 import { assertAgentIdentity, reviewerTargets } from '../../execute-lane/scripts/dispatch-targets.mjs';
 import { assertDistinctSuites, verifyNodeCoverage } from '../../execute-lane/scripts/verify-node-evidence.mjs';
 import { contractDigest, REVIEW_AXES } from '../../issue-preflight/scripts/contracts.mjs';
+import { digest, fail, hasExactKeys, HEAD_SHA_PATTERN, isRecord, text } from './review-source.mjs';
+
+export { assertReviewSources, reviewDispatch, ReviewHeadContractError, reviewReturn } from './review-source.mjs';
 
 const SIGNALS = ['PASS', 'BLOCK', 'NEEDS-HUMAN-CHECK'];
-const HEAD_SHA_PATTERN = /^[a-f0-9]{40}$/u;
-
-export class ReviewHeadContractError extends TypeError {
-  constructor(reason) {
-    super(`review-head: ${reason}`);
-    this.name = 'ReviewHeadContractError';
-    this.reason = reason;
-  }
-}
-
-const fail = (reason) => {
-  throw new ReviewHeadContractError(reason);
-};
-
-const isRecord = (value) =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
-
-const hasExactKeys = (value, keys) => {
-  const actual = Object.keys(value).sort();
-  const expected = [...keys].sort();
-  return actual.length === expected.length && actual.every((key, index) => key === expected[index]);
-};
-
-const text = value => typeof value === 'string' && Boolean(value.trim());
-const digest = value => typeof value === 'string' && /^[a-f0-9]{64}$/u.test(value);
 
 function originalBytes(path, sha256) {
   if (!text(path) || !isAbsolute(path) || !digest(sha256)) fail('invalid review artifact');
@@ -185,7 +163,9 @@ export function assertReviewTasks(tasks, input, policy) {
     const { reviewer } = review;
     const task = tasks[reviewer];
     const reissued = isRecord(task) && Object.hasOwn(task, 'original');
-    if (!isRecord(task) || !hasExactKeys(task, reissued ? ['assigned', 'returned', 'original'] : ['assigned', 'returned'])
+    const keys = reissued ? ['assigned', 'returned', 'original'] : ['assigned', 'returned'];
+    if (isRecord(task) && Object.hasOwn(task, 'source')) keys.push('source');
+    if (!isRecord(task) || !hasExactKeys(task, keys)
       || !text(task.assigned) || assigned.has(task.assigned) || task.returned !== task.assigned) fail('wrong review task');
     assigned.add(task.assigned);
     if (!reissued) continue;

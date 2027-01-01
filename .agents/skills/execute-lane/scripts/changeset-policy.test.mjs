@@ -129,6 +129,20 @@ function workspace(t, lockfile) {
   } };
 }
 
+for (const [path, owner] of [
+  ['.omo/other.jsonc', '.omo/other.jsonc (declare owners or nonshipping evidence for unclassified paths)'],
+  ['packages/core/src/index.ts', '@fluojs/core'],
+]) {
+  test(`coverage: agent registration is internal without exempting ${path}`, t => {
+    const { root, write, check } = workspace(t);
+    mkdirSync(join(root, '.omo'));
+    write('.omo/omo.jsonc', '{"agents":{}}');
+    check();
+    write(path, path.endsWith('.jsonc') ? '{}' : 'export const version = 2;');
+    assert.throws(check, { message: `missing changeset: ${owner}` });
+  });
+}
+
 for (const name of ['.hidden.md', 'ReadMe.md']) {
   test(`coverage: ${name} cannot satisfy a public package bump`, t => {
     const { write, note, check } = workspace(t);

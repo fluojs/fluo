@@ -9,6 +9,7 @@ import { generatedMetadata } from './generated-version-metadata.mjs';
 
 const internalFiles = new Set([
   'biome.json', '.oxlintrc.json', '.oxfmtrc.json', '.github/PULL_REQUEST_TEMPLATE.md',
+  '.omo/omo.jsonc',
   'tooling/release/changeset-coverage.mjs', 'tooling/release/changeset-intents.mjs',
   'tooling/release/changeset-lockfile.mjs', 'tooling/release/generated-version-metadata.mjs',
   'tooling/release/verify-changeset-release-lane.mjs', 'tooling/release/verify-changeset-release-lane.test.ts',

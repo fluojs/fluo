@@ -156,6 +156,7 @@ describe('OMO native asset manifest', () => {
       if (workerName.endsWith('-reviewer')) {
         expect(worker?.tools).toMatchObject({
           read: true,
+          todo: false,
           apply_patch: false,
           edit: false,
           write: false,
