@@ -73,7 +73,9 @@ function publish(root, registered, retryPolicy, prerequisite) {
 
 function check(root, cwd, command) {
   const [program, ...args] = command.split(' ');
-  const { status, signal, stdout, stderr, error } = spawnSync(program, args, { cwd, env, encoding: 'utf8' });
+  const { status, signal, stdout, stderr, error } = spawnSync(program, args, {
+    cwd, env: { ...env, NODE_TEST_CONTEXT: undefined }, encoding: 'utf8',
+  });
   assert.ifError(error);
   assert.equal(status, 0, stderr);
   const log = resolve(root, `${randomUUID()}.log`);
@@ -149,12 +151,13 @@ export function fixture(t, registered, retryPolicy, prerequisite = 4101) {
   const digest = issueDigest(issue);
   const binding = { repository, issue: issue.number, digest, branch, base, mergeBase: base, head, axes, checks: ['pnpm test:node'],
     attempt: hash(input.token), intake: hash(readFileSync(resolve(root, ledger))) };
+  const runCheck = (target, command) => ({ work_sha256: contractDigest(target), ...check(root, cwd, command) });
   function collect(target, commands = ['node --check fixture.mjs', 'pnpm test:node'], afterReviewNode) {
     const work = contractDigest(target);
-    const checks = commands.map(command => ({ work_sha256: work, ...check(root, cwd, command) }));
+    const checks = commands.map(command => runCheck(target, command));
     const reviewInput = { id: randomUUID(), checks: structuredClone(checks), artifacts: [] };
     if (afterReviewNode !== undefined) reviewInput.afterReviewNode = afterReviewNode;
-    const delivery = reviewInputDigest(reviewInput, checks, target);
+    const delivery = reviewInputDigest(reviewInput, checks, { binding: target, cwd });
     const reviewTasks = Object.fromEntries(target.axes.map(axis => {
       const assigned = randomUUID();
       return [axis, { assigned, returned: assigned }];
@@ -170,5 +173,5 @@ export function fixture(t, registered, retryPolicy, prerequisite = 4101) {
   input.proof = collect(binding);
   const pr = { number: 77, state: 'OPEN', repository, issue: issue.number, headBranch: branch, baseBranch: 'main',
     headSha: head, draft: false, unresolved: 0, mergeable: 'MERGEABLE', verify: { headSha: head, conclusion: 'SUCCESS' } };
-  return { root, cwd, head, input, pr, own, ownAt, allow, deny, collect };
+  return { root, cwd, head, input, pr, own, ownAt, allow, deny, collect, runCheck };
 }

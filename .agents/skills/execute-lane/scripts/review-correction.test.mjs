@@ -8,12 +8,12 @@ import { contractDigest } from '../../issue-preflight/scripts/contracts.mjs';
 import * as contracts from '../../review-head/scripts/contracts.mjs';
 
 test('only one declared selected Node check may extend the complete dispatch snapshot', t => {
-  const { input, allow, deny } = fixture(t);
+  const { cwd, input, allow, deny } = fixture(t);
   const { proof } = input;
   const { binding, checks, reviewInput, reviews } = proof;
   const [focused, node] = checks;
   const pending = { ...reviewInput, checks: [focused], afterReviewNode: node.command };
-  const prepare = (delivery, available) => contracts.reviewInputDigest(delivery, available, binding);
+  const prepare = (delivery, available) => contracts.reviewInputDigest(delivery, available, { binding, cwd });
   assert.throws(() => prepare(pending, checks), /review input/);
   assert.throws(() => prepare({ ...pending, checks }, checks), /review input/);
   assert.throws(() => prepare({ ...reviewInput, checks: [focused] }, [focused]), /review input/);
@@ -22,7 +22,8 @@ test('only one declared selected Node check may extend the complete dispatch sna
   assert.throws(() => prepare(reviewInput, [extra, ...checks]), /review input/);
   const companion = { ...binding, checks: [...binding.checks, extra.command] };
   const missing = checks.map(c => ({ ...c, work_sha256: contractDigest(companion) }));
-  assert.throws(() => contracts.reviewInputDigest({ ...reviewInput, checks: missing }, missing, companion), /companion/);
+  assert.throws(() => contracts.reviewInputDigest({ ...reviewInput, checks: missing }, missing,
+    { binding: companion, cwd }), /companion/);
   proof.reviewInput = pending;
   deny('push', /stale review input/);
   const digest = prepare(pending, [focused]);
@@ -38,7 +39,8 @@ test('only one declared selected Node check may extend the complete dispatch sna
   deny('push', /review input/);
   const unselected = { ...binding, checks: [] };
   const direct = [{ ...focused, work_sha256: contractDigest(unselected) }];
-  assert.throws(() => contracts.reviewInputDigest({ ...pending, checks: direct }, direct, unselected), /review input/);
+  assert.throws(() => contracts.reviewInputDigest({ ...pending, checks: direct }, direct,
+    { binding: unselected, cwd }), /review input/);
 });
 
 test('format reissue requires the actual returning task and every original evidence entry', t => {
@@ -109,7 +111,7 @@ test('a real code BLOCK cannot be recast as malformed or upgraded by reissue', t
 });
 
 test('a lead sending the wrong log cannot publish until all recipients review the actual original', t => {
-  const { root, input, allow, deny, own } = fixture(t);
+  const { root, cwd, input, allow, deny, own } = fixture(t);
   const { proof } = input;
   const { binding, checks, reviews } = proof;
   const [focused, node] = checks;
@@ -125,9 +127,9 @@ test('a lead sending the wrong log cannot publish until all recipients review th
   const { reservation } = own('reserve', 'review', ...axes);
   deny('push', /reservation/);
   assert.throws(() => own('reserve', 'review', 'verification'), /floor/);
-  assert.throws(() => contracts.reviewInputDigest(proof.reviewInput, checks, binding), /review input/);
+  assert.throws(() => contracts.reviewInputDigest(proof.reviewInput, checks, { binding, cwd }), /review input/);
   proof.reviewInput = { id: randomUUID(), checks: structuredClone(checks), artifacts: [] };
-  const digest = contracts.reviewInputDigest(proof.reviewInput, checks, binding);
+  const digest = contracts.reviewInputDigest(proof.reviewInput, checks, { binding, cwd });
   const fresh = reviews.map(r => ({ ...r, review_input_sha256: digest }));
   assert.throws(() => own('finish', reservation), /closure/);
   own('finish', reservation, '--workers-closed');
@@ -138,11 +140,11 @@ test('a lead sending the wrong log cannot publish until all recipients review th
   proof.reviews = fresh;
   allow('push');
   writeFileSync(focused.log, 'different results');
-  assert.throws(() => contracts.reviewInputDigest(proof.reviewInput, checks, binding), /changed review artifact/);
+  assert.throws(() => contracts.reviewInputDigest(proof.reviewInput, checks, { binding, cwd }), /changed review artifact/);
 });
 
 test('supplemental observations require current original bytes, HEAD and work at both boundaries', t => {
-  const { root, input, allow, deny } = fixture(t);
+  const { root, cwd, input, allow, deny } = fixture(t);
   const { binding, work_sha256 } = allow('inspect');
   const { proof } = input;
   const path = join(root, 'reconnect.json');
@@ -152,7 +154,7 @@ test('supplemental observations require current original bytes, HEAD and work at
     const artifacts = [{ path, sha256: createHash('sha256').update(bytes).digest('hex') }];
     proof.reviewInput = { id: randomUUID(), checks: structuredClone(proof.checks), artifacts };
   };
-  const prepare = () => contracts.reviewInputDigest(proof.reviewInput, proof.checks, binding);
+  const prepare = () => contracts.reviewInputDigest(proof.reviewInput, proof.checks, { binding, cwd });
   const respond = digest => proof.reviews.map(r => ({ ...r, review_input_sha256: digest }));
   for (const patch of [{ head: input.base }, { work_sha256: 'a'.repeat(64) }, { work_sha256: undefined }]) {
     observe(patch);
@@ -172,7 +174,7 @@ test('supplemental observations require current original bytes, HEAD and work at
   allow('push');
   const [artifact] = proof.reviewInput.artifacts;
   const missing = { ...proof.reviewInput, artifacts: [{ ...artifact, path: join(root, 'missing.json') }] };
-  assert.throws(() => contracts.reviewInputDigest(missing, proof.checks, binding), /ENOENT/);
+  assert.throws(() => contracts.reviewInputDigest(missing, proof.checks, { binding, cwd }), /ENOENT/);
   deny('push', /ENOENT/, { ...input, proof: { ...proof, reviewInput: missing, reviews: respond(contractDigest(missing)) } });
   writeFileSync(path, JSON.stringify({ head: binding.head, work_sha256, ids: [] }));
   assert.throws(prepare, /changed review artifact/);

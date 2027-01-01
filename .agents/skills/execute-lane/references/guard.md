@@ -84,8 +84,10 @@ reopened review or lost ownership means stop before writing.
 Before dispatch, compare the actual prompt, attachments and inline output
 with the current issue, clean checkout and original results. From the
 trusted [review contracts](../../review-head/scripts/contracts.mjs) call
-`reviewInputDigest(reviewInput, checks, binding)` with the lead's independently
-observed checks and `inspect` binding. Stop on error. Send the verified
+`reviewInputDigest(reviewInput, checks, {binding, cwd})` with the lead's
+independently observed checks, `inspect` binding and verified absolute path
+of the assigned implementation checkout. Never take `cwd` from a log or
+reviewer. Stop on error. Send the verified
 input and returned `review_input_sha256` to every selected axis.
 
 - Use `{id, checks, artifacts}` with a fresh delivery UUID as `id`. It
@@ -93,6 +95,12 @@ input and returned `review_input_sha256` to every selected axis.
   successful check records in order, with their exact absolute log paths,
   bytes and work digests. Deliver completed `pnpm verify` and `pnpm test:node`
   logs even if Node was not selected. Neither replaces focused checks.
+- Only a validated observer report counts `pnpm verify` toward Node.
+  For an ordinary successful `pnpm verify` keep its log and, if selected,
+  include the direct `pnpm test:node` result or declare that direct run
+  for later. Keep separate original logs for the two runs. Do not
+  repeat `verify`, double-count coverage or downgrade
+  a stale or invalid observer report to an ordinary log.
 - Only when Node was selected and the additional run is still pending,
   include `afterReviewNode: "pnpm test:node"` or, for the [observed
   substitute](#one-node-run), `afterReviewNode: "pnpm verify"`. Never

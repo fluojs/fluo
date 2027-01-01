@@ -48,9 +48,50 @@ function setup(t, verify = 'pnpm test:node', { additionalTest, selected = true }
   return { ...context, capture };
 }
 
+for (const direct of ['completed', 'scheduled', 'absent', 'unselected']) {
+  test(`ordinary verify is delivered but never supplies Node coverage: direct ${direct}`, t => {
+    const { cwd, input, runCheck, allow, deny } = setup(t, 'node --check fixture.mjs', { selected: direct !== 'unselected' });
+    const { proof } = input;
+    const { binding, checks, reviews } = proof;
+    const ordinary = runCheck(binding, 'pnpm verify');
+    checks.push(ordinary);
+    if (direct === 'completed') checks.push(runCheck(binding, 'pnpm test:node'));
+    const delivery = { id: randomUUID(), checks: structuredClone(checks), artifacts: [] };
+    if (direct === 'scheduled') delivery.afterReviewNode = 'pnpm test:node';
+    const prepare = value => reviewInputDigest(value, checks, { binding, cwd });
+    proof.reviewInput = delivery;
+    proof.reviews = reviews.map(r => ({ ...r, review_input_sha256: contractDigest(delivery) }));
+    assert.throws(() => prepare({ ...delivery, checks: checks.filter(c => c !== ordinary) }), /review input/);
+    assert.throws(() => prepare({ ...delivery, afterReviewNode: 'pnpm verify' }), /review input/);
+    if (direct === 'absent') {
+      deny('push', /Node evidence/);
+      assert.throws(() => prepare(delivery), /review input/);
+      return;
+    }
+    assert.equal(prepare(delivery), contractDigest(delivery));
+    if (direct === 'scheduled') {
+      deny('push', /Node evidence/);
+      checks.push(runCheck(binding, 'pnpm test:node'));
+      assert.throws(() => prepare(delivery), /review input/);
+    }
+    allow('push');
+    if (direct === 'completed' || direct === 'scheduled') {
+      const replay = [...checks.slice(0, -1), { ...ordinary, command: 'pnpm test:node' }];
+      const repeated = direct === 'completed' ? { ...delivery, checks: replay } : delivery;
+      const votes = reviews.map(r => ({ ...r, review_input_sha256: contractDigest(repeated) }));
+      deny('push', /duplicate/, { ...input, proof: { ...proof, checks: replay, reviewInput: repeated, reviews: votes } });
+      if (direct === 'completed') {
+        assert.throws(() => reviewInputDigest(repeated, replay, { binding, cwd }), /duplicate/);
+      }
+    }
+    const duplicate = [...checks, ordinary];
+    assert.throws(() => reviewInputDigest({ ...delivery, checks: duplicate }, duplicate, { binding, cwd }), /duplicate/);
+  });
+}
+
 for (const selected of [false, true]) {
   test(`dispatch and publication: completed verify is always delivered (Node selected: ${selected})`, t => {
-    const { input, capture, allow, deny } = setup(t, undefined, { selected });
+    const { cwd, input, capture, allow, deny, runCheck } = setup(t, undefined, { selected });
     const { proof } = input;
     const { checks, binding, reviews } = proof;
     assert.deepEqual(binding.checks, selected ? ['pnpm test:node'] : []);
@@ -60,7 +101,7 @@ for (const selected of [false, true]) {
     const early = { id: randomUUID(), checks: structuredClone(checks), artifacts: [] };
     const pending = { ...early, afterReviewNode: 'pnpm verify' };
     const present = { ...early, checks: [...checks, verify] };
-    const prepare = delivery => reviewInputDigest(delivery, checks, binding);
+    const prepare = delivery => reviewInputDigest(delivery, checks, { binding, cwd });
     const respond = delivery => {
       proof.reviewInput = delivery;
       proof.reviews = reviews.map(r => ({ ...r, review_input_sha256: contractDigest(delivery) }));
@@ -91,6 +132,10 @@ for (const selected of [false, true]) {
     checks[2] = { ...verify, command: 'pnpm test:node' };
     respond({ ...present, checks });
     deny('push', /review input/);
+    checks[2] = runCheck(binding, 'pnpm test:node');
+    assert.throws(() => prepare({ ...present, checks }), /duplicate/);
+    respond({ ...present, checks });
+    deny('push', /duplicate/);
   });
 }
 
@@ -177,14 +222,18 @@ test('guard: one observed verify covers Node, never the direct check or a differ
 });
 
 test('guard: altered Node observations with a fresh outer log digest are not verify evidence', t => {
-  const { capture, input, deny } = setup(t);
+  const { cwd, capture, input, deny, runCheck } = setup(t);
   const run = capture();
   assert.equal(run.status, 0, run.stderr);
   const check = JSON.parse(run.stdout);
   const original = readFileSync(check.log, 'utf8');
+  const { binding } = input.proof;
+  const direct = runCheck(binding, 'pnpm test:node');
   for (const change of [
     receipt => receipt.node.cases.pop(),
     receipt => { receipt.node.headSha = input.base; },
+    receipt => { receipt.node.attempt = 'a'.repeat(64); },
+    receipt => { receipt.node.root = join(receipt.node.root, 'other'); },
     receipt => { receipt.node.optionsMatch = false; },
     receipt => { receipt.output += `\n${receipt.output.match(/^# fluo-node-inventory .+$/mu)[0]}\n`; },
     receipt => { receipt.exitCode = 1; },
@@ -196,6 +245,10 @@ test('guard: altered Node observations with a fresh outer log digest are not ver
     input.proof.checks[1] = { ...check, sha256: createHash('sha256').update(bytes).digest('hex') };
 
     deny('push', /Node evidence/);
+    for (const checks of [input.proof.checks, [...input.proof.checks, direct]]) {
+      const delivery = { id: randomUUID(), checks, artifacts: [] };
+      assert.throws(() => reviewInputDigest(delivery, checks, { binding, cwd }), /Node evidence/);
+    }
   }
 });
 

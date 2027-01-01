@@ -4,6 +4,7 @@ import { isAbsolute } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { assertContract } from '../../../workflow-contracts/contracts.mjs';
 import { assertAgentIdentity, reviewerTargets } from '../../execute-lane/scripts/dispatch-targets.mjs';
+import { assertDistinctSuites, verifyNodeCoverage } from '../../execute-lane/scripts/verify-node-evidence.mjs';
 import { contractDigest, REVIEW_AXES } from '../../issue-preflight/scripts/contracts.mjs';
 
 const SIGNALS = ['PASS', 'BLOCK', 'NEEDS-HUMAN-CHECK'];
@@ -40,9 +41,9 @@ function originalBytes(path, sha256) {
   return bytes;
 }
 
-// Deliver every available result. Node selection governs only what can be deferred;
-// credit for a verify substitution still requires the guard's execution evidence.
-export function reviewInputDigest(input, available, binding) {
+// Delivery is exact regardless of coverage. Only a verified observation
+// substitutes for the direct suite; a plain verify log still travels with it.
+export function reviewInputDigest(input, available, { binding, cwd }) {
   const scheduled = isRecord(input) && Object.hasOwn(input, 'afterReviewNode');
   const keys = ['id', 'checks', 'artifacts'];
   if (scheduled) keys.push('afterReviewNode');
@@ -50,20 +51,29 @@ export function reviewInputDigest(input, available, binding) {
     || !Array.isArray(available) || !isDeepStrictEqual(input.checks, available)
     || !text(binding.head) || !HEAD_SHA_PATTERN.test(binding.head)) fail('invalid or incomplete review input');
   const work = contractDigest(binding);
+  const node = 'pnpm test:node';
+  const verify = 'pnpm verify';
+  let observed = false;
   const commands = available.map(check => {
     if (!text(check.command) || check.work_sha256 !== work || check.exitCode !== 0 || check.signal !== null) {
       fail('failed or stale review input');
     }
-    originalBytes(check.log, check.sha256);
+    const bytes = originalBytes(check.log, check.sha256);
+    if (check.command === verify) {
+      observed = verifyNodeCoverage(bytes, cwd, { head: binding.head, work, log: check.log });
+    }
     return check.command;
   });
-  const node = 'pnpm test:node';
-  const suite = command => command === node || command === 'pnpm verify';
-  const runs = commands.filter(suite);
-  if (commands.length === runs.length || runs.length > 1) fail('missing focused or duplicate suite in review input');
+  const suite = command => command === node || command === verify;
+  assertDistinctSuites(available);
+  const direct = commands.includes(node);
+  if (commands.every(suite)) fail('missing focused check in review input');
+  if (observed && direct) fail('duplicate Node coverage in review input');
   if (binding.checks.some(command => command !== node && !commands.includes(command))) fail('missing review input companion');
-  const deferred = binding.checks.includes(node) && runs.length === 0;
-  if (scheduled !== deferred || (scheduled && !suite(input.afterReviewNode))) fail('invalid review input Node plan');
+  const deferred = binding.checks.includes(node) && !direct && !observed;
+  if (scheduled !== deferred || (scheduled && (!suite(input.afterReviewNode) || commands.includes(input.afterReviewNode)))) {
+    fail('invalid review input Node plan');
+  }
   for (const artifact of input.artifacts) {
     if (!isRecord(artifact) || !hasExactKeys(artifact, ['path', 'sha256'])) fail('invalid review artifact');
     const source = JSON.parse(originalBytes(artifact.path, artifact.sha256));

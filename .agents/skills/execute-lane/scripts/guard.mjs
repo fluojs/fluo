@@ -17,7 +17,7 @@ import { hasRegistrationMarker } from '../../search-issue/scripts/issue-text.mjs
 import { readRegisteredAgents, validateDispatchRegistration } from './dispatch-targets.mjs';
 import { selectFocusedCompanions, selectNodeImpact } from './focused-companions.mjs';
 import { baseSource, git, gitBytes } from './git-source.mjs';
-import { checkVerifyNode, externalLog } from './verify-with-node.mjs';
+import { assertDistinctSuites, externalLog, verifyNodeCoverage } from './verify-node-evidence.mjs';
 import { checkRegistration } from '../../../workflow-contracts/issue-approval.mjs';
 import { readIntake } from './intake.mjs';
 import { assertOwner, checkReviewFloor, issueBranch, recordLocalRequest, recordReviewFloor } from './ownership.mjs';
@@ -104,7 +104,8 @@ function verifyWork(subject, proof) {
     requireMatch(hash(bytes) === check.sha256, 'failed or missing check');
     if (substitute) {
       requireMatch(!actual.has(node), 'duplicate verify Node evidence');
-      checkVerifyNode(bytes, subject.cwd, { head: binding.head, work });
+      requireMatch(verifyNodeCoverage(bytes, subject.cwd, { head: binding.head, work, log: check.log }),
+        'Missing pnpm verify Node evidence');
       actual.add(node);
     }
   }
@@ -120,8 +121,9 @@ function verifyWork(subject, proof) {
   const scheduled = proof.reviewInput?.afterReviewNode;
   if (scheduled !== undefined) {
     requireMatch(proof.checks.at(-1).command === scheduled, 'review input does not match the final Node run');
+    assertDistinctSuites(proof.checks);
   }
-  reviewInputDigest(proof.reviewInput, scheduled === undefined ? proof.checks : proof.checks.slice(0, -1), binding);
+  reviewInputDigest(proof.reviewInput, scheduled === undefined ? proof.checks : proof.checks.slice(0, -1), subject);
   return { work_sha256: work, reviews_sha256: contractDigest(proof.reviews), headSha: binding.head, baseSha: binding.base };
 }
 
