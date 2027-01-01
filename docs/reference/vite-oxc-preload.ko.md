@@ -24,18 +24,20 @@
 
 ## 재현
 
-[잠금 파일을 고정해 설치한 workspace](../../CONTRIBUTING.md#local-development-setup)에서 순서대로 실행한다.
+[잠금 파일을 고정해 설치한 workspace](../../CONTRIBUTING.md#local-development-setup)에서 순서대로 실행한다. workspace는 `pnpm@12.31.0`을, [격리된 Babel fixture](../../packages/vite/test-fixtures/babel8/package.json)는 `pnpm@10.4.1`을 지정한다. 마지막 명령은 fixture가 지정한 버전으로 전환할 수 있도록 한다.
 
 ```sh
 pnpm --filter-prod '@fluojs/http...' --filter @fluojs/vite --workspace-concurrency=1 run build
 node tooling/governance/vite-oxc-preload/run.mjs
 pnpm --filter @fluojs/vite exec vitest run -c vitest.config.ts --maxWorkers=1 src/index.test.ts src/transform-options.test.ts src/transform-boundary.test.ts src/source-map-preservation.test.ts
-pnpm --filter @fluojs/vite exec vitest run -c vitest.config.ts --maxWorkers=1 src/vite8-rolldown.test.ts src/declaration-boundary.test.ts
+env -u npm_config_manage_package_manager_versions pnpm --filter @fluojs/vite exec vitest run -c vitest.config.ts --maxWorkers=1 src/vite8-rolldown.test.ts src/declaration-boundary.test.ts
 ```
 
 빌드와 [실행기](../../tooling/governance/vite-oxc-preload/run.mjs)는 `0`으로 종료했다. 실행기는 `.omo` 아래 별도 임시 디렉터리에 각 조합과 Vitest를 npm으로 직접 설치하고 로컬 빌드 패키지를 연결한다. HEAD, 실제 경로, 자식 프로세스 결과를 출력하고 `finally`에서 임시 설치를 정리한다. 레지스트리 또는 캐시가 필요하며 npm 전이 의존성 버전은 고정하지 않는다. [검증 코드](../../tooling/governance/vite-oxc-preload/probe.mjs)는 8개 실험군에서 [Node 평가 40회](../../tooling/governance/vite-oxc-preload/evaluate.mjs)를 포함해 성공 19회, 구문 실패 15회, 예상한 metadata 실패 6회를 구분한다. 예상과 다르면 실행기가 실패한다.
 
-세 번째 명령은 `0`으로 종료했다(65건 통과). 마지막 명령은 `1`로 종료했다. 선언 테스트 2건은 통과했지만 pnpm 12가 기존 Babel fixture의 고정된 overrides를 거부해 통합 테스트 3건은 실행되지 않았다(`ERR_PNPM_LOCKFILE_CONFIG_MISMATCH`, [#4366](https://github.com/fluojs/fluo/issues/4366)). 이 설치 실패는 Oxc 실험 결과와 별개다.
+세 번째 명령은 `0`으로 종료했다(65건 통과). 마지막 명령은 위 소스 커밋과 `6cf1566816c51907435ea4958597fbc79d34a89f`에서 모두 `0`으로 종료했다(5건 모두 통과).
+
+설치 실패를 재현하려면 마지막 명령의 `env -u npm_config_manage_package_manager_versions`를 `env npm_config_manage_package_manager_versions=false`로 바꾼다. 이렇게 하면 fixture가 지정한 pnpm 버전으로 전환되지 않는다. 두 커밋 모두 pnpm 12가 고정된 overrides를 거부해 `ERR_PNPM_LOCKFILE_CONFIG_MISMATCH`로 종료했다(종료 코드 `1`, 선언 테스트 2건 통과, 통합 테스트 3건 건너뜀). 이 실패는 Oxc 변환이 아니라 강제한 환경 설정에 따라 발생했다.
 
 ## 한계
 

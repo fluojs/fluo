@@ -24,18 +24,20 @@ January 1, 2027, source `9d76730a1e68322588e9b562fd282291c5913041`, macOS arm64,
 
 ## Reproduce
 
-From a [frozen workspace install](../../CONTRIBUTING.md#local-development-setup), run in order:
+From a [frozen workspace install](../../CONTRIBUTING.md#local-development-setup), run in order. The workspace pins `pnpm@12.31.0`, but the [isolated Babel fixture](../../packages/vite/test-fixtures/babel8/package.json) pins `pnpm@10.4.1`. The last command allows the fixture to select its own version.
 
 ```sh
 pnpm --filter-prod '@fluojs/http...' --filter @fluojs/vite --workspace-concurrency=1 run build
 node tooling/governance/vite-oxc-preload/run.mjs
 pnpm --filter @fluojs/vite exec vitest run -c vitest.config.ts --maxWorkers=1 src/index.test.ts src/transform-options.test.ts src/transform-boundary.test.ts src/source-map-preservation.test.ts
-pnpm --filter @fluojs/vite exec vitest run -c vitest.config.ts --maxWorkers=1 src/vite8-rolldown.test.ts src/declaration-boundary.test.ts
+env -u npm_config_manage_package_manager_versions pnpm --filter @fluojs/vite exec vitest run -c vitest.config.ts --maxWorkers=1 src/vite8-rolldown.test.ts src/declaration-boundary.test.ts
 ```
 
 Build and [runner](../../tooling/governance/vite-oxc-preload/run.mjs) exited `0`. The runner installs each direct pair and Vitest with npm in a private temporary directory under `.omo`, links local built packages, prints HEAD, resolved paths and child outcomes, and removes the install in `finally`. Registry or cached packages are required; transitive npm versions are not locked. The [probe](../../tooling/governance/vite-oxc-preload/probe.mjs) checks all eight runs, including [40 Node evaluations](../../tooling/governance/vite-oxc-preload/evaluate.mjs): 19 successes, 15 syntax failures and 6 expected metadata failures. Unexpected results fail the runner.
 
-The third command exited `0` (65 tests). The last exited `1`: two declaration tests passed; three integration tests never ran because pnpm 12 rejected the existing Babel fixture's frozen overrides (`ERR_PNPM_LOCKFILE_CONFIG_MISMATCH`, [#4366](https://github.com/fluojs/fluo/issues/4366)). This setup failure is not an Oxc result.
+The third command exited `0` (65 tests). The last command exited `0` (5/5 passed) on both the source revision above and `6cf1566816c51907435ea4958597fbc79d34a89f`.
+
+To reproduce the setup failure, replace `env -u npm_config_manage_package_manager_versions` in the last command with `env npm_config_manage_package_manager_versions=false`. This prevents the switch to the fixture's pinned pnpm. On both revisions, pnpm 12 rejected the frozen overrides (`ERR_PNPM_LOCKFILE_CONFIG_MISMATCH`, exit `1`): two declaration tests passed and three integration tests were skipped. This result depends on the forced environment, not the Oxc transform.
 
 ## Limits
 
