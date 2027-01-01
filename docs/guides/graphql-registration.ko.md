@@ -2,7 +2,7 @@
 
 [English](./graphql-registration.md)
 
-`@fluojs/graphql`의 대상은 Node.js `>=24.0.0 <27`입니다. Bun, Deno, Workers는 GraphQL 호스트로 지원하지 않습니다.
+`@fluojs/graphql`의 대상은 Node.js `^24.11.0 || ^26.0.0`입니다. Bun, Deno, Workers는 GraphQL 호스트로 지원하지 않습니다.
 
 ### 비동기 Module Option 해석
 

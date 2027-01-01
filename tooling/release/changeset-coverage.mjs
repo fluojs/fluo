@@ -48,6 +48,35 @@ function notesAt(revision, paths) {
     .map(path => [path, parseChangesetReleaseIntents(revision.read(path), path)]));
 }
 
+// Preserve the bump and body of the same new note: a fresh patch cannot
+// make another, copied major eligible as evidence of a breaking change.
+function originalChangesetIntents(before, added) {
+  if (!added.length) return [];
+  const normalized = body => body.replace(/\s+/gu, ' ');
+  const previous = [...notesAt(before, before.changesetPaths).values()].flat();
+  return added.filter(({ packageName, body }) => {
+    const summary = normalized(body);
+    return !previous.some(prior => {
+      if (prior.packageName !== packageName) return false;
+      const original = RegExp.escape(normalized(prior.body));
+      const boundary = '[\\s*_~`]';
+      return new RegExp(`(?:^|${boundary})${original}(?=$|${boundary})`, 'u').test(summary);
+    });
+  });
+}
+
+// Both coverage and coordinated migrations must take the path, package, bump
+// and guidance from the same committed blob, never from a pending-note directory.
+export function changesetIntentDelta(before, after) {
+  const changed = after.changesetPaths.filter(path => before.files.get(path) !== after.files.get(path));
+  const next = [...notesAt(after, changed)];
+  const added = next.filter(([path]) => !before.files.has(path)).flatMap(([, intents]) => intents);
+  return {
+    changedIntents: next.flatMap(([, intents]) => intents),
+    freshIntents: originalChangesetIntents(before, added),
+  };
+}
+
 function releaseNotes(paths, before, after) {
   const notes = paths.filter(isChangesetPath);
   const removed = notesAt(before, notes.filter(path => !after.files.has(path)));
@@ -59,24 +88,10 @@ function releaseNotes(paths, before, after) {
   const { exempt: generated, versions, cliRangeUpdates } = generatedMetadata(before, after, consumed);
   const unconsumed = new Set(consumed.flatMap(note => note.releases.map(item => item.name))
     .filter(name => !versions.has(name)));
-  const next = [...notesAt(after, notes)];
-  const changedIntents = next.flatMap(([, intents]) => intents);
-  const added = next.filter(([path]) => !before.files.has(path)).flatMap(([, intents]) => intents);
+  const { changedIntents, freshIntents } = changesetIntentDelta(before, after);
   const covered = new Set();
-  if (added.length) {
-    const normalized = body => body.replace(/\s+/gu, ' ');
-    const previous = [...notesAt(before, before.changesetPaths).values()].flat();
-    for (const { packageName, body } of added) {
-      if (unconsumed.has(packageName)) continue;
-      const summary = normalized(body);
-      const reused = previous.some(prior => {
-        if (prior.packageName !== packageName) return false;
-        const original = RegExp.escape(normalized(prior.body));
-        const boundary = '[\\s*_~`]';
-        return new RegExp(`(?:^|${boundary})${original}(?=$|${boundary})`, 'u').test(summary);
-      });
-      if (!reused) covered.add(packageName);
-    }
+  for (const { packageName } of freshIntents) {
+    if (!unconsumed.has(packageName)) covered.add(packageName);
   }
   return { covered, changedIntents, generated, cliRangeUpdates };
 }

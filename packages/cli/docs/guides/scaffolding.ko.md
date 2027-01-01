@@ -1,5 +1,7 @@
 # 스타터 옵션과 출력
 
+CLI에는 Node.js `^24.11.0 || ^26.0.0`을 사용하세요(개발 기본값 `26.10.0`). Bun 스타터는 `fluo dev`와 `fluo test`에만 Node가 필요하며 네이티브 빌드와 시작에는 필요하지 않습니다. Workers도 로컬 CLI와 Wrangler에는 Node를 사용하지만 배포된 isolate에는 사용하지 않습니다.
+
 [패키지](../../README.ko.md) · [문서 목록](../README.ko.md) · [English](./scaffolding.md)
 
 Non-interactive 출력에서는 [빠른 시작의 완료 메시지](../../README.ko.md#빠른-시작) 전에 설치 시 `Installing dependencies with pnpm...`과 package manager 출력이 나타나고, `--no-install` 사용 시 `Skipping dependency installation.`이 나타납니다. Interactive terminal에서는 wizard가 이러한 non-interactive stdout line 대신 status UI(`Dependencies installed` 또는 `Dependency installation skipped`)로 같은 설치 상태를 알린 뒤 공통 완료 블록을 출력합니다. pnpm 설치가 완료되면 `pnpm-lock.yaml`이 생성되며, `--no-install`을 사용하면 생성 프로젝트에서 `pnpm install`을 실행할 때까지 이 파일이 없습니다. `--package-manager pnpm`을 생략하면 CLI가 현재 invocation 또는 workspace signal을 바탕으로 manager를 선택하고 신호가 없으면 pnpm을 사용하므로, 다음 단계 명령과 lockfile도 선택된 manager에 맞게 달라집니다. 다른 manager는 설치 시 `pnpm-lock.yaml` 대신 각자의 lockfile을 생성합니다.
@@ -26,7 +28,7 @@ CLI도 monorepo나 registry 조회 없이 scaffold를 생성합니다. React의 
 
 생성된 standard starter의 `vite.config.ts`는 `@fluojs/vite`에서 `fluoDecoratorsPlugin()`을 import하고, React SSR + Vite starter는 같은 plugin을 `vite.server.config.ts`에 적용합니다. 따라서 decorator transform 업데이트는 각 신규 프로젝트에 inline 복사되는 대신 유지보수되는 Vite 패키지를 통해 전달됩니다.
 
-새 프로젝트는 Vite `^8.2.2`, Vitest `^4.1.11`, `@vitest/coverage-v8` `^4.1.11`을 선언합니다. 생성된 ESM Vite config는 `build.rolldownOptions`를 사용합니다. Rolldown/Oxc가 애플리케이션 코드를 처리하기 전에 `fluoDecoratorsPlugin()`을 통해 Babel이 표준 데코레이터를 변환하고, `vitest.config.ts`는 `fluoDecoratorsPlugin({ sourceMaps: true, transformBoundary: 'test' })`와 `@fluojs/core/metadata-preload`를 사용합니다. Direct Oxc/esbuild decorator processing은 지원하지 않습니다. 생성 프로젝트는 Babel 8 compiler toolchain floor인 Node.js `>=24.11.0 <27`을 선언하고, runtime-native starter metadata는 바뀌지 않습니다. 기존 프로젝트를 다시 쓰지는 않으므로 업그레이드 시 [생성 toolchain 기준선](../../../../docs/reference/toolchain-contract-matrix.ko.md)을 명시적으로 적용하세요.
+새 프로젝트는 Vite `^8.2.2`, Vitest `^4.1.11`, `@vitest/coverage-v8` `^4.1.11`을 선언합니다. 생성된 ESM Vite config는 `build.rolldownOptions`를 사용합니다. Rolldown/Oxc가 애플리케이션 코드를 처리하기 전에 `fluoDecoratorsPlugin()`을 통해 Babel이 표준 데코레이터를 변환하고, `vitest.config.ts`는 `fluoDecoratorsPlugin({ sourceMaps: true, transformBoundary: 'test' })`와 `@fluojs/core/metadata-preload`를 사용합니다. Direct Oxc/esbuild decorator processing은 지원하지 않습니다. Node starter와 Workers 로컬 도구는 Node.js `^24.11.0 || ^26.0.0`을 선언합니다. 기존 프로젝트를 다시 쓰지는 않으므로 업그레이드 시 [생성 toolchain 기준선](../../../../docs/reference/toolchain-contract-matrix.ko.md)을 명시적으로 적용하세요.
 
 기존 starter를 업그레이드할 때는 `babel.config.cjs`에서 `ignore: ['src/**/*.test.ts']` 규칙을 제거하세요. 생성된 Babel config는 더 이상 test file을 제외하지 않으므로 testing plugin이 테스트 내부에 선언된 데코레이터도 Vitest 4 실행 전에 변환합니다.
 

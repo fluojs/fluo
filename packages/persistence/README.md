@@ -8,6 +8,8 @@ The [transaction context contract](../../docs/architecture/transactions.md) owns
 
 ## Installation
 
+On Node.js, the [supported range](../../docs/reference/node-support.md) is `^24.11.0 || ^26.0.0`. There is no package-wide `engines.node` installation gate.
+
 ```bash
 pnpm add @fluojs/persistence
 ```

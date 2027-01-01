@@ -21,7 +21,7 @@ npm install @fluojs/event-bus
 npm install @fluojs/event-bus ioredis
 ```
 
-`@fluojs/event-bus` retains Node.js `>=24.0.0 <27` support but omits `engines.node` for its in-process, runtime-neutral root. Optional Redis transports retain their client and host requirements; installation metadata does not certify those integrations on Workers.
+`@fluojs/event-bus` supports Node.js `^24.11.0 || ^26.0.0` but omits `engines.node` for its in-process, runtime-neutral root. Optional Redis transports retain their client and host requirements; installation metadata does not certify those integrations on Workers.
 
 ## Quick Start
 

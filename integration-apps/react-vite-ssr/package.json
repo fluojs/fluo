@@ -5,7 +5,7 @@
   "private": true,
   "type": "module",
   "engines": {
-    "node": ">=24.11.0 <27"
+    "node": "^24.11.0 || ^26.0.0"
   },
   "scripts": {
     "typegen": "node ../../packages/cli/bin/fluo.mjs typegen src/app.ts --export AppModule --options applicationOptions --tsconfig tsconfig.json --output src/generated/react-pages.ts",

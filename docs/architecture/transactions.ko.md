@@ -98,7 +98,7 @@ Mongoose connection ownership은 애플리케이션에 남아 있습니다. `Mon
 
 ### Bun 1.4 Drizzle 예외 기반 트랜잭션
 
-루트 `@fluojs/drizzle` wrapper는 Node.js `>=24.0.0 <27`을 전체 지원하며, Bun 1.4에서는 `@libsql/client`를 사용하는 `drizzle-orm/libsql` 같은 비동기 드라이버를 조건부로 지원합니다. Runner는 비동기 callback을 native commit 또는 rollback까지 await해야 합니다. 실제 Bun SQLite 테스트에서 ALS transaction handle, commit된 write, 예외 발생 시 행 수 0으로 되돌아가는 rollback, route를 통한 module boundary, 활성 callback 종료 후 disposal을 확인합니다. Bun의 동기 `drizzle-orm/bun-sqlite` runner는 지원하지 않습니다. Await 이후 callback이 예외를 던지기 전에 commit할 수 있어 `current()`가 범위 내 handle을 선택해도 행이 남습니다. `strictTransactions: true`는 누락된 `transaction(...)` method만 검사하며 이 사례를 판별하지 못합니다. 사용자 작업 전에 모든 동기 runner를 부작용 없이 식별하는 방법이 입증되지 않았으므로 일반적인 runtime guard를 도입하지 않습니다.
+루트 `@fluojs/drizzle` wrapper는 Node.js `^24.11.0 || ^26.0.0`을 전체 지원하며, Bun 1.4에서는 `@libsql/client`를 사용하는 `drizzle-orm/libsql` 같은 비동기 드라이버를 조건부로 지원합니다. Runner는 비동기 callback을 native commit 또는 rollback까지 await해야 합니다. 실제 Bun SQLite 테스트에서 ALS transaction handle, commit된 write, 예외 발생 시 행 수 0으로 되돌아가는 rollback, route를 통한 module boundary, 활성 callback 종료 후 disposal을 확인합니다. Bun의 동기 `drizzle-orm/bun-sqlite` runner는 지원하지 않습니다. Await 이후 callback이 예외를 던지기 전에 commit할 수 있어 `current()`가 범위 내 handle을 선택해도 행이 남습니다. `strictTransactions: true`는 누락된 `transaction(...)` method만 검사하며 이 사례를 판별하지 못합니다. 사용자 작업 전에 모든 동기 runner를 부작용 없이 식별하는 방법이 입증되지 않았으므로 일반적인 runtime guard를 도입하지 않습니다.
 
 이 Bun 증거는 예외 기반 트랜잭션과 lifecycle에만 적용됩니다. 아래 Result rollback observer와 after-commit 절은 Node 범위에 남으며, ALS 선택이나 이 SQLite 예외 테스트만으로 Bun의 native observation·hook 보장을 확립하지 않습니다. [Drizzle 패키지 소유 문서](../../packages/drizzle/README.ko.md#런타임-지원)와 [Bun native regression](../../tooling/native-runtime/drizzle-bun-conformance.test.mjs)을 확인하세요.
 
@@ -108,7 +108,7 @@ Mongoose connection ownership은 애플리케이션에 남아 있습니다. `Mon
 
 | 계약 필드 | 동작 |
 | --- | --- |
-| 범위와 전제 | 지원되는 Node.js `>=24.0.0 <27`에서 같은 Fluo wrapper가 직접 소유하는 native transaction에 적용됩니다. Prisma interactive `$transaction`, Drizzle `database.transaction`, Mongoose delegated transaction 또는 rollback 가능한 native session 경로가 필요합니다. |
+| 범위와 전제 | 지원되는 Node.js `^24.11.0 \|\| ^26.0.0`에서 같은 Fluo wrapper가 직접 소유하는 native transaction에 적용됩니다. Prisma interactive `$transaction`, Drizzle `database.transaction`, Mongoose delegated transaction 또는 rollback 가능한 native session 경로가 필요합니다. |
 | 입력과 기본값 | `TransactionBoundaryOptions<T = unknown>`의 `readonly shouldRollback?: (value: T) => boolean`은 해당 callback이 정상 반환한 값을 동기적으로 판정합니다. 생략하면 기존 예외 기반 동작을 유지합니다. Fluo는 전역 `Result` 타입이나 `ok`, `success`, `error` 필드 규칙을 도입하지 않습니다. 결과 형태와 실패 판정은 소비자가 정합니다. |
 | 사전 capability 검사 | `shouldRollback`을 제공했지만 native rollback을 소유할 수 없는 fallback 또는 legacy decorator target이면 사용자 callback **전에** `TransactionRollbackCapabilityError`로 거부합니다. `strictTransactions: false`여도 opt-in을 직접 실행으로 흘려보내지 않습니다. |
 | 루트 반환 | 루트 predicate가 `true`이면 native rollback을 수행하고, rollback과 필요한 cleanup이 성공한 뒤 **같은 루트 반환값**을 돌려줍니다. 객체를 복사하거나 내부 제어 예외로 바꾸어 노출하지 않습니다. predicate가 `false`이고 owner가 rollback-only가 아니면 기존 commit과 hook drain 뒤 반환합니다. |
@@ -130,7 +130,7 @@ Mongoose connection ownership은 애플리케이션에 남아 있습니다. `Mon
 
 | 계약 필드 | 동작 |
 | --- | --- |
-| 범위와 전제 | 지원되는 Node.js `>=24.0.0 <27`에서 등록된 Prisma, Drizzle, Mongoose wrapper가 직접 소유하는 native transaction에만 적용됩니다. Prisma interactive `$transaction`, Drizzle `database.transaction`, Mongoose delegated `connection.transaction` 또는 native session의 commit 경로가 필요합니다. |
+| 범위와 전제 | 지원되는 Node.js `^24.11.0 \|\| ^26.0.0`에서 등록된 Prisma, Drizzle, Mongoose wrapper가 직접 소유하는 native transaction에만 적용됩니다. Prisma interactive `$transaction`, Drizzle `database.transaction`, Mongoose delegated `connection.transaction` 또는 native session의 commit 경로가 필요합니다. |
 | 입력과 기본값 | `afterCommit`은 인자 없는 동기/비동기 callback을 등록하고 즉시 `void`를 반환합니다. `boundary.requireAfterCommit` 생략 또는 `false`는 기존 native 옵션, `strictTransactions` 기본값과 fail-open fallback을 바꾸지 않습니다. |
 | 사전 capability 검사 | `requireAfterCommit: true`이면 사용자 transaction callback을 호출하기 **전에** native commit 관찰 capability를 검사하고 미지원이면 `AfterCommitCapabilityError`로 거부합니다. 이 옵션을 생략했어도 미지원 또는 native transaction 없는 fallback에서 hook 등록은 거부됩니다. |
 | 등록 수명 | 같은 wrapper의 열린 transaction callback scope 안에서만 등록할 수 있습니다. 바깥, 이미 닫힌 scope, drain 중의 늦은 등록은 거부됩니다. `afterCommit` 호출은 hook 실행이나 commit 자체가 아닙니다. |

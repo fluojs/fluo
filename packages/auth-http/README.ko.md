@@ -2,7 +2,7 @@
 
 <p><a href="./README.md"><kbd>English</kbd></a> <strong><kbd>한국어</kbd></strong></p>
 
-`@fluojs/auth`의 HTTP 인증 adapter입니다. Node.js 지원 범위는 `>=24.0.0 <27`입니다. 이 명시적 integration은 auth, core, DI, HTTP, JWT, runtime에 의존하며 concrete integration 없이 identity와 policy가 필요하면 neutral auth root를 사용하세요.
+`@fluojs/auth`의 HTTP 인증 adapter입니다. Node.js 지원 범위는 `^24.11.0 || ^26.0.0`입니다. 이 명시적 integration은 auth, core, DI, HTTP, JWT, runtime에 의존하며 concrete integration 없이 identity와 policy가 필요하면 neutral auth root를 사용하세요.
 
 <a id="installation"></a>
 

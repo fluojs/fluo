@@ -2,7 +2,7 @@
 
 <p><a href="./README.md"><kbd>English</kbd></a> <strong><kbd>한국어</kbd></strong></p>
 
-공통 health/readiness root는 `engines.node`를 생략합니다. Node 전용 memory/disk 검사는 Node.js `>=24.0.0 <27`에서 `@fluojs/terminus/node`를 통해 선택하며, database와 Redis indicator의 driver별 요구사항은 유지됩니다.
+공통 health/readiness root는 `engines.node`를 생략합니다. Node 전용 memory/disk 검사는 Node.js `^24.11.0 || ^26.0.0`에서 `@fluojs/terminus/node`를 통해 선택하며, database와 Redis indicator의 driver별 요구사항은 유지됩니다.
 <!-- fluo-terminus-contract: registration=application-owned-TerminusModule.forRoot;health=aggregated-diagnostics;ready-admission=binary;ready-body=ready|starting|unavailable;default-liveness=absent;unhealthy-status=503;route-protection=path-scoped-external-boundary;indicator-readiness=opt-out;readiness-checks=additive -->
 
 fluo 애플리케이션을 위한 헬스 인디케이터(Health Indicator) 툴킷입니다. `@fluojs/terminus`는 런타임의 기본 health/readiness 엔드포인트 위에 의존성 인식 상태 보고 기능을 추가합니다.

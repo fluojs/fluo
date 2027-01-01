@@ -21,7 +21,7 @@ not current integrated proof; changed unproven seams require a fresh run. See th
 By maintainer decision, actual physical mobile/tablet
 verification is deferred to [#3906](https://github.com/fluojs/fluo/issues/3906),
 not reported as passed and not a blocker for the current lane.
-Use a clean committed checkout, Node `>=24.11.0 <27`, pnpm `10.4.1`, built workspace
+Use a clean committed checkout, Node `^24.11.0 || ^26.0.0`, pnpm `12.31.0`, built workspace
 packages and the installed Playwright Chromium/Firefox/WebKit binaries with their
 OS dependencies. Initial provisioning is separate from a prepared-run verdict.
 Source classification alone neither provisions nor passes these commands.

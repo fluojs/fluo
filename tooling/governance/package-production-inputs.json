@@ -1402,7 +1402,7 @@
         }
       ],
       "definitions": {
-        "packages/cli/src/new/scaffold.ts": "9475b9ca939b5188d64cd07cf613dd581b22a7fbbb20698a61bd60f4c35f4b5d"
+        "packages/cli/src/new/scaffold.ts": "0a17e69548b7f92d3c75a015665b30620c897b2784287595af8e080345e881ed"
       }
     },
     {
@@ -1487,6 +1487,10 @@
     "tooling/vitest/package.json": "5017509443dad84d5138f333a3cb28b5aa2522caf8e2e5c8e046926841423640"
   },
   "nonProduction": [
+    {
+      "path": ".nvmrc",
+      "testsOnly": false
+    },
     {
       "path": "docs/",
       "testsOnly": false

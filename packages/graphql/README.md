@@ -23,7 +23,7 @@ pnpm add @fluojs/graphql graphql graphql-yoga
 
 The package requires `graphql-yoga@^5.24.5` with patched GraphQL Tools dependencies (`@graphql-tools/utils` >=12.0.1) and `graphql@^16.13.1`. Refresh the application lockfile when upgrading; no workspace-only overrides are required. Existing module registration, resolvers, and subscription APIs remain compatible.
 
-The verified runtime for `@fluojs/graphql` is Node.js `>=24.0.0 <27`. The package does not declare a package-wide `engines.node` constraint. Bun, Deno, and Cloudflare Workers remain unsupported.
+The verified runtime for `@fluojs/graphql` is Node.js `^24.11.0 || ^26.0.0`. The package does not declare a package-wide `engines.node` constraint. Bun, Deno, and Cloudflare Workers remain unsupported.
 
 Importing the package and registering `GraphqlModule` do not load the WebSocket transport. At bootstrap, the package imports the mutable GraphQL helper directly instead of using `node:module`. Only enabled WebSocket subscriptions load `graphql-ws` and `ws` and require a Node HTTP/S adapter with upgrade support.
 

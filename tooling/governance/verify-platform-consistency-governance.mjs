@@ -161,15 +161,11 @@ const scriptDirectory = dirname(fileURLToPath(import.meta.url));
 const repoRoot = resolve(scriptDirectory, '..', '..');
 const directProcessEnvPattern = /\bprocess\s*(?:\?\.|\.)\s*env\b/g;
 const nodeGlobalBufferPattern = /\bBuffer\b/g;
-const nodeListenerEngineWindows = [{ maximumMajorExclusive: 27, minimumMajor: 24, minimumMinor: 0, minimumPatch: 0 }];
-const nodeListenerEngineRange = nodeListenerEngineWindows
-  .map(
-    ({ maximumMajorExclusive, minimumMajor, minimumMinor, minimumPatch }) =>
-      `>=${minimumMajor}.${minimumMinor}.${minimumPatch} <${maximumMajorExclusive}`,
-  )
-  .join(' || ');
+const nodeListenerEngineRange = '^24.11.0 || ^26.0.0';
 const nodeListenerEngineMarker = `engines.node ${nodeListenerEngineRange}`;
-const compilerToolchainEngineRange = '>=24.11.0 <27';
+const compilerToolchainEngineRange = nodeListenerEngineRange;
+// GitHub Markdown tables escape pipes even inside code spans.
+const renderedEngineText = (markdown) => markdown.replaceAll('\\|\\|', '||');
 
 function parseNodeEngineVersion(value) {
   const match = /^(\d+)(?:\.(\d+))?(?:\.(\d+))?$/u.exec(value);
@@ -698,25 +694,9 @@ export function enforcePlatformNodejsEngineDocumentation(readText = readReposito
 }
 
 export function isSupportedNodeListenerVersion(version) {
-  const match = /^(\d+)\.(\d+)\.(\d+)$/u.exec(version);
-  if (match === null) {
-    return false;
-  }
-
-  const major = Number.parseInt(match[1], 10);
-  const minor = Number.parseInt(match[2], 10);
-  const patch = Number.parseInt(match[3], 10);
-  const window = nodeListenerEngineWindows.find(
-    (candidate) => major >= candidate.minimumMajor && major < candidate.maximumMajorExclusive,
-  );
-  if (window === undefined) {
-    return false;
-  }
-
   return (
-    major > window.minimumMajor ||
-    minor > window.minimumMinor ||
-    (minor === window.minimumMinor && patch >= window.minimumPatch)
+    /^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)$/u.test(version) &&
+    nodeEngineRangeIncludes(nodeListenerEngineRange, parseNodeEngineVersion(version))
   );
 }
 
@@ -2820,7 +2800,7 @@ function includesTypeCorrectExpressListenTargetExample(content) {
 
 export function enforceExpressRuntimeMigrationDocsSync(readText = read) {
   for (const [relativePath, requiredMarkers] of expressRuntimeMigrationDocRequirements) {
-    const content = readText(relativePath);
+    const content = renderedEngineText(readText(relativePath));
     const missingMarkers = requiredMarkers.filter((marker) => !content.includes(marker));
 
     assert(
@@ -3297,7 +3277,7 @@ export function enforceCanonicalRuntimeMatrixReferences(readText = read) {
       drizzleReadme.includes('{ provide, useFactory }') &&
       [drizzleReadme, packageSurface, packageChooser, docsContext].every(
         (source) =>
-          source.includes('>=24.0.0 <27') &&
+          renderedEngineText(source).includes(nodeListenerEngineRange) &&
           source.includes('Bun 1.4') &&
           source.includes('drizzle-orm/libsql') &&
           source.includes('drizzle-orm/bun-sqlite') &&
@@ -3315,7 +3295,7 @@ export function enforceCanonicalRuntimeMatrixReferences(readText = read) {
       drizzleReadmeKo.includes('{ provide, useFactory }') &&
       [drizzleReadmeKo, packageSurfaceKo, packageChooserKo, docsContextKo].every(
         (source) =>
-          source.includes('>=24.0.0 <27') &&
+          renderedEngineText(source).includes(nodeListenerEngineRange) &&
           source.includes('Bun 1.4') &&
           source.includes('drizzle-orm/libsql') &&
           source.includes('drizzle-orm/bun-sqlite') &&
@@ -3435,7 +3415,7 @@ export function enforceCanonicalRuntimeMatrixReferences(readText = read) {
       docsContext.includes('packages/socket.io/README.md') &&
       docsContext.includes('SocketIoHandshakeRequest') &&
       docsContext.includes('guard acceptance for `true` / `undefined` / no return') &&
-      docsContext.includes('Node.js `>=24.0.0 <27` server-backed') &&
+      docsContext.includes(`Node.js \`${nodeListenerEngineRange}\` server-backed`) &&
       docsContext.includes('all-runtime no-`serverBacked` gateway caveats') &&
       docsContext.includes('explicit ACK callback handling') &&
       docsContext.includes('bounded accepted-work drain plus force-disconnect/retry semantics'),
@@ -3447,7 +3427,7 @@ export function enforceCanonicalRuntimeMatrixReferences(readText = read) {
       docsContextKo.includes('packages/socket.io/README.ko.md') &&
       docsContextKo.includes('SocketIoHandshakeRequest') &&
       docsContextKo.includes('return 없음은 허용') &&
-      docsContextKo.includes('Node.js `>=24.0.0 <27` server-backed') &&
+      docsContextKo.includes(`Node.js \`${nodeListenerEngineRange}\` server-backed`) &&
       docsContextKo.includes('모든 runtime의 no-`serverBacked` gateway caveat') &&
       docsContextKo.includes('명시적 ACK callback') &&
       docsContextKo.includes('bounded accepted-work drain과 force-disconnect/retry semantic'),
@@ -3617,14 +3597,14 @@ function enforceViteToolingDiscoverability() {
   }
 
   assert(
-    vitePackageJson.engines?.node === '>=24.11.0 <27',
-    'packages/vite/package.json must keep the documented Node.js >=24.11.0 <27 Babel 8 compiler toolchain floor.',
+    vitePackageJson.engines?.node === compilerToolchainEngineRange,
+    `packages/vite/package.json must keep the documented Node.js ${compilerToolchainEngineRange} compiler range.`,
   );
 
   for (const markdown of [englishContext, englishPackageSurface, englishToolchainMatrix, englishViteReadme]) {
     assert(
-      markdown.includes('Node.js') && markdown.includes('>=24.11.0 <27'),
-      'English Vite tooling docs must keep the @fluojs/vite Node.js >=24.11.0 <27 engine floor discoverable.',
+      markdown.includes('Node.js') && renderedEngineText(markdown).includes(compilerToolchainEngineRange),
+      `English Vite tooling docs must keep the @fluojs/vite Node.js ${compilerToolchainEngineRange} range discoverable.`,
     );
     assert(
       markdown.includes('Vite `>=6.2.0`'),
@@ -3638,8 +3618,8 @@ function enforceViteToolingDiscoverability() {
 
   for (const markdown of [koreanContext, koreanPackageSurface, koreanToolchainMatrix, koreanViteReadme]) {
     assert(
-      markdown.includes('Node.js') && markdown.includes('>=24.11.0 <27'),
-      'Korean Vite tooling docs must keep the @fluojs/vite Node.js >=24.11.0 <27 engine floor discoverable.',
+      markdown.includes('Node.js') && renderedEngineText(markdown).includes(compilerToolchainEngineRange),
+      `Korean Vite tooling docs must keep the @fluojs/vite Node.js ${compilerToolchainEngineRange} range discoverable.`,
     );
     assert(
       markdown.includes('Vite `>=6.2.0`'),

@@ -29,7 +29,7 @@ import type { StudioLiveEvent } from '@fluojs/diagnostics/studio-contracts';
 
 Do not rewrite version-1 report/live/timing, raw snapshots, standalone timing or snapshot-plus-timing envelopes. Optional wire route graphNodeId/kind/params differ from required parsed defaults. Shared validators retain acceptance/rejection semantics and never treat malformed timing as omitted. Partial sidecar ingress/unknown payload and recursive privacy validation are not replaced with the complete wire validator.
 
-Diagnostics is portable and depends on neither host builtins nor runtime/Studio implementation. Studio Node `>=24.0.0 <27`, CLI Node `>=24.11.0 <27` and runtime's omitted package-wide engines remain unchanged. Runtime shutdown, resource ownership and transaction execution are unchanged.
+Diagnostics is portable and depends on neither host builtins nor runtime/Studio implementation. Studio and CLI require Node `^24.11.0 || ^26.0.0`; Diagnostics and Runtime omit package-wide engines. Runtime shutdown, resource ownership and transaction execution are unchanged.
 
 ## Verification
 

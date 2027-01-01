@@ -29,7 +29,7 @@ import type { StudioLiveEvent } from '@fluojs/diagnostics/studio-contracts';
 
 Version 1 report/live/timing, raw snapshot, standalone timing, snapshot-plus-timing envelope는 재작성하지 않습니다. Optional wire route의 graphNodeId/kind/params는 parsed 결과의 required default와 다릅니다. 공통 validator는 기존 거부·수용 의미를 유지하며 malformed timing을 생략으로 간주하지 않습니다. Sidecar의 부분 ingress/unknown payload와 recursive privacy 검증은 완전한 wire validator로 대체하지 않습니다.
 
-Diagnostics는 host builtin과 runtime/Studio 구현에 의존하지 않는 portable package입니다. Studio Node `>=24.0.0 <27`, CLI Node `>=24.11.0 <27`, runtime의 package-wide engines 생략은 그대로입니다. Runtime shutdown, resource ownership와 transaction 실행에는 변경이 없습니다.
+Diagnostics는 host builtin과 runtime/Studio 구현에 의존하지 않는 portable package입니다. Studio와 CLI에는 Node `^24.11.0 || ^26.0.0`이 필요하고 Diagnostics와 Runtime은 package-wide engines를 생략합니다. Runtime shutdown, resource ownership와 transaction 실행에는 변경이 없습니다.
 
 ## Verification
 

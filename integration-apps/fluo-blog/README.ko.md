@@ -2,7 +2,7 @@
 
 <p><a href="./README.md"><kbd>English</kbd></a> <strong><kbd>한국어</kbd></strong></p>
 
-Node.js 24, Fastify, pnpm으로 작은 게시물 API를 만듭니다. 명시적 모듈 등록,
+Node.js, Fastify, pnpm으로 작은 게시물 API를 만듭니다. 명시적 모듈 등록,
 생성자 주입, DTO 검증, 요청 파이프라인 테스트를 배웁니다.
 [FluoBlog 튜토리얼(영문)](https://github.com/fluojs/fluo-docs/blob/main/apps/docs/content/docs/tutorial/index.mdx)은
 `00-start`에서 시작하며 과정 내내 이 앱을 직접 수정합니다.
@@ -86,8 +86,8 @@ import하여 소켓을 열지 않고 앱을 구성합니다. `src/main.ts`는 �
 
 ## 저장소 안에서 실행
 
-저장소의 빌드 도구를 위해 Node.js `>=24.11.0 <27`과 루트에 지정된 pnpm 버전을
-사용합니다. Runtime 패키지의 지원 범위 `>=24.0.0 <27`과 구분하세요. 새로 clone한
+저장소의 빌드 도구를 위해 Node.js `^24.11.0 || ^26.0.0`과 루트에 지정된 pnpm 버전을
+사용합니다. 런타임 지원 범위도 같습니다. 개발에는 `26.10.0`을 선택하세요. 새로 clone한
 저장소 루트에서 실행합니다.
 
 ```bash

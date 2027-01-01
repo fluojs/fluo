@@ -21,23 +21,13 @@ const nodeRuntimePackages = new Set([
   '@fluojs/studio',
 ]);
 
-// Babel 8 compiler releases require Node ^22.18.0 || >=24.11.0 upstream; fluo
-// keeps excluding Node 22, so every Babel-dependent tooling surface floors at
-// the 24.11 compiler floor. Pure runtime packages keep the 24.0 runtime floor.
-const RUNTIME_NODE_ENGINE = '>=24.0.0 <27';
-const COMPILER_TOOLCHAIN_NODE_ENGINE = '>=24.11.0 <27';
+const NODE_ENGINE = '^24.11.0 || ^26.0.0';
 const compilerToolchainPackages = new Set(['@fluojs/cli', '@fluojs/vite', '@fluojs/platform-nextjs']);
 
-function requiredNodeEngineRange(manifest: PackageManifest): string {
-  if (manifest.private && manifest.name === 'fluo') {
-    return COMPILER_TOOLCHAIN_NODE_ENGINE;
-  }
-
-  if (compilerToolchainPackages.has(manifest.name)) {
-    return COMPILER_TOOLCHAIN_NODE_ENGINE;
-  }
-
-  return RUNTIME_NODE_ENGINE;
+function requiredNodeEngineRange({ name }: PackageManifest): string | undefined {
+  return name === 'fluo' || compilerToolchainPackages.has(name) || nodeRuntimePackages.has(name)
+    ? NODE_ENGINE
+    : undefined;
 }
 
 function readPackageManifests(): { root: PackageManifest; packages: PackageManifest[] } {
@@ -103,61 +93,40 @@ describe('Node support classification', () => {
     );
   });
 
-  it('classifies every engines.node claim into the runtime or compiler toolchain floor', () => {
+  it('classifies every public runtime and compiler package against the same Node policy', () => {
     // Given: the checked-in root and public package manifests.
     const { root, packages } = readPackageManifests();
     const publicManifests = packages.filter((manifest) => !manifest.private);
-    const nodeBound = publicManifests.filter(
-      ({ name }) => nodeRuntimePackages.has(name) || compilerToolchainPackages.has(name),
-    );
-    for (const manifest of nodeBound) {
+    expect(publicManifests).toHaveLength(46);
+    expect(publicManifests.filter((manifest) => manifest.engines?.node === undefined)).toHaveLength(33);
+    for (const manifest of publicManifests) {
       expect(manifest.engines?.node, manifest.name).toBe(requiredNodeEngineRange(manifest));
     }
-    expect(root.engines?.node, root.name).toBe(COMPILER_TOOLCHAIN_NODE_ENGINE);
+    expect(root.engines?.node, root.name).toBe(NODE_ENGINE);
   });
 
-  it('assigns exactly the Babel-dependent tooling packages to the compiler floor', () => {
-    // Given: the classified public manifests.
-    const { packages } = readPackageManifests();
-    const publicManifests = packages.filter((manifest) => !manifest.private);
-
-    // When: the compiler toolchain floor set is evaluated against manifests.
-    const compilerClassified = publicManifests.filter(
-      (manifest) => manifest.engines?.node === COMPILER_TOOLCHAIN_NODE_ENGINE,
-    );
-
-    // Then: only the Babel-dependent tooling packages carry the compiler floor.
-    expect(compilerClassified.map((manifest) => manifest.name).sort()).toEqual([...compilerToolchainPackages].sort());
+  it('keeps every integration app on the same engine and selects compat26 for development', () => {
+    const apps = new URL('../../integration-apps/', import.meta.url);
+    const manifests = readdirSync(apps)
+      .map((name) => new URL(`${name}/package.json`, apps))
+      .filter((path) => existsSync(path));
+    expect(manifests).toHaveLength(9);
+    for (const path of manifests) {
+      const app: PackageManifest = JSON.parse(readFileSync(path, 'utf8'));
+      expect(app.private, app.name).toBe(true);
+      expect(app.engines?.node, app.name).toBe(NODE_ENGINE);
+    }
+    const lock = JSON.parse(readFileSync(new URL('../ci/environment.lock.json', import.meta.url), 'utf8'));
+    const selected = readFileSync(new URL('../../.nvmrc', import.meta.url), 'utf8').trim();
+    expect(selected).toBe('26.10.0');
+    expect(selected).toBe(lock.node.compat26.version);
   });
 
-  it('rejects a compiler tooling package that silently returns to the runtime floor', () => {
-    // Given: a Babel-dependent tooling manifest claiming the runtime floor.
-    const reverted: PackageManifest = {
-      name: '@fluojs/vite',
-      private: false,
-      engines: { node: RUNTIME_NODE_ENGINE },
-    };
-
-    // When: the required floor for the Babel 8 compiler toolchain is derived.
-    const requiredRange = () => requiredNodeEngineRange(reverted);
-
-    // Then: the classification mismatches, so the manifest fails the contract.
-    expect(requiredRange()).not.toBe(reverted.engines?.node);
-    expect(requiredRange()).toBe(COMPILER_TOOLCHAIN_NODE_ENGINE);
-    expect(reverted.engines?.node).not.toBe(COMPILER_TOOLCHAIN_NODE_ENGINE);
-  });
-
-  it('rejects a runtime package that claims the compiler toolchain floor', () => {
-    // Given: a Node runtime manifest raised to the compiler floor.
-    const overraised: PackageManifest = {
-      name: '@fluojs/platform-nodejs',
-      private: false,
-      engines: { node: COMPILER_TOOLCHAIN_NODE_ENGINE },
-    };
-
-    // When: the required floor for the runtime package is derived.
-    // Then: the compiler floor does not belong to runtime packages.
-    expect(requiredNodeEngineRange(overraised)).toBe(RUNTIME_NODE_ENGINE);
-    expect(overraised.engines?.node).not.toBe(requiredNodeEngineRange(overraised));
+  it.each([...compilerToolchainPackages, ...nodeRuntimePackages])('rejects either legacy range for %s', (name) => {
+    for (const node of ['>=24.0.0 <27', '>=24.11.0 <27']) {
+      const reverted = { name, private: false, engines: { node } };
+      expect(requiredNodeEngineRange(reverted)).toBe(NODE_ENGINE);
+      expect(requiredNodeEngineRange(reverted)).not.toBe(reverted.engines.node);
+    }
   });
 });

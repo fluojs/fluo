@@ -10,12 +10,13 @@ Native 회귀 검증에서 gRPC runtime 결함 4개를 발견했습니다. 함�
 
 ## 준비와 실행
 
-저장소 의존성, Node.js `>=24.11.0 <27`, `pnpm@10.4.1`, 실행 가능한 Docker가 필요합니다.
-이 private fixture는 root workspace의 dependency 지원 범위를 넓히지 않습니다.
-설치는 이 디렉터리에만 적용합니다.
+Node.js `^24.11.0 || ^26.0.0`과 실행 가능한 Docker가 필요합니다. 저장소 의존성 설치와
+빌드에는 `pnpm@12.31.0`을 사용합니다. 별도 lockfile과 `package.json`의 `pnpm.overrides`를
+사용하는 private fixture 설치에만 `pnpm@10.4.1`을 사용합니다. 루트 버전으로 자동 전환하는
+기능은 이 설치 명령에서만 끕니다. 이 fixture는 루트 워크스페이스의 의존성 지원 범위를 넓히지 않습니다.
 
 ```sh
-pnpm --dir tooling/testing/fixtures/messaging-native install --ignore-workspace --frozen-lockfile
+npm_config_manage_package_manager_versions=false pnpm --package=pnpm@10.4.1 dlx pnpm --dir tooling/testing/fixtures/messaging-native --ignore-workspace install --frozen-lockfile
 node tooling/testing/messaging-native.mjs --build
 ```
 

@@ -24,7 +24,7 @@ The historical platform inventory of the v2 HTTP starter matrix includes Express
 
 ## run examples from the repo root
 
-Prepare Node.js `>=24.11.0 <27` and the repository-pinned pnpm 10. These commands **run tests**, not development servers. Choose the test command for the example you need.
+Prepare Node.js `^24.11.0 || ^26.0.0` and the repository-pinned `pnpm@12.31.0`. These commands **run tests**, not development servers. Choose the test command for the example you need.
 
 ```bash
 pnpm install

@@ -19,7 +19,7 @@ auth/auth-http 분리는 기존 Passport·HTTP Principal·JwtPrincipal import와
 - `minor`는 하위 호환 기능 추가에 사용하며, `0.x` 단계의 파괴적 변경에도 같은 증가 규칙을 사용합니다.
 - `patch`는 문서화된 동작을 유지하는 하위 호환 수정, 보안 수정, 문서 또는 툴링 변경에만 사용합니다.
 - 공개 tooling 패키지에서 README에 문서화되는 CLI command, flag, 생성 starter mode 또는 script, inspect artifact/output mode, programmatic entrypoint 추가는 소비자에게 보이는 feature work이므로 `minor` release metadata가 필요합니다. `patch`는 새 caller path를 추가하지 않고 이미 문서화된 계약을 수정하거나 보존하는 경우에만 해당 surface를 언급할 수 있습니다.
-- Official 패키지의 `engines.node`를 좁히는 것은 기존에 지원하던 runtime을 제거하므로 파괴적 변경입니다. Release lane은 패키지의 이전 published `@fluojs/<name>@<version>` manifest tag를 baseline으로 사용하고, `--base-ref`는 변경된 candidate manifest를 고르는 데만 사용합니다. 제거되는 Node.js 지원과 대체할 Node.js version 또는 range를 명시적으로 식별하는 비어 있지 않은 `Migration:` 문단 또는 구조화된 `Migration Guide` / `Upgrade Guidance` section 및 `major` metadata가 필요합니다. `0.x`와 프리릴리스 Preview 패키지는 이 Official-tier major 규칙에서 제외됩니다.
+- Official 패키지의 `engines.node`를 좁히는 것은 기존에 지원하던 runtime을 제거하므로 파괴적 변경입니다. 변경된 패키지 manifest 검사에서 `--base-ref`는 후보를 고르고, 이전에 발행한 `@fluojs/<name>@<version>` manifest tag를 비교 기준으로 사용합니다. 제거되는 Node.js 지원과 대체할 Node.js version 또는 range를 명시적으로 식별하는 비어 있지 않은 `Migration:` 문단 또는 구조화된 `Migration Guide` / `Upgrade Guidance` section 및 `major` metadata가 필요합니다. `0.x`와 프리릴리스 Preview 패키지는 이 Official-tier major 규칙에서 제외됩니다.
 - 프리릴리스 버전은 하이픈 접미사가 있는 버전입니다. 이런 버전은 `next`, `beta`, `rc` 같은 non-`latest` dist-tag로 배포해야 합니다.
 - 프리릴리스 접미사가 없는 안정 버전은 `latest` dist-tag로 배포해야 합니다.
 - 공개 배포 대상 패키지의 매니페스트는 내부 `@fluojs/*` 의존성에 대해 dependency, optional dependency, peer dependency, dev dependency 전부에서 `workspace:^`를 사용해야 합니다.
@@ -45,7 +45,13 @@ auth/auth-http 분리는 기존 Passport·HTTP Principal·JwtPrincipal import와
 
 ## Release Metadata Contract
 
-Canonical release workflow는 Node `24.x`에서 publish하며 Node 26은 사용하지 않습니다. Release job은 정확히 checkout된 release commit의 공통 `extended` 검증을 먼저 요구하며 이전 정기 실행 결과로 대체할 수 없습니다. Profile별 실행 task와 expanded job 수는 [Node.js Support의 canonical 표](../reference/node-support.ko.md#support-matrix)를 따르며 scoped PR은 영향 범위에 따라 선택합니다. Full PR은 고정된 primary Node 24의 전체 검증을 유지하고, exact `24.11.0`과 고정된 Node 26에서는 runtime별 fresh build를 수행하는 package 4개 shard와 4종 starter smoke task 1개를 실행하며 기존 native, packed-consumer, docs gate를 유지합니다. 보조 버전의 전체 static/tooling/apps/examples/browser 검증은 매 PR에서 정기 실행 및 publish 전 extended profile로 이동합니다. 이는 PR 검증 범위의 변경이며 package engine 지원 범위는 바꾸지 않습니다. Exact `24.0.0`은 workspace 설치와 Babel 없이 실행하는 필수 built-runtime 검증을 유지합니다. 로컬과 원격은 Linux/arm64 task catalog와 provenance-bound artifact를 공유합니다. [지원 및 마이그레이션](../reference/node-support.ko.md)을 참조하며, #3679는 기존 coordinated Node migration release를 계속 조정합니다.
+**Node 지원 정책 공동 변경.** stable lane은 비공개 `fluo` 루트가 `>=24.11.0 <27`에서 `^24.11.0 || ^26.0.0`으로 바뀌는 것을 공개 지원 정책 전환의 근거로 사용합니다. Node 25만 제거해도 파괴적 변경입니다. 비교 기준의 Official 패키지 중 영향을 받는 패키지는 `engines.node` 생략 여부와 관계없이 새 `major` Changeset에 Node 25 지원 종료와 지원되는 대체 정식 버전을 명시해야 합니다. 해당하는 경우 24.0~24.10 지원 종료도 기록하고 설치·개발·배포 이관 절차를 설명하세요. `@fluojs/auth-http`를 포함한 0.x 패키지 5개는 `minor`, 독립적인 Bun과 Workers 어댑터 2개는 메인테이너 문서 변경만 반영한 `patch`입니다. 무관한 루트 수정이나 이후 자동 생성된 버전 변경에는 이 검사를 적용하지 않습니다.
+
+이번 전환에만 `Migration: Node.js 25 support is removed. Use Node.js ^24.11.0 || ^26.0.0.`을 독립 문단으로 쓰고 이관 절차는 다음 문단에 적으세요. 대체 버전은 정식 `X.Y.Z`, `^X.Y.Z`, 상한이 있는 `>=X.Y.Z <M` 또는 `>=X.Y.Z <M.N.P`, 이들을 `||`로 연결한 범위로 지정할 수 있습니다. 모든 구간의 모든 버전이 지원 대상이어야 하므로 `>=24.11.0 <27`과 `^25.0.0 || ^26.0.0`은 허용하지 않습니다. 과거 changelog에는 이 형식을 소급 적용하지 않습니다.
+
+각 패키지의 major 선언과 이관 안내는 비교 대상 Git 커밋에 새로 추가한 동일한 `.changeset/*.md` 원본에서 확인합니다. 발행 태그는 이전 manifest를 확인하는 데만 사용하며 릴리스 노트를 다시 선택하지 않습니다. 기존 노트의 정렬 순서나 `--changeset-dir`은 이 근거를 바꾸지 않습니다.
+
+Canonical release workflow는 Node `24.x`에서 publish하며 Node 26은 사용하지 않습니다. Release job은 정확히 checkout된 release commit의 공통 `extended` 검증을 먼저 요구하며 이전 정기 실행 결과로 대체할 수 없습니다. Profile별 실행 task와 expanded job 수는 [Node.js Support의 canonical 표](../reference/node-support.ko.md#support-matrix)를 따르며 scoped PR은 영향 범위에 따라 선택합니다. Full PR은 고정된 primary Node 24의 전체 검증을 유지하고, exact `24.11.0`과 고정된 Node 26에서는 runtime별 fresh build를 수행하는 package 4개 shard와 4종 starter smoke task 1개를 실행하며 기존 native, packed-consumer, docs gate를 유지합니다. 보조 버전의 전체 static/tooling/apps/examples/browser 검증은 매 PR에서 정기 실행 및 publish 전 extended profile로 이동합니다. Exact `24.11.0`은 workspace 설치와 Babel 없이 실행하는 필수 built-runtime 검증을 유지합니다. 로컬과 원격은 Linux/arm64 task catalog와 provenance-bound artifact를 공유합니다. [지원 및 마이그레이션](../reference/node-support.ko.md)을 참조하며, #3679는 기존 coordinated Node migration release를 계속 조정합니다.
 
 Changesets(`.changeset/*.md`)는 canonical release metadata 도구입니다. 기여자는 PR 시점에 committed changeset 파일에 semver intent와 changelog text를 기록하고, Changesets GitHub Action은 이 파일들을 소비해 패키지 버전을 올리고, changelog를 생성하며, npm에 publish합니다. 패키지별 changelog는 자동으로 생성되고, 루트 `CHANGELOG.md`는 repo-wide narrative로 남습니다. GitHub Releases는 Changesets action이 자동으로 생성합니다.
 
@@ -90,6 +96,8 @@ Prerelease workflow는 Changesets prerelease mode(`changeset pre enter <tag>`)�
 쓰기 및 OIDC 권한은 `release`에만 있습니다. 두 검사가 모두 성공하면 같은 Node 버전으로 고정 의존성을 설치하고 원본 실행, 커밋, 아티팩트 ID, 이름, 다이제스트를 확인합니다. 테스트 전 사본의 다이제스트까지 검증한 뒤 깨끗한 체크아웃에 패키지 출력을 복원합니다. 증거가 없거나 일치하지 않으면 stable 릴리스 검사와 Changesets 실행 전에 중단합니다. 워크플로 단위의 직렬화는 유지하며 진행 중인 배포를 취소하지 않습니다.
 
 ## Production Input Declarations
+
+루트 `.nvmrc`는 로컬 개발용 Node `26.10.0`만 선택합니다. 이 파일을 직접 지정한 `nonProduction` 규칙(`testsOnly: false`)은 manifest, 인접 파일이나 다른 선택기에 적용되지 않습니다.
 
 **범위와 소유자.** 소비자에게 보이는 변경의 Changeset 의무는 tarball에 직접 들어가는 파일뿐 아니라 배포 파일을 생성하거나 런타임에서 읽는 저장소 입력에도 적용됩니다. 내부 선언은 [`tooling/governance/package-production-inputs.json`](../../tooling/governance/package-production-inputs.json)이 소유하며, 이 절이 선언·신뢰·유지보수 계약을 정합니다. 각 공개 패키지와 producer의 `owner`는 입력 완전성을 검토할 책임자입니다. 초기 소유자는 `.github/CODEOWNERS`의 `@ayden94`를 따릅니다. 이 내부 계약 도입만으로 package runtime/API/publish 설정이나 버전을 바꾸지 않습니다.
 

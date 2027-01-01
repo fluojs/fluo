@@ -61,7 +61,7 @@ const route = payload.snapshot?.routes?.[0];
 
 ## 호환성과 검증
 
-기존 runtime root/devtools, core/internal, Studio root 및 기능별 status import는 동일한 공유 선언을 참조하며 유지됩니다. 제거된 `@fluojs/studio/contracts`는 복원하지 않습니다. [선택적 import 마이그레이션](https://github.com/fluojs/fluo/blob/main/docs/getting-started/migrate-diagnostics.ko.md)을 참조하세요. Studio의 Node `>=24.0.0 <27`, CLI의 Node `>=24.11.0 <27` 정책은 그대로입니다.
+기존 runtime root/devtools, core/internal, Studio root 및 기능별 status import는 동일한 공유 선언을 참조하며 유지됩니다. 제거된 `@fluojs/studio/contracts`는 복원하지 않습니다. [선택적 import 마이그레이션](https://github.com/fluojs/fluo/blob/main/docs/getting-started/migrate-diagnostics.ko.md)을 참조하세요. Node.js 지원 범위는 `^24.11.0 || ^26.0.0`입니다. Studio와 CLI는 이 engine을 선언하고 Diagnostics는 생략합니다.
 
 [검증 근거와 명령](https://github.com/fluojs/fluo/blob/main/packages/diagnostics/docs/verification.ko.md)에서 상세 실행 근거를 확인하세요.
 

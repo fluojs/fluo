@@ -2,13 +2,13 @@
 
 <p><strong><kbd>English</kbd></strong> <a href="./README.ko.md"><kbd>한국어</kbd></a></p>
 
-`@fluojs/prisma` connects a `PrismaClient` to fluo's module system with automatic connection management and ALS-backed transactions. The supported Node.js range remains `>=24.0.0 <27`. The package sets no package-wide `engines.node` constraint. This does not extend support to other runtimes or change the requirements of your Prisma client and driver.
+`@fluojs/prisma` connects a `PrismaClient` to fluo's module system with automatic connection management and ALS-backed transactions. The supported Node.js range is `^24.11.0 || ^26.0.0`. The package sets no package-wide `engines.node` constraint. This does not extend support to other runtimes or change the requirements of your Prisma client and driver.
 
 <a id="when-to-use"></a>
 
 ## Overview
 
-- When using Prisma as your ORM on Node.js `>=24.0.0 <27` and you want it integrated with fluo's dependency injection and lifecycle hooks.
+- When using Prisma as your ORM on Node.js `^24.11.0 || ^26.0.0` and you want it integrated with fluo's dependency injection and lifecycle hooks.
 - When you need a reliable way to share a transaction context across multiple services and repositories without passing a `tx` object everywhere.
 - When you want automatic `$connect` on startup and `$disconnect` on shutdown.
 

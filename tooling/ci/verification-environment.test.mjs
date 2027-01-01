@@ -6,10 +6,23 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 
-import { imageKeyFor, loadEnvironmentLock, validateVerificationEnvironment } from './verification-environment.mjs';
+import {
+  imageKeyFor,
+  loadEnvironmentLock,
+  nodeDownloads,
+  validateVerificationEnvironment,
+} from './verification-environment.mjs';
 
 const lockPath = fileURLToPath(new URL('./environment.lock.json', import.meta.url));
 const dockerfilePath = fileURLToPath(new URL('./Dockerfile', import.meta.url));
+
+test('four verification roles share three Node downloads', () => {
+  const { node } = loadEnvironmentLock();
+  assert.equal(node.floor.version, '24.11.0');
+  assert.deepEqual(node.floor, node.compat24);
+  assert.equal(nodeDownloads(node).size, 3);
+  assert.equal(nodeDownloads(node).get(node.floor.version), node.compat24.sha256);
+});
 
 test('image preparation: manifest drift -> rejected before reusing or building an image', (t) => {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'fluo-verification-prepare-')));
@@ -118,6 +131,12 @@ test('environment lock: malformed versions, unsupported majors, checksums or URL
         lock.node.primary.url = 'https://nodejs.org/dist/v24.0.0/node-v24.0.0-linux-arm64.tar.xz';
       },
       /Node primary.*URL/u,
+    ],
+    [
+      (lock) => {
+        lock.node.floor.sha256 = 'a'.repeat(64);
+      },
+      /conflicting Node.*sha256/u,
     ],
     [
       (lock) => {

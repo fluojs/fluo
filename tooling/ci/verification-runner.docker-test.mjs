@@ -124,7 +124,8 @@ test('real Docker: selected runtime PATH -> exact node, pnpm and npm or fail bef
         assert.equal(actual.node, 'v' + lock.node[runtime].version);
         assert.equal(actual.pnpm, lock.pnpm.version);
         assert.match(actual.npm, /^\\d+\\.\\d+\\.\\d+$/);
-        assert.throws(() => observe(task(id), '/opt/node/24.0.0/bin:/usr/local/bin:/usr/bin:/bin'), /node executable mismatch/);
+        const wrong = runtime === 'compat26' ? lock.node.compat24 : lock.node.compat26;
+        assert.throws(() => observe(task(id), '/opt/node/' + wrong.version + '/bin:/usr/local/bin:/usr/bin:/bin'), /node executable mismatch/);
       }
       mkdirSync('/tmp/no-npm');
       symlinkSync(process.execPath, '/tmp/no-npm/node');
@@ -139,7 +140,8 @@ test('real Docker: selected runtime PATH -> exact node, pnpm and npm or fail bef
       }
       symlinkSync('/opt/node/' + lock.node.compat24.version + '/bin/npm', '/tmp/no-npm/npm');
       assert.throws(() => observe(task('studio'), path), /input-preparation.*npm executable mismatch/);
-      assert.deepEqual(observe(task('runtime-floor'), '/opt/node/24.0.0/bin:/usr/bin:/bin'), { node: 'v24.0.0' });
+      assert.equal(lock.node.floor.version, '24.11.0');
+      assert.deepEqual(observe(task('runtime-floor'), '/opt/node/24.11.0/bin:/usr/bin:/bin'), { node: 'v24.11.0' });
       process.stdout.write('observed');
     `,
   ]);

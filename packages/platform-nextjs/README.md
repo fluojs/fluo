@@ -8,26 +8,29 @@ dependency injection.
 
 ## Installation
 
-Supported hosts are Next.js **16.x** (peer `>=16.0.0 <17`) on Node.js
-`>=24.11.0 <27` (the Babel 8 compiler toolchain floor), with `@fluojs/runtime`
-`>=3.0.0 <4`. Next.js Edge Runtime is
-not supported. See the [Node.js support contract](../../docs/reference/node-support.md).
+Use Next.js **16.x** (peer `>=16.0.0 <17`) on Node.js `^24.11.0 || ^26.0.0`.
+Next.js Edge Runtime is not supported. See the [Node.js support contract](../../docs/reference/node-support.md).
 
-If the application already uses Fluo, add only the adapter:
+In this checkout, packing `@fluojs/platform-nextjs@2.0.0` resolves the `workspace:^`
+peer to `@fluojs/runtime@^3.1.3`. Planned adapter 3.x requires Runtime 4.x.
+Run the commands below only **after publication** of the coordinated release.
 
-```bash
-pnpm add @fluojs/platform-nextjs
-```
-
-For a new Fluo backend inside an existing Next.js application, add the Fluo
-packages used by application source as direct dependencies too:
+For a new backend or an upgrade to adapter 3, align the adapter, Runtime and all
+directly imported Fluo packages. The quick start uses these dependencies:
 
 ```bash
 pnpm add \
-  @fluojs/core \
-  @fluojs/http \
-  @fluojs/runtime \
-  @fluojs/platform-nextjs
+  @fluojs/core@3 \
+  @fluojs/http@4 \
+  @fluojs/runtime@4 \
+  @fluojs/platform-nextjs@3
+```
+
+Add only the adapter if the app already satisfies both peers (Next.js 16.x and
+Runtime 4.x) and its direct Fluo dependencies match that release:
+
+```bash
+pnpm add @fluojs/platform-nextjs@3
 ```
 
 No separate Babel package, loader package, or handwritten decorator options
@@ -101,7 +104,7 @@ await app.listen();
 
 ## Defaults and Limitations
 
-Use Next.js 16 and Node.js `>=24.11.0 <27`, not Edge. Finish wiring the backend with the App Router or Pages Router guide below.
+Use Next.js 16 and Node.js `^24.11.0 || ^26.0.0`, not Edge. Finish wiring the backend with the App Router or Pages Router guide below.
 
 <a id="table-of-contents"></a>
 

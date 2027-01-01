@@ -27,6 +27,8 @@ i18n 작업을 위한 안정적인 fluo-native 패키지 경계가 필요할 때
 
 ## 설치
 
+Node.js에서 [지원하는 범위](../../docs/reference/node-support.ko.md)는 `^24.11.0 || ^26.0.0`입니다. 패키지 전체에 `engines.node` 설치 제한을 두지 않습니다.
+
 ```bash
 npm install @fluojs/i18n
 ```

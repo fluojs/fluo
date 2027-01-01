@@ -3,7 +3,7 @@
 
 [English](./fastify-tls.md)
 
-Fastify 리스너는 Node.js `>=24.0.0 <27`을 지원합니다. reverse proxy가 TLS를 종료하면 그 뒤에서 일반 HTTP를 사용합니다. 리스너가 TLS를 종료할 때는 앱을 만들기 전에 Fastify adapter `https` option에 인증서와 개인 키를 전달하세요.
+Fastify 리스너는 Node.js `^24.11.0 || ^26.0.0`을 지원합니다. reverse proxy가 TLS를 종료하면 그 뒤에서 일반 HTTP를 사용합니다. 리스너가 TLS를 종료할 때는 앱을 만들기 전에 Fastify adapter `https` option에 인증서와 개인 키를 전달하세요.
 
 ```ts
 import { readFileSync } from 'node:fs';

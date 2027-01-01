@@ -98,7 +98,7 @@ type ConfigSchemaSuccessResult = {
 };
 
 const nodeBuiltinRuntimeRequirement =
-  'Supported env-file loading and watch mode in @fluojs/config require Node.js >=24.0.0 <27.';
+  'Supported env-file loading and watch mode in @fluojs/config require Node.js ^24.11.0 || ^26.0.0.';
 const watchEventDebounceMs = 100;
 let requireNodeBuiltin: NodeBuiltinRequire | undefined;
 
@@ -175,7 +175,7 @@ function resolveCurrentWorkingDirectory(): string {
     throw new FluoError('Node.js configuration loading is unavailable in this runtime.', {
       code: 'CONFIG_RUNTIME_UNAVAILABLE',
       cause: new Error(
-        'The host runtime did not expose process.cwd(). Pass envFilePaths or avoid env-file loading outside Node.js.',
+        `${nodeBuiltinRuntimeRequirement} The host runtime did not expose process.cwd(). Pass envFilePaths: [] to skip env-file loading and use in-memory config.`,
       ),
     });
   }

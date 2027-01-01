@@ -56,6 +56,8 @@ function sharedTerminusContractFragments(patch, prefix) {
     // Node support policy is checked by manifest/release gates, not health semantics.
     const content = line
       .slice(1)
+      .replaceAll('Node.js `^24.11.0 || ^26.0.0`', 'Node.js <engine-policy>')
+      .replaceAll('engines.node ^24.11.0 || ^26.0.0', 'engines.node <engine-policy>')
       .replace(/\bNode\.js (?:\d+\+|`>=\d+\.\d+\.\d+ <\d+`)/gu, 'Node.js <engine-policy>')
       .replace(/\bengines\.node >=\d+\.\d+\.\d+(?: <\d+)?/gu, 'engines.node <engine-policy>');
     // Prose has no safe distance cutoff: govern the complete marked line.

@@ -18,11 +18,13 @@ Use this package when you need to:
 
 ## Installation
 
+If the host lacks `process.cwd()`, default `.env` loading fails with `CONFIG_RUNTIME_UNAVAILABLE`. Pass `envFilePaths: []` and in-memory values to skip file loading.
+
 ```bash
 npm install @fluojs/config
 ```
 
-The package intentionally declares no package-wide `engines.node`. `ConfigService`, merge/validation/clone behavior, and `ConfigModule.load({ defaults, processEnv, runtimeOverrides })` are portable and never resolve `process.cwd()`, a default `.env` path, or Node filesystem/path/crypto builtins. Env-file loading, default `.env` loading, and watch mode are Node-only features: they lazily resolve builtins through `process.getBuiltinModule(...)` (supported on Node.js `>=24.0.0 <27`) and throw `CONFIG_RUNTIME_UNAVAILABLE` with guidance to use in-memory options or run that feature on Node.js when the host cannot provide the boundary. This guard checks feature capabilities; it does not compare Node versions or reject portable root imports.
+The package intentionally declares no package-wide `engines.node`. `ConfigService`, merge/validation/clone behavior, and `ConfigModule.load({ defaults, processEnv, runtimeOverrides })` are portable and never resolve `process.cwd()`, a default `.env` path, or Node filesystem/path/crypto builtins. Env-file loading, default `.env` loading, and watch mode are Node-only features: they lazily resolve builtins through `process.getBuiltinModule(...)` (supported on Node.js `^24.11.0 || ^26.0.0`) and throw `CONFIG_RUNTIME_UNAVAILABLE` with guidance to use in-memory options or run that feature on Node.js when the host cannot provide the boundary. This guard checks feature capabilities; it does not compare Node versions or reject portable root imports.
 
 ## Quick Start
 

@@ -1,9 +1,9 @@
 #!/usr/bin/env node
-// Exact-Node 24.0.0 runtime-only floor verification.
+// Exact-Node 24.11.0 runtime-only floor verification.
 //
-// Bundle mode (compiler-capable Node >= 24.11.0):
+// Bundle mode (supported Node):
 //   node tooling/testing/node-runtime-floor.mjs --bundle [--dist] --output <dir>
-// Execute mode (exact Node 24.0.0, or any Node >= 24.0.0 with --self-test):
+// Execute mode (exact Node 24.11.0, or any supported Node with --self-test):
 //   node tooling/testing/node-runtime-floor.mjs <dir>/runtime-floor-exercise.mjs [--self-test]
 //
 // The bundle imports the real public runtime entries and a decorated fixture
@@ -15,7 +15,7 @@ import { join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 export const RUNTIME_FLOOR_PLAN = Object.freeze({
-  runtimeNodeVersion: '24.0.0',
+  runtimeNodeVersion: '24.11.0',
   publicEntryImports: Object.freeze([
     '@fluojs/core/metadata-preload',
     '@fluojs/config',
@@ -35,26 +35,16 @@ const REPO_ROOT = fileURLToPath(new URL('../..', import.meta.url));
 const EXERCISE_ENTRY = join(REPO_ROOT, 'tooling/testing/runtime-floor/exercise.ts');
 const BUNDLE_FILE_NAME = 'runtime-floor-exercise.mjs';
 
-function parseNodeVersion(version) {
-  const [major, minor, patch] = version.split('.').map((part) => Number.parseInt(part, 10));
-  return { major, minor, patch };
-}
-
-function isNodeVersionAtLeast(current, minimum) {
-  const left = parseNodeVersion(current);
-  const right = parseNodeVersion(minimum);
-  if (left.major !== right.major) return left.major > right.major;
-  if (left.minor !== right.minor) return left.minor > right.minor;
-  return left.patch >= right.patch;
+function requireSupportedNode(version, operation) {
+  const match = /^(24|26)\.(0|[1-9]\d*)\.(?:0|[1-9]\d*)$/u.exec(version);
+  if (!match || (match[1] === '24' && Number(match[2]) < 11)) {
+    fail(`${operation} requires Node ^24.11.0 || ^26.0.0; current Node is ${version}.`);
+  }
 }
 
 function fail(message) {
   process.stderr.write(`${message}\n`);
   process.exit(1);
-}
-
-function parseCompilerFloorRequirement() {
-  return 'Node >=24.11.0 <27 (the Babel 8 compiler toolchain floor)';
 }
 
 function sourceAliases() {
@@ -86,13 +76,7 @@ function distAliases() {
 }
 
 async function bundle(outputDirectory, useDist) {
-  const current = process.versions.node;
-  const compilerCapable = isNodeVersionAtLeast(current, '24.11.0') && parseNodeVersion(current).major < 27;
-  if (!compilerCapable) {
-    fail(
-      `Bundling the runtime floor exercise requires ${parseCompilerFloorRequirement()}; current Node is ${current}.`,
-    );
-  }
+  requireSupportedNode(process.versions.node, 'Bundling the runtime floor exercise');
 
   const [{ build }, babel] = await Promise.all([import('vite'), import('@babel/core')]);
   const aliases = useDist ? distAliases() : sourceAliases();
@@ -174,12 +158,10 @@ async function execute(bundlePath, selfTest) {
   if (!selfTest && current !== RUNTIME_FLOOR_PLAN.runtimeNodeVersion) {
     fail(
       `The runtime-only floor lane requires exactly Node ${RUNTIME_FLOOR_PLAN.runtimeNodeVersion}; ` +
-        `current Node is ${current}. Build the exercise under a supported compiler Node, then execute it on 24.0.0.`,
+        `current Node is ${current}. Build the exercise under a supported compiler Node, then execute it on ${RUNTIME_FLOOR_PLAN.runtimeNodeVersion}.`,
     );
   }
-  if (selfTest && !isNodeVersionAtLeast(current, '24.0.0')) {
-    fail(`The runtime floor exercise requires Node >=24.0.0; current Node is ${current}.`);
-  }
+  if (selfTest) requireSupportedNode(current, 'The runtime floor exercise');
 
   if (!existsSync(bundlePath)) {
     fail(`Runtime floor exercise bundle not found at ${bundlePath}.`);

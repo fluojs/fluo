@@ -19,6 +19,6 @@ describe('@fluojs/event-bus runtime support', () => {
     const nodePlatformManifest = readManifest(resolve(import.meta.dirname, '../../platform-nodejs/package.json'));
 
     expect(eventBusManifest.engines?.node).toBeUndefined();
-    expect(nodePlatformManifest.engines?.node).toBe('>=24.0.0 <27');
+    expect(nodePlatformManifest.engines?.node).toBe('^24.11.0 || ^26.0.0');
   });
 });

@@ -2,7 +2,7 @@
 
 <p><strong><kbd>English</kbd></strong> <a href="./bootstrap-paths.ko.md"><kbd>한국어</kbd></a></p>
 
-This page owns HTTP application creation for the current checkout: `FluoFactory.create(AppModule, { adapter })` → `app.listen()` → `app.close()`. The default CLI application remains Node.js + Fastify. Node hosts must satisfy `>=24.0.0 <27`; other runtime/platform combinations follow the [starter support matrix](../reference/fluo-new-support-matrix.md). Follow the [HTTP Factory migration guide](./migrate-http-factory.md) for removed imports and changed defaults.
+This page owns HTTP application creation for the current checkout: `FluoFactory.create(AppModule, { adapter })` → `app.listen()` → `app.close()`. The default CLI application remains Node.js + Fastify. Node hosts must satisfy `^24.11.0 || ^26.0.0`; other runtime/platform combinations follow the [starter support matrix](../reference/fluo-new-support-matrix.md). Follow the [HTTP Factory migration guide](./migrate-http-factory.md) for removed imports and changed defaults.
 
 | Public entry point | Choose it when | Completion and ownership |
 | --- | --- | --- |

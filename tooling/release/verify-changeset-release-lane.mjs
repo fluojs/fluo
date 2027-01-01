@@ -3,14 +3,16 @@ import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readGovernanceText } from '../governance/package-documentation.mjs';
-import { releaseGit, releaseRevision, verifyChangesetCoverage } from './changeset-coverage.mjs';
+import { changesetIntentDelta, releaseGit, releaseRevision, verifyChangesetCoverage } from './changeset-coverage.mjs';
 import { collectChangesetReleaseIntents } from './changeset-intents.mjs';
 import { narrowsStableNodeEngineRange, nodeEngineRangesIntersect } from './node-engine-range.mjs';
+import { publicWorkspacePackageNames } from './release-intents.mjs';
 
 const scriptDirectory = dirname(fileURLToPath(import.meta.url));
 const repoRoot = resolve(scriptDirectory, '..', '..');
 const defaultChangesetDirectory = join(repoRoot, '.changeset');
 const cliReadmePath = join(repoRoot, 'packages', 'cli', 'README.md');
+const coordinatedNodeRange = '^24.11.0 || ^26.0.0';
 const allowedBumpsByLane = {
   prerelease: new Set(['patch', 'minor', 'major']),
   stable: new Set(['patch', 'minor', 'major']),
@@ -266,20 +268,58 @@ function publishedManifestTag(packageName, currentVersion, dependencies = {}) {
   return candidates.at(0)?.tag ?? null;
 }
 
-function collectStableNodeEngineRangeNarrowings(baseRef, dependencies = {}) {
+// Only the coordinated policy transition changes the documented Node support
+// of packages with no engine. Ordinary root edits and version PRs do not.
+function coordinatedNodeNarrowings(baseRef, { head = 'HEAD', runGit: git = runGit }) {
+  const after = releaseRevision((...args) => git(args), head);
+  const next = JSON.parse(after.read('package.json'));
+  if (next.name !== 'fluo' || next.private !== true || next.engines?.node !== coordinatedNodeRange) return [];
+  const before = releaseRevision((...args) => git(args), baseRef);
+  if (!before.files.has('package.json')) return [];
+  const previous = JSON.parse(before.read('package.json'));
+  if (previous.name !== 'fluo' || previous.private !== true || previous.engines?.node !== '>=24.11.0 <27') return [];
+
+  const manifests = [...before.files.keys()]
+    .filter(path => /^packages\/[^/]+\/package\.json$/u.test(path))
+    .map(packageJsonPath => ({ packageJsonPath, manifest: JSON.parse(before.read(packageJsonPath)) }));
+  const supported = new Set(publicWorkspacePackageNames(manifests));
+  supported.delete('@fluojs/platform-bun');
+  supported.delete('@fluojs/platform-cloudflare-workers');
+  const { freshIntents } = changesetIntentDelta(before, after);
+  const majors = freshIntents.filter(intent => intent.bump === 'major');
+  return manifests.flatMap(({ packageJsonPath, manifest }) => {
+    const previousEngineRange = manifest.engines?.node ?? '>=24.0.0 <27';
+    if (!supported.has(manifest.name) ||
+        !narrowsStableNodeEngineRange(manifest.version, previousEngineRange, next.engines.node)) return [];
+    return [{
+      filePath: packageJsonPath,
+      packageName: manifest.name,
+      previousVersion: manifest.version,
+      previousEngineRange,
+      nextEngineRange: next.engines.node,
+      policyMajors: majors.filter(intent => intent.packageName === manifest.name),
+    }];
+  });
+}
+
+function collectStableNodeEngineRangeNarrowings(baseRef, dependencies, lane) {
   if (typeof baseRef !== 'string' || baseRef.length === 0 || isAllZeroGitSha(baseRef)) {
     return [];
   }
 
   const { readFileSync: readFile = readFileSync, runGit: git = runGit } = dependencies;
   const head = dependencies.head ? [dependencies.head] : [];
-  const packageJsonPaths = git(['diff', '--name-only', '--diff-filter=d', baseRef, ...head, '--', 'packages/*/package.json'])
+  const packageJsonPaths = git(['diff', '--name-only', '--diff-filter=d', baseRef, ...head, '--', 'packages/*/package.json', 'package.json'])
     .split(/\r?\n/)
     .map((line) => line.trim())
     .filter((line) => line.length > 0)
     .sort();
 
-  return packageJsonPaths.flatMap((packageJsonPath) => {
+  const policy = lane === 'stable' && packageJsonPaths.includes('package.json')
+    ? coordinatedNodeNarrowings(baseRef, dependencies)
+    : [];
+  const published = packageJsonPaths.flatMap((packageJsonPath) => {
+    if (packageJsonPath === 'package.json') return [];
     const next = parsePackageManifestNodeEngine(
       readFile(join(repoRoot, packageJsonPath), 'utf8'),
       packageJsonPath,
@@ -332,17 +372,50 @@ function collectStableNodeEngineRangeNarrowings(baseRef, dependencies = {}) {
         ]
       : [];
   });
+
+  // A published narrowing and the policy can describe the same change. Keep
+  // the published baseline, but check it once against the policy's fresh notes.
+  const remaining = new Map(policy.map(item => [item.filePath, item]));
+  const requirements = published.map(item => {
+    const planned = remaining.get(item.filePath);
+    if (!planned || item.unparseableVersion || planned.packageName !== item.packageName ||
+        planned.nextEngineRange !== item.nextEngineRange) return item;
+    remaining.delete(item.filePath);
+    return { ...item, policyMajors: planned.policyMajors };
+  });
+
+  // The tag establishes a published support loss. Only a *new* narrowing in
+  // the committed diff needs fresh evidence: version PRs and later edits can
+  // still differ from that tag while retaining the engine already in the base.
+  const ordinary = requirements.filter(item => !item.policyMajors && !item.unparseableVersion);
+  if (lane === 'stable' && dependencies.head && ordinary.length) {
+    const revision = ref => releaseRevision((...args) => git(args), ref);
+    const before = revision(baseRef);
+    let freshIntents;
+    for (const item of ordinary) {
+      const base = before.files.has(item.filePath)
+        ? parsePackageManifestNodeEngine(before.read(item.filePath), `${baseRef}:${item.filePath}`)
+        : null;
+      if (base?.packageName === item.packageName &&
+          !narrowsStableNodeEngineRange(item.previousVersion, base.nodeEngineRange, item.nextEngineRange, item.nextVersion)) continue;
+      freshIntents ??= changesetIntentDelta(before, revision(dependencies.head)).freshIntents;
+      item.publishedMajors = freshIntents.filter(intent => intent.packageName === item.packageName && intent.bump === 'major');
+    }
+  }
+  return [...requirements, ...remaining.values()];
 }
 
 function collectMissingNodeEngineMigrationNotes(narrowings, intents) {
   return narrowings.flatMap((narrowing) => {
-    const majorIntent = intents.find(
+    const majors = narrowing.policyMajors ?? narrowing.publishedMajors ?? intents.filter(
       (intent) => intent.packageName === narrowing.packageName && intent.bump === 'major',
     );
-
-    return majorIntent && !hasConsumerNodeEngineMigrationGuidance(majorIntent.body, narrowing.nextEngineRange)
-      ? [{ ...narrowing, filePath: majorIntent.filePath }]
-      : [];
+    if (!majors.length) return [];
+    // Only the root transition supplies policyMajors, even when a package narrows to the same range.
+    const valid = narrowing.policyMajors !== undefined
+      ? majors.some(intent => hasCoordinatedNodeGuidance(intent.body, narrowing))
+      : majors.some(intent => hasConsumerNodeEngineMigrationGuidance(intent.body, narrowing.nextEngineRange));
+    return valid ? [] : [{ ...narrowing, filePath: majors[0].filePath }];
   });
 }
 
@@ -351,16 +424,136 @@ function migrationGuidanceSection(body) {
   return match?.[1].trim() ?? '';
 }
 
-function hasConsumerNodeEngineMigrationGuidance(body, nextEngineRange) {
-  const guidance = migrationGuidanceSection(body);
-  const nodeVersionOrRange = String.raw`(?:v?\d+(?:\.\d+){0,2}|(?:>=|>|~|\^)\s*\d+(?:\.\d+){0,2}(?:\s*<\s*\d+(?:\.\d+){0,2})?)`;
-  const removesNodeSupport = new RegExp(String.raw`\bNode(?:\.js)?\s+${nodeVersionOrRange}\s+(?:support\s+)?(?:is\s+)?(?:removed|dropped|unsupported|no\s+longer\s+supported)\b`, 'iu');
-  const namesReplacementNodeVersion = new RegExp(String.raw`\b(?:upgrade|install|move|use)\b[\s\S]{0,120}\bNode(?:\.js)?\s+(${nodeVersionOrRange})`, 'iu');
-  const replacement = namesReplacementNodeVersion.exec(guidance);
+// The coordinated notes use a standalone directive, not a search through prose.
+// Parse the entire field before comparing sets. A sentence-ending full stop
+// or a follow-up such as ", then reinstall." is not part of the version.
+function hasCoordinatedNodeGuidance(body, { previousVersion, nextEngineRange }) {
+  const guidance = migrationGuidanceSection(body).replace(/\s+/gu, ' ');
+  const prefix = 'Node.js 25 support is removed. Use Node.js ';
+  if (!guidance.startsWith(prefix)) return false;
 
-  return removesNodeSupport.test(guidance) &&
-    replacement !== null &&
-    nodeEngineRangesIntersect(replacement[1], nextEngineRange);
+  const replacement = guidance.slice(prefix.length).replace(/(?:[,;] then [a-z ]+)?[.,;!]?$/iu, '');
+  const arm = /^(?:\^?\d+\.\d+\.\d+|>=\d+\.\d+\.\d+ <\d+(?:\.\d+\.\d+)?)$/u;
+  if (!replacement.split('||').every(value => arm.test(value.trim()))) return false;
+
+  // For an Official package, applying the policy to the recommendation must
+  // remove no version from it. Intersection alone would allow a Node 25 arm.
+  return !narrowsStableNodeEngineRange(previousVersion, replacement, nextEngineRange);
+}
+
+const nodeVersion = String.raw`v?\d+(?:\.\d+){0,2}`;
+const comparator = String.raw`(?:[<>]=?|[=~^])`;
+const comparatorSpacing = new RegExp(String.raw`(${comparator})\s*`, 'gu');
+const nodeVersionOrRange = String.raw`(?:${comparator}\s*)?${nodeVersion}(?:\s*${comparator}\s*${nodeVersion})*`;
+const migrationVerb = String.raw`\b(?:upgrade|install|move|use|deploy)\b`;
+const recommendationAction = new RegExp(String.raw`${migrationVerb}|(\brequires?\b)`, 'giu');
+const instructionBoundary = /[,:]|\b(?:and|but|or)\b/iu;
+const negation = /\b(?:not|never|no|cannot)\b|n['’]t\b/iu;
+const nodeLabel = String.raw`\bNode(?:\.js)?\s+`;
+const listConnector = String.raw`(?:\|\||(?<![a-z])\/|,|\b(?:and|or)\b)`;
+const clauseBoundary = /[;?]|!(?!=)|\.(?=\s|$)/u;
+const exclusion = String.raw`\b(?:not|never|except|excluding)\b`;
+const excludedGroup = new RegExp(String.raw`[(\[]\s*${exclusion}[^()[\]]*[)\]]`, 'giu');
+const targetRange = new RegExp(String.raw`^(${nodeVersionOrRange})(\s+or\s+later\b)?`, 'iu');
+const rangeToken = String.raw`(?:[|<>=~^+*-]|!=|v?\d)`;
+const rangeStart = new RegExp(`^${rangeToken}`, 'iu');
+const nodeMention = new RegExp(`${nodeLabel}(?=${rangeToken})`, 'giu');
+const listBoundary = new RegExp(
+  String.raw`${exclusion}|(${listConnector})\s*(?:(${migrationVerb})\s+(?:to\s+)?)?(${nodeLabel})?|${nodeMention.source}`, 'giu',
+);
+const excludedVersion = /^\s+(?:support\s+)?(?:is\s+(?:not|no longer)|(?:is\s+)?(?:unsupported|removed|dropped)|(?:not|no longer)\s+supported)\b/iu;
+
+// The range helper takes whitespace-separated comparators with attached versions.
+// Never treat an unconsumed operator or a partial version as follow-up prose.
+function readMigrationTarget(text) {
+  const match = targetRange.exec(text);
+  if (!match) return null;
+  const suffix = text.slice(match[0].length);
+  const tail = suffix.trimStart();
+  if (/^(?:[\w-]|\.\S)/u.test(suffix) || (rangeStart.test(tail) && !tail.startsWith('||'))) return null;
+  const lower = match[2] && /^v?\d/iu.test(match[1]) ? '>=' : '';
+  return { range: lower + match[1].replace(comparatorSpacing, ' $1').trim(), suffix };
+}
+
+// A connector can introduce a repeated Node label or a shorthand version.
+// Leave an unconnected label for the next instruction in this clause.
+function nodeMigrationTargets(first) {
+  const ranges = [first.range];
+  let suffix = first.suffix;
+  for (const boundary of first.suffix.matchAll(listBoundary)) {
+    const [, connector, verb, label] = boundary;
+    if (!connector || (connector === ',' && verb && label)) break;
+    const next = first.suffix.slice(boundary.index + boundary[0].length);
+    if (!label && !rangeStart.test(next)) {
+      if (connector === '||') return null;
+      continue;
+    }
+    const target = readMigrationTarget(next);
+    if (!target) return null;
+    if (excludedVersion.test(target.suffix)) break;
+    ranges.push(target.range);
+    suffix = target.suffix;
+  }
+  return { ranges, suffix };
+}
+
+// Only attribution to an older release makes the instruction historical.
+// Replacing that release or migrating from it describes a current action.
+function isCurrentRecommendation(prefix, predicate) {
+  const historical = /(?:^\s*|\b(?:for|with|on|in)\s+)(?:the\s+)?(?:previous|prior|earlier)\s+releases?\b/iu;
+  if (historical.test(prefix) || historical.test(predicate)) return false;
+
+  const action = [...prefix.matchAll(recommendationAction)].at(-1);
+  if (action) {
+    const before = prefix.slice(0, action.index).split(instructionBoundary).at(-1);
+    const after = prefix.slice(action.index + action[0].length);
+    // A deployment object may itself have a version. Bind its runtime via
+    // "on" or "with", without treating another tool's version as a modifier.
+    if (/^deploy$/iu.test(action[0])) {
+      if (!/\b(?:with|on)\b/iu.test(after) || instructionBoundary.test(after)) return false;
+    } else if (/\bv?\d/iu.test(after) && !/\bto\s+$/iu.test(after)) return false;
+    if (action[1] && instructionBoundary.test(after)) return false;
+    return after.length <= 120 && !negation.test(before) && !negation.test(after);
+  }
+
+  const requirement = /\b(?:required|must\s+be\s+(?:installed|used)|is\s+the\s+minimum)\b/iu.exec(predicate);
+  return requirement !== null && !negation.test(predicate.slice(0, requirement.index));
+}
+
+function hasConsumerNodeEngineMigrationGuidance(body, nextEngineRange) {
+  // Strip paired emphasis without discarding range operators. Scope a
+  // parenthetical exclusion to its group before flattening the other groups.
+  const guidance = migrationGuidanceSection(body)
+    .replace(/(?<!\w)(\*{1,2}|_{1,2})(?=\S)([^*_]+)\1(?!\w)/gu, '$2')
+    .replace(excludedGroup, ' ')
+    .replace(/[()[\]`]/gu, ' ');
+  const removesNodeSupport = new RegExp(String.raw`\bNode(?:\.js)?\s+${nodeVersionOrRange}\s+(?:support\s+)?(?:is\s+)?(?:removed|dropped|unsupported|no\s+longer\s+supported)\b`, 'iu');
+  if (!removesNodeSupport.test(guidance)) return false;
+
+  // Development and deployment can have independent instructions. Consume
+  // each list once; a valid choice never cancels an invalid one elsewhere.
+  let found = false;
+  for (const clause of guidance.split(clauseBoundary)) {
+    let start = 0;
+    for (const mention of clause.matchAll(nodeMention)) {
+      if (mention.index < start) continue;
+      const prefix = clause.slice(start, mention.index);
+      if (/\bfrom\s+$/iu.test(prefix)) continue;
+      const text = clause.slice(mention.index + mention[0].length);
+      const first = readMigrationTarget(text);
+      if (first && (/^\s+to\s+Node\b/iu.test(first.suffix) || excludedVersion.test(first.suffix))) continue;
+      const targets = first && nodeMigrationTargets(first);
+      const suffix = targets?.suffix ?? text;
+      // A trailing qualifier belongs to this list, not to the next directive.
+      const [predicate] = suffix.split(instructionBoundary, 1);
+      start = clause.length - suffix.length;
+      if (predicate.length < suffix.length) start += predicate.length;
+      if (!isCurrentRecommendation(prefix, predicate)) continue;
+      if (!targets || !targets.ranges.every(range => nodeEngineRangesIntersect(range, nextEngineRange))) return false;
+      found = true;
+    }
+  }
+  return found;
 }
 
 function hasGeneratedMajorMigrationEvidence(section) {
@@ -767,14 +960,16 @@ export function verifyChangesetReleaseLane(options = {}, dependencies = {}) {
   const cronRuntimeMajorCompatibilityBreaks = collectCronRuntimeMajorCompatibilityBreaks(intents, versionDeltas);
   const allStableNodeEngineRangeNarrowings = typeof dependencies.collectStableNodeEngineRangeNarrowings === 'function'
     ? dependencies.collectStableNodeEngineRangeNarrowings()
-    : collectStableNodeEngineRangeNarrowings(baseRef, dependencies);
+    : collectStableNodeEngineRangeNarrowings(baseRef, dependencies, lane);
   const stableNodeEngineRangeNarrowings = allStableNodeEngineRangeNarrowings.filter(
-    (narrowing) =>
-      narrowing.unparseableVersion === true ||
-      (!intents.some(
-        (intent) => intent.packageName === narrowing.packageName && intent.bump === 'major',
-      ) && !authorizedConsumedGeneratedMajorPackages.has(narrowing.packageName) &&
-        !hasUnpublishedMajorNodeEngineEvidence(narrowing, dependencies)),
+    (narrowing) => {
+      const committedMajors = narrowing.policyMajors ?? narrowing.publishedMajors;
+      if (committedMajors) return committedMajors.length === 0;
+      return narrowing.unparseableVersion === true ||
+        (!hasMajorReleaseIntent(intents, narrowing.packageName) &&
+          !authorizedConsumedGeneratedMajorPackages.has(narrowing.packageName) &&
+          !hasUnpublishedMajorNodeEngineEvidence(narrowing, dependencies));
+    },
   );
   const missingNodeEngineMigrationNotes = collectMissingNodeEngineMigrationNotes(
     allStableNodeEngineRangeNarrowings,

@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 
 import { enforceMandatoryFirstPartyDependencyEngineAlignment } from '../../../tooling/governance/verify-platform-consistency-governance.mjs';
 
-const nodeListenerEngine = '>=24.0.0 <27';
+const nodeListenerEngine = '^24.11.0 || ^26.0.0';
 
 describe('@fluojs/microservices runtime support metadata', () => {
   it('does not impose the TCP listener engine on the package root', () => {

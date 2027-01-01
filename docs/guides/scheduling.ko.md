@@ -32,6 +32,6 @@ Redis peer는 distributed-lock 경로에서만 필요합니다. 로컬 스케줄
 
 ## Queue worker 이전
 
-`@fluojs/queue`는 필수 Node.js `>=24.0.0 <27` 범위를 선언합니다. `QueueModule.forRoot`는 NestJS processor metadata를 읽지 않습니다. `@QueueWorker(JobClass)`를 적용한 singleton provider를 도달 가능한 모듈에 등록하고 module scope로 제한하려면 `global: false`를 사용하세요. bootstrap-ready worker는 Redis에 연결할 수 있어야 합니다. `workerShutdownTimeoutMs`로 종료 대기를 제한합니다.
+`@fluojs/queue`는 필수 Node.js `^24.11.0 || ^26.0.0` 범위를 선언합니다. `QueueModule.forRoot`는 NestJS processor metadata를 읽지 않습니다. `@QueueWorker(JobClass)`를 적용한 singleton provider를 도달 가능한 모듈에 등록하고 module scope로 제한하려면 `global: false`를 사용하세요. bootstrap-ready worker는 Redis에 연결할 수 있어야 합니다. `workerShutdownTimeoutMs`로 종료 대기를 제한합니다.
 
 BullMQ 전환 전에 `queueName`, `jobName`, named job의 payload 및 retry metadata를 비교하세요. 영속 작업이 호환되지 않으면 drain하거나 변환한 작업을 별도 queue에 다시 enqueue합니다. DI scope가 다르다고 별도 Redis 백엔드가 되는 것은 아닙니다.

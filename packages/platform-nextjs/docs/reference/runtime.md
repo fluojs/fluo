@@ -4,8 +4,9 @@
 
 - App Router Route Handlers and Pages Router API Routes
 - Next.js 16.x (peer `>=16.0.0 <17`)
-- Node.js `>=24.11.0 <27` hosting only; no Edge Runtime
-- `@fluojs/runtime` peer `>=3.0.0 <4`
+- Node.js `^24.11.0 || ^26.0.0` hosting only; no Edge Runtime
+- Current checkout: adapter 2.0.0 packs with `@fluojs/runtime` peer `^3.1.3` from `workspace:^`.
+- Planned adapter 3.x requires Runtime 4.x. After publication, [upgrade the adapter, Runtime and direct Fluo dependencies together](../../README.md#installation). Add only the adapter if both peers and direct dependencies already match.
 - `withFluoNextBackend()` in `next.config.ts` for Turbopack only
 - request-lazy dynamic backend module import
 - App Router exports: `GET`, `POST`, `PUT`, `PATCH`, `DELETE`, `HEAD`, and `OPTIONS`

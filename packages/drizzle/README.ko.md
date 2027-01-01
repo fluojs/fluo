@@ -8,7 +8,7 @@
 
 ## 개요
 
-- Node.js `>=24.0.0 <27` 애플리케이션에서 Drizzle을 다른 fluo 모듈과 같은 DI·모듈·라이프사이클 모델 안에 넣고 싶을 때
+- Node.js `^24.11.0 || ^26.0.0` 애플리케이션에서 Drizzle을 다른 fluo 모듈과 같은 DI·모듈·라이프사이클 모델 안에 넣고 싶을 때
 - Bun 1.4 애플리케이션에서 `drizzle-orm/libsql`처럼 검증된 비동기 트랜잭션 드라이버로 예외 기반 트랜잭션을 사용할 때
 - repository 코드가 root handle과 현재 트랜잭션 handle 사이를 `current()` 하나로 다루고 싶을 때
 - 애플리케이션 종료 시 underlying driver 정리 로직도 함께 실행해야 할 때
@@ -25,7 +25,7 @@ npm install pg
 
 ## 런타임 지원
 
-루트 `@fluojs/drizzle` 패키지의 전체 Node.js 지원 범위는 `>=24.0.0 <27`입니다. 지원하는 Bun 경로에 Node 설치 제약을 부과하지 않도록 manifest는 `engines.node`를 생략합니다. Ambient transaction context에는 계속 `node:async_hooks`를 사용합니다. Node 20 및 Node 22 host를 Node.js `>=24.0.0 <27`로 올리세요. Node 24 미만과 Node 27 이상은 지원하지 않습니다. 이 metadata 변경은 Workers 지원을 추가하거나 아래의 driver 제한을 바꾸지 않습니다.
+루트 `@fluojs/drizzle` 패키지의 전체 Node.js 지원 범위는 `^24.11.0 || ^26.0.0`입니다. 지원하는 Bun 경로에 Node 설치 제약을 부과하지 않도록 manifest는 `engines.node`를 생략합니다. Ambient transaction context에는 계속 `node:async_hooks`를 사용합니다. Node 20 및 Node 22 host를 Node.js `^24.11.0 || ^26.0.0`로 올리세요. Node 24.11.0 미만, Node 25, 사전 릴리스 및 Node 27 이상은 지원하지 않습니다. 이 metadata 변경은 Workers 지원을 추가하거나 아래의 driver 제한을 바꾸지 않습니다.
 
 Bun 1.4에서는 드라이버가 **비동기 transaction callback을 commit 또는 rollback까지 await할 때** 루트 wrapper import, `DrizzleModule` bootstrap, 트랜잭션 범위의 `current()` 선택을 사용할 수 있습니다. 예를 들어 로컬 `file:` SQLite database와 `@libsql/client`를 사용하는 `drizzle-orm/libsql` 드라이버가 있습니다. 두 패키지를 설치하고 비동기 handle을 일반적인 방식으로 등록합니다.
 

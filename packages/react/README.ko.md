@@ -42,7 +42,7 @@ Opt-in `ReactNavigationExperience` 조립의 page-owned title, meta, link를 SSR
 
 ## 빠른 시작
 
-이 명령은 저장소 example이 아니라 registry dependency를 설치하는 generated app을 만듭니다. Node.js `>=24.11.0 <27`, pnpm과 설치된 [`@fluojs/cli`](../cli/README.ko.md#설치)가 필요합니다. 생성된 디렉터리에서 실행하세요.
+이 명령은 저장소 example이 아니라 registry dependency를 설치하는 generated app을 만듭니다. Node.js `^24.11.0 || ^26.0.0`, pnpm과 설치된 [`@fluojs/cli`](../cli/README.ko.md#설치)가 필요합니다. 생성된 디렉터리에서 실행하세요.
 
 첫 page를 편집하기 전에 모든 stable seam을 직접 조립하지 않고 streamed SSR, hydration, Vite asset을
 사용하려면 공식 generated composition으로 시작하세요.

@@ -18,6 +18,8 @@ The canonical CLI for fluo — bootstrap new applications, generate components a
 
 ## Installation
 
+The CLI requires Node.js `^24.11.0 || ^26.0.0`, even for Bun and Workers starters. Use `26.10.0` for development.
+
 ```bash
 pnpm add -g @fluojs/cli
 ```

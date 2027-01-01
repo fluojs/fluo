@@ -20,7 +20,7 @@ pnpm add @fluojs/metrics
 
 ## 요구 사항
 
-`@fluojs/metrics`는 패키지 자체의 지원 계약인 Node.js `>=24.0.0 <27`을 요구합니다.
+`@fluojs/metrics`는 패키지 자체의 지원 계약인 Node.js `^24.11.0 || ^26.0.0`을 요구합니다.
 
 ## 빠른 시작
 

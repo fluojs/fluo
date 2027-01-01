@@ -4,7 +4,7 @@
 
 ## Production Checklist
 
-A Cloudflare Worker can forward GraphQL requests to a Node.js `>=24.0.0 <27` service; it does not host `@fluojs/graphql`.
+A Cloudflare Worker can forward GraphQL requests to a Node.js `^24.11.0 || ^26.0.0` service; it does not host `@fluojs/graphql`.
 
 Register health endpoints explicitly through `TerminusModule.forRoot`. The root entry does not require the optional Redis or Prisma peers. Add the relevant indicator only when the deployment uses that dependency; do not use aggregate diagnostics as the binary admission probe. See the [health and readiness contract](./health-and-readiness.md).
 

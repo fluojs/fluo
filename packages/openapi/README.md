@@ -20,7 +20,7 @@ Descriptor-driven OpenAPI 3.1.0 document generation for fluo, with standard deco
 pnpm add @fluojs/openapi
 ```
 
-`@fluojs/openapi` retains Node.js `>=24.0.0 <27` support but omits `engines.node`: document generation and HTTP registration use shared metadata/runtime contracts rather than a Node-only host. The selected HTTP adapter still owns deployment compatibility. This metadata change does not certify every adapter on Workers or broaden the supported Node versions.
+`@fluojs/openapi` supports Node.js `^24.11.0 || ^26.0.0` but omits `engines.node`: document generation and HTTP registration use shared metadata/runtime contracts rather than a Node-only host. The selected HTTP adapter still owns deployment compatibility. This metadata change does not certify every adapter on Workers or broaden the supported Node versions.
 
 ## Quick Start
 

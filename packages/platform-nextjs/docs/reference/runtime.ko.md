@@ -4,8 +4,9 @@
 
 - App Router Route Handlers와 Pages Router API Routes
 - Next.js 16.x (peer `>=16.0.0 <17`)
-- Node.js `>=24.11.0 <27` hosting 전용; Edge Runtime 미지원
-- `@fluojs/runtime` peer `>=3.0.0 <4`
+- Node.js `^24.11.0 || ^26.0.0` 호스팅 전용; Edge Runtime 미지원
+- 현재 체크아웃에서 어댑터 2.0.0을 패킹하면 `@fluojs/runtime` peer가 `workspace:^`에서 `^3.1.3`으로 변환됩니다.
+- 출시 예정인 어댑터 3.x에는 Runtime 4.x가 필요합니다. 발행 후 [어댑터와 Runtime, 직접 사용하는 Fluo 패키지를 함께 업그레이드하세요](../../README.ko.md#설치). 두 peer 조건과 직접 의존성의 버전이 이미 맞으면 어댑터만 추가할 수 있습니다.
 - Turbopack 전용 `next.config.ts`의 `withFluoNextBackend()`
 - request-lazy dynamic backend module import
 - App Router exports: `GET`, `POST`, `PUT`, `PATCH`, `DELETE`, `HEAD`, `OPTIONS`

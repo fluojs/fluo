@@ -46,6 +46,101 @@ afterEach(() => {
   }
 });
 
+describe('verifyChangesetReleaseLane: binds engine-free Official support to a fresh major and a complete replacement version', () => {
+  const migration = 'Migration: Node.js 25 support is removed. Use Node.js ';
+  const old = `Unrelated pending release.\n\n${migration}26.0.0.`;
+  const missingMajor = /without a major changeset:[\s\S]*@fluojs\/cache-manager/u;
+  const missingMigration = /missing consumer migration notes:[\s\S]*@fluojs\/cache-manager/u;
+
+  function createFixture() {
+    const root = createChangesetDirectory();
+    const changesetDirectory = join(root, '.changeset');
+    mkdirSync(changesetDirectory);
+    const git = (args: string[]) => execFileSync('git', args, {
+      cwd: root,
+      encoding: 'utf8',
+      env: Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('GIT_'))),
+    });
+    const commit = () => {
+      git(['add', '.']);
+      git(['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.test', '-c', 'commit.gpgsign=false', 'commit', '-qm', 'fixture']);
+      return git(['rev-parse', 'HEAD']).trim();
+    };
+    git(['init', '-q']);
+    const policy = (node: string) =>
+      writeFileSync(join(root, 'package.json'), JSON.stringify({ name: 'fluo', private: true, engines: { node } }));
+    policy('>=24.11.0 <27');
+    for (const [name, version] of [
+      ['cache-manager', '2.1.3'], ['react', '0.3.0'], ['preview', '1.0.0-rc.1'],
+      ['platform-bun', '3.1.0'], ['platform-cloudflare-workers', '2.1.2'],
+    ] as const) {
+      const directory = join(root, 'packages', name);
+      mkdirSync(directory, { recursive: true });
+      writeFileSync(join(directory, 'package.json'), JSON.stringify({
+        name: `@fluojs/${name}`, version, publishConfig: { access: 'public' },
+      }));
+    }
+    writeChangeset(changesetDirectory, 'old.md', '"@fluojs/cache-manager": major', old);
+    const baseRef = commit();
+    const verify = (head: string) => verifyChangesetReleaseLane(
+      { baseRef, changesetDirectory, lane: 'stable' }, { head, runGit: git },
+    );
+    writeFileSync(join(root, 'packages/cache-manager/README.md'), 'Clarify the cache API.');
+    writeChangeset(changesetDirectory, 'cache.md', '"@fluojs/cache-manager": patch', 'Clarify the cache API.');
+    const patchHead = commit();
+    const check = (bump: string, body: string) => {
+      policy('^24.11.0 || ^26.0.0');
+      writeChangeset(changesetDirectory, 'other.md', [
+        '"@fluojs/react": minor', '"@fluojs/preview": minor',
+        '"@fluojs/platform-bun": patch', '"@fluojs/platform-cloudflare-workers": patch',
+      ].join('\n'));
+      writeChangeset(changesetDirectory, 'policy.md', `"@fluojs/cache-manager": ${bump}`, body);
+      const head = commit();
+      return () => verify(head);
+    };
+    return { check, verifyPatch: () => verify(patchHead) };
+  }
+
+  it('allows a documentation patch without a root policy transition', () => {
+    expect(createFixture().verifyPatch).not.toThrow();
+  });
+
+  it('reads the migration blob at each pinned head even when the same path changes', () => {
+    const { check } = createFixture();
+    const verifyInvalidHead = check('major', `${migration}25.9.0.`);
+    const verifyValidHead = check('major', `${migration}26.10.0.`);
+    // The checkout now has a valid replacement at the same path as the invalid blob.
+    expect(verifyInvalidHead).toThrow(missingMigration);
+    for (const bump of ['patch', 'minor']) {
+      expect(check(bump, `${migration}26.0.0.`)).toThrow(missingMajor);
+    }
+    // The checkout no longer has a fresh major, but the pinned valid commit does.
+    expect(verifyValidHead).not.toThrow();
+  });
+
+  it('rejects a copy of the pending major', () => {
+    expect(createFixture().check('major', old)).toThrow(missingMajor);
+  });
+
+  it.each([
+    'Narrow Node support.',
+    'Migration: Node.js 20 support is removed. Use Node.js 26.0.0.',
+  ])('rejects missing or unrelated guidance: %s', (body) => {
+    expect(createFixture().check('major', body)).toThrow(missingMigration);
+  });
+
+  it.each([
+    '26.0.0-rc.1', '24.11.0-beta.2', '26.1-rc', '26.10.0.1', '26.0.0rc1', '24.10.99', '25.9.0', '27.0.0',
+    '^25.0.0 || ^26.0.0', '^26.0.0 || ^25.0.0', '^24.11.0 || 26.0.0-rc.1', '>=24.11.0 <27',
+  ])('rejects replacement %s', (version) => {
+    expect(createFixture().check('major', `${migration}${version}.`), version).toThrow(missingMigration);
+  });
+
+  it.each(['26.0.0.', '24.11.0, then reinstall.', '26.10.0', '^24.11.0 || ^26.0.0.'])('accepts replacement %s', (version) => {
+    expect(createFixture().check('major', migration + version), version).not.toThrow();
+  });
+});
+
 describe('verifyChangesetReleaseLane', () => {
   it.each(['stable', 'prerelease'] as const)('keeps the CLI empty marker out of the %s version plan', lane => {
     const directory = createChangesetDirectory();
@@ -451,7 +546,7 @@ describe('verifyChangesetReleaseLane', () => {
           runGit: (args: string[]) => {
             const command = args.join(' ');
 
-            if (command === 'diff --name-only --diff-filter=d origin/main -- packages/*/package.json') {
+            if (command === 'diff --name-only --diff-filter=d origin/main -- packages/*/package.json package.json') {
               return 'packages/graphql/package.json\n';
             }
 

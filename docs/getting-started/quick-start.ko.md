@@ -6,7 +6,7 @@
 
 이 문서는 CLI 설정 명령 레퍼런스입니다. 첫 앱을 순서대로 만들려면 [FluoBlog 튜토리얼](https://github.com/fluojs/fluo-docs/blob/main/apps/docs/content/docs/tutorial/create-app.mdx)을 이용하세요.
 
-- 호스트 시스템에 Node.js `>=24.0.0 <27`이 있어야 합니다.
+- 호스트 시스템에 Node.js `^24.11.0 || ^26.0.0`이 필요합니다. 개발에는 `26.10.0`을 선택하세요. `engines.node`는 런타임을 선택하지 않습니다.
 - 호스트 시스템에 `pnpm`이 있어야 합니다.
 - 전역 패키지 설치 또는 `pnpm dlx` 실행 권한이 있는 셸 세션이 필요합니다.
 - 기본 생성 경로는 Node.js runtime, HTTP transport, Fastify platform입니다.

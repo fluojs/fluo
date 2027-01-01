@@ -29,7 +29,7 @@
 
 ## Quick Start
 
-**Prerequisites:** Use Node.js `>=24.11.0 <27` and a stable pnpm 10 for the commands below. The CLI and Babel 8 compiler toolchain need this Node range; Node.js runtime packages support `>=24.0.0 <27`. The CLI itself runs on Node.js even when generating a project for another runtime. For the repository's exact verification versions, see [Contributing](./CONTRIBUTING.md#local-development-setup).
+**Prerequisites:** Use Node.js `^24.11.0 || ^26.0.0` and a stable pnpm 12. The CLI, Babel 8 tools and Node runtime packages share this range, which excludes Node 25 and prereleases. The CLI itself runs on Node.js even for Bun and Workers projects. The repository's `.nvmrc` selects `26.10.0` for development. Use `pnpm@12.31.0` for workspace installs. See [Contributing](./CONTRIBUTING.md#local-development-setup) for setup and CI versions.
 
 Start with the CLI published on npm; no repository clone is needed.
 

@@ -43,13 +43,15 @@ npm install @fluojs/cron
 
 ## Node.js 호환성
 
-`@fluojs/cron`의 Node.js 지원 범위는 계속 `>=24.0.0 <27`이며, 로컬 scheduling이 공통 runtime 계약과 host timer를 사용하므로 `engines.node`를 생략합니다. Distributed mode는 Redis client의 runtime 요구사항을 유지합니다. Host는 예약 작업의 수명을 유지해야 합니다. 이 패키지는 Cloudflare scheduled-event adapter가 아니며 request 범위의 Worker 수명은 background timer 실행을 보장하지 않습니다.
+출시 예정인 `@fluojs/cron` 4의 Node.js 지원 범위는 `^24.11.0 || ^26.0.0`이며, 로컬 scheduling이 공통 runtime 계약과 host timer를 사용하므로 `engines.node`를 생략합니다. Distributed mode는 Redis client의 runtime 요구사항을 유지합니다. Host는 예약 작업의 수명을 유지해야 합니다. 이 패키지는 Cloudflare scheduled-event adapter가 아니며 request 범위의 Worker 수명은 background timer 실행을 보장하지 않습니다.
 
 ### 3으로 마이그레이션
 
-`@fluojs/cron` 2에서 업그레이드하기 전에 배포 host를 Node.js `>=24.0.0 <27`로 옮기세요. `@fluojs/cron` 3을 설치하기 전에 제거된 Node.js version을 사용하는 runtime image, CI matrix, local development environment를 업데이트해야 합니다.
+`@fluojs/cron` 2에서 3으로 넘어오면서 Node.js 20과 22 지원이 종료되었습니다. 발행된 3.0.0 manifest의 `engines.node`는 Node.js 25를 포함하는 `>=24.0.0 <27`이었습니다.
 
 ### 4로 마이그레이션
+
+Cron 4는 Node.js 24.0~24.10과 25를 지원하지 않습니다. 설치 전에 개발 환경과 CI, 배포 이미지를 24.11.0 이상 24.x 또는 26.x 정식 버전으로 변경하고 Runtime과 Cron을 함께 업그레이드하세요.
 
 Dynamic registry task identity는 이제 첫 번째 `name` 인자만 사용합니다. `addCron`, `addInterval`, `addTimeout` 호출에서 `options.name`을 제거하세요. Redis locking을 활성화하려면 `distributed: { enabled: true }`를 사용하고, 비활성 상태를 유지하려면 `distributed`를 생략하세요. boolean `distributed: true`와 `distributed: false`는 더 이상 허용되지 않습니다. Decorator metadata를 읽는 integration 코드는 `getSchedulingTaskMetadata(...)`, `getSchedulingTaskMetadataEntries(...)`, `schedulingMetadataSymbol`을 사용해야 합니다. Cron 전용 metadata alias와 metadata writer는 더 이상 public API가 아닙니다. `normalizeCronModuleOptions(...)`와 `NormalizedCronModuleOptions`는 application configuration API가 아닌 runtime internal입니다.
 

@@ -291,6 +291,7 @@ async function generateUsage(): Promise<string> {
 function usage(): string {
   return [
     'Usage: fluo <command> [options]',
+    'CLI: Node.js ^24.11.0 || ^26.0.0 (development: 26.10.0).',
     '',
     'Commands',
     renderHelpTable(TOP_LEVEL_COMMAND_HELP, [

@@ -9,9 +9,10 @@ It does not announce an npm release or a documentation deployment. The maintaine
 owns the actual release and publication of these migration documents. Run the
 package-upgrade examples only after the maintainer makes the release available.
 
-The current public manifest set contains 42 packages. All 41 stable (`1.0+`)
-packages have explicit `major` Changeset intent. `@fluojs/react@0.1.0` has `minor`
-intent for `0.2.0`, stays on `0.x`, and is not graduating to `1.0`. These are
+Of 46 public packages, 39 Official packages have `major` Changesets for reduced
+Node support. Five `0.x` packages (`auth`, `auth-http`, `diagnostics`, `persistence`,
+`react`) require `minor` releases. The Bun and Workers adapters have documentation
+patches only. These are
 per-package bumps, not one shared version number. Pending feature and fix notes,
 including the listener, Vite compatibility, Vitest peer, and generated-starter
 changes, contribute to one next Changesets release per package.
@@ -22,24 +23,23 @@ third**, then configuration and toolchain adjustments.
 ## 1. Upgrade Node everywhere
 
 Move local development, CI runners, container build and runtime stages, and
-production hosts to Node.js `>=24.0.0 <27` — or `>=24.11.0 <27` for Babel 8 compiler toolchain hosts — before installing the new Fluo packages.
-Use latest Node 24 LTS for the normal development and production path. Node 20
-and Node 22 support is removed; all versions below 24 and Node 27+ are unsupported.
-This is a support-policy decision, not a claim that a new dependency requires
-Node 24.
+production hosts to Node.js `^24.11.0 || ^26.0.0` before installing Fluo.
+The runtime drops Node 24.0–24.10; both runtime and compiler drop Node 25.
+Node 22 and earlier, 23, 27+ and prereleases are also unsupported. Choose
+stable 24.x from 24.11.0 or stable 26.x from 26.0.0. Select `26.10.0` for development
+(`nvm use` in this repository). A non-strict installation may only warn; a
+successful install does not imply support.
 
 - Update version-manager pins, CI `node-version`, and application `engines.node`.
   Verify `node --version` in each environment, not only in the interactive shell.
 - Replace images such as `node:20-slim` or `node:22-slim` with `node:24-slim` in
   **both** container stages. Rebuild images and reinstall dependencies and native
   addons under the new runtime. Do not bypass the migration with `--ignore-engines`.
-- Keep the lockfile, refresh it under Node 24 when updating dependencies, and use
+- Keep the lockfile, refresh it under a supported Node when updating dependencies, and use
   the refreshed lockfile for frozen CI installs.
-- Exact Node `24.0.0` remains a distinct runtime-floor verification target (fluo
-  runs its required runtime-only lane there); full verification runs on exact
-  `24.11.0`, latest `24.x`, and latest `26.x`. Test those targets if your
-  application advertises the full range. Latest Node `24.x` owns Fluo release
-  automation; Node 26 is never a publish runtime.
+- Test `24.11.0`, `24.21.0` and `26.10.0` if you support both lines.
+  Fluo also runs a separate runtime-only exercise on `24.11.0` without installing
+  dependencies or loading Babel. Primary CI and publishing remain on Node 24.
 
 The shared/native-host engine omissions remain intentional. Bun and Cloudflare
 Workers deployments keep their native runtime metadata and deployment commands.
@@ -58,8 +58,8 @@ For example, an application using the runtime, config, and raw Node adapter
 would update those packages and its installed tooling as follows:
 
 ```bash
-pnpm add @fluojs/runtime@^3 @fluojs/config@^2 @fluojs/platform-nodejs@^2
-pnpm add -D @fluojs/cli@^3 @fluojs/testing@^3 @fluojs/vite@^2
+pnpm add @fluojs/runtime@4 @fluojs/config@3 @fluojs/platform-nodejs@3
+pnpm add -D @fluojs/cli@5 @fluojs/testing@4 @fluojs/vite@4
 ```
 
 This is not the complete package set for every application. Include its direct
@@ -68,10 +68,11 @@ own coordinated majors. Update an installed global CLI separately if you use one
 Read each package's retained feature and breaking-change notes as well as this
 program guide; the guide does not replace unrelated migrations.
 
-React consumers select the `0.2` line explicitly:
+For 0.x dependencies, explicitly select the new minor from the published notes.
+For example, `@fluojs/auth-http@^0.2.0` will not select `0.3.0`:
 
 ```bash
-pnpm add @fluojs/react@^0.2.0
+pnpm add @fluojs/auth-http@^0.3.0 @fluojs/react@^0.4.0
 ```
 
 Do not request React `1.0` or infer graduation from other packages' major bumps.
@@ -113,7 +114,7 @@ seam must move to the platform-owned internal seam, not a private source path.
 Express and Fastify now consume that same platform-owned boundary.
 Portable bootstrap imports stay on `@fluojs/runtime`; fetch-style helpers stay on
 `@fluojs/runtime/web`. The custom HTTP method and body-bearing `QUERY` additions
-use the final Node 24 support range, not the earlier listener-only Node 20/22 floor.
+use the supported Node 24 and 26 ranges, not the earlier listener-only Node 20/22 floor.
 
 ## 4. Preserve portable configuration boundaries
 
@@ -139,10 +140,11 @@ const config = ConfigModule.load({
 
 Config does not read ambient environment variables automatically. Supply a
 snapshot at the application boundary. Use ordered `envFilePaths` from lowest to
-highest precedence. Omitting `envFilePaths` defaults to `<cwd>/.env`, as in
-`ConfigModule.load({})` and `ConfigModule.forRoot()`; `envFilePaths: []` disables
-file loading explicitly. Explicit env files, default `.env` loading, and `watch: true`
-are Node-only features supported on `>=24.0.0 <27`.
+highest precedence. With no explicit in-memory source, `ConfigModule.load({})`
+and `ConfigModule.forRoot()` default to `<cwd>/.env`. An explicit `cwd` or
+`watch: true` also requests the default file if `envFilePaths` is omitted.
+Use `envFilePaths: []` to disable file loading. Explicit env files, default `.env` loading, and `watch: true`
+are Node-only features supported on `^24.11.0 || ^26.0.0`.
 
 The existing lazy `process.getBuiltinModule(...)` capability boundary raises
 `CONFIG_RUNTIME_UNAVAILABLE` when the host cannot provide the Node builtins.
@@ -167,7 +169,7 @@ mock helpers and configure the decorator transform through `@fluojs/vite`.
 1. In ESM Vite configs, migrate `build.rollupOptions` to
    `build.rolldownOptions`, reviewing the application's input, output, and external
    options against Rolldown. Existing Node starters also change the server target
-   from `node20` to `node24`, set `engines.node` to `>=24.11.0 <27` for the Babel 8 compiler toolchain, and update
+   from `node20` to `node24`, set `engines.node` to `^24.11.0 || ^26.0.0`, and update
    `@types/node` to `^24.0.0`.
 2. Use `fluoDecoratorsPlugin()` from `@fluojs/vite` for application decorators
    and `fluoDecoratorsPlugin({ sourceMaps: true, transformBoundary: 'test' })`
@@ -186,7 +188,7 @@ mock helpers and configure the decorator transform through `@fluojs/vite`.
 ## 6. Verify the migrated application
 
 Refresh the lockfile, then run the application's install, build, typecheck, and
-tests under Node 24. Exercise the real HTTP listener, startup/shutdown, and any
+tests under a supported Node version. Exercise the real HTTP listener, startup/shutdown, and any
 microservice transports you use. Run driver-specific Drizzle query and migration
 tests where applicable. For React SSR, verify the first page, production assets,
 and warning-free hydration. Check that tests containing decorated classes execute
@@ -210,7 +212,7 @@ pnpm verify:changeset-release-lane -- --lane=stable --base-ref=main
 pnpm changeset status --since=main
 ```
 
-Major intent and migration preparation are approved for this implementation.
+Major Changesets require explicit maintainer approval before merge.
 Actual publication remains maintainer-owned on `main` through
 `.github/workflows/release.yml` and the reviewed Version Packages PR. A passing
 local check is not evidence of registry publication or document deployment.

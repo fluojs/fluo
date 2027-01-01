@@ -4,7 +4,7 @@
 
 Socket.IO v4 gateway adapter for the fluo runtime.
 
-The manifest omits `engines.node` because the package supports Node.js and Bun. Node-backed adapters still require `>=24.0.0 <27`; Workers remain unsupported. The omission changes installation metadata, not the runtime contracts below.
+The manifest omits `engines.node` because the package supports Node.js and Bun. Node-backed adapters still require `^24.11.0 || ^26.0.0`; Workers remain unsupported. The omission changes installation metadata, not the runtime contracts below.
 
 On Bun, Socket.IO and raw WebSocket gateways install their distinct protocols through the same version-1 realtime binding capability before `app.listen()`. This shares only the host installation boundary: Socket.IO namespaces, ACKs, and Engine.IO behavior remain separate from raw WebSocket framing.
 
@@ -12,7 +12,7 @@ On Bun, Socket.IO and raw WebSocket gateways install their distinct protocols th
 
 ## Overview
 
-Use this package when you need advanced real-time features like rooms, namespaces, broadcasting, and automatic reconnection provided by [Socket.IO](https://socket.io/). This adapter integrates Socket.IO v4 into fluo's decorator-based architecture, sharing the same `@WebSocketGateway` core as raw websockets. It targets Node.js `>=24.0.0 <27` server-backed adapters and the official Bun engine path; Deno and Workers are not supported by this Socket.IO adapter.
+Use this package when you need advanced real-time features like rooms, namespaces, broadcasting, and automatic reconnection provided by [Socket.IO](https://socket.io/). This adapter integrates Socket.IO v4 into fluo's decorator-based architecture, sharing the same `@WebSocketGateway` core as raw websockets. It targets Node.js `^24.11.0 || ^26.0.0` server-backed adapters and the official Bun engine path; Deno and Workers are not supported by this Socket.IO adapter.
 
 ## Installation
 
@@ -20,7 +20,7 @@ Use this package when you need advanced real-time features like rooms, namespace
 npm install @fluojs/core @fluojs/socket.io @fluojs/websockets socket.io@^4.8.3
 ```
 
-`@fluojs/socket.io` supports Node.js `>=24.0.0 <27` for Node-backed adapters as its package-owned support contract. Install the `@fluojs/websockets` companion as well: Socket.IO gateway authoring reuses `@WebSocketGateway`, `@OnMessage`, and lifecycle decorators from that package.
+`@fluojs/socket.io` supports Node.js `^24.11.0 || ^26.0.0` for Node-backed adapters as its package-owned support contract. Install the `@fluojs/websockets` companion as well: Socket.IO gateway authoring reuses `@WebSocketGateway`, `@OnMessage`, and lifecycle decorators from that package.
 
 `@fluojs/socket.io` requires Socket.IO `^4.8.3`. Consumers using an older Socket.IO v4 release must upgrade the peer and refresh their lockfile before adopting this major `@fluojs/socket.io` release. The refreshed Engine.IO chain must resolve its patched WebSocket runtime; the fluo adapter API is unchanged.
 
@@ -63,7 +63,7 @@ The module does not open a listener. Start the application with a supported Node
 
 | Platform | Support | Note |
 | --- | --- | --- |
-| Node.js (Raw/Express/Fastify) | ✅ Full | Node.js `>=24.0.0 <27`; shared application listener |
+| Node.js (Raw/Express/Fastify) | ✅ Full | Node.js `^24.11.0 \|\| ^26.0.0`; shared application listener |
 | Bun | ✅ Full | Via `@socket.io/bun-engine`; static CORS only, no `serverBacked` gateways |
 | Deno | ❌ None | Not currently supported |
 | Workers | ❌ None | Not currently supported |

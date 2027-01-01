@@ -21,7 +21,7 @@ npm install @fluojs/event-bus
 npm install @fluojs/event-bus ioredis
 ```
 
-`@fluojs/event-bus`의 Node.js 지원 범위는 계속 `>=24.0.0 <27`이며, in-process runtime-neutral root를 위해 `engines.node`를 생략합니다. 선택적 Redis transport는 client와 host의 요구사항을 유지하며 설치 metadata가 해당 통합의 Workers 지원을 보장하지는 않습니다.
+`@fluojs/event-bus`의 Node.js 지원 범위는 `^24.11.0 || ^26.0.0`이며, in-process runtime-neutral root를 위해 `engines.node`를 생략합니다. 선택적 Redis transport는 client와 host의 요구사항을 유지하며 설치 metadata가 해당 통합의 Workers 지원을 보장하지는 않습니다.
 
 ## 빠른 시작
 

@@ -43,13 +43,15 @@ npm install @fluojs/cron
 
 ## Node.js Compatibility
 
-`@fluojs/cron` retains Node.js `>=24.0.0 <27` support but omits `engines.node` because local scheduling uses shared runtime contracts and host timers. Distributed mode retains its Redis client's runtime requirements. A host must keep scheduled work alive: this is not a Cloudflare scheduled-event adapter, and request-scoped Worker lifetime does not guarantee background timers will run.
+The upcoming `@fluojs/cron` 4 supports Node.js `^24.11.0 || ^26.0.0` but omits `engines.node` because local scheduling uses shared runtime contracts and host timers. Distributed mode retains its Redis client's runtime requirements. A host must keep scheduled work alive: this is not a Cloudflare scheduled-event adapter, and request-scoped Worker lifetime does not guarantee background timers will run.
 
 ### Migration to 3
 
-Before upgrading from `@fluojs/cron` 2, move deployment hosts to Node.js `>=24.0.0 <27`. Update any runtime image, CI matrix, or local development environment that still uses a removed Node.js version before installing `@fluojs/cron` 3.
+The upgrade from `@fluojs/cron` 2 to 3 dropped Node.js 20 and 22. The published 3.0.0 manifest declared `engines.node` as `>=24.0.0 <27`, including Node.js 25.
 
 ### Migration to 4
+
+Cron 4 drops Node.js 24.0–24.10 and 25. Before installation, move development, CI and deployment images to stable 24.x from 24.11.0 or stable 26.x. Upgrade Runtime and Cron together.
 
 Dynamic registry task identity now comes exclusively from the first `name` argument: remove `options.name` from `addCron`, `addInterval`, and `addTimeout` calls. Use `distributed: { enabled: true }` to enable Redis locking and omit `distributed` to keep it disabled; boolean `distributed: true` and `distributed: false` are no longer accepted. Integration code that reads decorator metadata must use `getSchedulingTaskMetadata(...)`, `getSchedulingTaskMetadataEntries(...)`, and `schedulingMetadataSymbol`; cron-only metadata aliases and metadata writers are no longer public. `normalizeCronModuleOptions(...)` and `NormalizedCronModuleOptions` are runtime internals, not application configuration APIs.
 

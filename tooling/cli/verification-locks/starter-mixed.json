@@ -5,7 +5,7 @@
     "version": "0.1.0",
     "packageManager": "pnpm@12.31.0",
     "engines": {
-      "node": ">=24.11.0 <27"
+      "node": "^24.11.0 || ^26.0.0"
     },
     "dependencies": {
       "@fluojs/config": "file:.fluo-ci/packages/fluojs-config-2.0.3.tgz",
@@ -173,7 +173,7 @@
       "name": "@fluojs/platform-fastify",
       "version": "2.0.6",
       "engines": {
-        "node": ">=24.0.0 <27"
+        "node": "^24.11.0 || ^26.0.0"
       },
       "dependencies": {
         "@fastify/multipart": "^9.2.1",
@@ -193,7 +193,7 @@
       "name": "@fluojs/platform-nodejs",
       "version": "2.0.3",
       "engines": {
-        "node": ">=24.0.0 <27"
+        "node": "^24.11.0 || ^26.0.0"
       },
       "dependencies": {
         "@fluojs/http": "^3.2.0",
@@ -223,7 +223,7 @@
       "name": "@fluojs/cli",
       "version": "4.0.1",
       "engines": {
-        "node": ">=24.11.0 <27"
+        "node": "^24.11.0 || ^26.0.0"
       },
       "dependencies": {
         "ejs": "^3.1.10",
@@ -287,7 +287,7 @@
       "name": "@fluojs/vite",
       "version": "3.0.0",
       "engines": {
-        "node": ">=24.11.0 <27"
+        "node": "^24.11.0 || ^26.0.0"
       },
       "devDependencies": {
         "vitest": "^4.1.11"
@@ -327,7 +327,7 @@
       "name": "@fluojs/studio",
       "version": "2.0.2",
       "engines": {
-        "node": ">=24.0.0 <27"
+        "node": "^24.11.0 || ^26.0.0"
       },
       "dependencies": {
         "react": "^19.2.6",
@@ -1212,7 +1212,7 @@
         },
         "version": "4.0.1",
         "engines": {
-          "node": ">=24.11.0 <27"
+          "node": "^24.11.0 || ^26.0.0"
         },
         "hasBin": true,
         "peerDependencies": {
@@ -1308,7 +1308,7 @@
         },
         "version": "2.0.6",
         "engines": {
-          "node": ">=24.0.0 <27"
+          "node": "^24.11.0 || ^26.0.0"
         }
       },
       "@fluojs/platform-nodejs@file:.fluo-ci/packages/fluojs-platform-nodejs-2.0.3.tgz": {
@@ -1318,7 +1318,7 @@
         },
         "version": "2.0.3",
         "engines": {
-          "node": ">=24.0.0 <27"
+          "node": "^24.11.0 || ^26.0.0"
         }
       },
       "@fluojs/runtime@file:.fluo-ci/packages/fluojs-runtime-3.1.3.tgz": {
@@ -1357,7 +1357,7 @@
         },
         "version": "3.0.0",
         "engines": {
-          "node": ">=24.11.0 <27"
+          "node": "^24.11.0 || ^26.0.0"
         },
         "peerDependencies": {
           "@babel/core": ">=8.0.0",

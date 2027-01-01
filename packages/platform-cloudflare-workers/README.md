@@ -27,7 +27,7 @@ replace the application generation.
 npm install @fluojs/platform-cloudflare-workers
 ```
 
-This package is intended to run on Cloudflare Workers. The published manifest intentionally does not declare `engines.node`, so npm metadata stays aligned with the Workers runtime contract; the repository's Node.js `>=24.11.0 <27` requirement only applies to the maintainer build/test toolchain.
+This package is intended to run on Cloudflare Workers. The published manifest intentionally does not declare `engines.node`, so npm metadata stays aligned with the Workers runtime contract; the repository's Node.js `^24.11.0 || ^26.0.0` requirement only applies to the maintainer build/test toolchain.
 
 ## Quick Start
 

@@ -18,7 +18,7 @@ Express나 Fastify와 같은 중간 프레임워크의 오버헤드 없이 Node.
 npm install @fluojs/platform-nodejs
 ```
 
-이 패키지는 Node.js `>=24.0.0 <27`을 대상으로 하며 package manifest는 같은 `engines.node` 범위를 선언합니다. Node 24 LTS floor는 지원 정책 결정이며 RFC `QUERY` listener 동작은 이 지원 범위에서 계속 검증합니다. 이 패키지는 raw Node, Express, Fastify host가 사용하는 Node listener, filesystem, logger, compression, process-signal 구현을 소유합니다.
+이 패키지는 Node.js `^24.11.0 || ^26.0.0`을 대상으로 하며 package manifest는 같은 `engines.node` 범위를 선언합니다. Node 24.11.0 floor는 지원 정책 결정이며 RFC `QUERY` listener 동작은 이 지원 범위에서 계속 검증합니다. 이 패키지는 raw Node, Express, Fastify host가 사용하는 Node listener, filesystem, logger, compression, process-signal 구현을 소유합니다.
 
 ## 빠른 시작
 

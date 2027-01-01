@@ -31,17 +31,31 @@ describe('generated Node support', () => {
 
     // Then: Node projects agree on engines, emitted code target, and Node typings.
     const manifest = JSON.parse(readFileSync(join(targetDirectory, 'package.json'), 'utf8'));
+    const readme = readFileSync(join(targetDirectory, 'README.md'), 'utf8');
+    expect(readme).toContain('^24.11.0 || ^26.0.0');
+    expect(readme).toContain('26.10.0');
     if (profile.schema.runtime === 'node') {
-      expect(manifest.engines).toEqual({ node: '>=24.11.0 <27' });
+      expect(manifest.engines).toEqual({ node: '^24.11.0 || ^26.0.0' });
       expect(manifest.devDependencies['@types/node']).toMatch(/^\^24\./u);
       const configPath = profile.starter === 'react-vite-ssr' ? 'vite.server.config.ts' : 'vite.config.ts';
       const config = readFileSync(join(targetDirectory, configPath), 'utf8');
       expect(config.match(/target: '([^']+)'/u)?.[1]).toBe('node24');
     } else if (profile.schema.runtime === 'bun') {
       expect(manifest.engines).toEqual({ bun: '>=1.2.5' });
+      expect(manifest.scripts).toMatchObject({
+        dev: 'fluo dev',
+        test: 'fluo test',
+        build: 'bun build ./src/main.ts --outdir ./dist --target bun',
+        start: 'bun dist/main.js',
+      });
+      const localTools = readme.split('## Local tooling')[1];
+      expect(localTools).toContain(manifest.scripts.dev);
+      expect(localTools).toContain(manifest.scripts.test);
+      expect(localTools).toContain('^24.11.0 || ^26.0.0');
+      expect(localTools).toContain('26.10.0');
     } else {
       // Workers' Node metadata belongs to shared local CLI/Wrangler tooling.
-      expect(manifest.engines).toEqual({ node: '>=24.11.0 <27' });
+      expect(manifest.engines).toEqual({ node: '^24.11.0 || ^26.0.0' });
     }
   });
 });

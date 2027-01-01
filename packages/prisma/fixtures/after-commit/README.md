@@ -3,7 +3,7 @@
 <p><strong><kbd>English</kbd></strong> <a href="./README.ko.md"><kbd>한국어</kbd></a></p>
 
 This private fixture exercises the built public `@fluojs/prisma`,
-`@fluojs/drizzle`, and `@fluojs/mongoose` imports on Node.js 24. It does not build
+`@fluojs/drizzle`, and `@fluojs/mongoose` imports on Node.js `^24.11.0 || ^26.0.0`. It does not build
 packages, alias package source, or change workspace dependencies. The Fluo package
 links must resolve to this worktree's `dist/index.js`; the test asserts that path.
 The entry is named `acceptance.ts` so ordinary workspace Vitest discovery does
@@ -32,7 +32,7 @@ Docker, image access and isolated PostgreSQL and MongoDB resources.
 Have the worktree owner build the three integration packages and their workspace
 dependencies first. Before installing, probe inside the fixture with the PATH
 the install will inherit. Use the selected Node version (`24.21.0` below,
-`24.11.0` for the development floor). A workspace-root pass does not carry
+`24.11.0` for the floor, `26.10.0` for development). A workspace-root pass does not carry
 over; repeat if the cwd, PATH, toolchain or pnpm version-selection settings
 change. Keep the install's selection settings for the probe. If the selected
 manager cannot be observed without installation or download, stop rather

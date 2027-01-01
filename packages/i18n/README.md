@@ -27,6 +27,8 @@ Use this package when you need a stable fluo-native package boundary for i18n wo
 
 ## Installation
 
+On Node.js, the [supported range](../../docs/reference/node-support.md) is `^24.11.0 || ^26.0.0`. There is no package-wide `engines.node` installation gate.
+
 ```bash
 npm install @fluojs/i18n
 ```

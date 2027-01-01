@@ -7,7 +7,7 @@ import { FluoFactory } from '@fluojs/runtime';
 import { AppModule } from './app.module.js';
 
 const FLOOR_CONFIG_TOKEN = 'fluoRuntimeFloorToken';
-const FLOOR_CONFIG_VALUE = 'floor-config-24-0';
+const FLOOR_CONFIG_VALUE = 'runtime-floor-config';
 
 interface RuntimeFloorBehavior {
   readonly name: string;

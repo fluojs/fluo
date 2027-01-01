@@ -27,7 +27,7 @@ The package has no dev/start script. Its `src/main.ts` would start a network lis
 pnpm vitest run integration-apps/minimal
 ```
 
-Use Node.js `>=24.11.0 <27` and the standard decorator test configuration for repository builds and tests. Runtime packages support `>=24.0.0 <27`. Preserve metadata preparation before decorated declarations evaluate; do not enable legacy decorator flags to run this example. Its entrypoint passes numeric port `3000` directly and has no `PORT` parser or automatic Node signal registration.
+Use Node.js `^24.11.0 || ^26.0.0` and the standard decorator test configuration for repository builds and tests. Runtime packages support `^24.11.0 || ^26.0.0`. Preserve metadata preparation before decorated declarations evaluate; do not enable legacy decorator flags to run this example. Its entrypoint passes numeric port `3000` directly and has no `PORT` parser or automatic Node signal registration.
 
 ## project structure
 

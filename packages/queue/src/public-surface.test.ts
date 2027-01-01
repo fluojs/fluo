@@ -32,6 +32,7 @@ describe('@fluojs/queue root barrel public surface', () => {
     );
 
     expect(queueManifest.engines.node).toBe(nodePlatformManifest.engines.node);
+    expect(queueManifest.engines.node).toBe('^24.11.0 || ^26.0.0');
   });
 
   it('keeps the documented root exports stable for 0.x governance', () => {

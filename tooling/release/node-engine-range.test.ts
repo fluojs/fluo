@@ -1,4 +1,5 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -13,8 +14,46 @@ function createChangesetDirectory() {
   return directory;
 }
 
-function writeChangeset(directory: string, bump: 'major' | 'patch', body: string) {
+function writeChangeset(directory: string, bump: 'major' | 'minor' | 'patch', body: string) {
   writeFileSync(join(directory, 'graphql.md'), `---\n"@fluojs/graphql": ${bump}\n---\n\n${body}\n`, 'utf8');
+}
+
+function committedGraphqlNarrowing(scope: 'package' | 'coordinated', body: string) {
+  const root = createChangesetDirectory();
+  const changesetDirectory = join(root, '.changeset');
+  const packagePath = 'packages/graphql/package.json';
+  const git = (args: string[]) => execFileSync('git', args, {
+    cwd: root,
+    encoding: 'utf8',
+    env: Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('GIT_'))),
+  });
+  const commit = () => {
+    git(['add', '.']);
+    git(['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.test', '-c', 'commit.gpgsign=false', 'commit', '-qm', 'fixture']);
+    return git(['rev-parse', 'HEAD']).trim();
+  };
+  const manifests = (node: string, rootNode: string) => {
+    writeFileSync(join(root, 'package.json'), JSON.stringify({ name: 'fluo', private: true, engines: { node: rootNode } }));
+    writeFileSync(join(root, packagePath), JSON.stringify({
+      name: '@fluojs/graphql', version: '1.1.0', publishConfig: { access: 'public' }, engines: { node },
+    }));
+  };
+  const previous = '>=24.11.0 <27';
+  const next = '^24.11.0 || ^26.0.0';
+  git(['init', '-q']);
+  mkdirSync(changesetDirectory);
+  mkdirSync(join(root, 'packages/graphql'), { recursive: true });
+  manifests(previous, previous);
+  const baseRef = commit();
+  git(['tag', '@fluojs/graphql@1.1.0']);
+  manifests(next, scope === 'coordinated' ? next : previous);
+  writeChangeset(changesetDirectory, 'major', body);
+  const head = commit();
+  return () => verifyChangesetReleaseLane({ baseRef, changesetDirectory, lane: 'stable' }, {
+    head,
+    runGit: git,
+    readFileSync: (path: string) => path.endsWith(packagePath) ? git(['show', `${head}:${packagePath}`]) : readFileSync(path, 'utf8'),
+  });
 }
 
 function publishedGraphqlDependencies(
@@ -36,7 +75,7 @@ function publishedGraphqlDependencies(
     runGit: (args: string[]) => {
       const command = args.join(' ');
 
-      if (command === 'diff --name-only --diff-filter=d origin/main -- packages/*/package.json') {
+      if (command === 'diff --name-only --diff-filter=d origin/main -- packages/*/package.json package.json') {
         return 'packages/graphql/package.json\n';
       }
 
@@ -151,7 +190,318 @@ describe('narrowsStableNodeEngineRange', () => {
 
 describe('published Node engine manifest enforcement', () => {
   it.each([
+    ['Use Node.js 26.0.0 for development. Deploy this release on Node.js 25.0.0.', false],
+    ['Use Node.js 26.0.0 for development. Deploy this release on Node.js 24.11.0.', true],
+    ['Deploy the application with Node.js 26.0.0.', true],
+    ['Deploy version 2.0.0 on Node.js 24.11.0.', true],
+    ['Use Node.js 26 for development. Deploy version 2.0.0 on Node.js 25.', false],
+    ['Do not deploy this release on Node.js 26.0.0.', false],
+    ['Upgrade to Node.js 26.0.0 before replacing the previous release.', true],
+    ['Upgrade to Node.js 25.0.0 before replacing the previous release.', false],
+    ['Before replacing the previous release, use Node.js 26.0.0.', true],
+    ['Use Node.js 26.0.0 for the previous release.', false],
+    ['Deploy this application on Node.js 26.0.0 with the previous release.', false],
+  ] as const)('distinguishes deployment targets from migration timing: %s', (direction, accepted) => {
+    const verify = committedGraphqlNarrowing('package', `Migration: Node.js 25 support is removed. ${direction}`);
+    if (accepted) expect(verify).not.toThrow();
+    else expect(verify).toThrow(/missing consumer migration notes:[\s\S]*@fluojs\/graphql/u);
+  });
+
+  it.each([
+    ['Use Node.js 26.0.0 for development. Production requires exactly Node.js 25.0.0.', false],
+    ['Production requires exactly Node.js 26.0.0.', true],
+    ['Production requires at least Node.js 26.0.0.', true],
+    ['Production requires exactly Node.js 26.0.0 or Node.js 25.0.0.', false],
+    ['Use Node.js 26.0.0 for development. Production explicitly requires Node.js 25.0.0.', false],
+    ['Use Node.js 26.0.0 for development. Production does not currently require Node.js 25.0.0.', true],
+    ['Production does not currently require Node.js 26.0.0.', false],
+    ['Upgrade to Node.js 26.0.0 for this release. Continue to use Node.js 25.0.0 with the previous release.', true],
+    ['Upgrade to Node.js 26.0.0 for this release. Continue to use Node.js 25.0.0 with this release.', false],
+    ['In previous releases, use Node.js 25.0.0. Use Node.js 26.0.0 for this release.', true],
+    ['Continue to use Node.js 26.0.0 with the previous release.', false],
+    ['Upgrade from the previous release to Node.js 26.0.0.', true],
+    ['Use Node.js 26.0.0 when upgrading from the previous release.', true],
+    ['Do not ever use Node.js 26.0.0.', false],
+    ['Do always use Node.js 26.0.0.', true],
+    ['Never ever install Node.js 26.0.0.', false],
+    ['Do not under any circumstances use Node.js 26.0.0.', false],
+    ['Use Node.js 26.0.0 for development. Do not ever use Node.js 25.0.0.', true],
+    ['Use Node.js 26.0.0 if not already installed.', true],
+    ['If not already installed, use Node.js 26.0.0.', true],
+    ['Do not use Node.js 25.0.0, use Node.js 26.0.0.', true],
+    ['Do not install the old tools, but always use Node.js 26.0.0.', true],
+    ['The build requires pnpm 12.31.0, Node.js 26.0.0 is available.', false],
+    ['Install pnpm 12.31.0 before testing on Node.js 26.0.0.', false],
+    ['Use Node.js 26.0.0. The old tool requires pnpm 10 on Node.js 25.0.0.', true],
+    ['Production requires exactly Node.js 26.0.0. Node.js 25 support is removed.', true],
+  ] as const)('scopes qualified migration instructions: %s', (direction, accepted) => {
+    const verify = committedGraphqlNarrowing('package', `Migration: Node.js 25 support is removed. ${direction}`);
+    if (accepted) expect(verify).not.toThrow();
+    else expect(verify).toThrow(/missing consumer migration notes:[\s\S]*@fluojs\/graphql/u);
+  });
+
+  it.each([
+    ['For local development, use Node.js 26.0.0. Production requires Node.js 25.0.0.', false],
+    ['For local development, use Node.js 26.0.0. Production requires Node.js 24.11.0.', true],
+    ['Production requires Node.js 25.0.0. For local development, use Node.js 26.0.0.', false],
+    ['Use Node.js 26 for development, production requires Node.js 25.', false],
+    ['Use Node.js 26 for development. Node.js 25 is required for production.', false],
+    ['Use Node.js 26 for development. Deploy with Node.js 25.', false],
+    ['Use Node.js 26 for development. Production requires Node.js 24.11.0 or 25.', false],
+    ['Production requires Node.js >=26.0.0 <=25.0.0. Use Node.js 26 for development.', false],
+    ['Upgrade the runtime. Node.js 26.0.0 is the minimum for this release.', true],
+    ['Upgrade the runtime. Node.js 25.0.0 is the minimum for this release.', false],
+    ['Upgrade the runtime. Node.js 26.0.0 is available for this release.', false],
+    ['Upgrade the runtime. Node.js 26.0.0 is not the minimum for this release.', false],
+    ['Node.js 26.0.0 is the minimum for this release.', true],
+    ['Production requires Node.js 24.11.0.', true],
+    ['Upgrade to Node.js 25.0.0. Alternatively, use Node.js 26.0.0.', false],
+    ['Upgrade to Node.js 26.0.0. Alternatively, use Node.js 25.0.0.', false],
+    ['Upgrade to Node.js 26.0.0. Alternatively, use Node.js 24.11.0.', true],
+    ['Install Node.js 25.0.0. Or install Node.js 26.0.0.', false],
+    ['Install Node.js 25.0.0; alternatively, install Node.js 26.0.0.', false],
+    ['Use Node.js 25.0.0 for production. Use Node.js 26.0.0 for development.', false],
+    ['Use Node.js 26.0.0 for development. Use Node.js 25.0.0 for production.', false],
+    ['Use Node.js 25.0.0. Use Node.js 26.0.0.', false],
+    ['Use Node.js 25.0.0 for the previous release. Upgrade to Node.js 26.0.0 for this release.', true],
+    ['Use Node.js 25.0.0 for the previous release. Use Node.js 26.0.0 for this release.', true],
+    ['For the previous release, use Node.js 25.0.0. For this release, use Node.js 26.0.0.', true],
+    ['For this release, use Node.js 26.0.0. For the previous release, use Node.js 25.0.0.', true],
+    ['Use Node.js 25 for the previous release, use Node.js 26 for this release.', true],
+    ['Use Node.js 26 for this release, use Node.js 25 for the previous release.', true],
+    ['Use Node.js 25 for the previous release, production requires Node.js 26.', true],
+    ['Use Node.js 26.0.0 for the previous release. Install dependencies.', false],
+    ['Use Node.js 26.0.0. Install dependencies before starting.', true],
+    ['Use Node.js 26.0.0 for this release. Do not use Node.js 25.0.0.', true],
+    ['Use Node.js 26.0.0. Production does not require Node.js 25.0.0.', true],
+    ['Use Node.js 26.0.0. Node.js 25.0.0 is not the minimum.', true],
+    ['Use Node.js 26 for development, and Node.js 25 is not required for production.', true],
+    ['Use Node.js 26.0.0. Node.js 25.0.0 is available.', true],
+    ['Upgrade the deployment runtime. Node.js 25.0.0 is required. Alternatively, deploy with Node.js 26.0.0.', false],
+  ] as const)('validates every current release instruction: %s', (direction, accepted) => {
+    const verify = committedGraphqlNarrowing('package', `Migration: Node.js 25 support is removed. ${direction}`);
+    if (accepted) expect(verify).not.toThrow();
+    else expect(verify).toThrow(/missing consumer migration notes:[\s\S]*@fluojs\/graphql/u);
+  });
+
+  it.each([
+    ['Use Node.js 26.0.0 (or Node.js 25.0.0).', false],
+    ['Use Node.js 26.0.0 (or Node.js 24.11.0).', true],
+    ['Use Node.js 26.0.0 (recommended) or Node.js 25.0.0.', false],
+    ['Use Node.js 26.0.0 or (Node.js 25.0.0).', false],
+    ['Use Node.js 26.0.0 / Node.js 25.0.0.', false],
+    ['Use Node.js 26.0.0 and Node.js 25.0.0.', false],
+    ['Use Node.js 26.0.0 (or 24.11.0) or 25.0.0.', false],
+    ['Use Node.js 26.0.0 (or 24.11.0) or 26.10.0.', true],
+    ['Use Node.js 26.0.0 (recommended), or install Node.js 25.0.0.', false],
+    ['Use Node.js 25.0.0 (legacy) and install Node.js 26.0.0.', false],
+    ['Use Node.js 26.0.0 (recommended), or install Node.js 24.11.0.', true],
+    ['Use Node.js 26.0.0 (or >=26.0.0 <=25.0.0).', false],
+    ['Use Node.js 26.0.0 (or >=26.0.0 <=26.1.0).', true],
+    ['Use Node.js 26.0.0 or (24.11.0-rc.1).', false],
+    ['Use Node.js 26.0.0 (recommended) / 25.', false],
+    ['Use Node.js 26.0.0 or (`>=invalid`).', false],
+    ['Use Node.js 26.0.0 or **Node.js 25.0.0**.', false],
+    ['Use Node.js `26.0.0` or **Node.js 24.11.0**.', true],
+    ['Use Node.js **^26.0.0** or *>=24.11.0 <25*.', true],
+    ['Use Node.js **^26.0.0** or *>=26.0.0 <=25.0.0*.', false],
+    ['Use Node.js 26.0.0 or _Node.js 25.0.0_.', false],
+    ['Use Node.js 26.0.0 or *Node.js 24.11.0*.', true],
+    ['Use Node.js 26.0.0 (preferred for production) and `24.11.0` / `25.0.0`.', false],
+    ['Use Node.js 26.0.0, then replace @fluojs/runtime/node imports with @fluojs/platform-nodejs.', true],
+    ['For production, use Node.js 26.0.0 (or 24.11.0).', true],
+    ['For this release, upgrade to Node.js 26.0.0.', true],
+    ['Before deploying, install Node.js 24.11.0.', true],
+    ['To migrate, use Node.js 26.0.0.', true],
+    ['Update your image and install Node.js 26.0.0.', true],
+    ['Before deploying, install Node.js 25.0.0.', false],
+    ['Update your image and install Node.js 25.0.0.', false],
+    ['Install the build tools, then upgrade to Node.js 26.0.0.', true],
+    ['Install the build tools, but do not use Node.js 26.0.0.', false],
+    ['Do not use Node.js 25.0.0 or install Node.js 26.0.0.', false],
+    ['Upgrade the runtime. Node.js 26.0.0 (or 24.11.0) is now required.', true],
+    ['Upgrade the runtime. Node.js 26.0.0 (or 25.0.0) is now required.', false],
+    ['Move from Node.js 25 to Node.js 26.0.0 (recommended) or 24.11.0.', true],
+    ['Use Node.js 26.0.0 or later and reinstall dependencies if not already installed.', true],
+    ['Use Node.js 26.0.0 (recommended), not Node.js 25 or 27.', true],
+    ['Use Node.js 26.0.0 (not Node.js 25 or 27) or 24.11.0.', true],
+    ['Use Node.js 26.0.0 (not Node.js 25 or 27) or 25.0.0.', false],
+    ['Use Node.js 26.0.0, and Node.js 25 is no longer supported.', true],
+    ['Use Node.js 26.0.0 (recommended). Node.js 25 is no longer supported.', true],
+    ['Use Node.js 26.0.0 for the previous release; upgrade to Node.js 25 (or install Node.js 26).', false],
+    ['Use Node.js 26 for the previous release; upgrade the runtime. Node.js 25 is no longer supported.', false],
+  ] as const)('checks the whole grouped recommendation: %s', (direction, accepted) => {
+    const verify = committedGraphqlNarrowing('package', `Migration: Node.js 25 support is removed. ${direction}`);
+    if (accepted) expect(verify).not.toThrow();
+    else expect(verify).toThrow(/missing consumer migration notes:[\s\S]*@fluojs\/graphql/u);
+  });
+
+  it.each([
+    ['Node.js 26.0.0 is now required before deploying this release.', true],
+    ['Node.js 26.0.0 is currently required.', true],
+    ['Node.js 26.0.0 must be installed.', true],
+    ['This release now requires Node.js 26.0.0.', true],
+    ['This release requires Node.js 25.0.0.', false],
+    ['Node.js 26.0.0 is not required.', false],
+    ['Node.js 26.0.0 must not be installed.', false],
+    ['This release does not require Node.js 26.0.0.', false],
+    ['Node.js 26.0.0 is now unsupported.', false],
+    ['Node.js 26.0.0 is available. A restart is required.', false],
+    ['Node.js 26.0.0 is required. Node.js 25 is not supported.', true],
+    ['Node.js 26.0.0 is required but not preinstalled.', true],
+  ] as const)('checks a follow-up deployment requirement: %s', (requirement, accepted) => {
+    const verify = committedGraphqlNarrowing(
+      'package', `Migration: Node.js 25 support is removed. Upgrade the deployment runtime. ${requirement}`,
+    );
+    if (accepted) expect(verify).not.toThrow();
+    else expect(verify).toThrow(/missing consumer migration notes:[\s\S]*@fluojs\/graphql/u);
+  });
+
+  it.each([
+    ['>=26.0.0 <=25.0.0', false],
+    ['>=26.0.0 <27 <25', false],
+    ['>=26.0.0 <=26.1.0', true],
+    ['>=26.0.0 <=26.0.0', true],
+    ['24.0.0 or later', true],
+    ['27.0.0 or later', false],
+    ['26.0.0 (recommended) but not Node.js 25', true],
+    ['26.0.0 or stay on the previous release', true],
+    ['>=24.11.0 <25 or >=26.0.0 <=25.0.0', false],
+    ['>=24.11.0 <25 || >=26.0.0 <27 <=26.1.0', true],
+    ['>=26.0.0 <=', false],
+    ['>=26.0.0 !=26.1.0', false],
+    ['>=26.0.0 <=26.1.0-rc.1', false],
+    ['>=26.0.0 <27.0.0.1', false],
+    ['>=26.0.0 or Node.js >=invalid', false],
+  ] as const)('checks the complete published replacement range: %s', (replacement, accepted) => {
+    const verify = committedGraphqlNarrowing('package', `Migration: Node.js 25 support is removed. Use Node.js ${replacement}.`);
+    if (accepted) expect(verify).not.toThrow();
+    else expect(verify).toThrow(/missing consumer migration notes:[\s\S]*@fluojs\/graphql/u);
+  });
+
+  it.each([
+    ['Upgrade the deployment runtime. Node.js 26.0.0 is required before deploying this release.', true],
+    ['Upgrade the deployment runtime. Node.js ^26.0.0 or ^24.11.0 is required.', true],
+    ['Upgrade the deployment runtime. Node.js ^26.0.0 or ^25.0.0 is required.', false],
+    ['Upgrade the deployment runtime. Node.js 25.0.0 is required before deploying this release.', false],
+    ['Upgrade the deployment runtime. Node.js 26.0.0 is not supported.', false],
+    ['Upgrade to Node.js 26.0.0 or Node.js 25.0.0.', false],
+    ['Upgrade to Node.js 25.0.0 or Node.js 26.0.0.', false],
+    ['Upgrade to Node.js 26.0.0 or Node.js 24.11.0.', true],
+    ['Install Node.js 26.0.0 or 25.0.0.', false],
+    ['Install Node.js 26.0.0 or 24.11.0.', true],
+    ['Install Node.js 26.0.0, 25.0.0, or 24.11.0.', false],
+    ['Install Node.js 26.0.0, 26.10.0, or 24.11.0.', true],
+    ['Upgrade to Node.js ^26.0.0 || ^25.0.0.', false],
+    ['Upgrade to Node.js ^26.0.0 || ^24.11.0.', true],
+    ['Upgrade to Node.js 26.0.0 or Node.js 24.11.0-rc.1.', false],
+    ['Use Node.js >=24.11.0 <25 or >=26.0.0 <27 or Node.js 27.0.0.', false],
+    ['Move to Node.js >=24.11.0 <25 or >=26.0.0 <27. Do not use Node.js 25.', true],
+    ['Upgrade to Node.js 25.0.0 or install Node.js 26.0.0.', false],
+  ] as const)('validates each explicit migration alternative: %s', (direction, accepted) => {
+    const verify = committedGraphqlNarrowing('package', `Migration: Node.js 25 support is removed. ${direction}`);
+    if (accepted) expect(verify).not.toThrow();
+    else expect(verify).toThrow(/missing consumer migration notes:[\s\S]*@fluojs\/graphql/u);
+  });
+
+  it.each([
+    ['Upgrade to Node.js 26.0.0 or later.', true],
+    ['Upgrade to Node.js 26.0.0 (recommended) if not already installed.', true],
+    ['Upgrade to Node.js 26.0.0 (recommended). Do not install Node.js 25.', true],
+    ['Upgrade to Node.js 26.0.0. Node.js 26.0.0-rc.1 is unsupported.', true],
+    ['Upgrade to Node.js 26.0.0-rc.1. Node.js 26.0.0 is not yet available.', false],
+    ['Upgrade to Node.js 26.0.0. Do not use Node.js 26.0.0-rc.1.', true],
+    ['Upgrade to Node.js 26.0.0. Never use Node.js 26.0.0-rc.1.', true],
+    ['Upgrade to Node.js 26.0.0-rc.1. Do not install Node.js 26.0.0.', false],
+    ['Upgrade to Node.js 26.0.0-rc.1. Never install Node.js 26.0.0.', false],
+    ['Do not use Node.js 26.0.0.', false],
+    ["Upgrade your image, but don't use Node.js 26.0.0.", false],
+    ['Do not use Node.js 25.0.0; move to Node.js 26.0.0.', true],
+    ['Upgrade your deployment image to Node.js 26.10.0 before installation.', true],
+    ['Upgrade to Node.js >=24.11.0 <25. Node.js 26.0.0-rc.1 is not supported.', true],
+    ['Use Node.js 20 for the previous release; upgrade to Node.js 26.0.0 for this release.', true],
+    ['Use Node.js 26.0.0 for the previous release; upgrade to Node.js 25.0.0 for this release.', false],
+    ['Move production from Node.js 25 to Node.js >=24.11.0 <25, not Node.js 25.0.0.', true],
+    ['Upgrade Node.js 25 to Node.js 26.0.0.', true],
+    ['Upgrade Node.js 24.11.0 to Node.js 26.0.0-rc.1.', false],
+    ['Install Node.js 25.0.0, even though Node.js 26.0.0 is available.', false],
+  ] as const)('checks the migration target rather than other Node mentions: %s', (direction, accepted) => {
+    const verify = committedGraphqlNarrowing('package', `Migration: Node.js 25 support is removed. ${direction}`);
+    if (accepted) expect(verify).not.toThrow();
+    else expect(verify).toThrow(/missing consumer migration notes:[\s\S]*@fluojs\/graphql/u);
+  });
+
+  it.each([
+    ['package', 'Migration: Node.js 25 support is removed. Upgrade to Node.js 26.0.0.', true],
+    ['coordinated', 'Migration: Node.js 25 support is removed. Upgrade to Node.js 26.0.0.', false],
+    ['package', '## Upgrade guidance\n\nNode.js 25 support is removed. Move to Node.js 24.11.0.', true],
+    ['package', 'Migration: Node.js 25 support is removed. Upgrade to Node.js 25.0.0.', false],
+    ['package', 'Migration: Node.js 25 support is removed. Use Node.js 24.11.0 for the previous release; upgrade to Node.js 26.0.0-rc.1.', false],
+  ] as const)('selects migration rules from the root transition: %s / %s', (scope, body, accepted) => {
+    const verify = committedGraphqlNarrowing(scope, body);
+    if (accepted) expect(verify).not.toThrow();
+    else expect(verify).toThrow(/missing consumer migration notes:[\s\S]*@fluojs\/graphql/u);
+  });
+
+  it.each(['patch', 'minor'] as const)('rejects %s when only Node 25 is removed', (bump) => {
+    const directory = createChangesetDirectory();
+    writeChangeset(directory, bump, 'Migration: Node.js 25 support is removed. Upgrade to Node.js 26.0.0.');
+    expect(() =>
+      verifyChangesetReleaseLane(
+        { baseRef: 'origin/main', changesetDirectory: directory, lane: 'stable' },
+        publishedGraphqlDependencies('^24.11.0 || ^26.0.0', '>=24.11.0 <27'),
+      ),
+    ).toThrow(/stable Node engine range narrowings without a major changeset/u);
+  });
+
+  it.each(['26.0.0-rc.1', '24.11.0-pre', '26.10.0.4'])('does not treat a prefix of %s as a stable replacement', version => {
+    const directory = createChangesetDirectory();
+    writeChangeset(directory, 'major', `Migration: Node.js 25 support is removed. Use Node.js ${version}.`);
+    expect(() =>
+      verifyChangesetReleaseLane(
+        { baseRef: 'origin/main', changesetDirectory: directory, lane: 'stable' },
+        publishedGraphqlDependencies('^24.11.0 || ^26.0.0', '>=24.11.0 <27'),
+      ),
+    ).toThrow(/missing consumer migration notes/u);
+  });
+
+  it.each([
+    ['^25.0.0 || ^26.0.0', false],
+    ['^26.0.0 || ^25.0.0', false],
+    ['^24.11.0 || ^26.0.0 || ^27.0.0', false],
+    ['26.0.0-rc.1 || ^24.11.0', false],
+    ['^24.11.0 || 26.0.0-rc.1', false],
+    ['^24.11.0 || ^26.0.0-beta.2', false],
+    ['^24.0.0', false],
+    ['>=24.11.0 <27', false],
+    ['>=24.10.99 <25', false],
+    ['>=26.0.0', false],
+    ['>=26.0.0 <=27.0.0', false],
+    ['>=24.11.0 <25 || >=26.0.0 <28', false],
+    ['>=24.11.0 <25 || >=26.0.0 <27', true],
+    ['^26.0.0 || ^24.11.0', true],
+    ['^24.11.0 || ^26.0.0', true],
+    ['24.11.0', true],
+    ['26.10.0', true],
+    ['26.0.0 ||', false],
+    ['26.0.0 || nonsense', false],
+    ['26.0.0 | 25.9.0', false],
+    ['26.0.0 - 27.0.0', false],
+    ['26.0.0 or Node.js 25.9.0', false],
+    ['26.0.0 or later', false],
+    ['26.0.0. Use Node.js 25.9.0', false],
+  ] as const)('checks the entire coordinated replacement %s', (replacement, accepted) => {
+    const verify = committedGraphqlNarrowing(
+      'coordinated', `Migration: Node.js 25 support is removed. Use Node.js ${replacement}.`,
+    );
+    if (accepted) expect(verify).not.toThrow();
+    else expect(verify).toThrow(/missing consumer migration notes/u);
+  });
+
+  it.each([
     ['unpublished major', '2.0.0', '### Major Changes', 'Migration: Node.js 20 support is removed. Upgrade to Node.js 22.2.0.', true],
+    ['previous release before upgrade', '2.0.0', '### Major Changes', 'Migration: Node.js 20 support is removed. Use Node.js 20 for the previous release; upgrade to Node.js 22.2.0 for this release.', true],
+    ['unsupported upgrade after previous release', '2.0.0', '### Major Changes', 'Migration: Node.js 20 support is removed. Use Node.js 22.2.0 for the previous release; upgrade to Node.js 21 for this release.', false],
     ['old published major', '1.0.0', '### Major Changes', 'Migration: Node.js 20 support is removed. Upgrade to Node.js 22.2.0.', false],
     ['future major', '3.0.0', '### Major Changes', 'Migration: Node.js 20 support is removed. Upgrade to Node.js 22.2.0.', false],
     ['patch-only history', '2.0.0', '### Patch Changes', 'Migration: Node.js 20 support is removed. Upgrade to Node.js 22.2.0.', false],
@@ -313,6 +663,6 @@ describe('published Node engine manifest enforcement', () => {
 
     expect(cqrsManifest.engines?.node).toBeUndefined();
     expect(eventBusManifest.engines?.node).toBeUndefined();
-    expect(nodePlatformManifest.engines.node).toBe('>=24.0.0 <27');
+    expect(nodePlatformManifest.engines.node).toBe('^24.11.0 || ^26.0.0');
   });
 });

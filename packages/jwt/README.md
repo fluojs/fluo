@@ -4,7 +4,7 @@
 
 `JwtPrincipal` extends the shared `Principal` from `@fluojs/auth`. JWT retains claim validation/normalization and refresh rotation/replay; `@fluojs/auth-http` is the canonical owner of HTTP credentials, guards and refresh exchange. Earlier Passport imports remain compatible.
 
-Node.js support is `>=24.0.0 <27`. See [Node.js support and migration](../../docs/reference/node-support.md) before upgrading.
+Node.js support is `^24.11.0 || ^26.0.0`. See [Node.js support and migration](../../docs/reference/node-support.md) before upgrading.
 
 HTTP-agnostic JWT token core that handles signing access tokens and verifying them into a normalized `JwtPrincipal`.
 

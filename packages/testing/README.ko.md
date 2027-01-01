@@ -19,6 +19,8 @@ Coordinated Node 24 릴리스를 준비한다면 패키지 업그레이드 전�
 
 ## 설치
 
+Node.js에서 [지원하는 범위](../../docs/reference/node-support.ko.md)는 `^24.11.0 || ^26.0.0`입니다. 패키지 전체에 `engines.node` 설치 제한을 두지 않습니다.
+
 루트 패키지와 `./module`, `./http`, `./types` 서브패스에는 Vitest나 Node.js 리스너가 필요하지 않습니다.
 
 ```bash

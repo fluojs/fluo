@@ -30,7 +30,7 @@ contracts, not a callable alternative. `CreateApplicationOptions` now includes
 
 ## Canonical recipe
 
-Use a supported Node `>=24 <27` host, install the imported packages, and retain
+Use a supported Node `^24.11.0 || ^26.0.0` host, install the imported packages, and retain
 the application's standard-decorator setup before evaluating `AppModule`.
 The fragment assumes an existing registered `AppModule`.
 

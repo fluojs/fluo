@@ -21,7 +21,7 @@ fluo를 위한 webhook-first, transport-agnostic Discord 전달 코어 패키지
 npm install @fluojs/discord @fluojs/notifications
 ```
 
-Node.js 지원 범위는 계속 `>=24.0.0 <27`입니다. Bun과 Cloudflare-compatible host에서도 명시적인 fetch-compatible 경계를 사용하므로 manifest는 `engines.node`를 생략해 해당 consumer에 Node 설치 제약을 부과하지 않습니다. 아래의 provider 및 host 지원 계약을 확장하는 변경은 아닙니다.
+Node.js 지원 범위는 `^24.11.0 || ^26.0.0`입니다. Bun과 Cloudflare-compatible host에서도 명시적인 fetch-compatible 경계를 사용하므로 manifest는 `engines.node`를 생략해 해당 consumer에 Node 설치 제약을 부과하지 않습니다. 아래의 provider 및 host 지원 계약을 확장하는 변경은 아닙니다.
 
 ## 빠른 시작
 

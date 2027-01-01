@@ -12,7 +12,7 @@ const DEFAULT_INSTALL_DEPENDENCIES = true;
 const DEFAULT_INITIALIZE_GIT = false;
 const CLACK_MISSING_MESSAGE = [
   'Interactive CLI commands require @clack/prompts, but it is not resolvable from this installation.',
-  'Install a version whose Node.js engine supports your current Node.js version and rerun the command.',
+  'Use Node.js ^24.11.0 || ^26.0.0, install a compatible version of @clack/prompts and rerun the command.',
 ].join('\n');
 
 type WritableStream = {
