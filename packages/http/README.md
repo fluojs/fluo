@@ -6,7 +6,7 @@ This shared runtime package omits `engines.node` to avoid imposing a Node instal
 
 `Principal` is declared by `@fluojs/auth` and re-exported here with the same mutable contract. Authentication guards, credentials and challenges belong to `@fluojs/auth-http`; HTTP does not depend back on that integration.
 
-Node.js support is `^24.11.0 || ^26.0.0`. See [Node.js support and migration](../../docs/reference/node-support.md) before upgrading.
+[Node.js support](../../docs/reference/node-support.md): `^24.11.0 || ^26.0.0`.
 
 The HTTP execution layer that turns route metadata into a request pipeline with binding, validation, guards, interceptors, and response writing.
 

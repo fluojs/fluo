@@ -9,10 +9,7 @@
 마이그레이션 문서 공개는 maintainer가 수행합니다. 아래 패키지 업그레이드 예제는
 maintainer가 릴리스를 공개한 뒤에 실행하세요.
 
-공개 패키지 46개 중 Node 지원이 좁아지는 Official 패키지 39개는 `major` Changeset이
-필요합니다. `0.x` 5개(`auth`, `auth-http`, `diagnostics`, `persistence`, `react`)는
-`minor`이며 Bun과 Workers 어댑터는 문서 변경만 반영한 `patch`입니다.
-모든 패키지가 같은 버전으로 바뀌는 것이 아니라 패키지별 bump입니다. Listener,
+Changesets는 패키지별로 버전을 관리합니다. Listener,
 Vite compatibility, Vitest peer, 생성 starter 변경을 포함한 pending feature와
 fix 노트는 패키지별 하나의 다음 Changesets 릴리스에 함께 반영됩니다.
 
@@ -21,23 +18,11 @@ fix 노트는 패키지별 하나의 다음 Changesets 릴리스에 함께 반�
 
 ## 1. Upgrade Node everywhere
 
-새 Fluo 패키지를 설치하기 전에 로컬 개발, CI runner, container build/runtime
-stage, production host를 Node.js `^24.11.0 || ^26.0.0`으로 옮기세요.
-런타임은 Node 24.0~24.10, 런타임과 컴파일러 모두 Node 25 지원을 중단합니다.
-Node 22 이하, 23, 27 이상과 사전 릴리스도 지원하지 않습니다. 24.11.0 이상 24.x
-또는 26.0.0 이상 26.x 정식 버전을 사용하세요. 개발에는 `26.10.0`을 선택하세요
+지원하는 Node.js 범위는 `^24.11.0 || ^26.0.0`입니다. 개발에는 `26.10.0`을 선택하세요
 (저장소에서 `nvm use`). 비엄격 설치는 경고만 할 수 있어 설치 성공이 지원을 뜻하지 않습니다.
 
-- Version manager pin, CI `node-version`, 애플리케이션 `engines.node`를
-  변경하세요. 대화형 shell뿐 아니라 각 환경에서 `node --version`을 확인하세요.
-- `node:20-slim`, `node:22-slim` 같은 이미지를 **양쪽** container stage에서
-  `node:24-slim`으로 교체하세요. 이미지를 다시 빌드하고 dependency와 native
-  addon을 새 runtime에서 재설치하세요. `--ignore-engines`로 우회하지 마세요.
-- Lockfile을 유지하고 지원되는 Node에서 dependency를 변경할 때 갱신한 뒤, 갱신된
-  lockfile로 CI frozen install을 수행하세요.
-- 두 버전대를 지원한다면 `24.11.0`, `24.21.0`, `26.10.0`을 검증하세요.
-  Fluo는 별도로 `24.11.0`에서 의존성 설치와 Babel 로딩 없이 runtime-only
-  검증을 수행합니다. 기본 CI와 발행에는 계속 Node 24를 사용합니다.
+Fluo는 의존성 설치나 Babel 로딩 없이 `24.11.0`에서 별도 runtime-only 검증을
+실행합니다. 기본 CI와 발행은 Node 24를 사용합니다.
 
 공통/native-host package의 engine omission은 의도적으로 유지합니다. Bun, Cloudflare Workers
 배포는 native runtime metadata와 deployment 명령을 유지하세요. Node-hosted
@@ -114,8 +99,7 @@ source path가 아니라 platform-owned internal seam으로 옮겨야 합니다.
 Express와 Fastify도 같은 platform-owned 경계를 사용합니다.
 Portable bootstrap은 `@fluojs/runtime`, fetch-style helper는
 `@fluojs/runtime/web`에 유지됩니다. Custom HTTP method와 body-bearing `QUERY`
-추가는 이전 listener 전용 Node 20/22 floor가 아니라 Node 24와 26의 지원 범위를
-따릅니다.
+추가는 Node 24와 26의 지원 범위를 따릅니다.
 
 ## 4. Preserve portable configuration boundaries
 

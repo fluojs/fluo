@@ -46,9 +46,9 @@ afterEach(() => {
   }
 });
 
-describe('verifyChangesetReleaseLane: binds engine-free Official support to a fresh major and a complete replacement version', () => {
-  const migration = 'Migration: Node.js 25 support is removed. Use Node.js ';
-  const old = `Unrelated pending release.\n\n${migration}26.0.0.`;
+describe('verifyChangesetReleaseLane: binds engine-free Official support to a fresh major', () => {
+  const support = 'Supported Node.js: ^24.11.0 || ^26.0.0';
+  const old = 'Unrelated pending release.';
   const missingMajor = /without a major changeset:[\s\S]*@fluojs\/cache-manager/u;
   const missingMigration = /missing consumer migration notes:[\s\S]*@fluojs\/cache-manager/u;
 
@@ -105,14 +105,13 @@ describe('verifyChangesetReleaseLane: binds engine-free Official support to a fr
     expect(createFixture().verifyPatch).not.toThrow();
   });
 
-  it('reads the migration blob at each pinned head even when the same path changes', () => {
+  it('reads the support range at each pinned head even when the same path changes', () => {
     const { check } = createFixture();
-    const verifyInvalidHead = check('major', `${migration}25.9.0.`);
-    const verifyValidHead = check('major', `${migration}26.10.0.`);
-    // The checkout now has a valid replacement at the same path as the invalid blob.
+    const verifyInvalidHead = check('major', 'Supported Node.js: >=24.11.0 <27');
+    const verifyValidHead = check('major', support);
     expect(verifyInvalidHead).toThrow(missingMigration);
     for (const bump of ['patch', 'minor']) {
-      expect(check(bump, `${migration}26.0.0.`)).toThrow(missingMajor);
+      expect(check(bump, support)).toThrow(missingMajor);
     }
     // The checkout no longer has a fresh major, but the pinned valid commit does.
     expect(verifyValidHead).not.toThrow();
@@ -122,23 +121,6 @@ describe('verifyChangesetReleaseLane: binds engine-free Official support to a fr
     expect(createFixture().check('major', old)).toThrow(missingMajor);
   });
 
-  it.each([
-    'Narrow Node support.',
-    'Migration: Node.js 20 support is removed. Use Node.js 26.0.0.',
-  ])('rejects missing or unrelated guidance: %s', (body) => {
-    expect(createFixture().check('major', body)).toThrow(missingMigration);
-  });
-
-  it.each([
-    '26.0.0-rc.1', '24.11.0-beta.2', '26.1-rc', '26.10.0.1', '26.0.0rc1', '24.10.99', '25.9.0', '27.0.0',
-    '^25.0.0 || ^26.0.0', '^26.0.0 || ^25.0.0', '^24.11.0 || 26.0.0-rc.1', '>=24.11.0 <27',
-  ])('rejects replacement %s', (version) => {
-    expect(createFixture().check('major', `${migration}${version}.`), version).toThrow(missingMigration);
-  });
-
-  it.each(['26.0.0.', '24.11.0, then reinstall.', '26.10.0', '^24.11.0 || ^26.0.0.'])('accepts replacement %s', (version) => {
-    expect(createFixture().check('major', migration + version), version).not.toThrow();
-  });
 });
 
 describe('verifyChangesetReleaseLane', () => {

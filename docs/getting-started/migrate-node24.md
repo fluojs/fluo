@@ -9,11 +9,7 @@ It does not announce an npm release or a documentation deployment. The maintaine
 owns the actual release and publication of these migration documents. Run the
 package-upgrade examples only after the maintainer makes the release available.
 
-Of 46 public packages, 39 Official packages have `major` Changesets for reduced
-Node support. Five `0.x` packages (`auth`, `auth-http`, `diagnostics`, `persistence`,
-`react`) require `minor` releases. The Bun and Workers adapters have documentation
-patches only. These are
-per-package bumps, not one shared version number. Pending feature and fix notes,
+Changesets versions packages independently. Pending feature and fix notes,
 including the listener, Vite compatibility, Vitest peer, and generated-starter
 changes, contribute to one next Changesets release per package.
 
@@ -22,24 +18,12 @@ third**, then configuration and toolchain adjustments.
 
 ## 1. Upgrade Node everywhere
 
-Move local development, CI runners, container build and runtime stages, and
-production hosts to Node.js `^24.11.0 || ^26.0.0` before installing Fluo.
-The runtime drops Node 24.0–24.10; both runtime and compiler drop Node 25.
-Node 22 and earlier, 23, 27+ and prereleases are also unsupported. Choose
-stable 24.x from 24.11.0 or stable 26.x from 26.0.0. Select `26.10.0` for development
+The supported Node.js range is `^24.11.0 || ^26.0.0`. Select `26.10.0` for development
 (`nvm use` in this repository). A non-strict installation may only warn; a
 successful install does not imply support.
 
-- Update version-manager pins, CI `node-version`, and application `engines.node`.
-  Verify `node --version` in each environment, not only in the interactive shell.
-- Replace images such as `node:20-slim` or `node:22-slim` with `node:24-slim` in
-  **both** container stages. Rebuild images and reinstall dependencies and native
-  addons under the new runtime. Do not bypass the migration with `--ignore-engines`.
-- Keep the lockfile, refresh it under a supported Node when updating dependencies, and use
-  the refreshed lockfile for frozen CI installs.
-- Test `24.11.0`, `24.21.0` and `26.10.0` if you support both lines.
-  Fluo also runs a separate runtime-only exercise on `24.11.0` without installing
-  dependencies or loading Babel. Primary CI and publishing remain on Node 24.
+Fluo runs a separate runtime-only exercise on `24.11.0` without installing
+dependencies or loading Babel. Primary CI and publishing use Node 24.
 
 The shared/native-host engine omissions remain intentional. Bun and Cloudflare
 Workers deployments keep their native runtime metadata and deployment commands.
@@ -114,7 +98,7 @@ seam must move to the platform-owned internal seam, not a private source path.
 Express and Fastify now consume that same platform-owned boundary.
 Portable bootstrap imports stay on `@fluojs/runtime`; fetch-style helpers stay on
 `@fluojs/runtime/web`. The custom HTTP method and body-bearing `QUERY` additions
-use the supported Node 24 and 26 ranges, not the earlier listener-only Node 20/22 floor.
+use the supported Node 24 and 26 ranges.
 
 ## 4. Preserve portable configuration boundaries
 

@@ -4,7 +4,7 @@
 
 ## Support matrix
 
-Fluo supports Node.js `^24.11.0 || ^26.0.0`: stable 24.x from 24.11.0 and stable 26.x from 26.0.0. Node 22 and earlier, 23, 24.0–24.10, 25, 27 and later, and prereleases are unsupported. This is an explicit support policy, not an odd/even rule or a claim about when an API became available. The ten Node-bound runtime and viewer packages and three Babel 8 tools declare this range, as do the private root, nine integration apps and generated Node toolchains. The other 33 public packages omit the installation gate.
+Fluo supports Node.js `^24.11.0 || ^26.0.0`: stable 24.x from 24.11.0 and stable 26.x from 26.0.0. The ten Node-bound runtime and viewer packages and three Babel 8 tools declare this range, as do the private root, nine integration apps and generated Node toolchains. The other 33 public packages omit the installation gate.
 
 For development, run `nvm use` at the repository root to select `.nvmrc` (`26.10.0`). This does not select the CI or release runtime. The verification image installs each version once and rejects conflicting checksums. `floor` and `compat24` share a binary, not commands or evidence.
 
@@ -182,16 +182,10 @@ References: [npm engines semantics](https://docs.npmjs.com/cli/v11/configuring-n
 
 Diagnostics root and all public subpaths are data contracts/readers without host builtins, runtime implementation, Studio UI or import-time resources. Studio and CLI declare Node `^24.11.0 || ^26.0.0`. Diagnostics does not inherit their installation gate.
 
-Package-wide Node metadata is not a claim about every conditional export or runtime-native adapter. Existing runtime behavior remains governed by the [Bun](../../packages/platform-bun/docs/README.md) and [Workers](../../packages/platform-cloudflare-workers/docs/README.md) adapter documentation. Config's in-memory root stays portable; env-file/default `.env` loading and watch mode are Node-only features supported on `^24.11.0 || ^26.0.0`. Their existing capability guard still raises `CONFIG_RUNTIME_UNAVAILABLE` when the host cannot supply the builtin boundary. There is no new Node version check at import or feature invocation.
+Package-wide Node metadata is not a claim about every conditional export or runtime-native adapter. Runtime behavior follows the [Bun](../../packages/platform-bun/docs/README.md) and [Workers](../../packages/platform-cloudflare-workers/docs/README.md) adapter contracts. Config's in-memory root stays portable; env-file/default `.env` loading and watch mode are Node-only features supported on `^24.11.0 || ^26.0.0`. Their capability guard raises `CONFIG_RUNTIME_UNAVAILABLE` when the host cannot supply the builtin boundary. Import and feature invocation do not enforce a Node version.
 
 Generated Node HTTP (Fastify, Express, raw Node), mixed, all seven microservice transports, and React SSR + Fastify starters declare `^24.11.0 || ^26.0.0`, build for `node24`, use `@types/node@^24.0.0`, and generate Babel 8 dependencies with a Babel 8-compatible config. The CLI diagnoses unsupported Node versions before loading commands. Bun starters need Node for local `fluo dev` and `fluo test`, not for native build/start. Workers' Node engine describes local CLI/Wrangler tooling, not the deployed isolate.
 
 ## Migration
 
-1. Before installation, move Node 24.0–24.10 and 25 hosts to stable 24.x from 24.11.0 or stable 26.x. Select 26.10.0 for development and check `node --version` in CI and production. Do not use `--ignore-engines` as a migration.
-2. Replace container base images such as `node:20-slim` with `node:24-slim` in both build and runtime stages. Rebuild the image and reinstall dependencies, including native addons, under the new runtime.
-3. Existing generated Node projects are not rewritten by upgrading the CLI. Update their Vite server build target from `node20` to `node24`, their Node typings to `@types/node@^24.0.0`, their Babel dependencies to the Babel 8 baseline, and their `engines.node` to `^24.11.0 || ^26.0.0`; refresh the lockfile with the project's selected package manager.
-4. Run the application's install, build, typecheck, and tests on a supported Node version. Check its HTTP listener and microservice startup/shutdown, or the first React page and hydration when applicable. Keep exact `24.11.0` and stable `26.x` checks if the application advertises this complete range.
-5. For non-Node deployments, retain native engine metadata and deployment commands. Upgrade only Node-hosted developer tooling. Pass explicit in-memory config maps on portable hosts instead of assuming Node env-file/watch support.
-
-For the complete upgrade order (Node, packages, imports, then config/toolchain), follow the [consumer migration guide](../getting-started/migrate-node24.md). Narrowing documented Node support requires a major for each affected Official package and a minor for each 0.x package, including `@fluojs/auth-http`. Only Changesets generates package versions and changelogs. The maintainer owns release and document publication. #3169 remains the umbrella until release.
+The CLI does not rewrite existing applications. See the [consumer migration guide](../getting-started/migrate-node24.md) for listener imports, configuration and toolchain details.

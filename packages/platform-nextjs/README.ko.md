@@ -13,25 +13,23 @@ Next.js Edge Runtime은 지원하지 않습니다.
 [Node.js 지원 계약](../../docs/reference/node-support.ko.md)을 참조하세요.
 
 현재 체크아웃에서 `@fluojs/platform-nextjs@2.0.0`을 패킹하면 `workspace:^`로
-선언한 peer는 `@fluojs/runtime@^3.1.3`이 됩니다. 출시 예정인 어댑터 3.x에는
-Runtime 4.x가 필요합니다. 아래 명령은 관련 패키지가 **함께 발행된 후**에 실행하세요.
+선언한 peer는 `@fluojs/runtime@^3.1.3`이 됩니다.
 
-새 백엔드를 만들거나 어댑터 3으로 업그레이드할 때는 어댑터와 Runtime, 직접
-import하는 Fluo 패키지의 버전을 함께 맞추세요. 빠른 시작에는 다음 패키지가 필요합니다.
+새 백엔드에는 어댑터와 빠른 시작 예제가 직접 import하는 Fluo 패키지를 설치하세요.
 
 ```bash
 pnpm add \
-  @fluojs/core@3 \
-  @fluojs/http@4 \
-  @fluojs/runtime@4 \
-  @fluojs/platform-nextjs@3
+  @fluojs/core \
+  @fluojs/http \
+  @fluojs/runtime \
+  @fluojs/platform-nextjs
 ```
 
-앱이 이미 두 peer 조건(Next.js 16.x와 Runtime 4.x)을 충족하며 직접 사용하는
-Fluo 패키지도 해당 릴리스와 호환된다면 어댑터만 추가하세요.
+앱이 이미 어댑터의 Next.js와 Runtime peer 조건을 충족하며 직접 사용하는
+Fluo 패키지도 호환된다면 어댑터만 추가하세요.
 
 ```bash
-pnpm add @fluojs/platform-nextjs@3
+pnpm add @fluojs/platform-nextjs
 ```
 
 별도의 Babel package, loader package, decorator options 작성은 필요하지

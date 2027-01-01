@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { readGovernanceText } from '../governance/package-documentation.mjs';
 import { changesetIntentDelta, releaseGit, releaseRevision, verifyChangesetCoverage } from './changeset-coverage.mjs';
 import { collectChangesetReleaseIntents } from './changeset-intents.mjs';
+import { withoutChangelogAttribution } from './generated-version-metadata.mjs';
 import { narrowsStableNodeEngineRange, nodeEngineRangesIntersect } from './node-engine-range.mjs';
 import { publicWorkspacePackageNames } from './release-intents.mjs';
 
@@ -411,20 +412,8 @@ function collectMissingNodeEngineMigrationNotes(narrowings, intents) {
       (intent) => intent.packageName === narrowing.packageName && intent.bump === 'major',
     );
     if (!majors.length) return [];
-    if (narrowing.publishedMajors !== undefined) {
-      const declarations = majors.filter(intent => nodeField.test(intent.body));
-      const note = declarations[0] ?? majors[0];
-      const problem = declarations.length > 1
-        ? 'declare the Node migration in only one fresh major Changeset'
-        : nodeDeclarationProblem(note.body, narrowing);
-      return problem ? [{ ...narrowing, filePath: note.filePath, problem }] : [];
-    }
-    // Only the root transition supplies policyMajors, even when a package narrows to the same range.
-    const valid = narrowing.policyMajors !== undefined
-      ? majors.some(intent => hasCoordinatedNodeGuidance(intent.body, narrowing))
-      : majors.some(intent => nodeField.test(intent.body)
-        ? !nodeDeclarationProblem(intent.body, narrowing)
-        : hasLegacyNodeGuidance(intent.body, narrowing.nextEngineRange));
+    const valid = majors.some(intent => statesNodeRange(intent.body, narrowing.nextEngineRange) ||
+      hasConsumerNodeEngineMigrationGuidance(intent.body, narrowing.nextEngineRange));
     return valid ? [] : [{ ...narrowing, filePath: majors[0].filePath }];
   });
 }
@@ -434,211 +423,29 @@ function migrationGuidanceSection(body) {
   return match?.[1].trim() ?? '';
 }
 
-// The coordinated notes use a standalone directive, not a search through prose.
-// Parse the entire field before comparing sets. A sentence-ending full stop
-// or a follow-up such as ", then reinstall." is not part of the version.
-function hasCoordinatedNodeGuidance(body, { previousVersion, nextEngineRange }) {
-  const guidance = migrationGuidanceSection(body).replace(/\s+/gu, ' ');
-  const prefix = 'Node.js 25 support is removed. Use Node.js ';
-  if (!guidance.startsWith(prefix)) return false;
-
-  const replacement = guidance.slice(prefix.length).replace(/(?:[,;] then [a-z ]+)?[.,;!]?$/iu, '');
-  const arm = /^(?:\^?\d+\.\d+\.\d+|>=\d+\.\d+\.\d+ <\d+(?:\.\d+\.\d+)?)$/u;
-  if (!replacement.split('||').every(value => arm.test(value.trim()))) return false;
-
-  // For an Official package, applying the policy to the recommendation must
-  // remove no version from it. Intersection alone would allow a Node 25 arm.
-  return !narrowsStableNodeEngineRange(previousVersion, replacement, nextEngineRange);
+function statesNodeRange(text, range) {
+  return Boolean(range) && (text === range || text === `Supported Node.js: ${range}`);
 }
 
-const nodeField = /^[ \t]*Node-(?:Removed|Replacement)[ \t]*:/imu;
-const declarationHelp = 'start the first paragraph with Migration:, Node-Removed: <range> and Node-Replacement: <range> on separate lines';
-
-// Stable versions are discrete. Membership changes only at a written version
-// or its next patch/minor/major prefix (including implicit caret/tilde bounds).
-// These points partition the whole domain, including the final unbounded tail.
-function stableNodeSets(ranges) {
-  const points = new Set(['0.0.0']);
-  for (const range of ranges) {
-    for (const match of range.matchAll(/(\d+)(?:\.(\d+))?(?:\.(\d+))?/gu)) {
-      const [major, minor, patch] = match.slice(1).map(part => Number(part ?? 0));
-      if (![major, minor, patch].every(part => Number.isSafeInteger(part + 1))) return null;
-      points.add(`${major}.${minor}.${patch}`);
-      points.add(`${major}.${minor}.${patch + 1}`);
-      points.add(`${major}.${minor + 1}.0`);
-      points.add(`${major + 1}.0.0`);
-    }
-  }
-  const sets = [];
-  for (const range of ranges) {
-    const members = new Set();
-    for (const arm of range.split('||')) {
-      const included = [...points].filter(version => nodeEngineRangesIntersect(version, arm));
-      if (!included.length) return null;
-      for (const version of included) members.add(version);
-    }
-    sets.push(members);
-  }
-  return sets;
-}
-
-function nodeDeclarationProblem(body, narrowing) {
-  const [heading, loss, target, separator = '', ...prose] = body.split(/\r?\n/u);
-  const removed = /^Node-Removed: (.+)$/u.exec(loss)?.[1];
-  const replacement = /^Node-Replacement: (.+)$/u.exec(target)?.[1];
-  if (heading !== 'Migration:' || !removed || !replacement || separator.trim() ||
-      prose.some(line => nodeField.test(line) || line.trim() === 'Migration:')) return declarationHelp;
-
-  const token = /^(?:[<>]=?|[=~^])?\d+(?:\.\d+){0,2}$/u;
-  for (const range of [removed, replacement]) {
-    if (!range.split('||').every(arm => arm.trim().split(/ +/u).every(part => token.test(part)))) {
-      return 'use stable numeric Node-Removed: and Node-Replacement: ranges with no empty alternatives';
-    }
-  }
-  const sets = stableNodeSets([narrowing?.previousEngineRange ?? '*', narrowing?.nextEngineRange ?? '*', removed, replacement]);
-  if (!sets) return 'check the manifest, Node-Removed: and Node-Replacement: ranges for invalid or empty alternatives';
-  if (!narrowing) return null;
-  const [previous, next, claimed, recommended] = sets;
-  const lost = previous.difference(next);
-  if (lost.size !== claimed.size || !lost.isSubsetOf(claimed)) {
-    return `Node-Removed: must equal the published range (${narrowing.previousEngineRange ?? '*'}) minus the next range (${narrowing.nextEngineRange}), independently of the Node-Replacement: choice`;
-  }
-  if (!recommended.isSubsetOf(next)) {
-    return `Node-Removed: matches, but every Node-Replacement: version must satisfy ${narrowing.nextEngineRange}`;
-  }
-  return null;
-}
-
-// Free-text interpretation is for already-landed notes and changelogs only.
-const nodeVersion = String.raw`v?\d+(?:\.\d+){0,2}`;
-const comparator = String.raw`(?:[<>]=?|[=~^])`;
-const comparatorSpacing = new RegExp(String.raw`(${comparator})\s*`, 'gu');
-const nodeVersionOrRange = String.raw`(?:${comparator}\s*)?${nodeVersion}(?:\s*${comparator}\s*${nodeVersion})*`;
-const migrationVerb = String.raw`\b(?:upgrade|install|move|use|deploy)\b`;
-const recommendationAction = new RegExp(String.raw`${migrationVerb}|(\brequires?\b)`, 'giu');
-const instructionBoundary = /[,:]|\b(?:and|but|or)\b/iu;
-const negation = /\b(?:not|never|no|cannot)\b|n['’]t\b/iu;
-const nodeLabel = String.raw`\bNode(?:\.js)?\s+`;
-const listConnector = String.raw`(?:\|\||(?<![a-z])\/|,|\b(?:and|or)\b)`;
-const clauseBoundary = /[;?]|!(?!=)|\.(?=\s|$)/u;
-const exclusion = String.raw`\b(?:not|never|except|excluding)\b`;
-const excludedGroup = new RegExp(String.raw`[(\[]\s*${exclusion}[^()[\]]*[)\]]`, 'giu');
-const targetRange = new RegExp(String.raw`^(${nodeVersionOrRange})(\s+or\s+later\b)?`, 'iu');
-const rangeToken = String.raw`(?:[|<>=~^+*-]|!=|v?\d)`;
-const rangeStart = new RegExp(`^${rangeToken}`, 'iu');
-const nodeMention = new RegExp(`${nodeLabel}(?=${rangeToken})`, 'giu');
-const listBoundary = new RegExp(
-  String.raw`${exclusion}|(${listConnector})\s*(?:(${migrationVerb})\s+(?:to\s+)?)?(${nodeLabel})?|${nodeMention.source}`, 'giu',
-);
-const excludedVersion = /^\s+(?:support\s+)?(?:is\s+(?:not|no longer)|(?:is\s+)?(?:unsupported|removed|dropped)|(?:not|no longer)\s+supported)\b/iu;
-
-// The range helper takes whitespace-separated comparators with attached versions.
-// Never treat an unconsumed operator or a partial version as follow-up prose.
-function readMigrationTarget(text) {
-  const match = targetRange.exec(text);
-  if (!match) return null;
-  const suffix = text.slice(match[0].length);
-  const tail = suffix.trimStart();
-  if (/^(?:[\w-]|\.\S)/u.test(suffix) || (rangeStart.test(tail) && !tail.startsWith('||'))) return null;
-  const lower = match[2] && /^v?\d/iu.test(match[1]) ? '>=' : '';
-  return { range: lower + match[1].replace(comparatorSpacing, ' $1').trim(), suffix };
-}
-
-// A connector can introduce a repeated Node label or a shorthand version.
-// Leave an unconnected label for the next instruction in this clause.
-function nodeMigrationTargets(first) {
-  const ranges = [first.range];
-  let suffix = first.suffix;
-  for (const boundary of first.suffix.matchAll(listBoundary)) {
-    const [, connector, verb, label] = boundary;
-    if (!connector || (connector === ',' && verb && label)) break;
-    const next = first.suffix.slice(boundary.index + boundary[0].length);
-    if (!label && !rangeStart.test(next)) {
-      if (connector === '||') return null;
-      continue;
-    }
-    const target = readMigrationTarget(next);
-    if (!target) return null;
-    if (excludedVersion.test(target.suffix)) break;
-    ranges.push(target.range);
-    suffix = target.suffix;
-  }
-  return { ranges, suffix };
-}
-
-// Only attribution to an older release makes the instruction historical.
-// Replacing that release or migrating from it describes a current action.
-function isCurrentRecommendation(prefix, predicate) {
-  const historical = /(?:^\s*|\b(?:for|with|on|in)\s+)(?:the\s+)?(?:previous|prior|earlier)\s+releases?\b/iu;
-  if (historical.test(prefix) || historical.test(predicate)) return false;
-
-  const action = [...prefix.matchAll(recommendationAction)].at(-1);
-  if (action) {
-    const before = prefix.slice(0, action.index).split(instructionBoundary).at(-1);
-    const after = prefix.slice(action.index + action[0].length);
-    // A deployment object may itself have a version. Bind its runtime via
-    // "on" or "with", without treating another tool's version as a modifier.
-    if (/^deploy$/iu.test(action[0])) {
-      if (!/\b(?:with|on)\b/iu.test(after) || instructionBoundary.test(after)) return false;
-    } else if (/\bv?\d/iu.test(after) && !/\bto\s+$/iu.test(after)) return false;
-    if (action[1] && instructionBoundary.test(after)) return false;
-    return after.length <= 120 && !negation.test(before) && !negation.test(after);
-  }
-
-  const requirement = /\b(?:required|must\s+be\s+(?:installed|used)|is\s+the\s+minimum)\b/iu.exec(predicate);
-  return requirement !== null && !negation.test(predicate.slice(0, requirement.index));
-}
-
-function hasLegacyNodeGuidance(body, nextEngineRange) {
-  // Strip paired emphasis without discarding range operators. Scope a
-  // parenthetical exclusion to its group before flattening the other groups.
-  const guidance = migrationGuidanceSection(body)
-    .replace(/(?<!\w)(\*{1,2}|_{1,2})(?=\S)([^*_]+)\1(?!\w)/gu, '$2')
-    .replace(excludedGroup, ' ')
-    .replace(/[()[\]`]/gu, ' ');
+function hasConsumerNodeEngineMigrationGuidance(body, nextEngineRange) {
+  const guidance = migrationGuidanceSection(body);
+  const nodeVersionOrRange = String.raw`(?:v?\d+(?:\.\d+){0,2}|(?:>=|>|~|\^)\s*\d+(?:\.\d+){0,2}(?:\s*<\s*\d+(?:\.\d+){0,2})?)`;
   const removesNodeSupport = new RegExp(String.raw`\bNode(?:\.js)?\s+${nodeVersionOrRange}\s+(?:support\s+)?(?:is\s+)?(?:removed|dropped|unsupported|no\s+longer\s+supported)\b`, 'iu');
-  if (!removesNodeSupport.test(guidance)) return false;
+  const namesReplacementNodeVersion = new RegExp(String.raw`\b(?:upgrade|install|move|use)\b[\s\S]{0,120}\bNode(?:\.js)?\s+(${nodeVersionOrRange})`, 'iu');
+  const replacement = namesReplacementNodeVersion.exec(guidance);
 
-  // Development and deployment can have independent instructions. Consume
-  // each list once; a valid choice never cancels an invalid one elsewhere.
-  let found = false;
-  for (const clause of guidance.split(clauseBoundary)) {
-    let start = 0;
-    for (const mention of clause.matchAll(nodeMention)) {
-      if (mention.index < start) continue;
-      const prefix = clause.slice(start, mention.index);
-      if (/\bfrom\s+$/iu.test(prefix)) continue;
-      const text = clause.slice(mention.index + mention[0].length);
-      const first = readMigrationTarget(text);
-      if (first && (/^\s+to\s+Node\b/iu.test(first.suffix) || excludedVersion.test(first.suffix))) continue;
-      const targets = first && nodeMigrationTargets(first);
-      const suffix = targets?.suffix ?? text;
-      // A trailing qualifier belongs to this list, not to the next directive.
-      const [predicate] = suffix.split(instructionBoundary, 1);
-      start = clause.length - suffix.length;
-      if (predicate.length < suffix.length) start += predicate.length;
-      if (!isCurrentRecommendation(prefix, predicate)) continue;
-      if (!targets || !targets.ranges.every(range => nodeEngineRangesIntersect(range, nextEngineRange))) return false;
-      found = true;
-    }
-  }
-  return found;
+  return removesNodeSupport.test(guidance) &&
+    replacement !== null &&
+    nodeEngineRangesIntersect(replacement[1], nextEngineRange);
 }
 
-// Changesets adds a bullet, optional GitHub attribution and two spaces of
-// continuation indentation. Never join fields from separate release entries.
-function generatedNodeDeclaration(section, narrowing) {
+function majorStatesNodeRange(section, range) {
   const major = section.split(/^### Major Changes\r?$/mu)[1]?.split(/^### /mu, 1)[0];
-  if (!major || !nodeField.test(major)) return undefined;
-  const entries = changelogTopLevelEntries(major).filter(entry => nodeField.test(entry));
-  if (entries.length !== 1 || !/^- (?:.+ - )?Migration:\r?\n/u.test(entries[0])) return false;
-  const body = entries[0].replace(/^- (?:.+ - )?/u, '').replace(/^ {2}/gmu, '');
-  return !nodeDeclarationProblem(body, narrowing);
+  return major !== undefined && changelogTopLevelEntries(major).some(entry =>
+    entry.startsWith('- ') && statesNodeRange(withoutChangelogAttribution(entry.slice(2)).trim(), range));
 }
 
-function hasGeneratedMajorMigrationEvidence(section, narrowing) {
-  const declared = generatedNodeDeclaration(section, narrowing);
-  if (declared !== undefined) return declared;
+function hasGeneratedMajorMigrationEvidence(section) {
   return /(?:^|\n) {0,3}Migration:\s+\S/iu.test(section) ||
     /(?:^|\n) {0,3}(?:#{1,6}\s*)?(?:consumer\s+)?(?:migration|upgrade)\s+(?:guide|guidance|notes?)\s*:?\s*\n+ {0,3}\S/iu.test(section);
 }
@@ -665,8 +472,8 @@ function hasUnpublishedMajorNodeEngineEvidence(narrowing, dependencies = {}) {
     }
     const section = changelogSectionForVersion(changelog, version);
     return section !== null && /^### Major Changes$/mu.test(section) &&
-      (generatedNodeDeclaration(section, narrowing) ??
-        hasLegacyNodeGuidance(section.replace(/^ {0,3}(?:- )?/gmu, ''), narrowing.nextEngineRange));
+      (majorStatesNodeRange(section, narrowing.nextEngineRange) ||
+        hasConsumerNodeEngineMigrationGuidance(section.replace(/^ {0,3}(?:- )?/gmu, ''), narrowing.nextEngineRange));
   });
 }
 
@@ -694,8 +501,14 @@ function collectInvalidConsumedGeneratedMajorVersionDeltas(versionDeltas, depend
       return [{ ...delta, changelogPath, reason: `missing major changelog section for ${delta.nextVersion}` }];
     }
 
+    if (hasGeneratedMajorMigrationEvidence(section)) return [];
+    // Version PRs also consume support notes for packages without an engine.
     const narrowing = narrowings.find(item => item.packageName === delta.packageName);
-    return hasGeneratedMajorMigrationEvidence(section, narrowing)
+    const range = narrowing?.nextEngineRange ?? (dependencies.head
+      ? JSON.parse(readFile(join(repoRoot, delta.filePath), 'utf8')).engines?.node ??
+        JSON.parse(readFile(join(repoRoot, 'package.json'), 'utf8')).engines?.node
+      : null);
+    return majorStatesNodeRange(section, range)
       ? []
       : [{ ...delta, changelogPath, reason: 'missing generated consumer migration guidance' }];
   });
@@ -1137,7 +950,7 @@ export function verifyChangesetReleaseLane(options = {}, dependencies = {}) {
         ? `stable Node engine range narrowings missing consumer migration notes:\n  - ${missingNodeEngineMigrationNotes
             .map(
               (narrowing) =>
-                `${narrowing.packageName}@${narrowing.previousVersion} (${narrowing.filePath}): ${narrowing.problem ?? 'add Migration: guidance or a structured Upgrade guidance section'}.`,
+                `${narrowing.packageName}@${narrowing.previousVersion} (${narrowing.filePath}): state the supported Node.js range ${narrowing.nextEngineRange}.`,
             )
             .join('\n  - ')}`
         : '',

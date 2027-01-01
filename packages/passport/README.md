@@ -4,7 +4,7 @@
 
 Neutral identity/results/account-linking belong to `@fluojs/auth`; HTTP guards/strategies/credentials/refresh integration to `@fluojs/auth-http`; crypto and rotation/replay to `@fluojs/jwt`; Passport.js binding to `@fluojs/passport`. Existing Passport examples/imports are compatibility paths; canonical HTTP registration uses auth-http `AuthModule.forRoot(...)`.
 
-Node.js support is `^24.11.0 || ^26.0.0`. See [Node.js support and migration](../../docs/reference/node-support.md) before upgrading.
+[Node.js support](../../docs/reference/node-support.md): `^24.11.0 || ^26.0.0`.
 
 Passport.js strategy bridge for fluo, with compatibility re-exports of the authentication execution layer now owned by auth/auth-http. The retained `AuthGuard` alias populates `requestContext.principal` with the same behavior.
 

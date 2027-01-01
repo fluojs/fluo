@@ -16,7 +16,7 @@ Mongoose integration for fluo with session-aware transaction handling and lifecy
 - when request-scoped transactions need explicit `requestTransaction(...)` boundaries
 - when an application already creates and configures its concrete Mongoose connection and wants fluo to observe, not replace, that ownership
 
-The root `@fluojs/mongoose` wrapper uses Node.js `node:async_hooks` for ambient transaction context and requires Node.js `^24.11.0 || ^26.0.0` as its package-owned support contract. Upgrade Node 20 and Node 22 hosts to Node.js `^24.11.0 || ^26.0.0`; Node versions below 24.11.0, Node 25, prereleases and Node 27+ are unsupported. For non-Node runtimes, register raw Mongoose-compatible handles behind application-owned providers instead of importing the root wrapper until a runtime-specific transaction-context adapter is documented.
+The root `@fluojs/mongoose` wrapper uses Node.js `node:async_hooks` for ambient transaction context and requires Node.js `^24.11.0 || ^26.0.0` as its package-owned support contract. For non-Node runtimes, register raw Mongoose-compatible handles behind application-owned providers instead of importing the root wrapper until a runtime-specific transaction-context adapter is documented.
 
 ## Installation
 

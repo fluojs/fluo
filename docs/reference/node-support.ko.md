@@ -4,7 +4,7 @@
 
 ## Support matrix
 
-Fluo는 Node.js `^24.11.0 || ^26.0.0`, 즉 24.11.0 이상 24.x와 26.0.0 이상 26.x 정식 버전을 지원합니다. Node 22 이하, 23, 24.0~24.10, 25, 27 이상 및 사전 릴리스는 지원하지 않습니다. 홀짝이나 API 도입 시점으로 정한 규칙이 아닙니다. Node 전용 런타임과 뷰어 10개, Babel 8 도구 3개, 비공개 루트, integration apps 9개와 생성 Node 도구가 이 범위를 선언합니다. 나머지 공개 패키지 33개는 설치 제한을 생략합니다.
+Fluo는 Node.js `^24.11.0 || ^26.0.0`, 즉 24.11.0 이상 24.x와 26.0.0 이상 26.x 정식 버전을 지원합니다. Node 전용 런타임과 뷰어 10개, Babel 8 도구 3개, 비공개 루트, integration apps 9개와 생성 Node 도구가 이 범위를 선언합니다. 나머지 공개 패키지 33개는 설치 제한을 생략합니다.
 
 개발할 때는 저장소 루트에서 `nvm use`로 `.nvmrc`의 `26.10.0`을 선택하세요. CI나 발행 런타임은 바뀌지 않습니다. 검증 이미지는 버전마다 한 번만 설치하고 checksum이 다르면 거부합니다. `floor`와 `compat24`는 바이너리만 공유하며 명령과 검증 근거는 별개입니다.
 
@@ -174,16 +174,10 @@ artifact 생성·획득과 집계는 같은 plan을 따릅니다. 선택되지 �
 
 Diagnostics root와 모든 public subpath는 host builtin, runtime 구현, Studio UI 및 import-time resource 없는 데이터 계약/reader입니다. Studio와 CLI는 Node `^24.11.0 || ^26.0.0`을 선언하지만 Diagnostics는 이 설치 제한을 상속하지 않습니다.
 
-Package-wide Node metadata는 모든 conditional export나 runtime-native adapter에 대한 주장이 아닙니다. 기존 런타임 동작은 [Bun](../../packages/platform-bun/docs/README.ko.md)과 [Workers](../../packages/platform-cloudflare-workers/docs/README.ko.md) 어댑터 문서의 계약을 따릅니다. Config의 in-memory root는 portable하게 유지됩니다. Env-file/기본 `.env` loading과 watch mode는 `^24.11.0 || ^26.0.0`에서 지원하는 Node 전용 기능입니다. 기존 capability guard는 host가 builtin 경계를 제공하지 못할 때 계속 `CONFIG_RUNTIME_UNAVAILABLE`을 발생시킵니다. Import나 feature 호출에 새 Node version 검사는 없습니다.
+Package-wide Node metadata는 모든 conditional export나 runtime-native adapter에 대한 주장이 아닙니다. 런타임 동작은 [Bun](../../packages/platform-bun/docs/README.ko.md)과 [Workers](../../packages/platform-cloudflare-workers/docs/README.ko.md) 어댑터 문서의 계약을 따릅니다. Config의 in-memory root는 portable하게 유지됩니다. Env-file/기본 `.env` loading과 watch mode는 `^24.11.0 || ^26.0.0`에서 지원하는 Node 전용 기능입니다. Capability guard는 host가 builtin 경계를 제공하지 못할 때 `CONFIG_RUNTIME_UNAVAILABLE`을 발생시킵니다. Import나 기능 호출 시 Node 버전을 강제하지 않습니다.
 
 생성된 Node HTTP(Fastify, Express, raw Node), mixed, 7개 microservice transport, React SSR + Fastify starter는 `^24.11.0 || ^26.0.0`을 선언하고 `node24`로 빌드하며 `@types/node@^24.0.0`을 사용하고 Babel 8 의존성과 호환되는 Babel 8 config를 생성합니다. CLI는 명령 로딩 전에 미지원 버전을 진단합니다. Bun 스타터의 로컬 `fluo dev`와 `fluo test`에는 Node가 필요하지만 네이티브 빌드와 시작에는 필요하지 않습니다. Workers의 Node engine은 배포 isolate가 아니라 로컬 CLI와 Wrangler에 적용됩니다.
 
 ## Migration
 
-1. 설치 전에 Node 24.0~24.10 및 25 호스트를 24.11.0 이상 24.x 또는 26.x 정식 버전으로 옮기세요. 개발에는 26.10.0을 선택하고 CI와 운영 환경에서 `node --version`을 확인하세요. `--ignore-engines`로 우회하지 마세요.
-2. Build 및 runtime stage의 `node:20-slim` 같은 container base image를 `node:24-slim`으로 교체하세요. 이미지를 다시 빌드하고 native addon을 포함한 dependency를 새 runtime에서 다시 설치하세요.
-3. CLI를 업그레이드해도 기존 생성 Node 프로젝트는 자동 수정되지 않습니다. Vite server build target을 `node20`에서 `node24`로, Node typings를 `@types/node@^24.0.0`으로, Babel dependency를 Babel 8 기준선으로, `engines.node`를 `^24.11.0 || ^26.0.0`로 변경하고 프로젝트에서 선택한 package manager로 lockfile을 갱신하세요.
-4. 지원되는 Node 버전에서 애플리케이션 install, build, typecheck, test를 실행하세요. HTTP listener와 microservice startup/shutdown, 해당하는 경우 첫 React page 및 hydration도 확인하세요. 애플리케이션이 이 전체 범위를 지원한다면 정확히 `24.11.0`과 안정 `26.x` 검증도 유지하세요.
-5. 비 Node 배포에서는 native engine metadata와 배포 명령을 유지하고 Node-hosted 개발 tooling만 업그레이드하세요. Portable host에서는 Node env-file/watch 지원을 가정하지 말고 명시적인 in-memory config map을 전달하세요.
-
-전체 순서(Node → 패키지 → import → config/toolchain)는 [소비자 마이그레이션 가이드](../getting-started/migrate-node24.ko.md)를 따릅니다. 문서화한 Node 지원 범위가 좁아지는 Official 패키지마다 major, `@fluojs/auth-http`를 포함한 0.x 패키지마다 minor가 필요합니다. Package version과 changelog는 Changesets만 생성하고 실제 출시와 문서 공개는 maintainer가 수행합니다. #3169는 출시까지 umbrella로 유지됩니다.
+CLI는 기존 애플리케이션을 자동 수정하지 않습니다. 리스너 import, 설정, 도구에 관한 내용은 [소비자 마이그레이션 가이드](../getting-started/migrate-node24.ko.md)를 참고하세요.

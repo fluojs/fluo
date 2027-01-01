@@ -20,7 +20,7 @@ Express compatibility does not mean that native Express/Connect `(req, res, next
 npm install @fluojs/platform-express express
 ```
 
-`@fluojs/platform-express` requires Node.js `^24.11.0 || ^26.0.0`. Its package manifest declares `engines.node ^24.11.0 || ^26.0.0` under Fluo's support policy, which excludes Node versions below 24.11.0, Node 25, prereleases and Node 27+. Listener tests verify that RFC `QUERY` requests reach Express and fluo dispatch on supported runtimes. Choose a fetch-style adapter instead when the deployment host is Bun or Cloudflare Workers. The existing Deno adapter is a deprecated migration path. Do not adopt it for new apps; follow the [Deno migration guide](../../docs/getting-started/migrate-from-deno.md).
+`@fluojs/platform-express` requires Node.js `^24.11.0 || ^26.0.0`. Its package manifest declares `engines.node ^24.11.0 || ^26.0.0`. Listener tests verify that RFC `QUERY` requests reach Express and fluo dispatch on supported runtimes. Choose a fetch-style adapter instead when the deployment host is Bun or Cloudflare Workers. The existing Deno adapter is a deprecated migration path. Do not adopt it for new apps; follow the [Deno migration guide](../../docs/getting-started/migrate-from-deno.md).
 
 ## Quick Start
 

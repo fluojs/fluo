@@ -19,7 +19,7 @@ auth/auth-http 분리는 기존 Passport·HTTP Principal·JwtPrincipal import와
 - `minor`는 하위 호환 기능 추가에 사용하며, `0.x` 단계의 파괴적 변경에도 같은 증가 규칙을 사용합니다.
 - `patch`는 문서화된 동작을 유지하는 하위 호환 수정, 보안 수정, 문서 또는 툴링 변경에만 사용합니다.
 - 공개 tooling 패키지에서 README에 문서화되는 CLI command, flag, 생성 starter mode 또는 script, inspect artifact/output mode, programmatic entrypoint 추가는 소비자에게 보이는 feature work이므로 `minor` release metadata가 필요합니다. `patch`는 새 caller path를 추가하지 않고 이미 문서화된 계약을 수정하거나 보존하는 경우에만 해당 surface를 언급할 수 있습니다.
-- Official 패키지의 `engines.node`를 좁히는 것은 기존에 지원하던 runtime을 제거하므로 파괴적 변경입니다. 변경된 패키지 manifest 검사에서 `--base-ref`는 후보를 고르고, 이전에 발행한 `@fluojs/<name>@<version>` manifest tag를 비교 기준으로 사용합니다. 패키지의 지원 범위를 새로 좁힐 때는 `major` Changeset에 [Node 이관 선언](#release-metadata-contract)을 넣어야 합니다. `0.x`와 프리릴리스 Preview 패키지는 이 Official-tier major 규칙에서 제외됩니다.
+- Official 패키지의 `engines.node`를 좁히는 것은 파괴적 변경입니다. 변경된 패키지 manifest 검사에서 `--base-ref`는 후보를 고르고, 이전에 발행한 `@fluojs/<name>@<version>` manifest tag를 비교 기준으로 사용합니다. 지원 범위를 새로 좁힐 때는 새 `major` Changeset이 필요합니다. `0.x`와 프리릴리스 Preview 패키지는 이 Official-tier major 규칙에서 제외됩니다.
 - 프리릴리스 버전은 하이픈 접미사가 있는 버전입니다. 이런 버전은 `next`, `beta`, `rc` 같은 non-`latest` dist-tag로 배포해야 합니다.
 - 프리릴리스 접미사가 없는 안정 버전은 `latest` dist-tag로 배포해야 합니다.
 - 공개 배포 대상 패키지의 매니페스트는 내부 `@fluojs/*` 의존성에 대해 dependency, optional dependency, peer dependency, dev dependency 전부에서 `workspace:^`를 사용해야 합니다.
@@ -45,28 +45,7 @@ auth/auth-http 분리는 기존 Passport·HTTP Principal·JwtPrincipal import와
 
 ## Release Metadata Contract
 
-**개별 패키지의 신규 Node 지원 축소.** stable lane에서 이번 커밋이 비교 기준보다 Official 패키지의 Node 범위를 좁히고 이미 발행한 버전의 지원을 제거할 때는 새 `major` Changeset 본문을 다음 세 줄로 시작하세요. 아래는 `>=24.11.0 <27`을 `^24.11.0 || ^26.0.0`으로 바꾸는 예입니다.
-
-```text
-Migration:
-Node-Removed: >=25.0.0 <26.0.0
-Node-Replacement: ^24.11.0 || ^26.0.0
-
-Upgrade the deployment runtime before replacing the previous release.
-```
-
-- YAML frontmatter 다음 본문 첫 줄에는 `Migration:`만 쓰고, 이어서 `Node-Removed:`와 `Node-Replacement:`를 순서대로 한 줄에 한 범위씩 적습니다. LF와 CRLF를 모두 허용합니다. 패키지별로 한 번만 선언하고 필드 줄을 반복하지 마세요. 선언이 없거나 일부만 있거나 중복되거나 위치가 다르면 실패합니다. 빈 줄 뒤에는 자유롭게 Markdown을 작성할 수 있습니다. 설명 문구는 선언한 버전을 대신하거나 바꾸지 않습니다.
-- `Node-Removed`에는 발행 태그가 지원했지만 후보 버전에서 빠지는 정식 버전을 **빠짐없이, 제거되는 버전만** 적습니다. 분리된 구간이 여럿이면 모두 포함하세요. 계속 지원하는 `24.11.0`이나 발행 태그가 지원하지 않았던 버전은 포함하면 안 됩니다. 발행 태그에 Node 엔진 선언이 없으면 모든 정식 버전을 지원한 것으로 봅니다.
-- `Node-Replacement`는 비어 있지 않아야 하며 범위 전체를 후보 버전에서 지원해야 합니다. 위 예에서 `>=26.0.0 <27`은 통과하지만 `>=25.0.0 <27`은 Node 26과 겹쳐도 실패합니다.
-- 정식 버전 숫자(`M`, `M.m`, `M.m.p`) 앞에 필요하면 `=`, `<`, `<=`, `>`, `>=`, `^`, `~`를 붙입니다. 교집합을 구할 비교식은 공백으로, 대안은 `||`로 구분합니다. 한쪽 경계만 지정해도 됩니다. 각 대안은 정식 버전을 하나 이상 포함해야 합니다. 두 필드 안에 프리릴리스, 빌드 메타데이터, 와일드카드, 설명 문구를 넣지 마세요.
-
-기존 릴리스 이력은 다시 작성하지 않습니다. 이미 반영된 대기 노트, 자동 생성된 major 항목과 후속 patch에는 기존 `Migration:` 문단이나 `Migration Guide` / `Upgrade Guidance` 섹션을 유지할 수 있습니다. 메타데이터만 바뀌면 같은 지원 축소에 대해 두 번째 major를 요구하지 않습니다. Changesets가 `CHANGELOG.md`에 작성자 정보와 들여쓰기를 추가할 수 있지만 두 필드는 같은 major 항목에 있어야 합니다. 과거 설명이나 생성 이력으로 신규 선언을 대신할 수 없습니다.
-
-**Node 지원 정책 공동 변경.** stable lane은 비공개 `fluo` 루트가 `>=24.11.0 <27`에서 `^24.11.0 || ^26.0.0`으로 바뀌는 것을 공개 지원 정책 전환의 근거로 사용합니다. Node 25만 제거해도 파괴적 변경입니다. 비교 기준의 Official 패키지 중 영향을 받는 패키지는 `engines.node` 생략 여부와 관계없이 새 `major` Changeset에 Node 25 지원 종료와 지원되는 대체 정식 버전을 명시해야 합니다. 해당하는 경우 24.0~24.10 지원 종료도 기록하고 설치·개발·배포 이관 절차를 설명하세요. `@fluojs/auth-http`를 포함한 0.x 패키지 5개는 `minor`, 독립적인 Bun과 Workers 어댑터 2개는 메인테이너 문서 변경만 반영한 `patch`입니다. 무관한 루트 수정이나 이후 자동 생성된 버전 변경에는 이 검사를 적용하지 않습니다.
-
-이번 전환에만 `Migration: Node.js 25 support is removed. Use Node.js ^24.11.0 || ^26.0.0.`을 독립 문단으로 쓰고 이관 절차는 다음 문단에 적으세요. 대체 버전은 정식 `X.Y.Z`, `^X.Y.Z`, 상한이 있는 `>=X.Y.Z <M` 또는 `>=X.Y.Z <M.N.P`, 이들을 `||`로 연결한 범위로 지정할 수 있습니다. 모든 구간의 모든 버전이 지원 대상이어야 하므로 `>=24.11.0 <27`과 `^25.0.0 || ^26.0.0`은 허용하지 않습니다. 과거 changelog에는 이 형식을 소급 적용하지 않습니다.
-
-각 패키지의 major 선언과 이관 안내는 비교 대상 Git 커밋에 새로 추가한 동일한 `.changeset/*.md` 원본에서 확인합니다. 발행 태그는 이전 manifest를 확인하는 데만 사용하며 릴리스 노트를 다시 선택하지 않습니다. 기존 노트의 정렬 순서나 `--changeset-dir`은 이 근거를 바꾸지 않습니다.
+**Node 지원.** Node 지원에 관한 소비자 안내는 자동 생성된 major 항목을 포함해 지원 범위만으로 충분합니다. 예: `Supported Node.js: ^24.11.0 || ^26.0.0`. stable lane에서는 영향을 받는 각 Official 패키지에 새 `major` Changeset 원본이 필요합니다. 공통 지원 범위를 좁힐 때는 `engines.node`를 생략한 패키지도 포함합니다. 기존 대기 노트나 `--changeset-dir`로 커밋한 노트를 대신할 수 없습니다.
 
 Canonical release workflow는 Node `24.x`에서 publish하며 Node 26은 사용하지 않습니다. Release job은 정확히 checkout된 release commit의 공통 `extended` 검증을 먼저 요구하며 이전 정기 실행 결과로 대체할 수 없습니다. Profile별 실행 task와 expanded job 수는 [Node.js Support의 canonical 표](../reference/node-support.ko.md#support-matrix)를 따르며 scoped PR은 영향 범위에 따라 선택합니다. Full PR은 고정된 primary Node 24의 전체 검증을 유지하고, exact `24.11.0`과 고정된 Node 26에서는 runtime별 fresh build를 수행하는 package 4개 shard와 4종 starter smoke task 1개를 실행하며 기존 native, packed-consumer, docs gate를 유지합니다. 보조 버전의 전체 static/tooling/apps/examples/browser 검증은 매 PR에서 정기 실행 및 publish 전 extended profile로 이동합니다. Exact `24.11.0`은 workspace 설치와 Babel 없이 실행하는 필수 built-runtime 검증을 유지합니다. 로컬과 원격은 Linux/arm64 task catalog와 provenance-bound artifact를 공유합니다. [지원 및 마이그레이션](../reference/node-support.ko.md)을 참조하며, #3679는 기존 coordinated Node migration release를 계속 조정합니다.
 
@@ -94,13 +73,13 @@ Changesets(`.changeset/*.md`)는 canonical release metadata 도구입니다. 기
 2. 패키지별 semver intent, `major`, `minor`, `patch` 중 하나입니다.
 3. 변경 사항을 설명하는 summary.
 
-Release reviewer는 semver metadata를 승인하기 전에 `.changeset/*.md`, generated package `CHANGELOG.md` section, 영향받은 package `README.md` 계약, 그리고 변경된 package `engines.node` range를 이전 published manifest tag와 비교해야 합니다. `verify:changeset-release-lane`은 위의 개별 패키지 선언 또는 별도의 공동 전환 지시를 검사합니다. Changesets가 pending metadata를 소비한 뒤 생성된 major version delta는 생성된 `CHANGELOG.md` section에 `### Major Changes`와 소비자 migration guidance가 있을 때만 유효한 release output입니다. `@fluojs/cli` entry가 README에 문서화된 공개 CLI, starter, inspect, programmatic surface를 add, expose, support, introduce, enable, provide한다고 설명하면 해당 entry는 `minor`여야 하며, Version Packages PR을 merge하기 전에 patch metadata를 수정해야 합니다.
+Release reviewer는 semver metadata를 승인하기 전에 `.changeset/*.md`, generated package `CHANGELOG.md` section, 영향받은 package `README.md` 계약, 그리고 변경된 package `engines.node` range를 이전 published manifest tag와 비교해야 합니다. Changesets가 pending metadata를 소비한 뒤 생성된 major version delta는 생성된 `CHANGELOG.md` section에 `### Major Changes`와 소비자 안내가 있을 때만 유효한 release output입니다. `@fluojs/cli` entry가 README에 문서화된 공개 CLI, starter, inspect, programmatic surface를 add, expose, support, introduce, enable, provide한다고 설명하면 해당 entry는 `minor`여야 하며, Version Packages PR을 merge하기 전에 patch metadata를 수정해야 합니다.
 
 changeset에 없는 패키지는 해당 릴리스에서 version이 올라가거나 publish되지 않습니다. Downstream dependent 패키지는 Changesets의 내부 dependency graph를 통해 평가되며, dependent 버전 bump는 versioning 단계에서 자동으로 계산됩니다.
 
 `.github/workflows/release.yml`의 릴리스 workflow는 `main`에 push될 때 자동으로 트리거됩니다. 비어 있지 않은 대기 Changeset이 있으면 Changesets action이 "Version Packages" PR을 열어 버전을 올리고, changelog를 업데이트하며, 소비된 Changeset을 제거합니다. 빈 선언만 대기 중이면 고정된 action은 버전 PR을 열거나 publish하지 않고 선언을 남깁니다. 반면 로컬 `pnpm changeset version`은 패키지 버전을 변경하지 않고 빈 선언을 소비합니다. Version Packages PR을 merge하면 publish 단계가 트리거되어 npm token 기반 인증과 provenance로 영향받는 패키지를 npm에 publish하고, scoped git tag와 GitHub Release를 생성합니다. publish step은 같은 `secrets.NPM_TOKEN` 값을 Changesets action용 `NPM_TOKEN`과 `actions/setup-node`가 생성한 npm user config path용 `NODE_AUTH_TOKEN`으로 모두 전달합니다.
 
-`main`은 단일 stable release lane입니다. `main` 대상 pull request와 release workflow는 모두 changeset lane gate를 실행합니다. `.github/workflows/release.yml`은 Changesets action이 Version Packages PR을 만들거나 publish하기 전에 checkout된 `main` commit에서 `pnpm verify:release-readiness`를 실행한 다음 `pnpm verify:changeset-release-lane -- --lane=stable --base-ref=${{ github.event.before }}`를 실행합니다. Stable gate는 `patch`, `minor`, `major` changeset과 generated package version delta를 모두 허용하되 release metadata 형태를 계속 검증합니다. 변경된 각 manifest의 `engines.node`는 패키지의 이전 published tag와 비교하며, Official package narrowing에는 `major` metadata 및 `Migration:` 안내가 필요합니다. Stable patch, minor, major release는 모두 canonical `main` Changesets GitHub Actions workflow를 통해 stable dist-tag policy로 publish합니다.
+`main`은 단일 stable release lane입니다. `main` 대상 pull request와 release workflow는 모두 changeset lane gate를 실행합니다. `.github/workflows/release.yml`은 Changesets action이 Version Packages PR을 만들거나 publish하기 전에 checkout된 `main` commit에서 `pnpm verify:release-readiness`를 실행한 다음 `pnpm verify:changeset-release-lane -- --lane=stable --base-ref=${{ github.event.before }}`를 실행합니다. Stable gate는 `patch`, `minor`, `major` changeset과 generated package version delta를 모두 허용하며 위의 release metadata 및 Node 지원 규칙을 확인합니다. Stable patch, minor, major release는 모두 canonical `main` Changesets GitHub Actions workflow를 통해 stable dist-tag policy로 publish합니다.
 
 `major` changeset을 포함한 PR은 merge 전에 explicit maintainer approval과 consumer-facing migration note가 필요합니다. 이 승인 경로를 피하려고 semver intent를 낮추면 안 됩니다. 위 규칙상 breaking change라면 `major` changeset을 유지하고 migration impact를 문서화합니다.
 

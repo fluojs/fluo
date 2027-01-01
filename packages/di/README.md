@@ -4,7 +4,7 @@
 
 This shared runtime package omits `engines.node` to avoid imposing a Node installation gate on Bun/Workers consumers. Feature and Node version support remain governed by the [runtime policy](../../docs/reference/node-support.md#portable-package-boundaries).
 
-Node.js support is `^24.11.0 || ^26.0.0`. See [Node.js support and migration](../../docs/reference/node-support.md) before upgrading.
+[Node.js support](../../docs/reference/node-support.md): `^24.11.0 || ^26.0.0`.
 
 Minimal token-based dependency injection container powering every fluo application.
 
