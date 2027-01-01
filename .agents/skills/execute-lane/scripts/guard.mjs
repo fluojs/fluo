@@ -12,7 +12,7 @@ import { loadWorkspaceEnvironmentLock } from '../../../../tooling/ci/verificatio
 import { collectIdentity } from '../../../../tooling/ci/verify-local.mjs';
 import { verifyChangesetCoverage } from '../../../../tooling/release/changeset-coverage.mjs';
 import { classifyReviewAxes, contractDigest, issueDigest, REVIEW_AXES } from '../../issue-preflight/scripts/contracts.mjs';
-import { aggregateReviewerGate } from '../../review-head/scripts/contracts.mjs';
+import { assertReviewTasks, reviewInputDigest } from '../../review-head/scripts/contracts.mjs';
 import { hasRegistrationMarker } from '../../search-issue/scripts/issue-text.mjs';
 import { readRegisteredAgents, validateDispatchRegistration } from './dispatch-targets.mjs';
 import { selectFocusedCompanions, selectNodeImpact } from './focused-companions.mjs';
@@ -110,11 +110,18 @@ function verifyWork(subject, proof) {
   }
   requireMatch(checks.every(command => actual.has(command)), 'missing required companion check');
   requireMatch(proof.checks.some(({ command }) => command !== node && command !== 'pnpm verify'), 'missing focused check');
-  const policy = { sha256: binding.digest, active_axes: axes, work_sha256: work };
-  const review = aggregateReviewerGate({ head_sha: binding.head, preflight_sha256: binding.digest,
+  const policy = { sha256: binding.digest, active_axes: axes, work_sha256: work,
+    review_input_sha256: contractDigest(proof.reviewInput ?? null) };
+  const review = assertReviewTasks(proof.reviewTasks, { head_sha: binding.head, preflight_sha256: binding.digest,
     active_axes: axes, reviews: proof.reviews }, policy);
   requireMatch(review.verdict === 'pass', 'review did not pass');
   requireMatch(proof.checks.every(check => check.work_sha256 === work), 'stale check attempt');
+  // Only the declared additional suite can follow the complete reviewed prefix.
+  const scheduled = proof.reviewInput?.afterReviewNode;
+  if (scheduled !== undefined) {
+    requireMatch(proof.checks.at(-1).command === scheduled, 'review input does not match the final Node run');
+  }
+  reviewInputDigest(proof.reviewInput, scheduled === undefined ? proof.checks : proof.checks.slice(0, -1), binding);
   return { work_sha256: work, reviews_sha256: contractDigest(proof.reviews), headSha: binding.head, baseSha: binding.base };
 }
 

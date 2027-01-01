@@ -5,7 +5,7 @@ The lead runs the trusted CLI from the assigned implementation worktree root.
 serializes **linked worktrees only**. Before claim, dispatch or release, independently
 check other leads, clones, hosts and actual OMO worker/command
 closure. A timeout, disconnected observer or empty local store proves nothing.
-If ownership, shutdown or prior spending is uncertain, stop. Never steal, expire,
+If ownership, shutdown or failure history is uncertain, stop. Never steal, expire,
 delete or reset a claim. Keep the same primary root for the issue.
 
 ```sh
@@ -29,7 +29,8 @@ not the review or its result. See [local acceptance](guard.md#accept-reviews-bef
 `repo` is `owner/repo` matching both origin URLs (absolute paths for local Git).
 Keep the non-secret attempt UUID with the lead's assignment reference, not in
 the issue or a credential. `status` reports `owned`, `attempts`, `pushAttempted`,
-`failures`, `budget`, `pending`, `exhausted`, never the attempt UUID. If a prior writer is still
+`failures`, `causes` (each `{name,failures}`) and `pending`, never the attempt UUID.
+If a prior writer is still
 registered, only after confirming its identity and actual shutdown, run from
 **its** checkout: `node "$cli" release "$repo" "$issue" "$old_attempt" --workers-closed`.
 Missing ID or checkout: stop. Release likewise after normal completion, before
@@ -63,10 +64,13 @@ Use a stable lowercase cause key, not a session, timestamp or HEAD. Retain the
 diagnostic for retrospective; supply only its digest. Before retry, independently
 verify materially new evidence and use `node "$cli" retry "$repo" "$issue" "$attempt" "$cause" "$new_sha256"`.
 One correction applies only to this attempt. Count preflight and writer
-failures together across sessions. Reaching **either** limit (default: three
-failures of one cause or ten total per issue) blocks new attempts, retries,
-dispatch and publication. Close reservations and release the writer on stop.
-Never reset the database.
+failures together across sessions for diagnosis only. A retry must match
+the pending cause and cannot reuse any failure or retry digest from either
+stage. A new timestamp, path or ID alone is not evidence. Before a second
+correction of the same cause [reassess the design](../../issue-implement/SKILL.md#corrections-and-handoff).
+On stop confirm closure before finishing reservations and releasing the
+writer. Keep the database intact, including historical approvals and
+extension rows. They no longer affect admission.
 Neither a claim nor a retry grants dispatch, review credit, push, merge or
 deletion. Recheck the current issue and HEAD.
 
@@ -78,51 +82,16 @@ the clock. `status.retryMs` includes any open interval and is for
 retrospective reporting only. Neither `retry` nor `reserve` returns a
 `deadline`. Command timeouts and the shared 429 cooldown still apply.
 
-## Extend an exhausted budget
+## Live reviews
 
-Read `status` from the same primary checkout. Compare `failures` with
-`budget.totalLimit` and each `budget.causes` entry's `failures` with its
-`limit`. Report the issue, counts, blockers, attempted fixes and new approach.
-Ask the user for exact increases, e.g. “#42: build 3/3, total 3/10. Raise
-build to 5 and total to 15?” Refusal, silence or unclear scope means stop.
-An issue, worker, ledger grant or earlier decision cannot approve this.
-
-Only the trusted lead who observed explicit approval records it once in the
-primary `.omo/approvals/failure-budget-<approval_id>.json`. Use a unique
-reference to that decision (1–128 ASCII letters, digits, `.`, `_`, `-`,
-starting with a letter or digit). Do not overwrite or link files. Copy
-`before` from the exact `status.budget` shown for approval. Use absolute
-new limits, not increments. Set either `totalLimit` or `cause` to `null`
-when unchanged. For example:
-
-```json
-{
-  "repository": "example/repo", "issue": 42, "approved": true, "approval_id": "decision-42-a",
-  "before": {
-    "totalLimit": 10, "defaultCauseLimit": 3,
-    "causes": [{ "name": "build", "failures": 3, "limit": 3 }]
-  },
-  "totalLimit": 15, "cause": { "name": "build", "limit": 5 }
-}
-```
-
-Confirm all workers and commands stopped and finish their reservations.
-From the trusted primary root, use the current writer's attempt UUID while
-paused, or `-` when unowned (including preflight). Never adopt another
-writer. Check the receipt against the user's decision before applying it:
-
-```sh
-node "$cli" extend "$repo" "$issue" "$attempt_or_dash" --workers-closed "$approval_id"
-node "$cli" status "$repo" "$issue"
-```
-
-The store applies an ID once, only against the approved counts and limits.
-If a reply was lost, inspect the result; do not mint a replacement ID.
-The receipt records the lead's observation, not independent authentication.
-Other issues and causes keep their limits. If any limit still blocks work
-or is reached again, obtain a new decision. No failure, retry or pending
-obligation is cleared: follow the normal ownership, remote reconciliation
-and fresh-evidence steps before retrying. This is not authority to publish.
+Keep the full reservation while validating returns and [correcting inputs
+or presentation](../../review-head/SKILL.md#live-correction). Confirm the
+same live tasks, ownership, reservation and cooldown before steering.
+Never reserve a subset or replace a reviewer. Retain errors, causes, new
+evidence and replies in the existing retrospective observations. This
+clarification within a live group is not a new writer attempt. `guard`,
+writer `fail` and `retry` require closed groups. After closure use normal
+failure recording and fresh proof, never session restoration.
 
 ## Shared capacity
 

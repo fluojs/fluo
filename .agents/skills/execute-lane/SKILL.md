@@ -13,11 +13,10 @@ Before **each** OMO assignment (including preflight and retrospective) or
 `pnpm test:node` (including inside `pnpm verify`), [reserve shared capacity](references/ownership.md#shared-capacity)
 from the trusted checkout. No reservation means no launch. Finish the group
 only after all workers and commands stop. Apply the shared cooldown on the
-first 429. Count failures across sessions. Stop at the current issue limits
-(default: three for one cause or ten total). Explain the counts, failures
-and what would change on the next try. Only an explicit user decision may
-[raise the specified limits](references/ownership.md#extend-an-exhausted-budget).
-Without it the issue stays stopped. Elapsed retry time is for reporting only.
+first 429. Preserve failures, causes, pending work and retries across sessions.
+Counts and elapsed time are diagnostic only. Require materially new evidence
+before any retry; retain it alongside the original failure. Before a second
+correction for the same cause, [reassess the design](../issue-implement/SKILL.md#corrections-and-handoff).
 
 ## Start with the issue
 
@@ -27,7 +26,9 @@ Without it the issue stays stopped. Elapsed retry time is for reporting only.
    assignees, branches and linked PRs in **all** states. A closed dependency alone
    is not a merge. Stop on missing observations or conflicting ownership.
    Never dispatch under an unsupported [bounded policy](../create-ledger/references/workflow.md).
-   Stop immediately on a worker contract error; do not count it as a product retry.
+   Keep `stop_on_child_contract_error: true`. Stop immediately on hard
+   contract errors, refusals, unavailable verdicts or uncertain identity,
+   authority, ownership or remote effects. These are not product retries.
 2. Before assignment, [check the live issue](references/guard.md) against
    its registration. Use the current title and body as [preflight](../issue-preflight/SKILL.md).
    Keep one independently testable change. If sufficient, do not generate a
@@ -64,11 +65,17 @@ Without it the issue stays stopped. Elapsed retry time is for reporting only.
 - Use the inspected scope and required axes. Dispatch
   [selected reviewers](../review-head/SKILL.md) together on a clean detached
   checkout at that exact SHA. Verify their assigned identities and retain raw
-  responses. [Check the findings](../review-head/SKILL.md#lead-decision)
-  together. Send only substantiated, actionable blockers to the same
-  implementer, preserving the original evidence. If the same cause needs a
-  second correction, [reassess the design](../issue-implement/SKILL.md#corrections-and-handoff)
-  within the remaining budget, not another case-by-case patch.
+  responses. Before closing the group, handle [live corrections](../review-head/SKILL.md#live-correction)
+  with the responsible lead or reviewer. [Check the findings](../review-head/SKILL.md#lead-decision)
+  together. Send only substantiated, actionable product blockers with
+  original evidence to the same implementer. Every changed HEAD requires
+  `inspect`, all required checks and fresh reviews from all selected axes.
+- After a proven environment repair, retain the failed run and repeat only
+  failed or affected checks. Include checks invalidated by changes to tools,
+  dependencies or generated files. Wait for writers to finish before reading
+  their outputs. Reopen affected verification when evidence or scope changes;
+  a replaced shared input requires fresh responses from every recipient.
+  Keep unaffected results only on the same binding while still valid.
 - After all selected axes pass, require the [selected concurrent Node
   suite once](references/guard.md#one-node-run) on the same clean HEAD
   and binding. A failed or missing required check blocks publication.
@@ -82,7 +89,7 @@ Without it the issue stays stopped. Elapsed retry time is for reporting only.
   and [sync one PR](../sync-pr/SKILL.md). Record first push intent **before** the
   write. Never infer failure from a lost reply. Reconcile rather than retransmit.
 - Subscribe to GitHub CI. Record the exact failing run, attempt and jobs; do
-  not retry without changed evidence and remaining budget. Require current
+  not retry without changed evidence. Require current
   green Verify, mergeability, resolved reviews, and merge authority. Squash
   with the exact expected head and no branch deletion. Observe the merge SHA.
 - Only with separate cleanup authority and confirmed closure, check cleanup,

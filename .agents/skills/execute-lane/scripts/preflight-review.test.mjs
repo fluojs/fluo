@@ -1,18 +1,21 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { classifyReviewAxes, issueDigest } from '../../issue-preflight/scripts/contracts.mjs';
-import { aggregateReviewerGate, assertReview, buildReviewFact, validateReviewFact } from '../../review-head/scripts/contracts.mjs';
+import { aggregateReviewerGate, assertFormatError, assertReview, assertReviewTasks,
+  buildReviewFact, validateReviewFact } from '../../review-head/scripts/contracts.mjs';
 
 const all = ['contract', 'code', 'verification'];
 const head = 'a'.repeat(40);
 const base = 'b'.repeat(40);
 const issue = { title: 'Keep public behavior', body: 'Check route precedence' };
-const policy = { sha256: issueDigest(issue), active_axes: all, work_sha256: 'c'.repeat(64) };
+const policy = { sha256: issueDigest(issue), active_axes: all, work_sha256: 'c'.repeat(64),
+  review_input_sha256: 'd'.repeat(64) };
 const gate = () => ({
   head_sha: head, preflight_sha256: policy.sha256, active_axes: all,
   reviews: all.map((reviewer) => ({
     reviewer, agent: `fluo-${reviewer}-reviewer`, reviewed_head_sha: head,
     preflight_sha256: policy.sha256, work_sha256: policy.work_sha256,
+    review_input_sha256: policy.review_input_sha256,
     verdict_signal: 'PASS', blockers: [],
     evidence: [{ acceptance: issue.title, locations: ['src/a.ts:1'] }], observations: [],
   })),
@@ -59,6 +62,90 @@ test('#4128 review evidence: exact structure and observations -> enforced withou
     assert.deepEqual(observed.blockers, plain.blockers);
     assert.throws(() => buildReviewFact({ ...input, reviews: [{ ...reviews[0],
       observations: [null] }, ...reviews.slice(1)] }, head, policy), TypeError);
+  }
+});
+
+test('review locations reject controls and wildcards but allow spaces and Unicode', () => {
+  const input = gate();
+  const [entry] = input.reviews[0].evidence;
+  for (const char of [...Array.from({ length: 32 }, (_, n) => String.fromCodePoint(n)), '?', '*', '\\']) {
+    entry.locations = [`src/a${char}b.ts:1`];
+    assert.throws(() => aggregateReviewerGate(input, policy), /locations/);
+  }
+  entry.locations = ['src/경로 예시.ts:1'];
+  assert.equal(aggregateReviewerGate(input, policy).verdict, 'pass');
+});
+
+test('review blockers must be unresolved and unique per reviewer even with different evidence', () => {
+  const input = gate();
+  const code = input.reviews[1];
+  const blocker = { reviewer: 'code', signature: 'precedence', status: 'unresolved',
+    evidence: 'src/a.ts:1', fix_back_eligible: false };
+  const second = { ...blocker, signature: 'fallback', evidence: 'src/a.ts:2' };
+  const blocked = { ...code, verdict_signal: 'BLOCK', blockers: [blocker, second] };
+  const assignment = { task: 'code-task', reviewer: 'code', head };
+  const diagnose = review => assertFormatError({ task: assignment.task, review: {
+    ...review, evidence: [{ ...code.evidence[0], analysis: 'Fallback precedes the explicit route.' }],
+  } }, assignment, policy);
+  input.reviews[1] = blocked;
+  assert.doesNotThrow(() => diagnose(blocked));
+  assert.deepEqual(aggregateReviewerGate(input, policy), { verdict: 'block', blockers: blocked.blockers });
+  for (const [invalid, reason] of [
+    [{ ...second, status: 'remediated' }, /unresolved/],
+    [{ ...second, signature: blocker.signature }, /signature/],
+  ]) {
+    input.reviews[1] = { ...blocked, blockers: [blocker, invalid] };
+    assert.throws(() => aggregateReviewerGate(input, policy), reason);
+    assert.throws(() => assertReview(input.reviews[1], head, policy.sha256, policy.work_sha256), reason);
+    assert.throws(() => diagnose(input.reviews[1]), reason);
+  }
+});
+
+test('only split analysis is a presentation error, not a refusal, missing evidence or wrong assignment', () => {
+  const [, code, verification] = gate().reviews;
+  const assignment = { task: 'verification-task', reviewer: 'verification', head };
+  const entry = { ...verification.evidence[0], analysis: 'Numeric equality holds.' };
+  const review = { ...verification, evidence: [entry] };
+  const original = { task: assignment.task, review };
+  assert.throws(() => assertReview(review, head, policy.sha256, policy.work_sha256), /evidence/);
+  assert.doesNotThrow(() => assertFormatError(original, assignment, policy));
+  for (const patch of [{ task: 'other' }, { refused: true }, { unavailable: true }, { review: undefined }]) {
+    assert.throws(() => assertFormatError({ ...original, ...patch }, assignment, policy), TypeError);
+  }
+  for (const patch of [
+    { agent: code.agent }, { reviewer: 'code', agent: code.agent }, { reviewed_head_sha: base },
+    { preflight_sha256: 'b'.repeat(64) }, { work_sha256: 'a'.repeat(64) }, { review_input_sha256: 'a'.repeat(64) },
+    { verdict_signal: 'REFUSED' }, { verdict_signal: 'BLOCK' }, { observations: [null] }, { blockers: [{}] },
+    { evidence: [] }, { evidence: verification.evidence }, { evidence: [{ ...entry, locations: ['../file:2'] }] },
+    { evidence: [{ ...entry, analysis: ' ' }] }, { evidence: [{ ...entry, extra: true }] },
+  ]) assert.throws(() => assertFormatError({ ...original, review: { ...review, ...patch } }, assignment, policy), TypeError);
+});
+
+test('canonical reissue preserves BLOCK, eligibility and unresolved questions; it never grants a pass', () => {
+  const input = gate();
+  const code = input.reviews[1];
+  const blocker = { reviewer: 'code', signature: 'fallback', status: 'unresolved',
+    evidence: 'src/a.ts:1', fix_back_eligible: false };
+  const tasks = Object.fromEntries(all.map(axis => [axis, { assigned: axis, returned: axis }]));
+  const check = () => assertReviewTasks(tasks, input, policy);
+  const [entry] = code.evidence;
+  const analysis = 'Fallback precedes the explicit route.';
+  for (const verdict_signal of ['BLOCK', 'NEEDS-HUMAN-CHECK']) {
+    const decision = { ...code, verdict_signal, observations: ['Should fallbacks take precedence?'],
+      blockers: verdict_signal === 'BLOCK' ? [blocker] : [] };
+    tasks.code.original = { task: 'code', review: { ...decision, evidence: [{ ...entry, analysis }] } };
+    const evidence = [{ ...entry, acceptance: `${entry.acceptance} ${analysis}` }];
+    input.reviews[1] = { ...decision, evidence };
+    assert.doesNotThrow(check);
+    assert.equal(aggregateReviewerGate(input, policy).verdict, verdict_signal === 'BLOCK' ? 'block' : 'needs-human-check');
+    input.reviews[1] = { ...decision, evidence, observations: [] };
+    assert.throws(check, /changed review/);
+    if (verdict_signal === 'BLOCK') {
+      input.reviews[1] = { ...decision, evidence, blockers: [{ ...blocker, fix_back_eligible: true }] };
+      assert.throws(check, /changed review/);
+    }
+    input.reviews[1] = { ...code, evidence };
+    assert.throws(check, /changed review/);
   }
 });
 

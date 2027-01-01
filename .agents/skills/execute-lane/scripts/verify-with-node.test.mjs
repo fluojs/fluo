@@ -5,13 +5,15 @@ import { existsSync, mkdirSync, readFileSync, symlinkSync, unlinkSync, writeFile
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { productionInputsPath, productionManifestDigest } from '../../../../tooling/governance/package-production-inputs.mjs';
+import { contractDigest } from '../../issue-preflight/scripts/contracts.mjs';
+import { reviewInputDigest } from '../../review-head/scripts/contracts.mjs';
 import { fixture, git } from './guard.fixture.mjs';
 
 const runner = join(import.meta.dirname, 'verify-with-node.mjs');
 const { scripts } = JSON.parse(readFileSync(new URL('../../../../package.json', import.meta.url)));
 const second = 'tooling/ci/second.test.mjs';
 
-function setup(t, verify = 'pnpm test:node', additionalTest) {
+function setup(t, verify = 'pnpm test:node', { additionalTest, selected = true } = {}) {
   const context = fixture(t);
   const { cwd, root, input, allow, collect } = context;
   const file = join(cwd, 'package.json');
@@ -37,17 +39,63 @@ function setup(t, verify = 'pnpm test:node', additionalTest) {
   git(cwd, 'add', 'README.md');
   git(cwd, 'commit', '-m', 'focused change');
   input.axes = ['contract', 'code', 'verification'];
-  input.resourceImpact = true;
+  input.resourceImpact = selected;
   const inspection = allow('inspect');
-  input.proof = collect(inspection.binding, ['node --check fixture.mjs']);
+  input.proof = collect(inspection.binding, ['node --check fixture.mjs'], selected ? 'pnpm verify' : undefined);
   const capture = (log = join(root, `${randomUUID()}.log`)) => spawnSync(process.execPath, [runner, inspection.work_sha256, log], {
     cwd, encoding: 'utf8', timeout: 60000, env: { ...process.env, NODE_TEST_CONTEXT: undefined },
   });
   return { ...context, capture };
 }
 
+for (const selected of [false, true]) {
+  test(`dispatch and publication: completed verify is always delivered (Node selected: ${selected})`, t => {
+    const { input, capture, allow, deny } = setup(t, undefined, { selected });
+    const { proof } = input;
+    const { checks, binding, reviews } = proof;
+    assert.deepEqual(binding.checks, selected ? ['pnpm test:node'] : []);
+    const run = capture();
+    assert.equal(run.status, 0, run.stderr);
+    const verify = JSON.parse(run.stdout);
+    const early = { id: randomUUID(), checks: structuredClone(checks), artifacts: [] };
+    const pending = { ...early, afterReviewNode: 'pnpm verify' };
+    const present = { ...early, checks: [...checks, verify] };
+    const prepare = delivery => reviewInputDigest(delivery, checks, binding);
+    const respond = delivery => {
+      proof.reviewInput = delivery;
+      proof.reviews = reviews.map(r => ({ ...r, review_input_sha256: contractDigest(delivery) }));
+    };
+    if (selected) {
+      assert.throws(() => prepare(early), /review input/);
+      assert.equal(prepare(pending), contractDigest(pending));
+      deny('push', /missing required companion/);
+    } else {
+      assert.throws(() => prepare(pending), /review input/);
+      allow('push');
+    }
+    checks.push(verify);
+    assert.throws(() => prepare(early), /review input/);
+    assert.throws(() => prepare(pending), /review input/);
+    assert.throws(() => prepare({ ...present, afterReviewNode: 'pnpm verify' }), /review input/);
+    respond(early);
+    deny('push', /review input/);
+    respond(pending);
+    if (selected) allow('push');
+    else deny('push', /review input/);
+    assert.equal(prepare(present), contractDigest(present));
+    respond(present);
+    allow('push');
+    checks.push(verify);
+    assert.throws(() => prepare({ ...present, checks }), /duplicate|review input/);
+    deny('push', /duplicate|review input/);
+    checks[2] = { ...verify, command: 'pnpm test:node' };
+    respond({ ...present, checks });
+    deny('push', /review input/);
+  });
+}
+
 test('verify: a clean sparse checkout cannot omit a failing test committed in HEAD', t => {
-  const { cwd, root, capture } = setup(t, undefined, "throw new Error('must run');");
+  const { cwd, root, capture } = setup(t, undefined, { additionalTest: "throw new Error('must run');" });
   git(cwd, 'update-index', '--skip-worktree', second);
   unlinkSync(join(cwd, second));
   assert.equal(git(cwd, 'status', '--porcelain'), '');
@@ -62,7 +110,8 @@ test('verify: a clean sparse checkout cannot omit a failing test committed in HE
 });
 
 test('guard: reject hidden changes to committed Node inputs after an observed success', t => {
-  const { cwd, capture, input, allow, deny } = setup(t, undefined, "import test from 'node:test'; test('extra', () => {});");
+  const { cwd, capture, input, allow, deny } = setup(t, undefined,
+    { additionalTest: "import test from 'node:test'; test('extra', () => {});" });
   const run = capture();
   assert.equal(run.status, 0, run.stderr);
   input.proof.checks.push(JSON.parse(run.stdout));
@@ -122,7 +171,7 @@ test('guard: one observed verify covers Node, never the direct check or a differ
   input.token = randomUUID();
   own('claim', '--workers-closed', '--remote-checked');
   const current = allow('inspect');
-  input.proof = collect(current.binding, ['node --check fixture.mjs']);
+  input.proof = collect(current.binding, ['node --check fixture.mjs'], 'pnpm verify');
   input.proof.checks[1] = { ...verify, work_sha256: current.work_sha256 };
   deny('push', /Node evidence/);
 });

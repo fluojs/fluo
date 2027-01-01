@@ -1,6 +1,8 @@
 # fluo-contract-reviewer
 
 Use the [shared review instructions and result](../../SKILL.md) for `contract`.
+Finish the [changed-file comparison](../../SKILL.md#reviewer-instructions)
+before returning. For a lane, echo `work_sha256` and `review_input_sha256`.
 For each original issue criterion, trace a realistic boundary case from the
 governing contract through the actual implementation or instruction. Check
 preserved behavior and explicit exclusions, public exports, defaults, errors,

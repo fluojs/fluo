@@ -274,7 +274,7 @@ test('intake: confirmed registrations survive a partial search but cannot change
   }
 });
 
-test('bounded retry: never silently substitute the fixed issue cap for an approved wall-clock policy', t => {
+test('bounded retry: never silently substitute unbounded execution for an approved wall-clock policy', t => {
   const { deny } = fixture(t, undefined, { retry_count_is_terminal: true, max_same_failure_repeats: 2,
     max_wall_clock_minutes: 1, stop_on_child_contract_error: true });
 

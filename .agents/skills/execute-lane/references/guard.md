@@ -79,6 +79,43 @@ Recheck the issue after each worker returns. Never relabel a result with a
 fresh binding. Changed issue, target, outstanding failure, paused work,
 reopened review or lost ownership means stop before writing.
 
+## Review input
+
+Before dispatch, compare the actual prompt, attachments and inline output
+with the current issue, clean checkout and original results. From the
+trusted [review contracts](../../review-head/scripts/contracts.mjs) call
+`reviewInputDigest(reviewInput, checks, binding)` with the lead's independently
+observed checks and `inspect` binding. Stop on error. Send the verified
+input and returned `review_input_sha256` to every selected axis.
+
+- Use `{id, checks, artifacts}` with a fresh delivery UUID as `id`. It
+  distinguishes deliveries; it is not new evidence. Include **all** available
+  successful check records in order, with their exact absolute log paths,
+  bytes and work digests. Deliver completed `pnpm verify` and `pnpm test:node`
+  logs even if Node was not selected. Neither replaces focused checks.
+- Only when Node was selected and the additional run is still pending,
+  include `afterReviewNode: "pnpm test:node"` or, for the [observed
+  substitute](#one-node-run), `afterReviewNode: "pnpm verify"`. Never
+  defer direct proof. The input digest binds the plan, not its outcome.
+  After review append exactly that one successful record to `proof.checks`;
+  never change `reviewInput`. Without a declaration the arrays must match
+  exactly. A changed plan requires new input and review.
+- In `artifacts` include every supplemental observation as `{path,sha256}`
+  (empty array if none). Use the absolute path and SHA-256 of the original
+  JSON bytes, with `head` and `work_sha256` recorded at collection. The
+  guard rereads them and checks both identities. If the original cannot
+  be verified, do not relabel it. Repeat the affected experiment only
+  with fresh evidence and authority.
+- Record `reviewTasks` by selected axis as `{assigned,returned}` from actual
+  OMO task IDs, not child claims. For a [format reissue](../../review-head/SKILL.md#live-correction)
+  include `original: {task,review}` with the first return ID and unedited
+  envelope. Keep the same delivery for presentation only. Replace a wrong
+  shared delivery for **all** recipients and obtain fresh responses.
+
+Keep all original failures and replies separately. Revalidate sources,
+assignments and responses before closing the group and at publication.
+A digest cannot authenticate a message, task identity or live session.
+
 ## One Node run
 
 `inspect` examines the assigned checkout using the trusted selector. A
@@ -121,7 +158,8 @@ carries across attempts or replaces focused checks, reviews or GitHub CI.
 
 Only for a requested [local run](../../verify-local/SKILL.md), run `accept-local`
 from the primary checkout with the `inspect` inputs and `proof` containing
-`binding`, `reviews` and `checks` as below. No remote input is needed. The
+`binding`, `reviewInput`, `reviewTasks`, `reviews` and `checks` as below.
+No remote input is needed. The
 guard validates the current checks and independent reviews and returns
 `{work_sha256,reviews_sha256,headSha,baseSha,reviewAcceptedAt}`. Keep that
 JSON unchanged in an attempt-specific file outside the tracked checkout.
@@ -149,7 +187,8 @@ Reject forks, unmatched or conflicting links and incomplete lookups.
 
 For `push`, `create-pr`, or `merge`, supply `proof`:
 
-- The original `binding`, fresh `reviews` (the selected [envelopes](../../review-head/SKILL.md)),
+- The original `binding`, [reviewInput and reviewTasks](#review-input),
+  fresh `reviews` (the selected [envelopes](../../review-head/SKILL.md)),
   and `checks` from the lead's observed runs, each
   `{command,exitCode,signal,log,sha256,work_sha256}`. Keep an absolute log path and
   its exact bytes. Include direct checks and each required command returned

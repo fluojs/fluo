@@ -15,4 +15,6 @@
 An interruption does not revoke a failure or confirm a remote write. Check
 [ownership and the first push boundary](skills/execute-lane/references/ownership.md)
 before starting again. Reconcile any possible external effect against Git
-and GitHub. Never guess at a missing result or reset an unknown retry budget.
+and GitHub. Keep the existing ownership database, including historical
+approvals. Pending failures still need fresh evidence regardless of count.
+Never guess at a missing result or backfill a review input digest.

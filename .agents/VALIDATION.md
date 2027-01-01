@@ -27,8 +27,9 @@ Never treat a partial run as CI.
 | --- | --- |
 | Incomplete intake, changed membership, substituted plans | create-ledger publication and source-binding governance tests |
 | Real issue body, independent findings and registration | search-issue runtime and label tests with an isolated transport |
-| Conflicting writers, lost responses, new checkout, shared slots, 429 cooldown and retry limits | `ownership.test.mjs` |
-| Explicit user approval, issue and cause limits, concurrent or stale extensions and retained failures | `failure-budget.test.mjs` |
+| Conflicting writers, lost responses, new checkout, shared slots, 429 cooldown and pending failures | `ownership.test.mjs` |
+| Prior databases, mixed-stage failure history, fresh proof and competing retries | `failure-history.test.mjs` |
+| Wrong sources, replacement inputs, same-task reissues and deferred Node plans | `review-correction.test.mjs` |
 | Changed issue, branch or HEAD, missing approvals, CI, duplicate PR | `guard.test.mjs` using an actual Git worktree and published plan |
 | Review evidence and policy floor | `preflight-review.test.mjs` and review-head governance tests |
 | Exact remote cleanup | `cleanup-remote.test.mjs` against a bare repository |

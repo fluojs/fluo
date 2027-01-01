@@ -156,7 +156,7 @@ export const assertIssueImplementInput = (value) => {
     );
   }
   if (!Number.isSafeInteger(value.fix_back_attempt) || value.fix_back_attempt < 1) {
-    fail('issue-implement input.fix_back_attempt', 'must be a positive safe integer; the lane owns retry limits');
+    fail('issue-implement input.fix_back_attempt', 'must be a positive safe integer');
   }
 };
 
