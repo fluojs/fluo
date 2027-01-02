@@ -10,7 +10,7 @@ export type Project = { directory: string; manifest: Manifest; path: string };
 type Tool = 'vite' | 'vitest' | 'oxlint' | 'oxfmt' | 'tsc';
 type Workspace = { directory: string; importer: string; pnpm?: Manifest };
 type Installation = { directory: string; workspace?: Workspace; pnpReference?: string };
-type ToolSource = { name: string; spec: string; version: string; target?: string };
+type ToolSource = { name: string; spec: string; version?: string; target?: string };
 type PnpLocator = { name: string; reference: string };
 type PnpApi = {
   findPackageLocator(issuer: string): PnpLocator | null;
@@ -143,24 +143,20 @@ function matchesPnpmSource(workspace: Workspace, lock: Manifest, source: ToolSou
     return isRecord(pkg) && (pkg.version === undefined || pkg.version === version);
   }
 
+  if (installed !== version) return false;
+  if (!spec.startsWith('catalog:')) return true;
   const catalog = spec.slice('catalog:'.length) || 'default';
   const configured =
     field(workspace.pnpm?.catalogs, catalog) ?? (catalog === 'default' ? workspace.pnpm?.catalog : undefined);
   const range = field(configured, name);
   const locked = field(field(lock.catalogs, catalog), name);
-  return (
-    typeof range === 'string' &&
-    isRecord(locked) &&
-    locked.specifier === range &&
-    locked.version === version &&
-    installed === version
-  );
+  return typeof range === 'string' && isRecord(locked) && locked.specifier === range && locked.version === version;
 }
 
-function matchesNpmSource(workspace: Workspace, installation: Installation, source: ToolSource): boolean {
+function matchesNpmSource(workspace: Workspace, installation: Installation, source: ToolSource): boolean | undefined {
   const { name, spec, version, target } = source;
   const installed = join(workspace.directory, 'node_modules/.package-lock.json');
-  if (!existsSync(installed)) return false;
+  if (!existsSync(installed)) return undefined;
   const { packages } = readManifest(installed);
   if (!isRecord(packages)) return false;
   // Standalone npm installs have no root issuer in the hidden lock.
@@ -171,10 +167,33 @@ function matchesNpmSource(workspace: Workspace, installation: Installation, sour
   }
   const key = relative(workspace.directory, installation.directory).split(sep).join('/');
   const entry = packages[key];
-  if (!isRecord(entry) || entry.version !== version || typeof entry.resolved !== 'string') return false;
-  return (
-    !target || (entry.resolved.startsWith('file:') && resolve(workspace.directory, entry.resolved.slice(5)) === target)
-  );
+  if (!isRecord(entry) || typeof entry.resolved !== 'string') return false;
+  if (entry.link) {
+    return (
+      !!target &&
+      resolve(workspace.directory, entry.resolved) === target &&
+      existsSync(target) &&
+      realpathSync(target) === realpathSync(installation.directory)
+    );
+  }
+  if (!version || entry.version !== version) return false;
+  return target
+    ? entry.resolved.startsWith('file:') && resolve(workspace.directory, entry.resolved.slice(5)) === target
+    : !entry.resolved.startsWith('file:');
+}
+
+function matchesBunSource(workspace: Workspace, source: ToolSource): boolean | undefined {
+  const path = join(workspace.directory, 'bun.lock');
+  if (!existsSync(path)) return undefined;
+  // Bun's text lock is JSONC. Only load the CLI's TypeScript parser for this layout.
+  const ts: typeof import('typescript') = cliRequire('typescript');
+  const { config, error } = ts.parseConfigFileTextToJson(path, readFileSync(path, 'utf8'));
+  if (error || !isRecord(config)) return false;
+  const issuer = field(config.workspaces, workspace.importer);
+  if (!isRecord(issuer) || dependencySpec(issuer, source.name) !== source.spec) return false;
+  if (typeof issuer.name === 'string' && field(config.packages, `${issuer.name}/${source.name}`)) return false;
+  const record = field(config.packages, source.name);
+  return !!source.version && Array.isArray(record) && record[0] === `${source.name}@${source.version}`;
 }
 
 function installationOwner(project: Project, installation: Installation): Workspace {
@@ -194,31 +213,30 @@ function installationOwner(project: Project, installation: Installation): Worksp
 function matchesSource(
   project: Project,
   installation: Installation,
-  name: string,
-  spec: string,
-  version?: string,
+  source: ToolSource,
+  registryRange: boolean,
 ): boolean {
-  const file = /^(?:file|link):(.+)$/u.exec(spec)?.[1];
-  const target = file && resolve(project.directory, file);
-  if (target && existsSync(target) && realpathSync(target) === realpathSync(installation.directory)) return true;
+  const { spec, target } = source;
+  const linked = !!target && existsSync(target) && realpathSync(target) === realpathSync(installation.directory);
   if (installation.pnpReference) {
-    if (!target) return true;
+    if (!target || linked) return true;
     const reference = installation.pnpReference.replace(/^virtual:[^#]+#/u, '').split(/#|::/u)[0];
     return reference.startsWith('file:') && resolve(project.directory, reference.slice(5)) === target;
   }
 
   const catalog = spec.startsWith('catalog:');
-  if (!target && !catalog && !installation.workspace) return true;
-  if (!version) return false;
-  const source = { name, spec, version, target };
+  if (!installation.workspace && (linked || (!target && !catalog))) return true;
+
+  // An available install record must connect this member to the selected copy.
+  // A negative result is not the same as an installation without metadata.
   const owner = installationOwner(project, installation);
-  if (catalog || target) {
-    const lock = readYaml(join(owner.directory, 'node_modules/.pnpm/lock.yaml'));
-    if (lock) return matchesPnpmSource(owner, lock, source);
-    // Keep directly installed catalog tools outside pnpm; never infer a hoist from their name.
-    if (catalog) return !installation.workspace && !owner.pnpm;
-  }
-  return matchesNpmSource(owner, installation, source);
+  const lock = readYaml(join(owner.directory, 'node_modules/.pnpm/lock.yaml'));
+  if (lock) return matchesPnpmSource(owner, lock, source);
+  if (catalog) return !installation.workspace && !owner.pnpm;
+  const npm = matchesNpmSource(owner, installation, source);
+  if (npm !== undefined) return npm;
+  if (target) return linked;
+  return matchesBunSource(owner, source) ?? registryRange;
 }
 
 function resolvePackage(project: Project, name: string, legacyModule = false) {
@@ -240,16 +258,18 @@ function resolvePackage(project: Project, name: string, legacyModule = false) {
   const manifest = readManifest(path);
   if (manifest.name !== name) throw new Error(`Expected ${name} in ${path}.`);
   const version = typeof manifest.version === 'string' ? manifest.version : undefined;
-  if (declared && spec !== '*') {
+  if (declared) {
     const semver: { validRange(range: string): string | null; satisfies(value: string, range: string): boolean } =
       cliRequire('semver');
     const range = semver.validRange(spec);
-    if (range && (!version || !semver.satisfies(version, spec))) {
+    if (spec !== '*' && range && (!version || !semver.satisfies(version, spec))) {
       throw new Error(
         `${name} version mismatch: expected ${spec} in ${project.path}, found ${version ?? 'unknown'} in ${path}.`,
       );
     }
-    if (!range && !matchesSource(project, installation, name, spec, version)) {
+    const file = /^(?:file|link):(.+)$/u.exec(spec)?.[1];
+    const source = { name, spec, version, target: file && resolve(project.directory, file) };
+    if (!matchesSource(project, installation, source, range !== null)) {
       throw new Error(`${missing} Install the project's dev dependencies.`);
     }
   }

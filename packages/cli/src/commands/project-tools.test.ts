@@ -51,6 +51,82 @@ it('runs the declared workspace Vitest bin from the child root even below it', a
   expect(JSON.parse(stdout.join(''))).toEqual([entry, app, 'run', '-t', 'a b']);
 });
 
+it.each(['^4.1.0', '*'])('requires the npm member to use the shared installation for %s', async (spec) => {
+  const { root, app, run, stdout, stderr } = workspace({ vitest: spec });
+  const entry = install(root, 'vitest', '4.1.12');
+  const installed = { version: '4.1.12', resolved: 'https://registry.npmjs.org/vitest/-/vitest-4.1.12.tgz' };
+  const record = (packages: Record<string, unknown>) =>
+    writeFileSync(join(root, 'node_modules/.package-lock.json'), JSON.stringify({ packages }));
+  const member = { devDependencies: { vitest: spec } };
+  const shared = { 'apps/child': member, 'node_modules/vitest': installed };
+
+  record({ ...shared, 'apps/child': {} });
+  expect(await run(['test'])).toBe(1);
+  expect(stderr.join('')).toContain('Vitest is not installed');
+  record({ ...shared, 'apps/child/node_modules/vitest': installed });
+  expect(await run(['test'])).toBe(1);
+  record({ ...shared, 'node_modules/vitest': { ...installed, version: '4.1.11' } });
+  expect(await run(['test'])).toBe(1);
+  expect(stdout).toEqual([]);
+
+  record(shared);
+  expect(await run(['test'])).toBe(0);
+  expect(JSON.parse(stdout.join(''))).toEqual([entry, app, 'run']);
+});
+
+it.each(['latest', '*', '^8.4.0'])('checks the pnpm member resolution for %s before building', async (spec) => {
+  const { root, app, run, stdout } = workspace({ vite: spec, typescript: '6.0.2' });
+  const vite = install(root, 'vite', '8.4.6');
+  const tsc = install(root, 'typescript', '6.0.2');
+  const lock = join(root, 'node_modules/.pnpm');
+  mkdirSync(lock);
+  const compiler = { specifier: '6.0.2', version: '6.0.2' };
+  const tool = { specifier: spec, version: '8.4.6(@types/node@24.0.0)' };
+  const record = (devDependencies: Record<string, unknown>) =>
+    writeFileSync(
+      join(lock, 'lock.yaml'),
+      JSON.stringify({
+        importers: {
+          '.': { devDependencies: { vite: tool, typescript: compiler } },
+          'apps/child': { devDependencies },
+        },
+      }),
+    );
+
+  record({ typescript: compiler });
+  expect(await run(['build'])).toBe(1);
+  record({ vite: tool });
+  expect(await run(['build'])).toBe(1);
+  record({ vite: { ...tool, version: '8.4.5' }, typescript: compiler });
+  expect(await run(['build'])).toBe(1);
+  expect(stdout).toEqual([]);
+
+  record({ vite: tool, typescript: compiler });
+  expect(await run(['build'])).toBe(0);
+  expect(stdout.join('')).toBe(
+    `${JSON.stringify([vite, app, 'build'])}\n${JSON.stringify([tsc, app, '-p', 'tsconfig.build.json'])}\n`,
+  );
+});
+
+it('checks the Bun workspace record instead of accepting a root-only registry package', async () => {
+  const { root, app, run, stdout } = workspace({ vitest: '*' });
+  const entry = install(root, 'vitest', '4.1.12');
+  const record = (member: object) =>
+    writeFileSync(
+      join(root, 'bun.lock'),
+      JSON.stringify({
+        workspaces: { '': { devDependencies: { vitest: '*' } }, 'apps/child': member },
+        packages: { vitest: ['vitest@4.1.12', '', {}] },
+      }),
+    );
+  record({ name: 'child' });
+  expect(await run(['test'])).toBe(1);
+  expect(stdout).toEqual([]);
+  record({ name: 'child', devDependencies: { vitest: '*' } });
+  expect(await run(['test'])).toBe(0);
+  expect(JSON.parse(stdout.join(''))).toEqual([entry, app, 'run']);
+});
+
 it('uses the optional override for both a matching installation and a version mismatch', async () => {
   const { app, run, stdout, stderr } = workspace({});
   const entry = install(app, 'vitest', '4.1.12');
@@ -173,7 +249,11 @@ it.each([
       join(lock, 'lock.yaml'),
       JSON.stringify({
         catalogs: { [catalog]: { vite: { specifier: '^8.2.0', version: '8.2.4' } } },
-        importers: { 'apps/child': { devDependencies: { vite: { specifier, version } } } },
+        importers: {
+          'apps/child': {
+            devDependencies: { vite: { specifier, version }, typescript: { specifier: '6.0.2', version: '6.0.2' } },
+          },
+        },
       }),
     );
 
