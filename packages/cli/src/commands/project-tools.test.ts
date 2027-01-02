@@ -129,6 +129,53 @@ it.each(['latest', '*', '^8.4.0'])('checks the pnpm member resolution for %s bef
   );
 });
 
+it('only reuses the isolated pnpm root link when the complete peer instance matches', async () => {
+  const { root, app, run, stdout, stderr } = workspace({ vitest: '4.1.12' });
+  const entry = install(join(root, 'selected'), 'vitest', '4.1.12');
+  const modules = join(root, 'node_modules');
+  mkdirSync(join(modules, '.pnpm'), { recursive: true });
+  symlinkSync(join(root, 'selected/node_modules/vitest'), join(modules, 'vitest'), 'junction');
+  writeFileSync(join(modules, '.modules.yaml'), 'nodeLinker: isolated\n');
+  const importer = (vite: string) => ({
+    devDependencies: { vitest: { specifier: '4.1.12', version: `4.1.12(vite@${vite})` } },
+  });
+  const record = (appVite: string) =>
+    writeFileSync(
+      join(modules, '.pnpm/lock.yaml'),
+      JSON.stringify({ importers: { '.': importer('8.2.4'), 'apps/child': importer(appVite) } }),
+    );
+
+  record('8.4.6');
+  expect(await run(['test'])).toBe(1);
+  expect(stderr.join('')).toContain('Vitest is not installed');
+  expect(stdout).toEqual([]);
+  record('8.2.4');
+  expect(await run(['test'])).toBe(0);
+  expect(JSON.parse(stdout.join(''))).toEqual([entry, app, 'run']);
+});
+
+it('requires pnpm to place the requested peer instance at the selected hoist location', async () => {
+  const { root, app, run, stdout } = workspace({ vitest: '4.1.12' });
+  const entry = install(root, 'vitest', '4.1.12');
+  const modules = join(root, 'node_modules');
+  mkdirSync(join(modules, '.pnpm'));
+  const version = '4.1.12(vite@8.4.6)';
+  const child = { devDependencies: { vitest: { specifier: '4.1.12', version } } };
+  writeFileSync(join(modules, '.pnpm/lock.yaml'), JSON.stringify({ importers: { '.': {}, 'apps/child': child } }));
+  const record = (hoistedLocations: Record<string, string[]>) =>
+    writeFileSync(join(modules, '.modules.yaml'), JSON.stringify({ nodeLinker: 'hoisted', hoistedLocations }));
+
+  record({
+    'vitest@4.1.12(vite@8.2.4)': ['node_modules/vitest'],
+    [`vitest@${version}`]: ['apps/other/node_modules/vitest'],
+  });
+  expect(await run(['test'])).toBe(1);
+  expect(stdout).toEqual([]);
+  record({ [`vitest@${version}`]: ['node_modules/vitest'] });
+  expect(await run(['test'])).toBe(0);
+  expect(JSON.parse(stdout.join(''))).toEqual([entry, app, 'run']);
+});
+
 it('checks the Bun workspace record instead of accepting a root-only registry package', async () => {
   const { root, app, run, stdout } = workspace({ vitest: '*' });
   const entry = install(root, 'vitest', '4.1.12');
@@ -268,6 +315,16 @@ it.each([
     );
   const lock = join(root, 'node_modules/.pnpm');
   mkdirSync(lock, { recursive: true });
+  writeFileSync(
+    join(root, 'node_modules/.modules.yaml'),
+    JSON.stringify({
+      nodeLinker: 'hoisted',
+      hoistedLocations: {
+        'typescript@6.0.2': ['node_modules/typescript'],
+        'vite@8.2.4(@types/node@24.0.0)': [local ? 'apps/child/node_modules/vite' : 'node_modules/vite'],
+      },
+    }),
+  );
   const record = (specifier: string, version: string) =>
     writeFileSync(
       join(lock, 'lock.yaml'),

@@ -130,11 +130,31 @@ function field(record: unknown, key: string): unknown {
   return isRecord(record) ? record[key] : undefined;
 }
 
-function matchesPnpmSource(workspace: Workspace, lock: Manifest, source: ToolSource): boolean {
+function pnpmDependency(lock: Manifest, importerId: string, name: string) {
+  const importer = field(lock.importers, importerId);
+  return dependencyFields.map((key) => field(field(importer, key), name)).find(isRecord);
+}
+
+function matchesPnpmRootInstance(workspace: Workspace, lock: Manifest, name: string, reference: string): boolean {
+  // Compare the whole reference, including nested peers, before checking the release version.
+  const modules = readYaml(join(workspace.directory, 'node_modules/.modules.yaml'));
+  const id = `${name}@${reference}`;
+  if (modules?.nodeLinker === 'hoisted') {
+    const locations = field(modules.hoistedLocations, id);
+    return Array.isArray(locations) && locations.includes(`node_modules/${name}`);
+  }
+
+  // An isolated root link belongs to the root importer or to an explicit public hoist.
+  const root = pnpmDependency(lock, '.', name);
+  if (root) return root.version === reference;
+  return field(field(modules?.hoistedDependencies, id), name) === 'public';
+}
+
+function matchesPnpmSource(workspace: Workspace, lock: Manifest, source: ToolSource, shared: boolean): boolean {
   const { name, spec, version, target } = source;
-  const importer = field(lock.importers, workspace.importer);
-  const edge = dependencyFields.map((key) => field(field(importer, key), name)).find(isRecord);
+  const edge = pnpmDependency(lock, workspace.importer, name);
   if (edge?.specifier !== spec || typeof edge.version !== 'string') return false;
+  if (shared && !matchesPnpmRootInstance(workspace, lock, name, edge.version)) return false;
   // pnpm appends peer context to the installed version, e.g. 8.2.4(@types/node@...).
   const installed = edge.version.replace(/\([^()]*@.*$/u, '');
   if (target) {
@@ -225,7 +245,7 @@ function matchesSource(project: Project, installation: Installation, source: Too
   // A compatible version alone does not connect a shared registry install to this member.
   const owner = installationOwner(project, installation);
   const lock = readYaml(join(owner.directory, 'node_modules/.pnpm/lock.yaml'));
-  if (lock) return matchesPnpmSource(owner, lock, source);
+  if (lock) return matchesPnpmSource(owner, lock, source, installation.workspace !== undefined);
   if (catalog) return !installation.workspace && !owner.pnpm;
   const npm = matchesNpmSource(owner, installation, source);
   if (npm !== undefined) return npm;
