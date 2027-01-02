@@ -1,11 +1,12 @@
 import { spawn } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
-import { delimiter, dirname, join, resolve } from 'node:path';
+import { existsSync } from 'node:fs';
+import { delimiter, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { denoSupportEndedMessage, RETIRED_DENO_PLATFORM_PACKAGE } from '../deno-support.js';
 import { createStudioDevtoolsNodeImport } from '../studio/runtime-config.js';
 import type { startStudioSidecar, StudioSidecar, StudioSidecarRuntime } from '../studio/sidecar.js';
 import { SUPPORTED_PACKAGE_MANAGERS } from './package-manager.js';
+import { dependencySpec, findProject, resolveProjectTool } from './project-tools.js';
 
 type CliStream = {
   isTTY?: boolean;
@@ -61,51 +62,8 @@ function getPreserveColorTtyImport(): string {
   return join(getCliSourceRoot(), 'dev-runner', 'preserve-color-tty.js');
 }
 
-function isRecord(value: unknown): value is JsonRecord {
-  return typeof value === 'object' && value !== null;
-}
-
-function readJsonFile(filePath: string): JsonRecord | undefined {
-  try {
-    const parsed: unknown = JSON.parse(readFileSync(filePath, 'utf8'));
-    return isRecord(parsed) ? parsed : undefined;
-  } catch (_error: unknown) {
-    return undefined;
-  }
-}
-
-function findProjectManifest(
-  startDirectory: string,
-): { directory: string; manifest: JsonRecord; path: string } | undefined {
-  let current = resolve(startDirectory);
-
-  while (true) {
-    const candidate = join(current, 'package.json');
-    if (existsSync(candidate)) {
-      const manifest = readJsonFile(candidate);
-      if (manifest) {
-        return { directory: current, manifest, path: candidate };
-      }
-    }
-
-    const parent = dirname(current);
-    if (parent === current) {
-      return undefined;
-    }
-
-    current = parent;
-  }
-}
-
 function hasManifestDependency(manifest: JsonRecord, packageName: string): boolean {
-  for (const field of ['dependencies', 'devDependencies', 'optionalDependencies']) {
-    const entries = manifest[field];
-    if (isRecord(entries) && typeof entries[packageName] === 'string') {
-      return true;
-    }
-  }
-
-  return false;
+  return dependencySpec(manifest, packageName) !== undefined;
 }
 
 function detectProjectRuntime(manifest: JsonRecord): ProjectRuntime {
@@ -780,6 +738,9 @@ export function scriptUsage(command: ScriptCommand): string {
     `Usage: fluo ${command} [options] [-- <args>]`,
     '',
     `Run the generated fluo project ${command} lifecycle with NODE_ENV defaulting to ${nodeEnv} when unset.`,
+    command === 'build'
+      ? 'Node builds run vite and tsc from vite and typescript declared in the nearest package.json, not PATH.'
+      : undefined,
     '',
     'Default output forwards child stdout/stderr without fluo lifecycle UI.',
     'Use --reporter pretty for fluo lifecycle status + app │ prefixes.',
@@ -831,10 +792,7 @@ export async function runScriptCommand(
   const env = runtime.env ?? EMPTY_ENV;
   const stdout = runtime.stdout ?? process.stdout;
   const stderr = runtime.stderr ?? process.stderr;
-  const project = findProjectManifest(runtime.cwd ?? process.cwd());
-  if (!project) {
-    throw new Error(`Unable to find package.json for fluo ${command}.`);
-  }
+  const project = findProject(runtime.cwd ?? process.cwd(), command);
 
   const parsed = parseScriptArgs(argv);
   if (parsed.packageManager) {
@@ -928,13 +886,21 @@ export async function runScriptCommand(
     return 0;
   }
 
+  // Embedders own their logical command runner. Bind both real build entries before starting either one.
+  const executableSteps = runtime.spawnCommand
+    ? colorAwareRunnerSteps
+    : colorAwareRunnerSteps.map((step) => {
+        if (step.command !== 'vite' && step.command !== 'tsc') return step;
+        const { entry } = resolveProjectTool(project, step.command);
+        return { ...step, command: process.execPath, args: [entry, ...step.args] };
+      });
   return await executeRunnerStepsWithReporter({
     childEnv,
     command,
     projectDirectory: project.directory,
     projectRuntime,
     reporterMode,
-    runnerSteps: colorAwareRunnerSteps,
+    runnerSteps: executableSteps,
     runtime,
     stderr,
     stdout,

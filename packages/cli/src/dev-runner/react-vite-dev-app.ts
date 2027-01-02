@@ -2,11 +2,11 @@ import { createHash } from 'node:crypto';
 import type { EventEmitter } from 'node:events';
 import { readFileSync } from 'node:fs';
 import { createServer, request } from 'node:http';
-import { createRequire } from 'node:module';
 import { join, relative, sep } from 'node:path';
 import { pipeline } from 'node:stream';
 import { pathToFileURL } from 'node:url';
 import { constants, createGzip } from 'node:zlib';
+import { findProject, resolveViteModule } from '../commands/project-tools.js';
 import { STUDIO_DEVTOOLS_GLOBAL_CONFIG_KEY } from '../studio/runtime-config.js';
 
 /**
@@ -299,8 +299,8 @@ export async function runReactViteDevApp(
   process.on('message', onMessage);
 
   try {
-    const projectRequire = createRequire(join(projectDirectory, 'package.json'));
-    const viteModule: typeof import('vite') = await import(pathToFileURL(projectRequire.resolve('vite')).href);
+    const entry = resolveViteModule(findProject(projectDirectory, 'dev'));
+    const viteModule: typeof import('vite') = await import(pathToFileURL(entry).href);
     if (!stopping) {
       vite = await viteModule.createServer({
         appType: 'custom',

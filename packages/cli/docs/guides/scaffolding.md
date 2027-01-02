@@ -237,7 +237,7 @@ For a docs-level table that separates the shipped starter matrix (standard Node.
 
 ## Starter testing scripts
 
-Install dev dependencies with the project's package manager and run tests from the project root. Every new starter generates `test` as `fluo test` and `test:watch` as `fluo test --watch`. Where present, `test:cov` runs `fluo test --coverage`. The dedicated `test:e2e` and React `test:browser` scripts still invoke Vitest and Playwright directly, respectively. Existing projects are not rewritten.
+Install dev dependencies with the project's package manager. Every new starter generates `test` as `fluo test` and `test:watch` as `fluo test --watch`. Where present, `test:cov` runs `fluo test --coverage`. The dedicated `test:e2e` and React `test:browser` scripts still invoke Vitest and Playwright directly, respectively. Existing projects are not rewritten.
 
 ```bash
 pnpm test
@@ -246,4 +246,14 @@ pnpm exec fluo test --watch
 pnpm exec fluo test --coverage
 ```
 
-`fluo test` runs the project-local Vitest in the current directory, using its existing config, metadata preload, and TypeScript decorator transform. It runs once unless Vitest is asked to watch, forwards arguments without a shell, and preserves Vitest's output and exit status. Ctrl+C or `SIGTERM` is forwarded to Vitest, and the CLI waits for it to exit. If the project has no installed Vitest, install its dev dependencies with the selected package manager. Fluo does not install Vitest, fall back to a global runner, or check for CLI updates. Vitest still owns its own optional dependency prompts.
+`fluo test` runs Vitest at the project root, using its existing config, metadata preload, and TypeScript decorator transform. It runs once unless Vitest is asked to watch, forwards arguments without a shell, and preserves Vitest's output and exit status. Ctrl+C or `SIGTERM` is forwarded to Vitest, and the CLI waits for it to exit. Fluo does not install Vitest, fall back to a global runner, or check for CLI updates. Vitest still owns its own optional dependency prompts.
+
+### Project-local tools
+
+From a subdirectory, `fluo test`, `fluo dev`, `fluo build` and `fluo start` use the nearest `package.json`. An invalid manifest stops the command. Paths such as test filters are relative to that project root. The installer does not select the runtime: installing a Node app with Bun still gives a Node build.
+
+Declare `vitest` for `fluo test`, and both `vite` and `typescript` (provides `tsc`) for Node `fluo build`, in `dependencies`, `devDependencies` or `optionalDependencies` of the app itself. The CLI runs the package's `bin` entry with Node, not a package script or a name on `PATH`. An app-local installation takes precedence. A shared installation at a matching workspace root is allowed; under Yarn PnP, run with the project's PnP loader active so the app's direct dependency mapping is available. React development resolves the Vite module from the same package boundary; a directly installed local Vite module still works in older React apps without a declaration.
+
+If a declaration is missing, add it to the app, not just the workspace root. If the package or entry is missing, or the installed version does not satisfy the app's semver range, reinstall the app's dependencies. Fluo does not impose new starter versions on existing apps. The installer resolves tags, file references and catalogs. Help and lifecycle previews do not require these tools. `--no-lint` and `--no-format` disable their respective tools at creation; an older project without those scripts is not opted in by upgrading the CLI. Neither test nor build checks for `oxlint` or `oxfmt`.
+
+The command boundary is exercised in `src/commands/project-tools.test.ts` and `src/commands/test-command.test.ts`.

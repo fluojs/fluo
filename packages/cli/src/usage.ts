@@ -275,7 +275,7 @@ export function testUsage(): string {
   return [
     'Usage: fluo test [Vitest arguments]',
     '',
-    'Runs the project-local Vitest suite once from the current project directory.',
+    'Runs Vitest declared in the nearest package.json once, from that project root.',
     'Install the project dev dependencies first; no global Vitest or download is used.',
     '',
     'Examples:',

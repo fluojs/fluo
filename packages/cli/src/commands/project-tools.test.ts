@@ -1,0 +1,148 @@
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, expect, it } from 'vitest';
+import { runCli } from '../cli.js';
+import { findProject, resolveQualityTool, resolveViteModule } from './project-tools.js';
+
+const directories: string[] = [];
+afterEach(() => {
+  for (const directory of directories.splice(0)) rmSync(directory, { force: true, recursive: true });
+});
+
+function workspace(dependencies: Record<string, string>) {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'fluo tools ')));
+  directories.push(root);
+  const app = join(root, 'apps', 'child');
+  const cwd = join(app, 'src');
+  mkdirSync(cwd, { recursive: true });
+  writeFileSync(join(root, 'package.json'), JSON.stringify({ workspaces: ['apps/*'], devDependencies: dependencies }));
+  writeFileSync(
+    join(app, 'package.json'),
+    JSON.stringify({ devDependencies: dependencies, packageManager: 'bun@1.4.5' }),
+  );
+  const stdout: string[] = [];
+  const stderr: string[] = [];
+  const run = (argv: string[]) =>
+    runCli(argv, {
+      cwd,
+      env: { PATH: join(root, 'node_modules', '.bin') },
+      updateCheck: false,
+      stdout: { write: (line) => stdout.push(line) },
+      stderr: { write: (line) => stderr.push(line) },
+    });
+  return { app, root, run, stdout, stderr };
+}
+
+function install(directory: string, name: string, version: string) {
+  const pkg = join(directory, 'node_modules', name);
+  const command = name === 'typescript' ? 'tsc' : name;
+  mkdirSync(pkg, { recursive: true });
+  writeFileSync(join(pkg, 'package.json'), JSON.stringify({ name, version, bin: { [command]: './entry.mjs' } }));
+  const entry = join(pkg, 'entry.mjs');
+  writeFileSync(entry, 'console.log(JSON.stringify([process.argv[1], process.cwd(), ...process.argv.slice(2)]));');
+  return entry;
+}
+
+it('runs the declared workspace Vitest bin from the child root even below it', async () => {
+  const { app, root, run, stdout, stderr } = workspace({ vitest: '^4.1.0' });
+  const entry = install(root, 'vitest', '4.1.12');
+  expect(await run(['test', '-t', 'a b']), stderr.join('')).toBe(0);
+  expect(JSON.parse(stdout.join(''))).toEqual([entry, app, 'run', '-t', 'a b']);
+});
+
+it('runs the selected Vite and TypeScript bins in order, not shims or the installer runtime', async () => {
+  const { app, root, run, stdout, stderr } = workspace({ vite: '^8.2.0', typescript: '6.0.2' });
+  install(root, 'vite', '8.2.1');
+  const vite = install(app, 'vite', '8.2.4');
+  const tsc = install(root, 'typescript', '6.0.2');
+  expect(await run(['build', '--', '--mode', 'preview']), stderr.join('')).toBe(0);
+  expect(
+    stdout
+      .join('')
+      .trim()
+      .split('\n')
+      .map((line) => JSON.parse(line)),
+  ).toEqual([
+    [vite, app, 'build', '--mode', 'preview'],
+    [tsc, app, '-p', 'tsconfig.build.json'],
+  ]);
+});
+
+it('does not launch a parent PATH binary when the child has not declared Vite', async () => {
+  const { root, run, stdout, stderr } = workspace({});
+  const bin = join(root, 'node_modules', '.bin');
+  mkdirSync(bin, { recursive: true });
+  writeFileSync(join(bin, 'vite'), '#!/bin/sh\necho parent\nexit 9\n', { mode: 0o755 });
+  expect(await run(['build'])).toBe(1);
+  expect(stdout).toEqual([]);
+  expect(stderr.join('')).toContain('not declared');
+});
+
+it('does not replace a mismatched local install with a compatible hoist', async () => {
+  const { app, root, run, stderr, stdout } = workspace({ vitest: '^4.1.0' });
+  install(root, 'vitest', '4.1.12');
+  install(app, 'vitest', '4.0.3');
+  expect(await run(['test'])).toBe(1);
+  expect(stdout).toEqual([]);
+  expect(stderr.join('')).toContain('4.0.3');
+  expect(stderr.join('')).toContain('^4.1.0');
+});
+
+it('rejects a matching install from an unrelated parent even with a child declaration', async () => {
+  const { root, app, run, stderr, stdout } = workspace({ vitest: '4.x' });
+  writeFileSync(join(root, 'package.json'), JSON.stringify({ workspaces: ['other/*'] }));
+  install(root, 'vitest', '4.1.12');
+  expect(await run(['test'])).toBe(1);
+  expect(stdout).toEqual([]);
+  expect(stderr.join('')).toContain(`Vitest is not installed in ${app}.`);
+});
+
+it('stops at a malformed child manifest rather than executing the parent project', async () => {
+  const { root, app, run, stderr } = workspace({ vitest: '*' });
+  install(root, 'vitest', '4.1.12');
+  writeFileSync(join(app, 'package.json'), '{');
+  expect(await run(['test'])).toBe(1);
+  expect(stderr.join('')).toContain(join(app, 'package.json'));
+});
+
+it('checks the tsc package before starting Vite and never substitutes the CLI compiler', async () => {
+  const { app, run, stderr, stdout } = workspace({ vite: '8.x', typescript: '^6.0.0' });
+  install(app, 'vite', '8.2.4');
+  expect(await run(['build'])).toBe(1);
+  expect(stderr.join('')).toContain(`typescript is not installed in ${app}.`);
+  expect(stdout).toEqual([]);
+});
+
+it('rejects a bin that points outside the installed package', async () => {
+  const { app, run, stderr, stdout } = workspace({ vitest: '*' });
+  install(app, 'vitest', '4.1.12');
+  writeFileSync(join(app, 'node_modules/vitest/package.json'), '{"name":"vitest","bin":"../../other.mjs"}');
+  writeFileSync(join(app, 'other.mjs'), 'console.log("unexpected");');
+  expect(await run(['test'])).toBe(1);
+  expect(stdout).toEqual([]);
+  expect(stderr.join('')).toContain('vitest entry');
+});
+
+it('does not load a parent-only Vite module for React development', () => {
+  const { app, root } = workspace({});
+  install(root, 'vite', '8.2.4');
+  writeFileSync(join(root, 'node_modules/vite/index.js'), '');
+  expect(() => resolveViteModule(findProject(app, 'dev'))).toThrow('not declared');
+});
+
+it.each(['oxlint', 'oxfmt'] as const)('only checks %s on explicit selection', (tool) => {
+  const { app, root } = workspace({});
+  const project = findProject(app, 'build');
+  const entry = install(root, tool, '1.2.3');
+  expect(resolveQualityTool(project, tool, undefined)).toEqual({ status: 'unmanaged' });
+  expect(resolveQualityTool(project, tool, false)).toEqual({ status: 'disabled' });
+  expect(() => resolveQualityTool(project, tool, true)).toThrow('not declared');
+  writeFileSync(join(app, 'package.json'), JSON.stringify({ devDependencies: { [tool]: '1.2.3' } }));
+  expect(resolveQualityTool(findProject(app, 'build'), tool, true)).toMatchObject({
+    entry,
+    name: tool,
+    version: '1.2.3',
+    status: 'resolved',
+  });
+});
