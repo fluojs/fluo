@@ -3,7 +3,10 @@ import { createRequire } from 'node:module';
 import { dirname, join, matchesGlob, relative, resolve, sep } from 'node:path';
 
 type Manifest = Record<string, unknown>;
+
+/** The selected project root, its absolute package.json path, and the parsed manifest. */
 export type Project = { directory: string; manifest: Manifest; path: string };
+
 type Tool = 'vite' | 'vitest' | 'oxlint' | 'oxfmt' | 'tsc';
 type PnpLocator = { name: string; reference: string };
 type PnpApi = {
@@ -30,6 +33,14 @@ function readManifest(path: string): Manifest {
   throw new Error(`Invalid manifest: ${path}.`);
 }
 
+/**
+ * Finds the nearest package.json without skipping an invalid manifest.
+ *
+ * @param start Directory where the upward search begins.
+ * @param command CLI command to identify if no project is found.
+ * @returns The project rooted at the directory containing the manifest.
+ * @throws If no manifest is found or the nearest one cannot be read or parsed.
+ */
 export function findProject(start: string, command: string): Project {
   let directory = resolve(start);
   while (true) {
@@ -41,6 +52,13 @@ export function findProject(start: string, command: string): Project {
   }
 }
 
+/**
+ * Looks up a direct dependency in dependencies, devDependencies, then optionalDependencies.
+ *
+ * @param manifest Project manifest to inspect.
+ * @param name Package name, not the executable name.
+ * @returns The first string specifier found, or `undefined` if none is declared.
+ */
 export function dependencySpec(manifest: Manifest, name: string): string | undefined {
   for (const field of ['dependencies', 'devDependencies', 'optionalDependencies']) {
     const entries = manifest[field];
@@ -138,6 +156,14 @@ function checkedEntry(root: string, entry: string, name: string): string {
   throw new Error(`Invalid or missing ${name} entry in ${root}. Install the project's dev dependencies.`);
 }
 
+/**
+ * Resolves a declared tool's executable within its installed package without searching PATH.
+ *
+ * @param project Project whose dependency declarations and installation select the package.
+ * @param tool Executable name; `tsc` selects the `typescript` package.
+ * @returns The package name, manifest path, version if present, and absolute executable path.
+ * @throws If the declaration, installation, version, or executable fails validation.
+ */
 export function resolveProjectTool(project: Project, tool: Tool) {
   const name = tool === 'tsc' ? 'typescript' : tool;
   const { root, path, manifest, version } = resolvePackage(project, name);
@@ -147,14 +173,30 @@ export function resolveProjectTool(project: Project, tool: Tool) {
   return { name, path, version, entry: checkedEntry(root, resolve(root, target), tool) };
 }
 
-// Omitting a tool from a generated manifest leaves no persistent opt-out marker.
-// Only the caller with the actual selection can distinguish that from an older app.
+/**
+ * Resolves an explicitly enabled quality tool. The manifest alone cannot distinguish
+ * an explicit opt-out from an older project that never selected the tool.
+ *
+ * @param project Project that owns the tool when enabled.
+ * @param tool Linter or formatter to resolve.
+ * @param enabled `true` to resolve, `false` to disable, or `undefined` for an unmanaged tool.
+ * @returns The resolved tool or a disabled or unmanaged status without an installation lookup.
+ * @throws If an enabled tool fails project tool validation.
+ */
 export function resolveQualityTool(project: Project, tool: 'oxlint' | 'oxfmt', enabled: boolean | undefined) {
   if (enabled === undefined) return { status: 'unmanaged' } as const;
   if (!enabled) return { status: 'disabled' } as const;
   return { status: 'resolved', ...resolveProjectTool(project, tool) } as const;
 }
 
+/**
+ * Resolves the Vite module for React development, allowing an undeclared local
+ * installation in the project's own node_modules outside PnP.
+ *
+ * @param project React application requesting Vite.
+ * @returns The absolute path of the Vite module entry within the selected package.
+ * @throws If the package or its module entry cannot be resolved or validated.
+ */
 export function resolveViteModule(project: Project): string {
   const { root } = resolvePackage(project, 'vite', true);
   return checkedEntry(root, createRequire(project.path).resolve('vite'), 'vite');
