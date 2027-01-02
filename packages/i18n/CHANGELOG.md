@@ -2,6 +2,47 @@
 
 ## [Unreleased]
 
+## 4.0.0
+
+### Major Changes
+
+- [#4950](https://github.com/fluojs/fluo/pull/4950) [`3d56d60`](https://github.com/fluojs/fluo/commit/3d56d600bda8d4e471f6b71ab8a5d2e43b19f06e) Thanks [@ayden94](https://github.com/ayden94)! - Node.js support.
+
+  Migration: Node.js 25 is unsupported. Use Node.js ^24.11.0 || ^26.0.0.
+
+### Patch Changes
+
+- [#4484](https://github.com/fluojs/fluo/pull/4484) [`4755e0f`](https://github.com/fluojs/fluo/commit/4755e0f83161167a4d39cb145267efaade0451c7) Thanks [@ayden94](https://github.com/ayden94)! - Resolve literal dotted message keys inside catalog namespaces, including keys emitted by typegen. Existing root and nested-path matches still take precedence across the full locale fallback chain.
+
+- [#4486](https://github.com/fluojs/fluo/pull/4486) [`23446bc`](https://github.com/fluojs/fluo/commit/23446bcc7d9d9220cf78768ecf8144522b394ab0) Thanks [@ayden94](https://github.com/ayden94)! - Preserve ICU select and plural branches containing only an argument without changing simple interpolation or catalog fallback behavior.
+
+- [#4301](https://github.com/fluojs/fluo/pull/4301) [`ed99ead`](https://github.com/fluojs/fluo/commit/ed99eadca16a5f9718469e16a6681df51ada3dca) Thanks [@ayden94](https://github.com/ayden94)! - Release references to expired remote catalogs during continued use of `CachedRemoteI18nLoader`, even when callers never request the expired keys again.
+
+- [#4299](https://github.com/fluojs/fluo/pull/4299) [`d52135f`](https://github.com/fluojs/fluo/commit/d52135f5e325bf305664bd6d0f2b93ddf54dc96a) Thanks [@ayden94](https://github.com/ayden94)! - Prevent in-flight remote catalog loads from refilling or overwriting the cache after `invalidate()` or `clear()`. These calls still let existing loads complete for their original callers.
+
+- [#4314](https://github.com/fluojs/fluo/pull/4314) [`f6612c4`](https://github.com/fluojs/fluo/commit/f6612c450d53a416f0ca9a162dce332ae1232534) Thanks [@ayden94](https://github.com/ayden94)! - Correct typed facade examples to use an explicit service type annotation so bound translate calls reject keys outside the generated catalog.
+
+- [#4316](https://github.com/fluojs/fluo/pull/4316) [`54232b3`](https://github.com/fluojs/fluo/commit/54232b3d7dedfb2f7f9b383cc61a8e81397cab61) Thanks [@ayden94](https://github.com/ayden94)! - Generate valid catalog declarations when custom output names shadow helper type parameters or utility types, or when names such as `keyof` and `readonly` are ambiguous in type references. Preserve valid contextual names, including `as` for interfaces and `intrinsic` for namespace maps, and reject names that are invalid in their declaration position with `I18N_INVALID_OPTIONS`.
+
+- [#4350](https://github.com/fluojs/fluo/pull/4350) [`c2859c6`](https://github.com/fluojs/fluo/commit/c2859c63649791174ee3bbe2e1ead6910f7c4fe5) Thanks [@ayden94](https://github.com/ayden94)! - Keep looking for catalog translations when a validation candidate only resolves through the missing-message hook. If no candidate is in the catalog, preserve the original issue message or throw `I18N_MISSING_MESSAGE` in strict mode. Ordinary `I18nService.translate` still uses the hook result.
+
+- [#4873](https://github.com/fluojs/fluo/pull/4873) [`a0992d4`](https://github.com/fluojs/fluo/commit/a0992d4039ea99543a9140194581ae82d8176499) Thanks [@ayden94](https://github.com/ayden94)! - Format the diagnostics, i18n, metrics, and Terminus sources without changing their diagnostic schemas, ICU messages, scrape ordering, or health and readiness behavior.
+
+- [#4854](https://github.com/fluojs/fluo/pull/4854) [`4bef9e6`](https://github.com/fluojs/fluo/commit/4bef9e6048f3c2fc96a261b19ebdec0a4944ebcf) Thanks [@ayden94](https://github.com/ayden94)! - Format the shared release build artifact acquisition script without changing artifact provenance checks, retry behavior, or cleanup.
+
+- [#4853](https://github.com/fluojs/fluo/pull/4853) [`e144f7f`](https://github.com/fluojs/fluo/commit/e144f7f873aecbaa8309f2090ffe14a695d4fa3b) Thanks [@ayden94](https://github.com/ayden94)! - Format the shared Babel configuration and workspace build scripts without changing preset order, package build order, or public behavior.
+
+- [#4788](https://github.com/fluojs/fluo/pull/4788) [`e7ff174`](https://github.com/fluojs/fluo/commit/e7ff174e08d8e0b5e1e52faa00af450580e94edd) Thanks [@ayden94](https://github.com/ayden94)! - Reorganize the English and Korean package READMEs around installation, first use, and key limitations. Follow the linked package guides and references for detailed API and lifecycle contracts. No runtime behavior or public exports change.
+
+- [#4498](https://github.com/fluojs/fluo/pull/4498) [`37c0c31`](https://github.com/fluojs/fluo/commit/37c0c31f8bbbc752688c035d02259ecb8ac9615a) Thanks [@ayden94](https://github.com/ayden94)! - Streamline the English and Korean package READMEs by linking existing detailed operational guidance and reference material, while retaining public usage examples, contract summaries, and existing API behavior.
+
+- [#4946](https://github.com/fluojs/fluo/pull/4946) [`1fa5499`](https://github.com/fluojs/fluo/commit/1fa5499fdf25a3d8877e93ac2b2217868a34eedd) Thanks [@ayden94](https://github.com/ayden94)! - Build packages with pnpm 12.31.0 and the existing dependency resolutions. This changes the release toolchain, not the package manager required by applications.
+
+- Updated dependencies [[`87b37b5`](https://github.com/fluojs/fluo/commit/87b37b5b33c15fea5197ed6c635d0e11cbe03b70), [`c7d8153`](https://github.com/fluojs/fluo/commit/c7d8153fce0974fad55423591374ba41ac58ed36), [`59e9955`](https://github.com/fluojs/fluo/commit/59e995560248a19533e1d0e4d58cf10ed57555e1), [`54dced9`](https://github.com/fluojs/fluo/commit/54dced97e2c87646f0ff1f782dea360ac3393e88), [`81e5c81`](https://github.com/fluojs/fluo/commit/81e5c81e8587cc39f1ce9f009e74e03046d792ca), [`0292be2`](https://github.com/fluojs/fluo/commit/0292be25da54ccf22ac24feebc6b971822b59526), [`432f765`](https://github.com/fluojs/fluo/commit/432f7658e3794aa8ef56ce2836c72f300c6badaf), [`1fe212d`](https://github.com/fluojs/fluo/commit/1fe212d4b49e6e2d1ef577d6ee62962e6da5bafb), [`93f2213`](https://github.com/fluojs/fluo/commit/93f22136266b93238c8db6a11160949867ce97ba), [`0a4d31b`](https://github.com/fluojs/fluo/commit/0a4d31b029ee39d20c75aa1318ed3bdb0e8a2c2d), [`559fd2d`](https://github.com/fluojs/fluo/commit/559fd2df4c7a230a6bbdb4b89a23f1a5f8991f32), [`9e1c4e1`](https://github.com/fluojs/fluo/commit/9e1c4e1e2112cb881885aad4d6332837056f0056), [`feeb91d`](https://github.com/fluojs/fluo/commit/feeb91d0f4d1b4516feba377efb9e0546068ff72), [`8817120`](https://github.com/fluojs/fluo/commit/8817120f21180ced38dda95b9fbbfb1133bb2a82), [`8ca44e9`](https://github.com/fluojs/fluo/commit/8ca44e9534ff2e9aba274f16568790ca1541c4d2), [`c0e0cb7`](https://github.com/fluojs/fluo/commit/c0e0cb7e67f07752c554a811a1d04e9e0e8f4337), [`7c3ded4`](https://github.com/fluojs/fluo/commit/7c3ded4f98f96ff702d3cf6466ef2e158045883e), [`31082f9`](https://github.com/fluojs/fluo/commit/31082f9e405d90edfea1646c60536316614bf7d1), [`021afd7`](https://github.com/fluojs/fluo/commit/021afd76b8c48684c1e14f051412236bd5108357), [`d642f02`](https://github.com/fluojs/fluo/commit/d642f0281c34206b9684fe2bd116a9b230c29f0e), [`c28bf37`](https://github.com/fluojs/fluo/commit/c28bf37a82d62932b30138191e28451d5c2f3b5b), [`24646e5`](https://github.com/fluojs/fluo/commit/24646e5a87e1a85bc0b822e07f619f92800e0d3c), [`2deb5dd`](https://github.com/fluojs/fluo/commit/2deb5ddea68fcf5ea776253932f54e3740fca635), [`3d56d60`](https://github.com/fluojs/fluo/commit/3d56d600bda8d4e471f6b71ab8a5d2e43b19f06e), [`4bef9e6`](https://github.com/fluojs/fluo/commit/4bef9e6048f3c2fc96a261b19ebdec0a4944ebcf), [`8267465`](https://github.com/fluojs/fluo/commit/8267465b22c0daa6e23398e5afe4898d23a7ec69), [`358cd84`](https://github.com/fluojs/fluo/commit/358cd84a2735cbbb91ef90b97454499b484b7ae1), [`e144f7f`](https://github.com/fluojs/fluo/commit/e144f7f873aecbaa8309f2090ffe14a695d4fa3b), [`e7ff174`](https://github.com/fluojs/fluo/commit/e7ff174e08d8e0b5e1e52faa00af450580e94edd), [`37c0c31`](https://github.com/fluojs/fluo/commit/37c0c31f8bbbc752688c035d02259ecb8ac9615a), [`1fa5499`](https://github.com/fluojs/fluo/commit/1fa5499fdf25a3d8877e93ac2b2217868a34eedd), [`a436c3b`](https://github.com/fluojs/fluo/commit/a436c3b855f05087d04ef921e05eac9e53f7de93), [`9d1329d`](https://github.com/fluojs/fluo/commit/9d1329ded71d09781ba4c5314578bb2174c21607), [`ab19f61`](https://github.com/fluojs/fluo/commit/ab19f610ec89c246a771f1664d1c8a780a696285), [`2afd87f`](https://github.com/fluojs/fluo/commit/2afd87f67501281fac933d1b3264858a807b3494), [`685cdc6`](https://github.com/fluojs/fluo/commit/685cdc6a1e9356e1004268be915405372bcc2e1d), [`e6fd415`](https://github.com/fluojs/fluo/commit/e6fd4152f5dde89735dddc501d548e4086281dd2), [`5148ced`](https://github.com/fluojs/fluo/commit/5148ced427a2037b3fbf1c7faba46f769a9304f7)]:
+  - @fluojs/core@3.0.0
+  - @fluojs/validation@3.0.0
+  - @fluojs/http@4.0.0
+
 ## 3.0.3
 
 ### Patch Changes

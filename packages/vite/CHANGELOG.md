@@ -2,6 +2,34 @@
 
 ## [Unreleased]
 
+## 4.0.0
+
+### Major Changes
+
+- [#4950](https://github.com/fluojs/fluo/pull/4950) [`3d56d60`](https://github.com/fluojs/fluo/commit/3d56d600bda8d4e471f6b71ab8a5d2e43b19f06e) Thanks [@ayden94](https://github.com/ayden94)! - Node.js support.
+
+  Migration: Node.js 25 is unsupported. Use Node.js ^24.11.0 || ^26.0.0.
+
+### Patch Changes
+
+- [#4867](https://github.com/fluojs/fluo/pull/4867) [`8c564f9`](https://github.com/fluojs/fluo/commit/8c564f9117bc19f8a602b296cc2f3b429cbd905a) Thanks [@ayden94](https://github.com/ayden94)! - Format the Next.js adapter and decorator loader, the Vite decorator transform, and the Studio viewer sources with no changes to routing, transform order, or rendered viewer text.
+
+- [#4854](https://github.com/fluojs/fluo/pull/4854) [`4bef9e6`](https://github.com/fluojs/fluo/commit/4bef9e6048f3c2fc96a261b19ebdec0a4944ebcf) Thanks [@ayden94](https://github.com/ayden94)! - Format the shared release build artifact acquisition script without changing artifact provenance checks, retry behavior, or cleanup.
+
+- [#4853](https://github.com/fluojs/fluo/pull/4853) [`e144f7f`](https://github.com/fluojs/fluo/commit/e144f7f873aecbaa8309f2090ffe14a695d4fa3b) Thanks [@ayden94](https://github.com/ayden94)! - Format the shared Babel configuration and workspace build scripts without changing preset order, package build order, or public behavior.
+
+- [#4788](https://github.com/fluojs/fluo/pull/4788) [`e7ff174`](https://github.com/fluojs/fluo/commit/e7ff174e08d8e0b5e1e52faa00af450580e94edd) Thanks [@ayden94](https://github.com/ayden94)! - Reorganize the English and Korean package READMEs around installation, first use, and key limitations. Follow the linked package guides and references for detailed API and lifecycle contracts. No runtime behavior or public exports change.
+
+- [#4946](https://github.com/fluojs/fluo/pull/4946) [`1fa5499`](https://github.com/fluojs/fluo/commit/1fa5499fdf25a3d8877e93ac2b2217868a34eedd) Thanks [@ayden94](https://github.com/ayden94)! - Build packages with pnpm 12.31.0 and the existing dependency resolutions. This changes the release toolchain, not the package manager required by applications.
+
+- [#4493](https://github.com/fluojs/fluo/pull/4493) [`b326adf`](https://github.com/fluojs/fluo/commit/b326adfb26c1b4445da3179b72a30dffa1d8acab) Thanks [@ayden94](https://github.com/ayden94)! - Move detailed Babel configuration examples and diagnostics into linked English and Korean guides while preserving the README transform contract and published package surface.
+
+- [#4816](https://github.com/fluojs/fluo/pull/4816) [`580bb94`](https://github.com/fluojs/fluo/commit/580bb949d5d74bf094e1ef6de17a7be581d724aa) Thanks [@ayden94](https://github.com/ayden94)! - Defer Node built-in imports in the Vite decorator plugin used by Studio's build: load `node:url` only to convert custom Babel config file URLs and `node:path` only for path-based config error diagnostics.
+
+- [#4811](https://github.com/fluojs/fluo/pull/4811) [`3965656`](https://github.com/fluojs/fluo/commit/39656561444f2c425fcb9adca82c84280cf21cd3) Thanks [@ayden94](https://github.com/ayden94)! - Preserve intentionally empty Babel output and its source map so later Vite transforms do not receive code that Babel removed.
+
+- [#4813](https://github.com/fluojs/fluo/pull/4813) [`006499b`](https://github.com/fluojs/fluo/commit/006499bc410743a2d476e6c72b5913e789640077) Thanks [@ayden94](https://github.com/ayden94)! - Preserve the runtime metadata preload for decorated modules that import only types from `@fluojs/core/metadata-preload`.
+
 ## 3.0.0
 
 ### Major Changes

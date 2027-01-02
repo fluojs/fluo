@@ -2,6 +2,101 @@
 
 ## [Unreleased]
 
+## 4.0.0
+
+### Major Changes
+
+- [#4950](https://github.com/fluojs/fluo/pull/4950) [`3d56d60`](https://github.com/fluojs/fluo/commit/3d56d600bda8d4e471f6b71ab8a5d2e43b19f06e) Thanks [@ayden94](https://github.com/ayden94)! - Node.js support.
+
+  Migration: Node.js 25 is unsupported. Use Node.js ^24.11.0 || ^26.0.0.
+
+### Minor Changes
+
+- [#4068](https://github.com/fluojs/fluo/pull/4068) [`559fd2d`](https://github.com/fluojs/fluo/commit/559fd2df4c7a230a6bbdb4b89a23f1a5f8991f32) Thanks [@ayden94](https://github.com/ayden94)! - Align single-byte ranges with RFC 9110: apply Range only to GET representations
+  whose effective ordinary response status is 200, preserve route and handler
+  non-200 statuses, and clamp arbitrary-length decimal end offsets and suffix
+  lengths to the selected representation without precision loss.
+
+  Migration: HEAD now ignores Range and returns complete representation metadata
+  instead of mirroring a partial GET response. A successful six-byte representation
+  returns 200 with Content-Length: 6, no Content-Range, and no body or stream-factory
+  invocation. Use GET to inspect a selected range. Conditional and bodyless status
+  decisions retain precedence. Static assets and explicit byte-range writers use
+  the same semantics.
+
+  Update the published listener and fetch portability harnesses to enforce full
+  HEAD framing, effective-200-only selection, and oversized-endpoint clamping.
+
+- [#4059](https://github.com/fluojs/fluo/pull/4059) [`31082f9`](https://github.com/fluojs/fluo/commit/31082f9e405d90edfea1646c60536316614bf7d1) Thanks [@ayden94](https://github.com/ayden94)! - Add optional atomic `RateLimitStore.consume(key, { now, windowMs })` and use it in HTTP rate-limit middleware. The built-in memory store now initializes, resets, and increments windows atomically under concurrent requests while preserving fixed deadlines and 429 responses.
+
+  Existing custom stores retain the get/set/increment/evict fallback without source changes. Add backend-atomic consume to enforce concurrent or distributed quotas; the legacy fallback remains non-atomic.
+
+- [#4121](https://github.com/fluojs/fluo/pull/4121) [`021afd7`](https://github.com/fluojs/fluo/commit/021afd76b8c48684c1e14f051412236bd5108357) Thanks [@ayden94](https://github.com/ayden94)! - Bound live keys in the default memory rate-limit store with a new `maxKeys` option on `createRateLimitMiddleware(...)` and `createMemoryRateLimitStore({ maxKeys })`, defaulting to 5,000. While the store is full, requests for new keys receive 429 with `Retry-After` set to the earliest live window deadline; active counters are never evicted to grant fresh budgets.
+
+  This changes the default for existing configurations: more than 5,000 distinct live keys within one window previously each received a budget. Raise `maxKeys`, or pass `Number.POSITIVE_INFINITY` to restore the unbounded behavior. Invalid `maxKeys` values throw a `RangeError`, and `maxKeys` combined with a custom `store` throws a `TypeError`. Custom stores are unaffected.
+
+### Patch Changes
+
+- [#4064](https://github.com/fluojs/fluo/pull/4064) [`1fe212d`](https://github.com/fluojs/fluo/commit/1fe212d4b49e6e2d1ef577d6ee62962e6da5bafb) Thanks [@ayden94](https://github.com/ayden94)! - Emit `Vary: Origin` for array and function CORS policies even when the request origin is rejected or absent, or a function returns a wildcard, including preflight responses. Preserve allow-origin selection and explicit or default wildcard policy behavior.
+
+- [#4061](https://github.com/fluojs/fluo/pull/4061) [`93f2213`](https://github.com/fluojs/fluo/commit/93f22136266b93238c8db6a11160949867ce97ba) Thanks [@ayden94](https://github.com/ayden94)! - Preserve the canonical `/*` middleware pattern during normalization so root wildcard middleware runs on root and non-root paths. Keep request-scoped middleware dependencies active and preserve root wildcard global-prefix exclusions.
+
+- [#4939](https://github.com/fluojs/fluo/pull/4939) [`0a4d31b`](https://github.com/fluojs/fluo/commit/0a4d31b029ee39d20c75aa1318ed3bdb0e8a2c2d) Thanks [@ayden94](https://github.com/ayden94)! - Respect quoted parameters and all nonblank `Accept` field values when negotiating success and error responses. Skip HTML error rendering if the request aborts or the response is committed while `canRender()` is pending.
+
+- [#4933](https://github.com/fluojs/fluo/pull/4933) [`9e1c4e1`](https://github.com/fluojs/fluo/commit/9e1c4e1e2112cb881885aad4d6332837056f0056) Thanks [@ayden94](https://github.com/ayden94)! - Release byte-range stream readers and remove registered listeners when response setup fails, without waiting for source cancellation or replacing the original error.
+
+- [#4760](https://github.com/fluojs/fluo/pull/4760) [`feeb91d`](https://github.com/fluojs/fluo/commit/feeb91d0f4d1b4516feba377efb9e0546068ff72) Thanks [@ayden94](https://github.com/ayden94)! - Dispose the request-scoped container after finish observers settle even when logging a finish observer failure throws. When cleanup succeeds, dispatch still rejects with the original logger error.
+
+- [#4115](https://github.com/fluojs/fluo/pull/4115) [`8817120`](https://github.com/fluojs/fluo/commit/8817120f21180ced38dda95b9fbbfb1133bb2a82) Thanks [@ayden94](https://github.com/ayden94)! - Require an `If-Range` HTTP date to exactly match the selected `Last-Modified` date at one-second precision before applying a byte range. A newer but different date now returns the complete `200` representation instead of `206`, matching RFC 9110 section 13.1.5; exact matches, strong `ETag` validators, and older or malformed dates keep their existing behavior.
+
+- [#4766](https://github.com/fluojs/fluo/pull/4766) [`8ca44e9`](https://github.com/fluojs/fluo/commit/8ca44e9534ff2e9aba274f16568790ca1541c4d2) Thanks [@ayden94](https://github.com/ayden94)! - Managed SSE now awaits an unfinished iterator's cleanup even if closing the response stream throws. Error hooks receive the first failure unchanged, including `undefined`, after cleanup settles. Request-finish observers and request-scoped disposal also wait for cleanup, and committed SSE responses are not replaced.
+
+- [#4063](https://github.com/fluojs/fluo/pull/4063) [`c0e0cb7`](https://github.com/fluojs/fluo/commit/c0e0cb7e67f07752c554a811a1d04e9e0e8f4337) Thanks [@ayden94](https://github.com/ayden94)! - Finalize managed SSE source iterators on write, frame encoding, drain, and source read failures. Await iterator cleanup before request observers finish and request-scoped resources dispose, preserving the original operation error if cleanup also fails.
+
+- [#4062](https://github.com/fluojs/fluo/pull/4062) [`7c3ded4`](https://github.com/fluojs/fluo/commit/7c3ded4f98f96ff702d3cf6466ef2e158045883e) Thanks [@ayden94](https://github.com/ayden94)! - Read only own properties when binding class DTO fields from body, query, path,
+  and cookie sources. Inherited values now follow the existing missing-field path:
+  required fields return HTTP 400 with MISSING_FIELD, while Optional fields retain
+  their constructor-initialized values without invoking converters.
+
+- [#4066](https://github.com/fluojs/fluo/pull/4066) [`d642f02`](https://github.com/fluojs/fluo/commit/d642f0281c34206b9684fe2bd116a9b230c29f0e) Thanks [@ayden94](https://github.com/ayden94)! - Correct the HTTP README navigation protocol to v2 and document the existing safe form rejection, error types and representation provider in English and Korean.
+
+- [#4120](https://github.com/fluojs/fluo/pull/4120) [`c28bf37`](https://github.com/fluojs/fluo/commit/c28bf37a82d62932b30138191e28451d5c2f3b5b) Thanks [@ayden94](https://github.com/ayden94)! - Recheck request cancellation and response commitment after an integration response value finalizer settles. When the request aborts or another path commits the response while the finalizer is pending, the ordinary success path no longer selects a response writer, formats, or sends a late response; uninterrupted finalizers keep their existing writer selection, ordering, HEAD, conditional, and byte-range behavior.
+
+- [#4119](https://github.com/fluojs/fluo/pull/4119) [`24646e5`](https://github.com/fluojs/fluo/commit/24646e5a87e1a85bc0b822e07f619f92800e0d3c) Thanks [@ayden94](https://github.com/ayden94)! - Acquire managed SSE source iterators before committing the SSE response. When `[Symbol.asyncIterator]()` throws, no SSE transport or abort/close listener is left open and the failure follows the standard dispatch error path; a failure while committing the SSE response releases the acquired iterator through `return()`.
+
+- [#4854](https://github.com/fluojs/fluo/pull/4854) [`4bef9e6`](https://github.com/fluojs/fluo/commit/4bef9e6048f3c2fc96a261b19ebdec0a4944ebcf) Thanks [@ayden94](https://github.com/ayden94)! - Format the shared release build artifact acquisition script without changing artifact provenance checks, retry behavior, or cleanup.
+
+- [#4862](https://github.com/fluojs/fluo/pull/4862) [`8267465`](https://github.com/fluojs/fluo/commit/8267465b22c0daa6e23398e5afe4898d23a7ec69) Thanks [@ayden94](https://github.com/ayden94)! - Format HTTP request and response implementation sources and document the compiled DTO binding plan without changing HTTP behavior or public APIs.
+
+- [#4853](https://github.com/fluojs/fluo/pull/4853) [`e144f7f`](https://github.com/fluojs/fluo/commit/e144f7f873aecbaa8309f2090ffe14a695d4fa3b) Thanks [@ayden94](https://github.com/ayden94)! - Format the shared Babel configuration and workspace build scripts without changing preset order, package build order, or public behavior.
+
+- [#4788](https://github.com/fluojs/fluo/pull/4788) [`e7ff174`](https://github.com/fluojs/fluo/commit/e7ff174e08d8e0b5e1e52faa00af450580e94edd) Thanks [@ayden94](https://github.com/ayden94)! - Reorganize the English and Korean package READMEs around installation, first use, and key limitations. Follow the linked package guides and references for detailed API and lifecycle contracts. No runtime behavior or public exports change.
+
+- [#4498](https://github.com/fluojs/fluo/pull/4498) [`37c0c31`](https://github.com/fluojs/fluo/commit/37c0c31f8bbbc752688c035d02259ecb8ac9615a) Thanks [@ayden94](https://github.com/ayden94)! - Streamline the English and Korean package READMEs by linking existing detailed operational guidance and reference material, while retaining public usage examples, contract summaries, and existing API behavior.
+
+- [#4946](https://github.com/fluojs/fluo/pull/4946) [`1fa5499`](https://github.com/fluojs/fluo/commit/1fa5499fdf25a3d8877e93ac2b2217868a34eedd) Thanks [@ayden94](https://github.com/ayden94)! - Build packages with pnpm 12.31.0 and the existing dependency resolutions. This changes the release toolchain, not the package manager required by applications.
+
+- [#4011](https://github.com/fluojs/fluo/pull/4011) [`a436c3b`](https://github.com/fluojs/fluo/commit/a436c3b855f05087d04ef921e05eac9e53f7de93) Thanks [@ayden94](https://github.com/ayden94)! - Remove package-wide Node engine installation gates from shared runtime packages
+  and existing Bun/Workers integration paths. This also removes transitive
+  first-party Node engine gates from native adapters.
+
+  Supported Node versions remain `>=24.0.0 <27`; Node-specific subpaths, crypto,
+  drivers, optional peers and native runtime limitations retain their documented
+  contracts. Omitting `engines.node` does not add support for unverified runtimes
+  or make every exported feature portable.
+
+- [#4808](https://github.com/fluojs/fluo/pull/4808) [`9d1329d`](https://github.com/fluojs/fluo/commit/9d1329ded71d09781ba4c5314578bb2174c21607) Thanks [@ayden94](https://github.com/ayden94)! - Update documentation references after moving standalone examples to fluojs/fluo-examples. Local integration tests now live in integration-apps/. No runtime or API changes.
+
+- [#4065](https://github.com/fluojs/fluo/pull/4065) [`ab19f61`](https://github.com/fluojs/fluo/commit/ab19f610ec89c246a771f1664d1c8a780a696285) Thanks [@ayden94](https://github.com/ayden94)! - Share strict Accept media-range and quality parsing between success and error negotiation. Ignore malformed ranges, invalid qvalues, and duplicate quality parameters individually, returning canonical JSON 406 without invoking the HTML provider when no acceptable offer remains.
+
+- [#4709](https://github.com/fluojs/fluo/pull/4709) [`5148ced`](https://github.com/fluojs/fluo/commit/5148ced427a2037b3fbf1c7faba46f769a9304f7) Thanks [@ayden94](https://github.com/ayden94)! - Preserve adapter-owned request extensions during HTTP dispatch so Cloudflare Workers controllers receive each request's original `request.cloudflare.env` and `request.cloudflare.executionContext` objects. No consumer migration is required.
+
+- Updated dependencies [[`87b37b5`](https://github.com/fluojs/fluo/commit/87b37b5b33c15fea5197ed6c635d0e11cbe03b70), [`c7d8153`](https://github.com/fluojs/fluo/commit/c7d8153fce0974fad55423591374ba41ac58ed36), [`59e9955`](https://github.com/fluojs/fluo/commit/59e995560248a19533e1d0e4d58cf10ed57555e1), [`54dced9`](https://github.com/fluojs/fluo/commit/54dced97e2c87646f0ff1f782dea360ac3393e88), [`81e5c81`](https://github.com/fluojs/fluo/commit/81e5c81e8587cc39f1ce9f009e74e03046d792ca), [`0292be2`](https://github.com/fluojs/fluo/commit/0292be25da54ccf22ac24feebc6b971822b59526), [`1271a87`](https://github.com/fluojs/fluo/commit/1271a87d1599cbd7ff85fe11dd20bb3aaddc1fbe), [`064609c`](https://github.com/fluojs/fluo/commit/064609ce31bf8aa8ed1eb9f1ae0852e67b2871ac), [`2a05748`](https://github.com/fluojs/fluo/commit/2a0574891d6de44b866b8ca337bf01d782bd5fde), [`ac7ce8d`](https://github.com/fluojs/fluo/commit/ac7ce8d09a0631ab993ca326a2680dd80fe30380), [`5b2a293`](https://github.com/fluojs/fluo/commit/5b2a293c49533e4f536c3328e255bf83df3c4c9d), [`432f765`](https://github.com/fluojs/fluo/commit/432f7658e3794aa8ef56ce2836c72f300c6badaf), [`2deb5dd`](https://github.com/fluojs/fluo/commit/2deb5ddea68fcf5ea776253932f54e3740fca635), [`3d56d60`](https://github.com/fluojs/fluo/commit/3d56d600bda8d4e471f6b71ab8a5d2e43b19f06e), [`4bef9e6`](https://github.com/fluojs/fluo/commit/4bef9e6048f3c2fc96a261b19ebdec0a4944ebcf), [`358cd84`](https://github.com/fluojs/fluo/commit/358cd84a2735cbbb91ef90b97454499b484b7ae1), [`e144f7f`](https://github.com/fluojs/fluo/commit/e144f7f873aecbaa8309f2090ffe14a695d4fa3b), [`e7ff174`](https://github.com/fluojs/fluo/commit/e7ff174e08d8e0b5e1e52faa00af450580e94edd), [`37c0c31`](https://github.com/fluojs/fluo/commit/37c0c31f8bbbc752688c035d02259ecb8ac9615a), [`1fa5499`](https://github.com/fluojs/fluo/commit/1fa5499fdf25a3d8877e93ac2b2217868a34eedd), [`a436c3b`](https://github.com/fluojs/fluo/commit/a436c3b855f05087d04ef921e05eac9e53f7de93), [`9d1329d`](https://github.com/fluojs/fluo/commit/9d1329ded71d09781ba4c5314578bb2174c21607), [`2afd87f`](https://github.com/fluojs/fluo/commit/2afd87f67501281fac933d1b3264858a807b3494), [`685cdc6`](https://github.com/fluojs/fluo/commit/685cdc6a1e9356e1004268be915405372bcc2e1d), [`e6fd415`](https://github.com/fluojs/fluo/commit/e6fd4152f5dde89735dddc501d548e4086281dd2)]:
+  - @fluojs/core@3.0.0
+  - @fluojs/di@4.0.0
+  - @fluojs/validation@3.0.0
+  - @fluojs/auth@0.3.0
+
 ## 3.2.0
 
 ### Minor Changes

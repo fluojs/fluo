@@ -2,6 +2,60 @@
 
 ## [Unreleased]
 
+## 4.0.0
+
+### Major Changes
+
+- [#4950](https://github.com/fluojs/fluo/pull/4950) [`3d56d60`](https://github.com/fluojs/fluo/commit/3d56d600bda8d4e471f6b71ab8a5d2e43b19f06e) Thanks [@ayden94](https://github.com/ayden94)! - Node.js support.
+
+  Migration: Node.js 25 is unsupported. Use Node.js ^24.11.0 || ^26.0.0.
+
+### Minor Changes
+
+- [#4050](https://github.com/fluojs/fluo/pull/4050) [`2a05748`](https://github.com/fluojs/fluo/commit/2a0574891d6de44b866b8ca337bf01d782bd5fde) Thanks [@ayden94](https://github.com/ayden94)! - Honor `multi: true` on `useExisting` providers instead of silently treating them as single aliases. Alias contributions preserve registration order, target identity and scope, scope validation, full-set overrides, and indexed internal resolution.
+
+  Keep single and multi aliases distinct in runtime module graph cache keys, and preserve target lifetimes when testing modules resolve multi aliases through synchronous `get()`.
+
+- [#4113](https://github.com/fluojs/fluo/pull/4113) [`ac7ce8d`](https://github.com/fluojs/fluo/commit/ac7ce8d09a0631ab993ca326a2680dd80fe30380) Thanks [@ayden94](https://github.com/ayden94)! - Close provider registration validation gaps and honor explicit scopes on value and alias providers.
+
+  - Non-boolean `multi` flags, non-constructor factory `resolverClass` values, and direct self-aliases such as `{ provide: 'S', useExisting: 'S' }` now throw `InvalidProviderError` at registration instead of being misclassified, failing with a raw `TypeError`, or failing later as a circular dependency.
+  - `ValueProvider` and `ExistingProvider` accept an optional `scope` (default `'singleton'`). Value providers honor it: `'transient'` values are neither cached nor disposed by the container, and `'request'` values are cached per request scope, so request scopes can register value and alias providers with `scope: 'request'`.
+  - Aliases never own an instance; the target's scope still decides the instance lifetime. A `'request'` alias is resolvable only inside a request scope and makes singleton consumers fail with `ScopeMismatchError` naming the alias.
+
+  Inputs that were silently accepted before now either throw or behave according to their declared scope. Remove invalid `multi`/`resolverClass` values and self-aliases, and drop an explicit `scope` from value or alias providers if you relied on it being ignored.
+
+### Patch Changes
+
+- [#4118](https://github.com/fluojs/fluo/pull/4118) [`1271a87`](https://github.com/fluojs/fluo/commit/1271a87d1599cbd7ff85fe11dd20bb3aaddc1fbe) Thanks [@ayden94](https://github.com/ayden94)! - Correct the internal `cacheFor()` documentation shipped in `dist/container.d.ts`: `register()` rejects singleton-scope providers on request-scope containers with `ScopeMismatchError`, so a request-local singleton cache entry is reachable only through `container.override()` of an already-visible token. The unreachable alias branch in provider instantiation now throws `InvariantError` instead of starting a fresh resolution that would drop cycle-detection state. Alias resolution behavior is unchanged.
+
+- [#4052](https://github.com/fluojs/fluo/pull/4052) [`064609c`](https://github.com/fluojs/fluo/commit/064609ce31bf8aa8ed1eb9f1ae0852e67b2871ac) Thanks [@ayden94](https://github.com/ayden94)! - Dispose cached dependencies materialized by in-flight resolutions after disposal starts, including uncached transient and multi-provider roots and resolutions started from request children, preserving reverse creation order and failed-hook retry ownership.
+
+- [#4042](https://github.com/fluojs/fluo/pull/4042) [`5b2a293`](https://github.com/fluojs/fluo/commit/5b2a293c49533e4f536c3328e255bf83df3c4c9d) Thanks [@ayden94](https://github.com/ayden94)! - Format class token names in the ScopeMismatchError message when registering singleton providers on a request-scope container instead of including the class source.
+
+- [#4859](https://github.com/fluojs/fluo/pull/4859) [`2deb5dd`](https://github.com/fluojs/fluo/commit/2deb5ddea68fcf5ea776253932f54e3740fca635) Thanks [@ayden94](https://github.com/ayden94)! - Format Core decorators, metadata, and lifecycle types and DI provider code without changing public APIs or runtime behavior.
+
+- [#4854](https://github.com/fluojs/fluo/pull/4854) [`4bef9e6`](https://github.com/fluojs/fluo/commit/4bef9e6048f3c2fc96a261b19ebdec0a4944ebcf) Thanks [@ayden94](https://github.com/ayden94)! - Format the shared release build artifact acquisition script without changing artifact provenance checks, retry behavior, or cleanup.
+
+- [#4853](https://github.com/fluojs/fluo/pull/4853) [`e144f7f`](https://github.com/fluojs/fluo/commit/e144f7f873aecbaa8309f2090ffe14a695d4fa3b) Thanks [@ayden94](https://github.com/ayden94)! - Format the shared Babel configuration and workspace build scripts without changing preset order, package build order, or public behavior.
+
+- [#4788](https://github.com/fluojs/fluo/pull/4788) [`e7ff174`](https://github.com/fluojs/fluo/commit/e7ff174e08d8e0b5e1e52faa00af450580e94edd) Thanks [@ayden94](https://github.com/ayden94)! - Reorganize the English and Korean package READMEs around installation, first use, and key limitations. Follow the linked package guides and references for detailed API and lifecycle contracts. No runtime behavior or public exports change.
+
+- [#4946](https://github.com/fluojs/fluo/pull/4946) [`1fa5499`](https://github.com/fluojs/fluo/commit/1fa5499fdf25a3d8877e93ac2b2217868a34eedd) Thanks [@ayden94](https://github.com/ayden94)! - Build packages with pnpm 12.31.0 and the existing dependency resolutions. This changes the release toolchain, not the package manager required by applications.
+
+- [#4011](https://github.com/fluojs/fluo/pull/4011) [`a436c3b`](https://github.com/fluojs/fluo/commit/a436c3b855f05087d04ef921e05eac9e53f7de93) Thanks [@ayden94](https://github.com/ayden94)! - Remove package-wide Node engine installation gates from shared runtime packages
+  and existing Bun/Workers integration paths. This also removes transitive
+  first-party Node engine gates from native adapters.
+
+  Supported Node versions remain `>=24.0.0 <27`; Node-specific subpaths, crypto,
+  drivers, optional peers and native runtime limitations retain their documented
+  contracts. Omitting `engines.node` does not add support for unverified runtimes
+  or make every exported feature portable.
+
+- [#4808](https://github.com/fluojs/fluo/pull/4808) [`9d1329d`](https://github.com/fluojs/fluo/commit/9d1329ded71d09781ba4c5314578bb2174c21607) Thanks [@ayden94](https://github.com/ayden94)! - Update documentation references after moving standalone examples to fluojs/fluo-examples. Local integration tests now live in integration-apps/. No runtime or API changes.
+
+- Updated dependencies [[`87b37b5`](https://github.com/fluojs/fluo/commit/87b37b5b33c15fea5197ed6c635d0e11cbe03b70), [`c7d8153`](https://github.com/fluojs/fluo/commit/c7d8153fce0974fad55423591374ba41ac58ed36), [`59e9955`](https://github.com/fluojs/fluo/commit/59e995560248a19533e1d0e4d58cf10ed57555e1), [`54dced9`](https://github.com/fluojs/fluo/commit/54dced97e2c87646f0ff1f782dea360ac3393e88), [`81e5c81`](https://github.com/fluojs/fluo/commit/81e5c81e8587cc39f1ce9f009e74e03046d792ca), [`0292be2`](https://github.com/fluojs/fluo/commit/0292be25da54ccf22ac24feebc6b971822b59526), [`2deb5dd`](https://github.com/fluojs/fluo/commit/2deb5ddea68fcf5ea776253932f54e3740fca635), [`3d56d60`](https://github.com/fluojs/fluo/commit/3d56d600bda8d4e471f6b71ab8a5d2e43b19f06e), [`4bef9e6`](https://github.com/fluojs/fluo/commit/4bef9e6048f3c2fc96a261b19ebdec0a4944ebcf), [`e144f7f`](https://github.com/fluojs/fluo/commit/e144f7f873aecbaa8309f2090ffe14a695d4fa3b), [`e7ff174`](https://github.com/fluojs/fluo/commit/e7ff174e08d8e0b5e1e52faa00af450580e94edd), [`37c0c31`](https://github.com/fluojs/fluo/commit/37c0c31f8bbbc752688c035d02259ecb8ac9615a), [`1fa5499`](https://github.com/fluojs/fluo/commit/1fa5499fdf25a3d8877e93ac2b2217868a34eedd), [`a436c3b`](https://github.com/fluojs/fluo/commit/a436c3b855f05087d04ef921e05eac9e53f7de93)]:
+  - @fluojs/core@3.0.0
+
 ## 3.1.3
 
 ### Patch Changes
