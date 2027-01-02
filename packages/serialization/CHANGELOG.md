@@ -2,6 +2,51 @@
 
 ## [Unreleased]
 
+## 3.0.0
+
+### Major Changes
+
+- [#4950](https://github.com/fluojs/fluo/pull/4950) [`3d56d60`](https://github.com/fluojs/fluo/commit/3d56d600bda8d4e471f6b71ab8a5d2e43b19f06e) Thanks [@ayden94](https://github.com/ayden94)! - Node.js support.
+
+  Migration: Node.js 25 is unsupported. Use Node.js ^24.11.0 || ^26.0.0.
+
+- [#4106](https://github.com/fluojs/fluo/pull/4106) [`5c0877d`](https://github.com/fluojs/fluo/commit/5c0877d06c9441467922798151dac610ef1f161c) Thanks [@ayden94](https://github.com/ayden94)! - Preserve opaque and self-serializing values in `serialize()`: built-ins created in another realm (such as through `node:vm`), `ReadableStream` and `Blob` values, and undecorated class instances, plain objects, and null-prototype records with a callable `toJSON()` now pass through unchanged instead of being flattened to `{}`. Classes with serialization metadata (including an explicit `@Expose({ excludeExtraneous: false })`) keep metadata-driven shaping even when they define `toJSON()`, and DTOs that only spoof a built-in `Symbol.toStringTag` are still walked as records.
+
+  Breaking: undecorated class instances that define a callable `toJSON()` are no longer walked field by field. `serialize()` returns the instance itself, so the final JSON output is its `toJSON()` representation instead of a record of its own enumerable fields, and `@Exclude()`/`@Expose()`/`@Transform()` rules on decorated descendants reachable only through that instance's fields are no longer applied. For example, `serialize({ price: new Money(1234) })` now writes `{"price":"12.34"}` where it previously wrote `{"price":{"cents":1234}}`.
+
+  Migration: if a response relied on the previous field-by-field output (or on decorated nested DTOs being shaped) for an undecorated class that defines `toJSON()`, either add serialization metadata to that class, for example `@Expose({ excludeExtraneous: false })`, to restore field-by-field shaping, or make its `toJSON()` return the exact payload you want to send, applying any field filtering inside `toJSON()` itself.
+
+### Patch Changes
+
+- [#4667](https://github.com/fluojs/fluo/pull/4667) [`4f536db`](https://github.com/fluojs/fluo/commit/4f536db1dec7198b290e8d67b0de468db4b14956) Thanks [@ayden94](https://github.com/ayden94)! - Preserve managed SSE AsyncIterable sources in SerializerInterceptor so events reach the HTTP dispatcher with their original iterator receiver. Event payload filtering remains application-owned and must be applied explicitly before yielding.
+
+- [#4854](https://github.com/fluojs/fluo/pull/4854) [`4bef9e6`](https://github.com/fluojs/fluo/commit/4bef9e6048f3c2fc96a261b19ebdec0a4944ebcf) Thanks [@ayden94](https://github.com/ayden94)! - Format the shared release build artifact acquisition script without changing artifact provenance checks, retry behavior, or cleanup.
+
+- [#4863](https://github.com/fluojs/fluo/pull/4863) [`358cd84`](https://github.com/fluojs/fluo/commit/358cd84a2735cbbb91ef90b97454499b484b7ae1) Thanks [@ayden94](https://github.com/ayden94)! - Format validation and serialization sources without changing DTO validation, Standard Schema output, or response serialization behavior.
+
+- [#4853](https://github.com/fluojs/fluo/pull/4853) [`e144f7f`](https://github.com/fluojs/fluo/commit/e144f7f873aecbaa8309f2090ffe14a695d4fa3b) Thanks [@ayden94](https://github.com/ayden94)! - Format the shared Babel configuration and workspace build scripts without changing preset order, package build order, or public behavior.
+
+- [#4788](https://github.com/fluojs/fluo/pull/4788) [`e7ff174`](https://github.com/fluojs/fluo/commit/e7ff174e08d8e0b5e1e52faa00af450580e94edd) Thanks [@ayden94](https://github.com/ayden94)! - Reorganize the English and Korean package READMEs around installation, first use, and key limitations. Follow the linked package guides and references for detailed API and lifecycle contracts. No runtime behavior or public exports change.
+
+- [#4946](https://github.com/fluojs/fluo/pull/4946) [`1fa5499`](https://github.com/fluojs/fluo/commit/1fa5499fdf25a3d8877e93ac2b2217868a34eedd) Thanks [@ayden94](https://github.com/ayden94)! - Build packages with pnpm 12.31.0 and the existing dependency resolutions. This changes the release toolchain, not the package manager required by applications.
+
+- [#4011](https://github.com/fluojs/fluo/pull/4011) [`a436c3b`](https://github.com/fluojs/fluo/commit/a436c3b855f05087d04ef921e05eac9e53f7de93) Thanks [@ayden94](https://github.com/ayden94)! - Remove package-wide Node engine installation gates from shared runtime packages
+  and existing Bun/Workers integration paths. This also removes transitive
+  first-party Node engine gates from native adapters.
+
+  Supported Node versions remain `>=24.0.0 <27`; Node-specific subpaths, crypto,
+  drivers, optional peers and native runtime limitations retain their documented
+  contracts. Omitting `engines.node` does not add support for unverified runtimes
+  or make every exported feature portable.
+
+- [#4074](https://github.com/fluojs/fluo/pull/4074) [`b665174`](https://github.com/fluojs/fluo/commit/b665174b516b35949c52150318d068fa7623dfbc) Thanks [@ayden94](https://github.com/ayden94)! - Document SerializerInterceptor class-token provider registration in the controller module. Clarify that final JSON encoding throws for unnormalized bigint values but silently omits function and symbol object properties and replaces their array entries with null; normalize these values before writing.
+
+- [#4071](https://github.com/fluojs/fluo/pull/4071) [`bc403a1`](https://github.com/fluojs/fluo/commit/bc403a16763befeed971377c11138360f3d7a486) Thanks [@ayden94](https://github.com/ayden94)! - Ignore static field applications of Expose, Exclude, and Transform so they cannot expose, suppress, or transform same-named instance fields, including across inheritance. Preserve instance-only allowlists and ordinary instance decorator behavior without requiring migration.
+
+- Updated dependencies [[`87b37b5`](https://github.com/fluojs/fluo/commit/87b37b5b33c15fea5197ed6c635d0e11cbe03b70), [`c7d8153`](https://github.com/fluojs/fluo/commit/c7d8153fce0974fad55423591374ba41ac58ed36), [`59e9955`](https://github.com/fluojs/fluo/commit/59e995560248a19533e1d0e4d58cf10ed57555e1), [`54dced9`](https://github.com/fluojs/fluo/commit/54dced97e2c87646f0ff1f782dea360ac3393e88), [`81e5c81`](https://github.com/fluojs/fluo/commit/81e5c81e8587cc39f1ce9f009e74e03046d792ca), [`0292be2`](https://github.com/fluojs/fluo/commit/0292be25da54ccf22ac24feebc6b971822b59526), [`1fe212d`](https://github.com/fluojs/fluo/commit/1fe212d4b49e6e2d1ef577d6ee62962e6da5bafb), [`93f2213`](https://github.com/fluojs/fluo/commit/93f22136266b93238c8db6a11160949867ce97ba), [`0a4d31b`](https://github.com/fluojs/fluo/commit/0a4d31b029ee39d20c75aa1318ed3bdb0e8a2c2d), [`559fd2d`](https://github.com/fluojs/fluo/commit/559fd2df4c7a230a6bbdb4b89a23f1a5f8991f32), [`9e1c4e1`](https://github.com/fluojs/fluo/commit/9e1c4e1e2112cb881885aad4d6332837056f0056), [`feeb91d`](https://github.com/fluojs/fluo/commit/feeb91d0f4d1b4516feba377efb9e0546068ff72), [`8817120`](https://github.com/fluojs/fluo/commit/8817120f21180ced38dda95b9fbbfb1133bb2a82), [`8ca44e9`](https://github.com/fluojs/fluo/commit/8ca44e9534ff2e9aba274f16568790ca1541c4d2), [`c0e0cb7`](https://github.com/fluojs/fluo/commit/c0e0cb7e67f07752c554a811a1d04e9e0e8f4337), [`7c3ded4`](https://github.com/fluojs/fluo/commit/7c3ded4f98f96ff702d3cf6466ef2e158045883e), [`31082f9`](https://github.com/fluojs/fluo/commit/31082f9e405d90edfea1646c60536316614bf7d1), [`021afd7`](https://github.com/fluojs/fluo/commit/021afd76b8c48684c1e14f051412236bd5108357), [`d642f02`](https://github.com/fluojs/fluo/commit/d642f0281c34206b9684fe2bd116a9b230c29f0e), [`c28bf37`](https://github.com/fluojs/fluo/commit/c28bf37a82d62932b30138191e28451d5c2f3b5b), [`24646e5`](https://github.com/fluojs/fluo/commit/24646e5a87e1a85bc0b822e07f619f92800e0d3c), [`2deb5dd`](https://github.com/fluojs/fluo/commit/2deb5ddea68fcf5ea776253932f54e3740fca635), [`3d56d60`](https://github.com/fluojs/fluo/commit/3d56d600bda8d4e471f6b71ab8a5d2e43b19f06e), [`4bef9e6`](https://github.com/fluojs/fluo/commit/4bef9e6048f3c2fc96a261b19ebdec0a4944ebcf), [`8267465`](https://github.com/fluojs/fluo/commit/8267465b22c0daa6e23398e5afe4898d23a7ec69), [`e144f7f`](https://github.com/fluojs/fluo/commit/e144f7f873aecbaa8309f2090ffe14a695d4fa3b), [`e7ff174`](https://github.com/fluojs/fluo/commit/e7ff174e08d8e0b5e1e52faa00af450580e94edd), [`37c0c31`](https://github.com/fluojs/fluo/commit/37c0c31f8bbbc752688c035d02259ecb8ac9615a), [`1fa5499`](https://github.com/fluojs/fluo/commit/1fa5499fdf25a3d8877e93ac2b2217868a34eedd), [`a436c3b`](https://github.com/fluojs/fluo/commit/a436c3b855f05087d04ef921e05eac9e53f7de93), [`9d1329d`](https://github.com/fluojs/fluo/commit/9d1329ded71d09781ba4c5314578bb2174c21607), [`ab19f61`](https://github.com/fluojs/fluo/commit/ab19f610ec89c246a771f1664d1c8a780a696285), [`5148ced`](https://github.com/fluojs/fluo/commit/5148ced427a2037b3fbf1c7faba46f769a9304f7)]:
+  - @fluojs/core@3.0.0
+  - @fluojs/http@4.0.0
+
 ## 2.0.0
 
 ### Major Changes

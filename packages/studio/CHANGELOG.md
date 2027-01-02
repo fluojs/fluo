@@ -2,6 +2,45 @@
 
 ## [Unreleased]
 
+## 3.0.0
+
+### Major Changes
+
+- [#4950](https://github.com/fluojs/fluo/pull/4950) [`3d56d60`](https://github.com/fluojs/fluo/commit/3d56d600bda8d4e471f6b71ab8a5d2e43b19f06e) Thanks [@ayden94](https://github.com/ayden94)! - Node.js support.
+
+  Migration: Node.js 25 is unsupported. Use Node.js ^24.11.0 || ^26.0.0.
+
+### Patch Changes
+
+- [#4867](https://github.com/fluojs/fluo/pull/4867) [`8c564f9`](https://github.com/fluojs/fluo/commit/8c564f9117bc19f8a602b296cc2f3b429cbd905a) Thanks [@ayden94](https://github.com/ayden94)! - Format the Next.js adapter and decorator loader, the Vite decorator transform, and the Studio viewer sources with no changes to routing, transform order, or rendered viewer text.
+
+- [#4854](https://github.com/fluojs/fluo/pull/4854) [`4bef9e6`](https://github.com/fluojs/fluo/commit/4bef9e6048f3c2fc96a261b19ebdec0a4944ebcf) Thanks [@ayden94](https://github.com/ayden94)! - Format the shared release build artifact acquisition script without changing artifact provenance checks, retry behavior, or cleanup.
+
+- [#4853](https://github.com/fluojs/fluo/pull/4853) [`e144f7f`](https://github.com/fluojs/fluo/commit/e144f7f873aecbaa8309f2090ffe14a695d4fa3b) Thanks [@ayden94](https://github.com/ayden94)! - Format the shared Babel configuration and workspace build scripts without changing preset order, package build order, or public behavior.
+
+- [#4788](https://github.com/fluojs/fluo/pull/4788) [`e7ff174`](https://github.com/fluojs/fluo/commit/e7ff174e08d8e0b5e1e52faa00af450580e94edd) Thanks [@ayden94](https://github.com/ayden94)! - Reorganize the English and Korean package READMEs around installation, first use, and key limitations. Follow the linked package guides and references for detailed API and lifecycle contracts. No runtime behavior or public exports change.
+
+- [#4498](https://github.com/fluojs/fluo/pull/4498) [`37c0c31`](https://github.com/fluojs/fluo/commit/37c0c31f8bbbc752688c035d02259ecb8ac9615a) Thanks [@ayden94](https://github.com/ayden94)! - Streamline the English and Korean package READMEs by linking existing detailed operational guidance and reference material, while retaining public usage examples, contract summaries, and existing API behavior.
+
+- [#4946](https://github.com/fluojs/fluo/pull/4946) [`1fa5499`](https://github.com/fluojs/fluo/commit/1fa5499fdf25a3d8877e93ac2b2217868a34eedd) Thanks [@ayden94](https://github.com/ayden94)! - Build packages with pnpm 12.31.0 and the existing dependency resolutions. This changes the release toolchain, not the package manager required by applications.
+
+- [#4943](https://github.com/fluojs/fluo/pull/4943) [`7ebd760`](https://github.com/fluojs/fluo/commit/7ebd7605b8e199e296ae68e3e99022f1c358ab74) Thanks [@ayden94](https://github.com/ayden94)! - Fix Studio getting stuck in `connecting` when the sidecar returns `null` for the initial state. The viewer now reports `reconnecting` and opens the live stream without a replay cursor for malformed state responses.
+
+- [#4936](https://github.com/fluojs/fluo/pull/4936) [`0a5a6f8`](https://github.com/fluojs/fluo/commit/0a5a6f8022733dfe435c8634d76df16440f177f8) Thanks [@ayden94](https://github.com/ayden94)! - Keep up to 80 requests visible and selectable in Studio. Studio loads the last 80 snapshot rows in supplied order and places each newly observed live request at the top. On overflow, it removes the first remaining snapshot row regardless of start time. Once only live requests remain, it removes the last row.
+
+  Reconnecting within a sidecar epoch preserves the request list and selection when previously applied requests or snapshots are replayed. Studio still applies diagnostics and other non-request snapshot data before processing subsequent events. Higher sequence numbers still allow fresh updates. This relies on ordered delivery and does not recover missing events.
+
+  Studio matches requests by ID, start instant, method, path, and sanitized URL. Equivalent timestamps (including lowercase `t` and `z`) match; unsupported timestamps are compared as written. Status updates keep their position and any omitted route details. A new request reusing a visible ID replaces just that row, even in the same millisecond or after a missed start event. If all five values match, Studio cannot distinguish a new request from an update or replay.
+
+  Studio tracks up to 1,000 evicted in-flight requests for up to 1,000 sidecar sequence steps. Its 80 retired identities include expired predecessors of visible IDs. Beyond these limits a late update can look new. After in-flight history expires or overflows, a non-start event for an absent ID cannot displace a full list if it started strictly before every visible row.
+
+- [#4816](https://github.com/fluojs/fluo/pull/4816) [`580bb94`](https://github.com/fluojs/fluo/commit/580bb949d5d74bf094e1ef6de17a7be581d724aa) Thanks [@ayden94](https://github.com/ayden94)! - Defer Node built-in imports in the Vite decorator plugin used by Studio's build: load `node:url` only to convert custom Babel config file URLs and `node:path` only for path-based config error diagnostics.
+
+- [#4347](https://github.com/fluojs/fluo/pull/4347) [`9a6ff60`](https://github.com/fluojs/fluo/commit/9a6ff60c7a34e4507fed1c40af697795720d3b3e) Thanks [@ayden94](https://github.com/ayden94)! - Refresh the Vite tooling used to build the packaged Studio viewer. The published entry points and Node.js requirements are unchanged.
+
+- Updated dependencies [[`8176057`](https://github.com/fluojs/fluo/commit/81760578073a569e15f9b370d97d337c9964b715), [`a0992d4`](https://github.com/fluojs/fluo/commit/a0992d4039ea99543a9140194581ae82d8176499), [`3d56d60`](https://github.com/fluojs/fluo/commit/3d56d600bda8d4e471f6b71ab8a5d2e43b19f06e), [`4bef9e6`](https://github.com/fluojs/fluo/commit/4bef9e6048f3c2fc96a261b19ebdec0a4944ebcf), [`e144f7f`](https://github.com/fluojs/fluo/commit/e144f7f873aecbaa8309f2090ffe14a695d4fa3b), [`e7ff174`](https://github.com/fluojs/fluo/commit/e7ff174e08d8e0b5e1e52faa00af450580e94edd), [`1fa5499`](https://github.com/fluojs/fluo/commit/1fa5499fdf25a3d8877e93ac2b2217868a34eedd)]:
+  - @fluojs/diagnostics@0.3.0
+
 ## 2.0.2
 
 ### Patch Changes
