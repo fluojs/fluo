@@ -27,7 +27,7 @@ Node.js에서 [지원하는 범위](../../docs/reference/node-support.ko.md)는 
 pnpm add -D @fluojs/testing
 ```
 
-Vitest `^4.1.11`은 선택적 peer dependency입니다. `@fluojs/testing/mock`을 import하려면 먼저 Vitest를 설치하세요. 아래 Vitest 예제를 실행하려면 데코레이터 도구도 함께 설치하세요.
+Vitest `^4.1.11 || ^5.1.2`는 선택적 peer dependency입니다. [`@fluojs/testing/mock`](./docs/guides/mocks.ko.md)을 import하려면 먼저 Vitest를 설치하세요. 아래 Vitest 예제를 실행하려면 데코레이터 도구도 함께 설치하세요.
 
 ```bash
 pnpm add -D @babel/core @babel/plugin-proposal-decorators @babel/preset-typescript @fluojs/testing @fluojs/vite vitest

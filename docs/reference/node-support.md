@@ -133,7 +133,7 @@ The focused `test:node-floor` command remains available for local checks, not as
 
 This January 1, 2027 experiment measures installation and resolution, not decorator transforms, application readiness, Vite+ or a support change. Keep the [toolchain contract](./toolchain-contract-matrix.md), including `@fluojs/vite`'s `vite >=6.2.0`. A working tool on Node 25 does not make Node 25 supported.
 
-The [probe](../../tooling/governance/node-toolchain-compatibility/run.sh) reads a Git archive. From the checkout root on Apple Silicon with Docker Desktop (`desktop-linux`, amd64 emulation enabled), Git, Bash and access to Docker Hub, nodejs.org and npm, compare the same inputs:
+The [probe](../../tooling/governance/node-toolchain-compatibility/run.sh) reads a Git archive but uses the checkout's scripts. To reproduce the historical results below, run both commands from commit `f726bdae0c870c34c4f23f08213c574f0c883746` on Apple Silicon with Docker Desktop (`desktop-linux`, amd64 emulation enabled), Git, Bash and access to Docker Hub, nodejs.org and npm. Since #4915 the probe expects [testing mocks](../../packages/testing/docs/guides/mocks.md) to work with Vitest 5.1.2 and uses 4.1.10 for the out-of-range peer check.
 
 ```sh
 bash tooling/governance/node-toolchain-compatibility/run.sh 9d76730a1e68322588e9b562fd282291c5913041
@@ -156,7 +156,7 @@ Both architectures gave the same results per run: 58 installs succeeded, 23 were
 | 8.2.4, 8.4.6 with `@vitejs/plugin-react` 6.1.2 | 0/0/0 | 0/0/0 | 0/0/0 |
 
 - All columns include packed `@fluojs/vite` 3.0.0 and its Babel 8 peers. The first two also include `@fluojs/platform-nodejs` 2.0.3 and `@fluojs/testing` 3.0.4 (root, module, http). Without Vitest, only the additional mock check fails (import 1, `tsc` 2/TS2307); with 4 it passes. Installed runners include matching `@vitest/coverage-v8`, `vitest/config` and `vitest/node`.
-- The 5 column omits `@fluojs/testing` and adds `oxc-transform` and `@oxc-project/runtime`. Installing 5 with packed testing and Vite 8.2.4 separately fails `ERESOLVE` (optional peer `^4.1.11`, #4915). Plugin 6.1.2 with Vite 7.0.0 also fails `ERESOLVE` (requires Vite 8). Both exit 1, not registry failures.
+- The 5 column omits `@fluojs/testing` and adds `oxc-transform` and `@oxc-project/runtime`. Installing 5 with packed testing and Vite 8.2.4 separately failed with `ERESOLVE` (then optional peer `^4.1.11`, #4915). Plugin 6.1.2 with Vite 7.0.0 also failed with `ERESOLVE` (requires Vite 8). Both exited 1, not registry failures.
 - **Declaration gaps:** `@oxc-project/runtime/helpers/applyDecs2311` imports, but its separate strict value import on Vite 8.2.4 exits 2 (TS7016). Adding React plugin 5.1.4 to the 6.2.0/no-Vitest row gives 0/0/2: Babel 8 lacks exported `ParserOptions`/`TransformOptions` (TS2459/TS2305) and `convert-source-map` lacks declarations (TS7016). Neither result is a passing typecheck.
 
 On Node `24.{0..10}.0` (eleven binaries), 25.9.0 and **actual** 27.0.0-alpha.0.6.0, standalone Vite 8.2.4 + Vitest 4 + coverage + Oxc gives 0/0/0 (helper runtime only). npm warns on the alpha. Packed `@fluojs/platform-nodejs` with the engine-free testing closure gives 1/–/– (`EBADENGINE`) on each; Vitest 5 alone with Vite 8.2.4 also rejects 25.9.0. No stable Node 27 binary was available. On primary, npm's `checkEngine` against packed `@fluojs/vite` rejects synthetic 27.0.0 (1) but accepts synthetic 26.1.0-rc.1 (0); neither is a Node execution or a supported release.

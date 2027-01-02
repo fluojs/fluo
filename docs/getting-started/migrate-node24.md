@@ -146,9 +146,9 @@ pnpm add -D vite@^8.2.2 vitest@^4.1.11 @vitest/coverage-v8@^4.1.11
 
 The commands above specify dependency ranges. For the exact Vite and Vitest versions verified in the workspace, see the root importer in [pnpm-lock.yaml](../../pnpm-lock.yaml). The published
 `@fluojs/vite` peer remains `vite >=6.2.0`; that broad peer contract is not a claim
-that generated projects remain on Vite 6. `@fluojs/testing` changes its required
-Vitest peer from the previous Vitest 3 line to `^4.1.11`. Upgrade consumers of its
-mock helpers and configure the decorator transform through `@fluojs/vite`.
+that generated projects remain on Vite 6. `@fluojs/testing` accepts Vitest
+`^4.1.11 || ^5.1.2` as an optional peer. Install it for the
+[mock helpers](../../packages/testing/docs/guides/mocks.md) and configure the decorator transform through `@fluojs/vite`.
 
 1. In ESM Vite configs, migrate `build.rollupOptions` to
    `build.rolldownOptions`, reviewing the application's input, output, and external

@@ -16,4 +16,4 @@ const mailer = PrototypeMock.create(MailService);
 
 `asMock(fn)`은 함수만 받아 Vitest `Mock<T>`로 좁히며, 임의의 값을 변환하는 cast가 아닙니다. `mockToken(token, value)`는 tuple이 아니라 provider 등록을 위한 `{ provide: token, useValue: value }` 형태의 `ValueProvider` descriptor를 만듭니다. Override에는 `.overrideProvider(token).useValue(value)`를 우선 사용하세요. 이 헬퍼를 쓴다면 descriptor 자체가 아니라 `.overrideProvider(token).useValue(mockToken(token, value).useValue)`로 값만 전달하세요. `ShallowMock.create(..., { strict: true })`는 지정하지 않은 member 접근을 거부합니다. `ShallowMocked<T>`는 root `@fluojs/testing` 패키지, `@fluojs/testing/types`, `@fluojs/testing/mock`에서 모두 노출됩니다. 세 경로는 Vitest peer declaration을 non-mock runtime helper로 끌어들이지 않으면서 같은 Vitest-compatible mock type boundary를 공유합니다. Vitest를 사용하지 않는 소비자는 `@fluojs/testing/module`, 또는 harness subpath에서 non-mock helper만 import하세요.
 
-배포된 런타임 import가 안정적으로 해석되도록, mock 헬퍼를 사용할 워크스페이스에는 `vitest`를 함께 설치해야 합니다.
+mock 헬퍼를 사용할 워크스페이스에 Vitest `^4.1.11 || ^5.1.2`를 설치하세요. 설치하지 않으면 `@fluojs/testing/mock`의 import와 strict 타입 검사가 모두 실패합니다. 루트와 `/module`에는 Vitest 런타임이나 타입 선언이 필요하지 않습니다. Vitest 자체의 Vite peer도 따로 확인하세요. `@fluojs/vite`가 허용하는 Vite `6.2.0`을 Vitest `5.1.2`는 허용하지 않습니다.
