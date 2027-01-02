@@ -182,9 +182,9 @@ function matchesNpmSource(workspace: Workspace, installation: Installation, sour
     : !entry.resolved.startsWith('file:');
 }
 
-function matchesBunSource(workspace: Workspace, source: ToolSource): boolean | undefined {
+function matchesBunSource(workspace: Workspace, source: ToolSource): boolean {
   const path = join(workspace.directory, 'bun.lock');
-  if (!existsSync(path)) return undefined;
+  if (!existsSync(path)) return false;
   // Bun's text lock is JSONC. Only load the CLI's TypeScript parser for this layout.
   const ts: typeof import('typescript') = cliRequire('typescript');
   const { config, error } = ts.parseConfigFileTextToJson(path, readFileSync(path, 'utf8'));
@@ -210,12 +210,7 @@ function installationOwner(project: Project, installation: Installation): Worksp
   };
 }
 
-function matchesSource(
-  project: Project,
-  installation: Installation,
-  source: ToolSource,
-  registryRange: boolean,
-): boolean {
+function matchesSource(project: Project, installation: Installation, source: ToolSource): boolean {
   const { spec, target } = source;
   const linked = !!target && existsSync(target) && realpathSync(target) === realpathSync(installation.directory);
   if (installation.pnpReference) {
@@ -227,8 +222,7 @@ function matchesSource(
   const catalog = spec.startsWith('catalog:');
   if (!installation.workspace && (linked || (!target && !catalog))) return true;
 
-  // An available install record must connect this member to the selected copy.
-  // A negative result is not the same as an installation without metadata.
+  // A compatible version alone does not connect a shared registry install to this member.
   const owner = installationOwner(project, installation);
   const lock = readYaml(join(owner.directory, 'node_modules/.pnpm/lock.yaml'));
   if (lock) return matchesPnpmSource(owner, lock, source);
@@ -236,7 +230,7 @@ function matchesSource(
   const npm = matchesNpmSource(owner, installation, source);
   if (npm !== undefined) return npm;
   if (target) return linked;
-  return matchesBunSource(owner, source) ?? registryRange;
+  return matchesBunSource(owner, source);
 }
 
 function resolvePackage(project: Project, name: string, legacyModule = false) {
@@ -269,7 +263,7 @@ function resolvePackage(project: Project, name: string, legacyModule = false) {
     }
     const file = /^(?:file|link):(.+)$/u.exec(spec)?.[1];
     const source = { name, spec, version, target: file && resolve(project.directory, file) };
-    if (!matchesSource(project, installation, source, range !== null)) {
+    if (!matchesSource(project, installation, source)) {
       throw new Error(`${missing} Install the project's dev dependencies.`);
     }
   }

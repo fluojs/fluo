@@ -44,9 +44,23 @@ function install(directory: string, name: string, version: string) {
   return entry;
 }
 
+function recordHoists(root: string, tools: Record<string, [specifier: string, version: string]>) {
+  const devDependencies: Record<string, string> = {};
+  const packages: Record<string, unknown> = { 'apps/child': { devDependencies } };
+  for (const [name, [specifier, version]] of Object.entries(tools)) {
+    devDependencies[name] = specifier;
+    packages[`node_modules/${name}`] = {
+      version,
+      resolved: `https://registry.npmjs.org/${name}/-/${name}-${version}.tgz`,
+    };
+  }
+  writeFileSync(join(root, 'node_modules/.package-lock.json'), JSON.stringify({ packages }));
+}
+
 it('runs the declared workspace Vitest bin from the child root even below it', async () => {
   const { app, root, run, stdout, stderr } = workspace({ vitest: '^4.1.0' });
   const entry = install(root, 'vitest', '4.1.12');
+  recordHoists(root, { vitest: ['^4.1.0', '4.1.12'] });
   expect(await run(['test', '-t', 'a b']), stderr.join('')).toBe(0);
   expect(JSON.parse(stdout.join(''))).toEqual([entry, app, 'run', '-t', 'a b']);
 });
@@ -59,6 +73,13 @@ it.each(['^4.1.0', '*'])('requires the npm member to use the shared installation
     writeFileSync(join(root, 'node_modules/.package-lock.json'), JSON.stringify({ packages }));
   const member = { devDependencies: { vitest: spec } };
   const shared = { 'apps/child': member, 'node_modules/vitest': installed };
+
+  // The requested lock is not evidence that this member was installed.
+  writeFileSync(join(root, 'package-lock.json'), JSON.stringify({ packages: shared }));
+  expect(await run(['test'])).toBe(1);
+  expect(stdout).toEqual([]);
+  expect(stderr.join('')).toContain('Vitest is not installed');
+  stderr.length = 0;
 
   record({ ...shared, 'apps/child': {} });
   expect(await run(['test'])).toBe(1);
@@ -164,6 +185,7 @@ it('distinguishes an explicit empty range from an absent declaration for the sam
 it('resolves an empty range through workspace membership, not an arbitrary parent', async () => {
   const { app, root, run, stdout, stderr } = workspace({ vitest: '' });
   const entry = install(root, 'vitest', '4.1.12');
+  recordHoists(root, { vitest: ['', '4.1.12'] });
   expect(await run(['test'])).toBe(0);
   expect(JSON.parse(stdout.join(''))).toEqual([entry, app, 'run']);
   stdout.length = 0;
@@ -180,6 +202,7 @@ it('finds a declared Node build hoist past an intermediate manifest without work
   writeFileSync(join(root, 'apps/package.json'), '{"name":"container"}');
   const vite = install(root, 'vite', '8.2.4');
   const tsc = install(root, 'typescript', '6.0.2');
+  recordHoists(root, { vite: ['^8.2.0', '8.2.4'], typescript: ['6.0.2', '6.0.2'] });
   expect(await run(['build']), stderr.join('')).toBe(0);
   expect(stdout.join('')).toBe(
     `${JSON.stringify([vite, app, 'build'])}\n${JSON.stringify([tsc, app, '-p', 'tsconfig.build.json'])}\n`,
@@ -190,12 +213,13 @@ it('stops at an intervening workspace even if an outer workspace would include t
   const { root, run, stdout, stderr } = workspace({ vitest: '4.x' });
   writeFileSync(join(root, 'apps/package.json'), '{"workspaces":["other/*"]}');
   install(root, 'vitest', '4.1.12');
+  recordHoists(root, { vitest: ['4.x', '4.1.12'] });
   expect(await run(['test'])).toBe(1);
   expect(stderr.join('')).toContain('Vitest is not installed');
   expect(stdout).toEqual([]);
 });
 
-it.each(['file:../../missing-vitest', 'catalog:', 'next'])(
+it.each(['file:../../missing-vitest', 'catalog:', 'next', '4.1.12', '^4.1.0', '*', ''])(
   'does not treat a parent package with the same name as proof of a %s install',
   async (spec) => {
     const { root, run, stdout, stderr } = workspace({ vitest: spec });
@@ -347,6 +371,7 @@ it('runs the selected Vite and TypeScript bins in order, not shims or the instal
   install(root, 'vite', '8.2.1');
   const vite = install(app, 'vite', '8.2.4');
   const tsc = install(root, 'typescript', '6.0.2');
+  recordHoists(root, { typescript: ['6.0.2', '6.0.2'] });
   expect(await run(['build', '--', '--mode', 'preview']), stderr.join('')).toBe(0);
   expect(
     stdout
@@ -384,6 +409,7 @@ it('rejects a matching install from an unrelated parent even with a child declar
   const { root, app, run, stderr, stdout } = workspace({ vitest: '4.x' });
   writeFileSync(join(root, 'package.json'), JSON.stringify({ workspaces: ['other/*'] }));
   install(root, 'vitest', '4.1.12');
+  recordHoists(root, { vitest: ['4.x', '4.1.12'] });
   expect(await run(['test'])).toBe(1);
   expect(stdout).toEqual([]);
   expect(stderr.join('')).toContain(`Vitest is not installed in ${app}.`);
@@ -398,10 +424,14 @@ it('stops at a malformed child manifest rather than executing the parent project
 });
 
 it('checks the tsc package before starting Vite and never substitutes the CLI compiler', async () => {
-  const { app, run, stderr, stdout } = workspace({ vite: '8.x', typescript: '^6.0.0' });
+  const { app, root, run, stderr, stdout } = workspace({ vite: '8.x', typescript: '^6.0.0' });
   install(app, 'vite', '8.2.4');
   expect(await run(['build'])).toBe(1);
   expect(stderr.join('')).toContain(`typescript is not installed in ${app}.`);
+  expect(stdout).toEqual([]);
+
+  install(root, 'typescript', '6.0.2');
+  expect(await run(['build'])).toBe(1);
   expect(stdout).toEqual([]);
 });
 
@@ -420,6 +450,8 @@ it('does not load a parent-only Vite module for React development', () => {
   install(root, 'vite', '8.2.4');
   writeFileSync(join(root, 'node_modules/vite/index.js'), '');
   expect(() => resolveViteModule(findProject(app, 'dev'))).toThrow('not declared');
+  writeFileSync(join(app, 'package.json'), '{"devDependencies":{"vite":"8.x"}}');
+  expect(() => resolveViteModule(findProject(app, 'dev'))).toThrow('not installed');
 });
 
 it.each(['oxlint', 'oxfmt'] as const)('only checks %s on explicit selection', (tool) => {
@@ -430,6 +462,8 @@ it.each(['oxlint', 'oxfmt'] as const)('only checks %s on explicit selection', (t
   expect(resolveQualityTool(project, tool, false)).toEqual({ status: 'disabled' });
   expect(() => resolveQualityTool(project, tool, true)).toThrow('not declared');
   writeFileSync(join(app, 'package.json'), JSON.stringify({ devDependencies: { [tool]: '1.2.3' } }));
+  expect(() => resolveQualityTool(findProject(app, 'build'), tool, true)).toThrow('not installed');
+  recordHoists(root, { [tool]: ['1.2.3', '1.2.3'] });
   expect(resolveQualityTool(findProject(app, 'build'), tool, true)).toMatchObject({
     entry,
     name: tool,
