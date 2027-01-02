@@ -95,12 +95,14 @@ function installedPackage(project: Project, name: string): string | undefined {
   const local = join(project.directory, 'node_modules', name);
   if (existsSync(local)) return local;
 
-  // A child declaration alone is not proof that another app owns a shared install.
+  // A plain package between the app and its workspace does not define membership.
+  // The first workspace declaration does, even when it excludes the app.
   let directory = dirname(project.directory);
   while (directory !== dirname(directory)) {
     const path = join(directory, 'package.json');
-    if (existsSync(path) || existsSync(join(directory, 'pnpm-workspace.yaml'))) {
-      const patterns = workspacePatterns(directory, existsSync(path) ? readManifest(path) : {});
+    const manifest = existsSync(path) ? readManifest(path) : {};
+    if ('workspaces' in manifest || existsSync(join(directory, 'pnpm-workspace.yaml'))) {
+      const patterns = workspacePatterns(directory, manifest);
       if (!Array.isArray(patterns)) return undefined;
       const child = relative(directory, project.directory).split(sep).join('/');
       let member = false;
@@ -115,6 +117,35 @@ function installedPackage(project: Project, name: string): string | undefined {
     directory = dirname(directory);
   }
   return undefined;
+}
+
+function matchesSharedSource(
+  project: Project,
+  name: string,
+  spec: string,
+  directory: string,
+  version?: string,
+): boolean {
+  const source = /^(?:file|link):(.+)$/u.exec(spec)?.[1];
+  const target = source && resolve(project.directory, source);
+  if (target && existsSync(target) && realpathSync(target) === realpathSync(directory)) return true;
+
+  // A copied archive or registry tag has no link to follow. Check npm's installed
+  // tree, not a requested lockfile that may not have been installed yet.
+  const modules = dirname(directory);
+  const workspace = dirname(modules);
+  const installed = join(modules, '.package-lock.json');
+  if (!existsSync(installed)) return false;
+  const { packages } = readManifest(installed);
+  if (!isRecord(packages)) return false;
+  const child = relative(workspace, project.directory).split(sep).join('/');
+  const issuer = packages[child];
+  const shared = packages[`node_modules/${name}`];
+  if (!isRecord(issuer) || dependencySpec(issuer, name) !== spec || packages[`${child}/node_modules/${name}`]) {
+    return false;
+  }
+  if (!isRecord(shared) || !version || shared.version !== version || typeof shared.resolved !== 'string') return false;
+  return !target || (shared.resolved.startsWith('file:') && resolve(workspace, shared.resolved.slice(5)) === target);
 }
 
 function resolvePackage(project: Project, name: string, legacyModule = false) {
@@ -138,11 +169,15 @@ function resolvePackage(project: Project, name: string, legacyModule = false) {
   if (spec && spec !== '*') {
     const semver: { validRange(range: string): string | null; satisfies(value: string, range: string): boolean } =
       cliRequire('semver');
-    // Catalogs, file references and tags are resolved by the installer, not semver ranges.
-    if (semver.validRange(spec) && (!version || !semver.satisfies(version, spec))) {
+    const range = semver.validRange(spec);
+    if (range && (!version || !semver.satisfies(version, spec))) {
       throw new Error(
         `${name} version mismatch: expected ${spec} in ${project.path}, found ${version ?? 'unknown'} in ${path}.`,
       );
+    }
+    const shared = !process.versions.pnp && directory !== local;
+    if (!range && shared && !matchesSharedSource(project, name, spec, directory, version)) {
+      throw new Error(`${missing} Install the project's dev dependencies.`);
     }
   }
   return { root, path, manifest, version };

@@ -250,7 +250,9 @@ pnpm exec fluo test --coverage
 
 하위 디렉터리에서 `fluo test`, `fluo dev`, `fluo build`, `fluo start`를 실행하면 가장 가까운 `package.json`을 사용합니다. 잘못된 manifest를 만나면 명령을 중단합니다. 테스트 필터 등의 경로는 해당 프로젝트 루트를 기준으로 해석합니다. 설치 도구가 런타임을 결정하지 않습니다. Bun으로 Node 앱을 설치해도 Node 빌드를 실행합니다.
 
-앱 자체의 `dependencies`, `devDependencies`, `optionalDependencies` 중 하나에 `fluo test`용 `vitest`와 Node `fluo build`용 `vite`, `typescript`(`tsc` 제공)를 선언하세요. CLI는 패키지 스크립트나 `PATH`의 동명 명령 대신 패키지의 `bin` 진입점을 Node로 실행합니다. 앱에 직접 설치한 패키지가 우선입니다. 앱이 속한 워크스페이스 루트의 공유 설치도 사용할 수 있습니다. Yarn PnP에서는 앱의 직접 의존성 정보를 읽을 수 있도록 프로젝트의 PnP 로더를 활성화한 상태로 실행하세요. React 개발 서버도 같은 패키지 경계에서 Vite 모듈을 찾습니다. 기존 React 앱에 직접 설치된 로컬 Vite 모듈은 선언 없이도 계속 사용할 수 있습니다.
+앱 자체의 `dependencies`, `devDependencies`, `optionalDependencies` 중 하나에 `fluo test`용 `vitest`와 Node `fluo build`용 `vite`, `typescript`(`tsc` 제공)를 선언하세요. CLI는 패키지 스크립트나 `PATH`의 동명 명령 대신 패키지의 `bin` 진입점을 Node로 실행합니다. 앱에 직접 설치한 패키지가 우선입니다. Yarn PnP에서는 앱의 직접 의존성 정보를 읽을 수 있도록 프로젝트의 PnP 로더를 활성화한 상태로 실행하세요. React 개발 서버도 같은 패키지 경계에서 Vite 모듈을 찾습니다. 기존 React 앱에 직접 설치된 로컬 Vite 모듈은 선언 없이도 계속 사용할 수 있습니다.
+
+공유 설치를 사용하려면 가장 가까운 상위 워크스페이스에 앱이 속해야 합니다. 중간에 워크스페이스 선언이 없는 `package.json`이 있어도 탐색을 계속합니다. semver 범위가 아닌 선언은 워크스페이스 루트에 같은 이름의 패키지가 있는 것만으로는 부족합니다. 선언한 디렉터리를 가리키는 링크가 있거나 npm 설치 기록에서 해당 앱의 선언과 설치된 패키지가 일치해야 합니다. 출처를 확인할 수 없는 공유 패키지는 미설치로 처리합니다.
 
 선언이 없다면 워크스페이스 루트뿐 아니라 앱에도 추가하세요. 패키지 또는 진입점이 없거나 설치 버전이 앱의 semver 범위와 다르면 앱 의존성을 다시 설치하세요. Fluo는 기존 앱에 새 스타터의 버전을 강제하지 않습니다. 태그, 파일 참조, 카탈로그는 설치 도구가 해석합니다. 도움말과 lifecycle 미리보기에는 이 도구들이 필요하지 않습니다. `--no-lint`와 `--no-format`은 생성 시 각 도구를 비활성화합니다. 해당 스크립트가 없는 기존 프로젝트는 CLI를 업데이트해도 자동으로 전환되지 않습니다. 테스트와 빌드는 `oxlint`와 `oxfmt`를 검사하지 않습니다.
 

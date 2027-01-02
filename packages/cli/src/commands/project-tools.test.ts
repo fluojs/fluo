@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, expect, it } from 'vitest';
@@ -49,6 +49,77 @@ it('runs the declared workspace Vitest bin from the child root even below it', a
   const entry = install(root, 'vitest', '4.1.12');
   expect(await run(['test', '-t', 'a b']), stderr.join('')).toBe(0);
   expect(JSON.parse(stdout.join(''))).toEqual([entry, app, 'run', '-t', 'a b']);
+});
+
+it('finds a declared Node build hoist past an intermediate manifest without workspaces', async () => {
+  const { app, root, run, stdout, stderr } = workspace({ vite: '^8.2.0', typescript: '6.0.2' });
+  writeFileSync(join(root, 'apps/package.json'), '{"name":"container"}');
+  const vite = install(root, 'vite', '8.2.4');
+  const tsc = install(root, 'typescript', '6.0.2');
+  expect(await run(['build']), stderr.join('')).toBe(0);
+  expect(stdout.join('')).toBe(
+    `${JSON.stringify([vite, app, 'build'])}\n${JSON.stringify([tsc, app, '-p', 'tsconfig.build.json'])}\n`,
+  );
+});
+
+it('stops at an intervening workspace even if an outer workspace would include the app', async () => {
+  const { root, run, stdout, stderr } = workspace({ vitest: '4.x' });
+  writeFileSync(join(root, 'apps/package.json'), '{"workspaces":["other/*"]}');
+  install(root, 'vitest', '4.1.12');
+  expect(await run(['test'])).toBe(1);
+  expect(stderr.join('')).toContain('Vitest is not installed');
+  expect(stdout).toEqual([]);
+});
+
+it.each(['file:../../missing-vitest', 'catalog:', 'next'])(
+  'does not treat a parent package with the same name as proof of a %s install',
+  async (spec) => {
+    const { root, run, stdout, stderr } = workspace({ vitest: spec });
+    install(root, 'vitest', '4.1.12');
+    expect(await run(['test'])).toBe(1);
+    expect(stderr.join('')).toContain('Vitest is not installed');
+    expect(stdout).toEqual([]);
+  },
+);
+
+it('accepts a file hoist only when the link targets the declared directory', async () => {
+  const { app, root, run, stdout } = workspace({ vitest: 'file:../../vendor/node_modules/vitest' });
+  const entry = install(join(root, 'vendor'), 'vitest', '4.1.12');
+  mkdirSync(join(root, 'node_modules'));
+  symlinkSync(join(root, 'vendor/node_modules/vitest'), join(root, 'node_modules/vitest'), 'junction');
+  expect(await run(['test'])).toBe(0);
+  expect(JSON.parse(stdout.join(''))).toEqual([entry, app, 'run']);
+  install(join(root, 'different'), 'vitest', '4.1.12');
+  writeFileSync(join(app, 'package.json'), '{"devDependencies":{"vitest":"file:../../different/node_modules/vitest"}}');
+  expect(await run(['test'])).toBe(1);
+});
+
+it('keeps a non-semver install in the app itself ahead of the workspace copy', async () => {
+  const { app, root, run, stdout } = workspace({ vitest: 'catalog:' });
+  install(root, 'vitest', '4.1.12');
+  const entry = install(app, 'vitest', '4.1.11');
+  expect(await run(['test'])).toBe(0);
+  expect(JSON.parse(stdout.join(''))).toEqual([entry, app, 'run']);
+});
+
+it('checks the installed npm workspace edge and archive origin before using a shared copy', async () => {
+  const { app, root, run, stdout } = workspace({ vitest: 'file:../../vendor/vitest.tgz' });
+  const entry = install(root, 'vitest', '4.1.12');
+  const record = (spec: string, resolved: string) => {
+    const packages = {
+      'apps/child': { devDependencies: { vitest: spec } },
+      'node_modules/vitest': { version: '4.1.12', resolved },
+    };
+    writeFileSync(join(root, 'node_modules/.package-lock.json'), JSON.stringify({ packages }));
+  };
+  record('4.1.12', 'file:vendor/vitest.tgz');
+  expect(await run(['test'])).toBe(1);
+  record('file:../../vendor/vitest.tgz', 'https://registry.npmjs.org/vitest/-/vitest-4.1.12.tgz');
+  expect(await run(['test'])).toBe(1);
+  expect(stdout).toEqual([]);
+  record('file:../../vendor/vitest.tgz', 'file:vendor/vitest.tgz');
+  expect(await run(['test'])).toBe(0);
+  expect(JSON.parse(stdout.join(''))).toEqual([entry, app, 'run']);
 });
 
 it('runs the selected Vite and TypeScript bins in order, not shims or the installer runtime', async () => {
