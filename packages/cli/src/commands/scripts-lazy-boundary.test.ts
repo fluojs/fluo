@@ -22,7 +22,13 @@ function evaluate(
     mkdirSync(join(root, 'commands'));
     mkdirSync(join(root, 'studio'));
     writeFileSync(join(root, 'package.json'), '{"type":"module","name":"evaluation-consumer"}\n');
-    for (const path of ['commands/scripts', 'commands/package-manager', 'deno-support', 'studio/runtime-config']) {
+    for (const path of [
+      'commands/scripts',
+      'commands/package-manager',
+      'commands/project-tools',
+      'deno-support',
+      'studio/runtime-config',
+    ]) {
       let source = readFileSync(join(sourceRoot, '..', `${path}.ts`), 'utf8');
       if (path === 'commands/scripts') {
         if (options.mutation === 'static') source = `import '../studio/sidecar.js';\n${source}`;

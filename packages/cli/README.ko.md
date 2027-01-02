@@ -70,7 +70,7 @@ Next steps:
 - Development dependency의 canonical option은 `--dev`이며, `-D`는 입력 shortcut입니다.
 - `--only`와 `--skip`에는 migration transform kind(`imports`, `injectable`, `scope`, `bootstrap`, `testing`, `tsconfig`)를 사용합니다. JSON `transforms`와 각 파일의 `appliedTransforms`도 같은 token을 사용합니다.
 - `--install`과 `--no-install`은 programmatic installation setting보다 우선합니다. `--package-manager`는 scaffold 또는 package-workflow tool을 선택하며 실행에 영향을 줄 수 없는 lifecycle 명령에서는 거부됩니다.
-- 프로젝트 루트에서 `fluo test`를 실행하면 설치된 Vitest로 테스트를 한 번 실행합니다. 파일 필터, `-t`, `--watch`, `--coverage`는 Vitest에 전달됩니다. `fluo help test`와 `fluo test --help`는 설치 전에도 사용할 수 있습니다. 테스트를 실행할 때 Vitest를 다운로드하거나 전역 실행기를 사용하거나 CLI 업데이트를 확인하지 않습니다. [스타터 테스트 스크립트](./docs/guides/scaffolding.ko.md#starter-testing-scripts)를 참고하세요.
+- 프로젝트 루트나 하위 디렉터리에서 `fluo test`를 실행하면 설치된 Vitest로 테스트를 한 번 실행합니다. 테스트와 Node 빌드는 가장 가까운 `package.json`을 기준으로 프로젝트를 선택합니다. 워크스페이스에서 hoist하더라도 해당 프로젝트에 테스트용 `vitest`와 Node 빌드용 `vite`, `typescript`를 직접 선언하세요. 파일 필터, `-t`, `--watch`, `--coverage`는 Vitest에 전달됩니다. `fluo help test`와 `fluo test --help`는 설치 전에도 사용할 수 있습니다. 테스트를 실행할 때 Vitest를 다운로드하거나 전역 실행기를 사용하거나 CLI 업데이트를 확인하지 않습니다. [스타터 테스트 스크립트](./docs/guides/scaffolding.ko.md#starter-testing-scripts)를 참고하세요.
 - 모든 `fluo new` 스타터에는 프로젝트 로컬 Oxlint와 Oxfmt가 포함됩니다. `--no-lint`와 `--no-format`으로 각 도구와 설정, 스크립트를 독립적으로 제외할 수 있습니다. 의존성 설치 방식은 바뀌지 않습니다.
 
 Coordinated Node 24 릴리스를 준비한다면 패키지 업그레이드 전에 [소비자 마이그레이션 가이드](../../docs/getting-started/migrate-node24.ko.md)를 따르세요.
