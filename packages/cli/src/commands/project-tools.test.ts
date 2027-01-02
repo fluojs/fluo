@@ -150,6 +150,98 @@ it('keeps a non-semver install in the app itself ahead of the workspace copy', a
   expect(JSON.parse(stdout.join(''))).toEqual([entry, app, 'run']);
 });
 
+it.each([
+  { catalog: 'default', spec: 'catalog:', local: false },
+  { catalog: 'mytools', spec: 'catalog:mytools', local: false },
+  { catalog: 'default', spec: 'catalog:', local: true },
+])('checks the installed pnpm $catalog catalog and app edge (local: $local)', async ({ catalog, spec, local }) => {
+  const { root, app, run, stdout } = workspace({ vite: spec, typescript: '6.0.2' });
+  const vite = install(local ? app : root, 'vite', '8.2.4');
+  install(root, 'typescript', '6.0.2');
+  const config = (vite: string) =>
+    writeFileSync(
+      join(root, 'pnpm-workspace.yaml'),
+      JSON.stringify({
+        packages: ['apps/*'],
+        ...(catalog === 'default' ? { catalog: { vite } } : { catalogs: { [catalog]: { vite } } }),
+      }),
+    );
+  const lock = join(root, 'node_modules/.pnpm');
+  mkdirSync(lock, { recursive: true });
+  const record = (specifier: string, version: string) =>
+    writeFileSync(
+      join(lock, 'lock.yaml'),
+      JSON.stringify({
+        catalogs: { [catalog]: { vite: { specifier: '^8.2.0', version: '8.2.4' } } },
+        importers: { 'apps/child': { devDependencies: { vite: { specifier, version } } } },
+      }),
+    );
+
+  config('^8.2.0');
+  record(spec, '8.2.4(@types/node@24.0.0)');
+  expect(await run(['build'])).toBe(0);
+  expect(JSON.parse(stdout.join('').split('\n')[0])).toEqual([vite, app, 'build']);
+  stdout.length = 0;
+
+  config('8.2.3');
+  expect(await run(['build'])).toBe(1);
+  config('^8.2.0');
+  record('catalog:other', '8.2.4');
+  expect(await run(['build'])).toBe(1);
+  record(spec, '8.2.3');
+  expect(await run(['build'])).toBe(1);
+  expect(stdout).toEqual([]);
+});
+
+it('rejects a parent-only pnpm catalog even when the root has the right version', async () => {
+  const { root, run, stdout } = workspace({ vitest: 'catalog:' });
+  install(root, 'vitest', '4.1.12');
+  writeFileSync(join(root, 'pnpm-workspace.yaml'), 'packages: [apps/*]\ncatalog:\n  vitest: 4.1.12\n');
+  const lock = join(root, 'node_modules/.pnpm');
+  mkdirSync(lock);
+  const edge = { specifier: 'catalog:', version: '4.1.12' };
+  const data = {
+    catalogs: { default: { vitest: { specifier: '4.1.12', version: '4.1.12' } } },
+    importers: { '.': { devDependencies: { vitest: edge } }, 'apps/child': {} },
+  };
+  writeFileSync(join(lock, 'lock.yaml'), JSON.stringify(data));
+  expect(await run(['test'])).toBe(1);
+  expect(stdout).toEqual([]);
+});
+
+it('checks the source of a standalone npm copy without requiring a workspace issuer', async () => {
+  const { app, run, stdout, stderr } = workspace({ vitest: 'file:./vitest.tgz' });
+  const entry = install(app, 'vitest', '4.1.12');
+  const record = (resolved: string) =>
+    writeFileSync(
+      join(app, 'node_modules/.package-lock.json'),
+      JSON.stringify({ packages: { 'node_modules/vitest': { version: '4.1.12', resolved } } }),
+    );
+
+  record('https://registry.npmjs.org/vitest/-/vitest-4.1.12.tgz');
+  expect(await run(['test'])).toBe(1);
+  expect(stderr.join('')).toContain('Vitest is not installed');
+  record('file:other.tgz');
+  expect(await run(['test'])).toBe(1);
+  expect(stdout).toEqual([]);
+  record('file:vitest.tgz');
+  expect(await run(['test'])).toBe(0);
+  expect(JSON.parse(stdout.join(''))).toEqual([entry, app, 'run']);
+});
+
+it('rejects a stale local file link without falling back to another copy', async () => {
+  const { root, app, run, stdout } = workspace({ vitest: 'file:../../vendor/node_modules/vitest' });
+  const entry = install(join(root, 'vendor'), 'vitest', '4.1.12');
+  mkdirSync(join(app, 'node_modules'));
+  symlinkSync(join(root, 'vendor/node_modules/vitest'), join(app, 'node_modules/vitest'), 'junction');
+  expect(await run(['test'])).toBe(0);
+  expect(JSON.parse(stdout.join(''))).toEqual([entry, app, 'run']);
+  stdout.length = 0;
+  writeFileSync(join(app, 'package.json'), '{"devDependencies":{"vitest":"file:./missing-vitest"}}');
+  expect(await run(['test'])).toBe(1);
+  expect(stdout).toEqual([]);
+});
+
 it('checks the installed npm workspace edge and archive origin before using a shared copy', async () => {
   const { app, root, run, stdout } = workspace({ vitest: 'file:../../vendor/vitest.tgz' });
   const entry = install(root, 'vitest', '4.1.12');

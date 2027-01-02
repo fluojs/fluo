@@ -8,6 +8,9 @@ type Manifest = Record<string, unknown>;
 export type Project = { directory: string; manifest: Manifest; path: string };
 
 type Tool = 'vite' | 'vitest' | 'oxlint' | 'oxfmt' | 'tsc';
+type Workspace = { directory: string; importer: string; pnpm?: Manifest };
+type Installation = { directory: string; workspace?: Workspace; pnpReference?: string };
+type ToolSource = { name: string; spec: string; version: string; target?: string };
 type PnpLocator = { name: string; reference: string };
 type PnpApi = {
   findPackageLocator(issuer: string): PnpLocator | null;
@@ -18,6 +21,7 @@ type PnpApi = {
 };
 
 const cliRequire = createRequire(import.meta.url);
+const dependencyFields = ['optionalDependencies', 'dependencies', 'devDependencies'];
 
 function isRecord(value: unknown): value is Manifest {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -60,14 +64,14 @@ export function findProject(start: string, command: string): Project {
  * @returns The effective specifier, including an explicit empty range, or `undefined` if undeclared.
  */
 export function dependencySpec(manifest: Manifest, name: string): string | undefined {
-  for (const field of ['optionalDependencies', 'dependencies', 'devDependencies']) {
+  for (const field of dependencyFields) {
     const entries = manifest[field];
     if (isRecord(entries) && typeof entries[name] === 'string') return entries[name];
   }
   return undefined;
 }
 
-function pnpPackage(project: Project, name: string): string | undefined {
+function pnpPackage(project: Project, name: string): Installation | undefined {
   const pnp: PnpApi = createRequire(project.path)('pnpapi');
   const locator = pnp.findPackageLocator(project.path);
   const info = locator && pnp.getPackageInformation(locator);
@@ -76,33 +80,29 @@ function pnpPackage(project: Project, name: string): string | undefined {
   const reference = info.packageDependencies.get(name);
   if (reference == null) return undefined;
   const target = typeof reference === 'string' ? { name, reference } : { name: reference[0], reference: reference[1] };
-  return pnp.getPackageInformation(target)?.packageLocation;
+  const directory = pnp.getPackageInformation(target)?.packageLocation;
+  return directory ? { directory, pnpReference: target.reference } : undefined;
 }
 
-function workspacePatterns(directory: string, manifest: Manifest): unknown {
-  const yaml = join(directory, 'pnpm-workspace.yaml');
-  if (existsSync(yaml)) {
-    const parser: { load(text: string): unknown } = cliRequire('js-yaml');
-    const config = parser.load(readFileSync(yaml, 'utf8'));
-    if (isRecord(config) && config.packages !== undefined) return config.packages;
-  }
-  const { workspaces } = manifest;
-  return isRecord(workspaces) ? workspaces.packages : workspaces;
+function readYaml(path: string): Manifest | undefined {
+  if (!existsSync(path)) return undefined;
+  const parser: { load(text: string): unknown } = cliRequire('js-yaml');
+  const value = parser.load(readFileSync(path, 'utf8'));
+  return isRecord(value) ? value : {};
 }
 
-function installedPackage(project: Project, name: string): string | undefined {
-  if (process.versions.pnp) return pnpPackage(project, name);
-  const local = join(project.directory, 'node_modules', name);
-  if (existsSync(local)) return local;
-
+function findWorkspace(project: Project): Workspace | undefined {
   // A plain package between the app and its workspace does not define membership.
   // The first workspace declaration does, even when it excludes the app.
   let directory = dirname(project.directory);
   while (directory !== dirname(directory)) {
     const path = join(directory, 'package.json');
     const manifest = existsSync(path) ? readManifest(path) : {};
-    if ('workspaces' in manifest || existsSync(join(directory, 'pnpm-workspace.yaml'))) {
-      const patterns = workspacePatterns(directory, manifest);
+    const pnpm = readYaml(join(directory, 'pnpm-workspace.yaml'));
+    if ('workspaces' in manifest || pnpm) {
+      const { workspaces } = manifest;
+      const patterns =
+        pnpm?.packages !== undefined ? pnpm.packages : isRecord(workspaces) ? workspaces.packages : workspaces;
       if (!Array.isArray(patterns)) return undefined;
       const child = relative(directory, project.directory).split(sep).join('/');
       let member = false;
@@ -112,40 +112,113 @@ function installedPackage(project: Project, name: string): string | undefined {
         const glob = (exclude ? pattern.slice(1) : pattern).replace(/^\.\//u, '').replace(/\/$/u, '');
         if (matchesGlob(child, glob)) member = !exclude;
       }
-      return member ? join(directory, 'node_modules', name) : undefined;
+      return member ? { directory, importer: child, pnpm } : undefined;
     }
     directory = dirname(directory);
   }
   return undefined;
 }
 
-function matchesSharedSource(
-  project: Project,
-  name: string,
-  spec: string,
-  directory: string,
-  version?: string,
-): boolean {
-  const source = /^(?:file|link):(.+)$/u.exec(spec)?.[1];
-  const target = source && resolve(project.directory, source);
-  if (target && existsSync(target) && realpathSync(target) === realpathSync(directory)) return true;
+function installedPackage(project: Project, name: string, local: string): Installation | undefined {
+  if (process.versions.pnp) return pnpPackage(project, name);
+  if (existsSync(local)) return { directory: local };
+  const workspace = findWorkspace(project);
+  return workspace && { directory: join(workspace.directory, 'node_modules', name), workspace };
+}
 
-  // A copied archive or registry tag has no link to follow. Check npm's installed
-  // tree, not a requested lockfile that may not have been installed yet.
-  const modules = dirname(directory);
-  const workspace = dirname(modules);
-  const installed = join(modules, '.package-lock.json');
+function field(record: unknown, key: string): unknown {
+  return isRecord(record) ? record[key] : undefined;
+}
+
+function matchesPnpmSource(workspace: Workspace, lock: Manifest, source: ToolSource): boolean {
+  const { name, spec, version, target } = source;
+  const importer = field(lock.importers, workspace.importer);
+  const edge = dependencyFields.map((key) => field(field(importer, key), name)).find(isRecord);
+  if (edge?.specifier !== spec || typeof edge.version !== 'string') return false;
+  // pnpm appends peer context to the installed version, e.g. 8.2.4(@types/node@...).
+  const installed = edge.version.replace(/\([^()]*@.*$/u, '');
+  if (target) {
+    if (!installed.startsWith('file:') || resolve(workspace.directory, installed.slice(5)) !== target) return false;
+    const pkg = field(lock.packages, `${name}@${installed}`);
+    return isRecord(pkg) && (pkg.version === undefined || pkg.version === version);
+  }
+
+  const catalog = spec.slice('catalog:'.length) || 'default';
+  const configured =
+    field(workspace.pnpm?.catalogs, catalog) ?? (catalog === 'default' ? workspace.pnpm?.catalog : undefined);
+  const range = field(configured, name);
+  const locked = field(field(lock.catalogs, catalog), name);
+  return (
+    typeof range === 'string' &&
+    isRecord(locked) &&
+    locked.specifier === range &&
+    locked.version === version &&
+    installed === version
+  );
+}
+
+function matchesNpmSource(workspace: Workspace, installation: Installation, source: ToolSource): boolean {
+  const { name, spec, version, target } = source;
+  const installed = join(workspace.directory, 'node_modules/.package-lock.json');
   if (!existsSync(installed)) return false;
   const { packages } = readManifest(installed);
   if (!isRecord(packages)) return false;
-  const child = relative(workspace, project.directory).split(sep).join('/');
-  const issuer = packages[child];
-  const shared = packages[`node_modules/${name}`];
-  if (!isRecord(issuer) || dependencySpec(issuer, name) !== spec || packages[`${child}/node_modules/${name}`]) {
-    return false;
+  // Standalone npm installs have no root issuer in the hidden lock.
+  if (workspace.importer !== '.') {
+    const issuer = packages[workspace.importer];
+    if (!isRecord(issuer) || dependencySpec(issuer, name) !== spec) return false;
+    if (installation.workspace && packages[`${workspace.importer}/node_modules/${name}`]) return false;
   }
-  if (!isRecord(shared) || !version || shared.version !== version || typeof shared.resolved !== 'string') return false;
-  return !target || (shared.resolved.startsWith('file:') && resolve(workspace, shared.resolved.slice(5)) === target);
+  const key = relative(workspace.directory, installation.directory).split(sep).join('/');
+  const entry = packages[key];
+  if (!isRecord(entry) || entry.version !== version || typeof entry.resolved !== 'string') return false;
+  return (
+    !target || (entry.resolved.startsWith('file:') && resolve(workspace.directory, entry.resolved.slice(5)) === target)
+  );
+}
+
+function installationOwner(project: Project, installation: Installation): Workspace {
+  if (installation.workspace) return installation.workspace;
+  const local = join(project.directory, 'node_modules');
+  if (!existsSync(join(local, '.package-lock.json')) && !existsSync(join(local, '.pnpm/lock.yaml'))) {
+    const workspace = findWorkspace(project);
+    if (workspace) return workspace;
+  }
+  return {
+    directory: project.directory,
+    importer: '.',
+    pnpm: readYaml(join(project.directory, 'pnpm-workspace.yaml')),
+  };
+}
+
+function matchesSource(
+  project: Project,
+  installation: Installation,
+  name: string,
+  spec: string,
+  version?: string,
+): boolean {
+  const file = /^(?:file|link):(.+)$/u.exec(spec)?.[1];
+  const target = file && resolve(project.directory, file);
+  if (target && existsSync(target) && realpathSync(target) === realpathSync(installation.directory)) return true;
+  if (installation.pnpReference) {
+    if (!target) return true;
+    const reference = installation.pnpReference.replace(/^virtual:[^#]+#/u, '').split(/#|::/u)[0];
+    return reference.startsWith('file:') && resolve(project.directory, reference.slice(5)) === target;
+  }
+
+  const catalog = spec.startsWith('catalog:');
+  if (!target && !catalog && !installation.workspace) return true;
+  if (!version) return false;
+  const source = { name, spec, version, target };
+  const owner = installationOwner(project, installation);
+  if (catalog || target) {
+    const lock = readYaml(join(owner.directory, 'node_modules/.pnpm/lock.yaml'));
+    if (lock) return matchesPnpmSource(owner, lock, source);
+    // Keep directly installed catalog tools outside pnpm; never infer a hoist from their name.
+    if (catalog) return !installation.workspace && !owner.pnpm;
+  }
+  return matchesNpmSource(owner, installation, source);
 }
 
 function resolvePackage(project: Project, name: string, legacyModule = false) {
@@ -158,11 +231,11 @@ function resolvePackage(project: Project, name: string, legacyModule = false) {
   if (!declared && !(legacyModule && !process.versions.pnp && existsSync(local))) {
     throw new Error(`${missing} ${name} is not declared in ${project.path}.`);
   }
-  const directory = declared ? installedPackage(project, name) : local;
-  if (!directory || !existsSync(join(directory, 'package.json'))) {
+  const installation = declared ? installedPackage(project, name, local) : { directory: local };
+  if (!installation || !existsSync(join(installation.directory, 'package.json'))) {
     throw new Error(`${missing} Install the project's dev dependencies.`);
   }
-  const root = realpathSync(directory);
+  const root = realpathSync(installation.directory);
   const path = join(root, 'package.json');
   const manifest = readManifest(path);
   if (manifest.name !== name) throw new Error(`Expected ${name} in ${path}.`);
@@ -176,8 +249,7 @@ function resolvePackage(project: Project, name: string, legacyModule = false) {
         `${name} version mismatch: expected ${spec} in ${project.path}, found ${version ?? 'unknown'} in ${path}.`,
       );
     }
-    const shared = !process.versions.pnp && directory !== local;
-    if (!range && shared && !matchesSharedSource(project, name, spec, directory, version)) {
+    if (!range && !matchesSource(project, installation, name, spec, version)) {
       throw new Error(`${missing} Install the project's dev dependencies.`);
     }
   }
