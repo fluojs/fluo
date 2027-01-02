@@ -51,6 +51,54 @@ it('runs the declared workspace Vitest bin from the child root even below it', a
   expect(JSON.parse(stdout.join(''))).toEqual([entry, app, 'run', '-t', 'a b']);
 });
 
+it('uses the optional override for both a matching installation and a version mismatch', async () => {
+  const { app, run, stdout, stderr } = workspace({});
+  const entry = install(app, 'vitest', '4.1.12');
+  const declare = (vitest: string) =>
+    writeFileSync(
+      join(app, 'package.json'),
+      JSON.stringify({ dependencies: { vitest: '^3.0.0' }, optionalDependencies: { vitest } }),
+    );
+
+  declare('4.1.12');
+  expect(await run(['test'])).toBe(0);
+  expect(JSON.parse(stdout.join(''))).toEqual([entry, app, 'run']);
+  stdout.length = 0;
+
+  declare('3.2.1');
+  expect(await run(['test'])).toBe(1);
+  expect(stderr.join('')).toContain('expected 3.2.1');
+  expect(stderr.join('')).toContain('found 4.1.12');
+  expect(stdout).toEqual([]);
+});
+
+it('distinguishes an explicit empty range from an absent declaration for the same local Vitest', async () => {
+  const { app, run, stdout, stderr } = workspace({ vitest: '' });
+  const entry = install(app, 'vitest', '5.1.2');
+  expect(await run(['test'])).toBe(0);
+  expect(JSON.parse(stdout.join(''))).toEqual([entry, app, 'run']);
+  stdout.length = 0;
+
+  writeFileSync(join(app, 'package.json'), '{}');
+  expect(await run(['test'])).toBe(1);
+  expect(stderr.join('')).toContain('not declared');
+  expect(stdout).toEqual([]);
+});
+
+it('resolves an empty range through workspace membership, not an arbitrary parent', async () => {
+  const { app, root, run, stdout, stderr } = workspace({ vitest: '' });
+  const entry = install(root, 'vitest', '4.1.12');
+  expect(await run(['test'])).toBe(0);
+  expect(JSON.parse(stdout.join(''))).toEqual([entry, app, 'run']);
+  stdout.length = 0;
+
+  writeFileSync(join(root, 'package.json'), '{"workspaces":["other/*"]}');
+  expect(await run(['test'])).toBe(1);
+  expect(stderr.join('')).toContain('Vitest is not installed');
+  expect(stderr.join('')).not.toContain('not declared');
+  expect(stdout).toEqual([]);
+});
+
 it('finds a declared Node build hoist past an intermediate manifest without workspaces', async () => {
   const { app, root, run, stdout, stderr } = workspace({ vite: '^8.2.0', typescript: '6.0.2' });
   writeFileSync(join(root, 'apps/package.json'), '{"name":"container"}');

@@ -53,14 +53,14 @@ export function findProject(start: string, command: string): Project {
 }
 
 /**
- * Looks up a direct dependency in dependencies, devDependencies, then optionalDependencies.
+ * Looks up a direct dependency, applying optionalDependencies overrides before dependencies and devDependencies.
  *
  * @param manifest Project manifest to inspect.
  * @param name Package name, not the executable name.
- * @returns The first string specifier found, or `undefined` if none is declared.
+ * @returns The effective specifier, including an explicit empty range, or `undefined` if undeclared.
  */
 export function dependencySpec(manifest: Manifest, name: string): string | undefined {
-  for (const field of ['dependencies', 'devDependencies', 'optionalDependencies']) {
+  for (const field of ['optionalDependencies', 'dependencies', 'devDependencies']) {
     const entries = manifest[field];
     if (isRecord(entries) && typeof entries[name] === 'string') return entries[name];
   }
@@ -150,14 +150,15 @@ function matchesSharedSource(
 
 function resolvePackage(project: Project, name: string, legacyModule = false) {
   const spec = dependencySpec(project.manifest, name);
+  const declared = spec !== undefined;
   const label = name === 'vitest' ? 'Vitest' : name;
   const missing = `${label} is not installed in ${project.directory}.`;
   const local = join(project.directory, 'node_modules', name);
   // Older React apps can have a directly installed module without a managed tool declaration.
-  if (!spec && !(legacyModule && !process.versions.pnp && existsSync(local))) {
+  if (!declared && !(legacyModule && !process.versions.pnp && existsSync(local))) {
     throw new Error(`${missing} ${name} is not declared in ${project.path}.`);
   }
-  const directory = spec ? installedPackage(project, name) : local;
+  const directory = declared ? installedPackage(project, name) : local;
   if (!directory || !existsSync(join(directory, 'package.json'))) {
     throw new Error(`${missing} Install the project's dev dependencies.`);
   }
@@ -166,7 +167,7 @@ function resolvePackage(project: Project, name: string, legacyModule = false) {
   const manifest = readManifest(path);
   if (manifest.name !== name) throw new Error(`Expected ${name} in ${path}.`);
   const version = typeof manifest.version === 'string' ? manifest.version : undefined;
-  if (spec && spec !== '*') {
+  if (declared && spec !== '*') {
     const semver: { validRange(range: string): string | null; satisfies(value: string, range: string): boolean } =
       cliRequire('semver');
     const range = semver.validRange(spec);
