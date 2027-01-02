@@ -275,7 +275,7 @@
         "vitest": "^4.1.11"
       },
       "peerDependencies": {
-        "vitest": "^4.1.11"
+        "vitest": "^4.1.11 || ^5.1.2"
       },
       "peerDependenciesMeta": {
         "vitest": {
@@ -1335,7 +1335,7 @@
         },
         "version": "3.0.4",
         "peerDependencies": {
-          "vitest": "^4.1.11"
+          "vitest": "^4.1.11 || ^5.1.2"
         },
         "peerDependenciesMeta": {
           "vitest": {

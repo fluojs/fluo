@@ -125,7 +125,7 @@ partition을 유지합니다.
 
 2027년 1월 1일 실험은 설치와 모듈 해석만 비교합니다. 데코레이터 변환, 애플리케이션 실행, Vite+ 또는 지원 범위 변경의 근거가 아닙니다. `@fluojs/vite`의 `vite >=6.2.0`을 비롯한 [도구 계약](./toolchain-contract-matrix.ko.md)을 유지합니다. 도구가 Node 25에서 동작해도 Fluo가 Node 25를 지원하는 것은 아닙니다.
 
-[검증 스크립트](../../tooling/governance/node-toolchain-compatibility/run.sh)는 Git archive를 읽습니다. Apple Silicon에서 Docker Desktop(`desktop-linux`, amd64 에뮬레이션 활성화), Git, Bash와 Docker Hub·nodejs.org·npm 접근을 준비하고 checkout 루트에서 같은 입력으로 비교합니다.
+[검증 스크립트](../../tooling/governance/node-toolchain-compatibility/run.sh)는 Git archive를 읽지만 스크립트는 현재 checkout의 것을 사용합니다. 아래 과거 결과를 재현하려면 Apple Silicon에서 Docker Desktop(`desktop-linux`, amd64 에뮬레이션 활성화), Git, Bash와 Docker Hub·nodejs.org·npm 접근을 준비하고 `f726bdae0c870c34c4f23f08213c574f0c883746` 커밋에서 두 비교 명령을 실행하세요. #4915부터는 Vitest 5.1.2에서 [testing mock 헬퍼](../../packages/testing/docs/guides/mocks.ko.md)가 동작하는지 확인하고 지원 범위 밖의 peer 검사에는 4.1.10을 사용합니다.
 
 ```sh
 bash tooling/governance/node-toolchain-compatibility/run.sh 9d76730a1e68322588e9b562fd282291c5913041
@@ -148,7 +148,7 @@ Linux 컨테이너가 종료되면 임시 자료도 제거됩니다. `primary` 2
 | 8.2.4, 8.4.6과 `@vitejs/plugin-react` 6.1.2 | 0/0/0 | 0/0/0 | 0/0/0 |
 
 - 모든 열에 `@fluojs/vite` 3.0.0 tarball과 Babel 8 peer를 포함했습니다. 앞 두 열은 `@fluojs/platform-nodejs` 2.0.3과 `@fluojs/testing` 3.0.4(root, module, http)도 사용합니다. Vitest가 없으면 추가 mock 검사만 실패하고(import 1, `tsc` 2/TS2307) 4에서는 통과합니다. 설치한 runner는 버전을 맞춘 `@vitest/coverage-v8`, `vitest/config`, `vitest/node`도 검사합니다.
-- 5 열은 `@fluojs/testing`을 빼고 `oxc-transform`과 `@oxc-project/runtime`을 추가합니다. 5와 testing tarball, Vite 8.2.4를 별도 설치하면 선택 peer `^4.1.11`로 `ERESOLVE`가 발생합니다(#4915). Plugin 6.1.2와 Vite 7.0.0도 Vite 8 요구로 `ERESOLVE`입니다. 둘 다 종료 1이며 registry 오류가 아닙니다.
+- 5 열은 `@fluojs/testing`을 빼고 `oxc-transform`과 `@oxc-project/runtime`을 추가합니다. 5와 testing tarball, Vite 8.2.4를 별도 설치했을 때 당시 선택 peer `^4.1.11`로 `ERESOLVE`가 발생했습니다(#4915). Plugin 6.1.2와 Vite 7.0.0도 Vite 8 요구로 `ERESOLVE`가 발생했습니다. 둘 다 종료 1이며 registry 오류가 아닙니다.
 - **타입 선언 문제:** `@oxc-project/runtime/helpers/applyDecs2311`을 import할 수 있지만 Vite 8.2.4에서 별도 strict 값 import는 종료 2(TS7016)입니다. 6.2.0/Vitest 미설치 행에 React plugin 5.1.4를 추가하면 0/0/2입니다. Babel 8이 `ParserOptions`/`TransformOptions`를 내보내지 않고(TS2459/TS2305) `convert-source-map` 선언도 없습니다(TS7016). 두 사례 모두 타입 검사 실패입니다.
 
 Node `24.{0..10}.0`(바이너리 11개), 25.9.0, **실제** 27.0.0-alpha.0.6.0에서 독립 Vite 8.2.4 + Vitest 4 + coverage + Oxc는 0/0/0입니다(helper는 런타임만 확인). alpha에서는 npm 경고가 있습니다. Node 설치 제한이 없는 testing 의존성 묶음에 `@fluojs/platform-nodejs` tarball을 포함하면 모두 1/–/–(`EBADENGINE`)입니다. Vitest 5와 Vite 8.2.4만으로도 25.9.0을 거절합니다. 정식 Node 27 바이너리는 없었습니다. primary에서 npm `checkEngine`에 `@fluojs/vite` tarball의 manifest를 주면 합성 27.0.0은 거절(1), 합성 26.1.0-rc.1은 허용(0)합니다. 둘 다 해당 Node 실행 결과나 지원 버전이 아닙니다.

@@ -1,7 +1,7 @@
 // Invoked by linux.sh with the actual Node binary under test.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 const [, , directory, mode] = process.argv;
@@ -92,11 +92,14 @@ function fixture(label, input, rejection) {
     const entries = ['vite'];
     if (input['@fluojs/vite']) entries.push('@fluojs/vite');
     if (input['@fluojs/platform-nodejs']) entries.push('@fluojs/platform-nodejs');
-    if (input['@fluojs/testing']) entries.push('@fluojs/testing', '@fluojs/testing/module', '@fluojs/testing/http');
+    if (input['@fluojs/testing']) {
+      entries.push('@fluojs/testing', '@fluojs/testing/module', '@fluojs/testing/http', '@fluojs/testing/types');
+    }
     if (input['@vitejs/plugin-react']) entries.push('@vitejs/plugin-react');
     if (input['oxc-transform']) entries.push('oxc-transform');
     if (input.vitest) {
-      entries.push('vitest/config', 'vitest/node', '@vitest/coverage-v8');
+      entries.push('vitest/config', 'vitest/node');
+      if (input['@vitest/coverage-v8']) entries.push('@vitest/coverage-v8');
       if (input['@fluojs/testing']) entries.push('@fluojs/testing/mock');
     }
     /** @type {(modules: string[], failure?: Rejection) => void} */
@@ -119,6 +122,8 @@ function fixture(label, input, rejection) {
     /** @type {(modules: string[], failure?: Rejection) => void} */
     const typecheck = (modules, failure) => {
       writeFileSync(`${cwd}/index.mts`, modules.map((id, i) => `import * as m${i} from '${id}';`).join('\n'));
+      const checkMocks = input['@fluojs/testing'] && input.vitest && input.vite === locked;
+      if (checkMocks) copyFileSync(new URL('./mock.mts', import.meta.url), `${cwd}/mock.mts`);
       check(
         cwd,
         'tsc',
@@ -134,9 +139,11 @@ function fixture(label, input, rejection) {
           'node',
           '--noEmit',
           'index.mts',
+          ...(checkMocks ? ['mock.mts'] : []),
         ],
         failure,
       );
+      if (checkMocks) check(cwd, 'mock', process.execPath, ['mock.mts']);
     };
     run(input['oxc-transform'] ? [...entries, helper] : entries);
     if (label === 'React 5') {
@@ -180,7 +187,31 @@ function fixture(label, input, rejection) {
   }
 }
 
-if (mode === 'control') {
+const oldVite = {
+  owner: 'vitest',
+  patterns: [/code ERESOLVE/u, /Found: vite@6\.2\.0/u, /peer vite@.*from vitest@5\.1\.2/u],
+};
+
+function testingPeers() {
+  const testing = { vite: locked, ...portable };
+  fixture(
+    'testing peer below minimum',
+    { ...testing, vitest: '4.1.10' },
+    {
+      owner: '@fluojs/testing',
+      patterns: [/code ERESOLVE/u, /Found: vitest@4\.1\.10/u, /peerOptional vitest@.*from @fluojs\/testing@/u],
+    },
+  );
+  fixture('testing peer 4 minimum', { ...testing, vitest: '4.1.11' });
+  fixture('testing peer 5', { ...testing, vitest: v5 });
+}
+
+if (mode === 'testing') {
+  fixture('absent', { vite: locked, ...portable });
+  fixture('locked', { vite: locked, ...portable, vitest: v4 });
+  fixture('old Vite', { vite: '6.2.0', ...portable, vitest: v5 }, oldVite);
+  testingPeers();
+} else if (mode === 'control') {
   fixture('standalone', { vite: locked, ...oxc, ...runner(v4) });
   fixture(
     'node listener',
@@ -207,26 +238,10 @@ if (mode === 'control') {
     const packed = { ...tools, ...portable, '@fluojs/platform-nodejs': tarball('platform-nodejs') };
     fixture('absent', packed);
     fixture(vite === locked ? 'locked' : 'v4', { ...packed, ...runner(v4) });
-    fixture(
-      'candidate',
-      { ...tools, ...oxc, ...runner(v5) },
-      vite === '6.2.0'
-        ? {
-            owner: 'vitest',
-            patterns: [/code ERESOLVE/u, /Found: vite@6\.2\.0/u, /peer vite@.*from vitest@5\.1\.2/u],
-          }
-        : undefined,
-    );
+    fixture('candidate', { ...tools, ...oxc, ...runner(v5) }, vite === '6.2.0' ? oldVite : undefined);
     if (vite === '6.2.0') fixture('React 5', { ...packed, '@vitejs/plugin-react': '5.1.4' });
   }
-  fixture(
-    'testing peer',
-    { vite: locked, ...portable, vitest: v5 },
-    {
-      owner: '@fluojs/testing',
-      patterns: [/code ERESOLVE/u, /peerOptional vitest@.*from @fluojs\/testing@/u],
-    },
-  );
+  testingPeers();
   fixture(
     'React peer',
     { vite: '7.0.0', '@vitejs/plugin-react': '6.1.2' },

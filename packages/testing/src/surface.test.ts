@@ -362,7 +362,7 @@ describe('@fluojs/testing surface', () => {
       types: './dist/conformance/fetch-style-websocket-conformance.d.ts',
       import: './dist/conformance/fetch-style-websocket-conformance.js',
     });
-    expect(packageJson.peerDependencies.vitest).toBe('^4.1.11');
+    expect(packageJson.peerDependencies.vitest).toBe('^4.1.11 || ^5.1.2');
     expect(packageJson.peerDependenciesMeta?.vitest).toEqual({ optional: true });
     expect(packageJson).not.toHaveProperty('engines.node');
   });

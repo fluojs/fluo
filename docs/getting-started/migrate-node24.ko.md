@@ -147,9 +147,9 @@ pnpm add -D vite@^8.2.2 vitest@^4.1.11 @vitest/coverage-v8@^4.1.11
 
 위 명령은 의존성 범위를 지정합니다. 작업 공간에서 검증하는 Vite와 Vitest의 정확한 버전은 [pnpm-lock.yaml](../../pnpm-lock.yaml)의 루트 importer에서 확인하세요. 배포된
 `@fluojs/vite` peer는 `vite >=6.2.0`을 유지하며, 이 넓은 peer 계약은 생성
-프로젝트가 Vite 6에 남는다는 의미가 아닙니다. `@fluojs/testing`의 required
-Vitest peer는 이전 Vitest 3 line에서 `^4.1.11`로 변경됩니다. Mock helper
-consumer를 업그레이드하고 decorator transform은 `@fluojs/vite`로 구성하세요.
+프로젝트가 Vite 6에 남는다는 의미가 아닙니다. `@fluojs/testing`의 선택적
+peer는 Vitest `^4.1.11 || ^5.1.2`입니다. [mock 헬퍼](../../packages/testing/docs/guides/mocks.ko.md)를
+사용한다면 Vitest를 설치하고 decorator transform은 `@fluojs/vite`로 구성하세요.
 
 1. ESM Vite config의 `build.rollupOptions`를 `build.rolldownOptions`로 옮기고
    애플리케이션의 input, output, external option을 Rolldown 기준으로

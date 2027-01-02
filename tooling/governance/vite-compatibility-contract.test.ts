@@ -27,7 +27,7 @@ describe('@fluojs/vite compatibility contract', () => {
     expect(viteManifest.peerDependencies?.vite).toBe('>=6.2.0');
   });
 
-  it('keeps every workspace test runner on Vitest 4', async () => {
+  it('keeps every workspace runner on Vitest 4 while allowing testing consumers to use 4 or 5', async () => {
     // Retired platform directories may keep only README/CHANGELOG archive files without a
     // manifest; enumerate the actual active workspace manifests, mirroring
     // verify-platform-consistency-governance.mjs.
@@ -52,7 +52,7 @@ describe('@fluojs/vite compatibility contract', () => {
     );
     expect(exampleManifest.devDependencies?.vite).toBe('^8.2.2');
     expect(exampleManifest.devDependencies?.vitest).toBe('^4.1.11');
-    expect(testingManifest.peerDependencies?.vitest).toBe('^4.1.11');
+    expect(testingManifest.peerDependencies?.vitest).toBe('^4.1.11 || ^5.1.2');
   });
 
   it('rejects a private root Node policy that permits versions unsupported by locked Vite 8', async () => {

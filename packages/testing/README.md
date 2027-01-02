@@ -25,7 +25,7 @@ The root package and the `./module`, `./http`, and `./types` subpaths require ne
 pnpm add -D @fluojs/testing
 ```
 
-Vitest `^4.1.11` is an optional peer. Install it before importing `@fluojs/testing/mock`. For the Vitest examples below, install the decorator tooling as well:
+Vitest `^4.1.11 || ^5.1.2` is an optional peer. Install it before importing [`@fluojs/testing/mock`](./docs/guides/mocks.md). For the Vitest examples below, install the decorator tooling as well:
 
 ```bash
 pnpm add -D @babel/core @babel/plugin-proposal-decorators @babel/preset-typescript @fluojs/testing @fluojs/vite vitest
